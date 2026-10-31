@@ -65,6 +65,9 @@ scripts/run-nested.sh                  # Kafel w oknie (przez distrobox)
 scripts/test-headless.sh OUT < kroki   # test bez ekranu (Xvfb) ze zrzutami ekranu
 ```
 
+`KAFEL_GRAB=/ścieżka.png:sekundy` – Kafel zapisze zrzut swojego okna po podanym czasie
+(przydatne w testach bez ekranu, np. w `cage` z `WLR_BACKENDS=headless`).
+
 ## Obsługa
 
 | Akcja | Jak |
@@ -94,16 +97,25 @@ Ograniczenia:
   klientów odmawia działania (np. terminal **foot**, **weston-terminal**). Aplikacje Qt/KDE
   działają (np. Konsole jako terminal).
 - Brak **XWayland** – działają tylko aplikacje natywne Wayland.
-- Sesja przetestowana w cage (Xvfb oraz headless na GPU AMD z OpenGL), ale jeszcze nie przez
-  menedżer logowania na fizycznym ekranie. Tryb zapasowy eglfs nie ma integracji z logind.
+- Sesja przetestowana na hoście (Fedora 44, Qt 6.11, GPU AMD) w cage headless: ekran Start,
+  Konsole i aplikacje Qt działają. Jeszcze nie uruchamiana przez menedżer logowania na ekranie.
+  Tryb zapasowy eglfs nie ma integracji z logind.
+- **Akceleracja GPU aplikacji**: kompozytor Qt importuje bufory GPU klientów tylko przez
+  `wl_drm` (EGL_WL_bind_wayland_display), którego nie ma już Mesa ≥ 26, a Fedora nie dostarcza
+  wtyczki linux-dmabuf. Sam Kafel renderuje na GPU, ale aplikacje OpenGL/Qt Quick rysują
+  programowo (llvmpipe). Rozwiązanie: własna implementacja `zwp_linux_dmabuf_v1` v4 w Kaflu.
+- XDG Autostart uruchamia wszystkie wpisy bez `OnlyShowIn` innych środowisk (zgodnie ze
+  specyfikacją), bez warunków KDE/GNOME (`X-KDE-autostart-condition` itp.).
+  Przy wylogowaniu Kafel wysyła SIGTERM do procesów, które sam uruchomił.
 - Jeden monitor, brak ekranu blokady, powiadomień, zasobnika systemowego, schowka między aplikacjami.
 - Przeciąganie kafelków: precyzja miejsca wstawienia w grupie do dopracowania.
 
 ## Pomysły na dalsze kroki
 
-1. Własny backend DRM/libinput z logind (bez pośrednictwa cage).
-2. Ekran blokady i logowania w tym samym stylu.
-3. Panel „Ustawienia komputera” (pełnoekranowa aplikacja ustawień).
-4. Przyciąganie okien do krawędzi (pół ekranu) i pełnoekranowe aplikacje „kafelkowe”.
-5. Powiadomienia (org.freedesktop.Notifications) i zasobnik (StatusNotifierItem).
-6. Pakiet .deb oraz integracja z dystrybucją IzzyOS (folder obok).
+1. `zwp_linux_dmabuf_v1` v4 (akceleracja GPU aplikacji na nowych Mesach).
+2. Własny backend DRM/libinput z logind (bez pośrednictwa cage).
+3. Ekran blokady i logowania w tym samym stylu.
+4. Panel „Ustawienia komputera” (pełnoekranowa aplikacja ustawień).
+5. Przyciąganie okien do krawędzi (pół ekranu) i pełnoekranowe aplikacje „kafelkowe”.
+6. Powiadomienia (org.freedesktop.Notifications) i zasobnik (StatusNotifierItem).
+7. Pakiet .deb oraz integracja z dystrybucją IzzyOS (folder obok).

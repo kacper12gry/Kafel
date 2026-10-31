@@ -8,6 +8,8 @@
 #include <QProcess>
 #include <QRegularExpression>
 #include <QSet>
+
+#include <signal.h>
 #include <QFileInfo>
 #include <QStandardPaths>
 
@@ -16,6 +18,21 @@ Launcher::Launcher(AppModel *apps, QObject *parent)
     , m_apps(apps)
     , m_socketName(pickSocketName())
 {
+    connect(qApp, &QCoreApplication::aboutToQuit, this, &Launcher::terminateChildren);
+}
+
+void Launcher::terminateChildren()
+{
+    QMutexLocker lock(&m_childrenMutex);
+    for (qint64 pid : std::as_const(m_children))
+        ::kill(pid_t(pid), SIGTERM);
+    m_children.clear();
+}
+
+QList<qint64> Launcher::childPids() const
+{
+    QMutexLocker lock(&m_childrenMutex);
+    return m_children;
 }
 
 // Nazwa gniazda Wayland: nie może kolidować z sesją, w której ewentualnie działamy (tryb zagnieżdżony).
@@ -162,8 +179,13 @@ bool Launcher::start(const QString &program, const QStringList &args)
     p.setWorkingDirectory(QDir::homePath());
     p.setStandardOutputFile(QProcess::nullDevice());
     p.setStandardErrorFile(QProcess::nullDevice());
-    const bool ok = p.startDetached();
-    if (!ok)
+    qint64 pid = 0;
+    const bool ok = p.startDetached(&pid);
+    if (ok) {
+        QMutexLocker lock(&m_childrenMutex);
+        m_children.append(pid);
+    }
+    else
         qWarning("kafel: nie udało się uruchomić %s", qPrintable(program));
     return ok;
 }

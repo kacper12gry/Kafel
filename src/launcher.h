@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QMutex>
 #include <QObject>
 
 class AppModel;
@@ -28,6 +29,9 @@ public:
     Q_INVOKABLE bool run(const QString &commandLine);
     // "logout" | "suspend" | "reboot" | "poweroff"
     Q_INVOKABLE void power(const QString &action);
+    // SIGTERM do procesów uruchomionych przez Kafel (wylogowanie / koniec sesji)
+    void terminateChildren();
+    QList<qint64> childPids() const;   // bezpieczne wątkowo
 
 private:
     void runAutostart();
@@ -36,4 +40,6 @@ private:
 
     AppModel *m_apps;
     QString m_socketName;
+    mutable QMutex m_childrenMutex;
+    QList<qint64> m_children;   // procesy uruchomione przez Kafel – kończone przy wylogowaniu
 };

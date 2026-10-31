@@ -3,7 +3,19 @@
 #include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
+#include <QSocketNotifier>
 #include <QTimer>
+
+#include <atomic>
+#include <chrono>
+#include <csignal>
+#include <cstdio>
+#include <thread>
+#include <sys/socket.h>
+#include <poll.h>
+#include <sys/stat.h>
+#include <wayland-client-core.h>
+#include <unistd.h>
 
 #include "appmodel.h"
 #include "iconprovider.h"
@@ -11,6 +23,28 @@
 #include "launcher.h"
 #include "startlayout.h"
 #include "sysinfo.h"
+
+// SIGTERM/SIGHUP -> zapis do gniazda, obsługa w pętli zdarzeń (endSession w main).
+static int signalPipe[2];
+static std::atomic_bool gTermRequested { false };
+static void onUnixSignal(int)
+{
+    gTermRequested.store(true);
+    const char c = 1;
+    [[maybe_unused]] auto r = ::write(signalPipe[1], &c, 1);
+}
+
+// Czy połączenie (fd + i-węzeł zapamiętane przy starcie) nadal jest otwarte i nie zostało rozłączone?
+static bool connectionAlive(int fd, ino_t inode)
+{
+    struct stat st {};
+    if (::fstat(fd, &st) != 0 || st.st_ino != inode)
+        return false;                       // Qt zamknął połączenie (np. próba ponownego połączenia)
+    pollfd p { fd, POLLRDHUP, 0 };
+    if (::poll(&p, 1, 0) > 0 && (p.revents & (POLLHUP | POLLRDHUP | POLLERR | POLLNVAL)))
+        return false;
+    return true;
+}
 
 int main(int argc, char *argv[])
 {
@@ -32,6 +66,62 @@ int main(int argc, char *argv[])
     SysInfo sysinfo;
     KeyFilter keys;
     app.installEventFilter(&keys);
+
+    // Koniec sesji (SIGTERM/SIGHUP albo zniknięcie kompozytora nadrzędnego): najpierw kończymy procesy
+    // uruchomione przez Kafel, potem zamykamy Qt. Gdyby zamykanie się zawiesiło (wątek renderujący czeka
+    // na nieistniejący kompozytor), SIGALRM po 3 s zakończy proces.
+    auto endSession = [&launcher](const char *reason) {
+        qInfo("kafel: %s – koniec sesji", reason);
+        launcher.terminateChildren();
+        ::alarm(3);
+        QCoreApplication::quit();
+    };
+
+    if (::socketpair(AF_UNIX, SOCK_STREAM, 0, signalPipe) == 0) {
+        auto *notifier = new QSocketNotifier(signalPipe[0], QSocketNotifier::Read, &app);
+        QObject::connect(notifier, &QSocketNotifier::activated, &app, [endSession] {
+            char c;
+            [[maybe_unused]] auto r = ::read(signalPipe[0], &c, 1);
+            endSession("sygnał zakończenia");
+        });
+        std::signal(SIGTERM, onUnixSignal);
+        std::signal(SIGHUP, onUnixSignal);
+    }
+
+    // Strażnik w osobnym wątku (pętla Qt może być zablokowana, gdy kompozytor nadrzędny zniknie):
+    //  - po SIGTERM/SIGHUP: jeśli łagodne zamknięcie nie nastąpi w 3 s,
+    //  - w sesji w cage: gdy połączenie z kompozytorem nadrzędnym zostanie zerwane,
+    // kończy procesy uruchomione przez Kafel i zamyka proces.
+    int parentFd = -1;
+    ino_t parentInode = 0;
+    if (launcher.session()) {
+        if (auto *wl = app.nativeInterface<QNativeInterface::QWaylandApplication>()) {
+            struct stat st {};
+            parentFd = wl_display_get_fd(wl->display());
+            if (parentFd >= 0 && ::fstat(parentFd, &st) == 0)
+                parentInode = st.st_ino;
+            else
+                parentFd = -1;
+        }
+    }
+    std::thread([&launcher, parentFd, parentInode] {
+        int termSeconds = 0;
+        for (;;) {
+            std::this_thread::sleep_for(std::chrono::seconds(1));
+            bool die = false;
+            if (gTermRequested.load() && ++termSeconds > 3)
+                die = true;
+            if (parentFd >= 0 && !connectionAlive(parentFd, parentInode)) {
+                fprintf(stderr, "kafel: kompozytor nadrzędny zniknął – koniec sesji\n");
+                die = true;
+            }
+            if (die) {
+                for (qint64 pid : launcher.childPids())
+                    ::kill(pid_t(pid), SIGTERM);
+                ::_exit(0);
+            }
+        }
+    }).detach();
 
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Apps", &apps);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Launcher", &launcher);
