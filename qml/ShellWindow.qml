@@ -26,6 +26,9 @@ Window {
     property var groups: []
 
     readonly property rect workArea: Qt.rect(0, 0, width, height - KTheme.taskbarHeight)
+    // Ekran Start w pełni zasłania pulpit – nie rysujemy tego, czego nie widać (tapeta, okna, pasek).
+    // Klienci pod spodem nie dostają wtedy sygnałów klatek i sami ograniczają rysowanie.
+    readonly property bool desktopCovered: startOpen && startScreen.opacity >= 1 && startScreen.scale <= 1
     readonly property var activeWindow: focusHistory.length ? focusHistory[focusHistory.length - 1] : null
 
     // --- trwałość ---
@@ -223,10 +226,12 @@ Window {
 
             Wallpaper {
                 anchors.fill: parent
+                visible: !shell.desktopCovered
             }
 
             Item {
                 id: windowLayer
+                visible: !shell.desktopCovered
                 x: shell.workArea.x
                 y: shell.workArea.y
                 width: shell.workArea.width
@@ -260,6 +265,7 @@ Window {
                 anchors.bottom: parent.bottom
                 height: KTheme.taskbarHeight
                 z: 100000
+                visible: !shell.desktopCovered
             }
 
             StartScreen {

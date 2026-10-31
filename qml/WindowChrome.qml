@@ -84,6 +84,7 @@ Item {
     function placeInitially() {
         if (!placed && surfaceItem.width > 1 && surfaceItem.height > 1 && !maximized && !fullscreen) {
             placed = true
+            console.info("kafel: okno zmapowane:", appId || title)
             var n = shell.windows.indexOf(chrome)
             var off = (Math.max(0, n) % 6) * 26
             // wiązania width/height ramki mogą być jeszcze nieprzeliczone – liczymy z rozmiaru powierzchni

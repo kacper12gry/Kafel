@@ -94,8 +94,8 @@ Rectangle {
         anchors.rightMargin: 6
         width: 80
         height: parent.height
-        property date now: new Date()
-        Timer { interval: 1000; running: true; repeat: true; onTriggered: clock.now = new Date() }
+        readonly property date now: taskbarClock.now
+        MinuteClock { id: taskbarClock }
         Column {
             anchors.centerIn: parent
             Text {

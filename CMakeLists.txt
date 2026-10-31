@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(kafel VERSION 0.1.0 LANGUAGES CXX)
+project(kafel VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -42,10 +42,41 @@ qt_add_qml_module(kafel
         qml/SidePane.qml
         qml/KafelLogo.qml
         qml/RoundButton.qml
+        qml/MinuteClock.qml
         qml/layout.js
 )
 
 target_compile_definitions(kafel PRIVATE KAFEL_VERSION="${PROJECT_VERSION}")
+
+# Wtyczka kafel-dmabuf (bufory GPU klientów przez linux-dmabuf v4) – wymaga prywatnego API Qt Wayland
+# Compositor i EGL. Bez nich Kafel działa, ale aplikacje OpenGL mogą rysować programowo.
+find_package(Qt6 QUIET OPTIONAL_COMPONENTS OpenGL WaylandCompositorPrivate)
+pkg_check_modules(EGL IMPORTED_TARGET egl)
+pkg_check_modules(WAYLAND_SERVER IMPORTED_TARGET wayland-server)
+pkg_check_modules(LIBDRM IMPORTED_TARGET libdrm)
+pkg_get_variable(WAYLAND_PROTOCOLS_DIR wayland-protocols pkgdatadir)
+if(TARGET Qt6::WaylandCompositorPrivate AND TARGET Qt6::OpenGL AND EGL_FOUND AND WAYLAND_SERVER_FOUND AND LIBDRM_FOUND
+   AND EXISTS "${WAYLAND_PROTOCOLS_DIR}/stable/linux-dmabuf/linux-dmabuf-v1.xml")
+    qt_add_plugin(kafel_dmabuf STATIC
+        CLASS_NAME KafelDmabufPlugin
+        PLUGIN_TYPE wayland-graphics-integration-server
+        src/dmabuf/kafeldmabuf.h src/dmabuf/kafeldmabuf.cpp)
+    qt6_generate_wayland_protocol_server_sources(kafel_dmabuf
+        FILES "${WAYLAND_PROTOCOLS_DIR}/stable/linux-dmabuf/linux-dmabuf-v1.xml")
+    target_include_directories(kafel_dmabuf PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
+    target_link_libraries(kafel_dmabuf PRIVATE Qt6::WaylandCompositorPrivate Qt6::Gui Qt6::OpenGL
+                                               PkgConfig::EGL PkgConfig::WAYLAND_SERVER PkgConfig::LIBDRM)
+    target_link_libraries(kafel PRIVATE kafel_dmabuf)
+    target_compile_definitions(kafel PRIVATE KAFEL_HAVE_DMABUF)
+    message(STATUS "Kafel: wtyczka kafel-dmabuf włączona")
+else()
+    message(STATUS "Kafel: wtyczka kafel-dmabuf wyłączona (brak prywatnego API Qt Wayland / EGL)")
+    foreach(_t Qt6::WaylandCompositorPrivate Qt6::OpenGL PkgConfig::EGL PkgConfig::WAYLAND_SERVER PkgConfig::LIBDRM)
+        if(NOT TARGET ${_t})
+            message(STATUS "  brak: ${_t}")
+        endif()
+    endforeach()
+endif()
 target_link_libraries(kafel PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::WaylandCompositor
                                     PkgConfig::WAYLAND_CLIENT)
 
@@ -59,3 +90,4 @@ install(TARGETS kafel RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(PROGRAMS ${CMAKE_CURRENT_BINARY_DIR}/kafel-session DESTINATION ${CMAKE_INSTALL_BINDIR})
 # SDDM i GDM czytają sesje także z /usr/local/share/wayland-sessions
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/kafel.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/wayland-sessions)
+install(FILES data/kafel-portals.conf DESTINATION ${CMAKE_INSTALL_DATADIR}/xdg-desktop-portal)

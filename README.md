@@ -15,7 +15,8 @@ Jeden proces: C++ (Qt 6) + QML, oparty o **Qt Wayland Compositor**.
 | `src/launcher.*` | uruchamianie programów jako klientów Wayland, gniazdo `kafel-N`, zasilanie |
 | `src/startlayout.*` | zapis układu ekranu Start i ustawień w `~/.config/kafel/start.json` |
 | `src/sysinfo.*` | dane dla żywych kafelków (pamięć, czas pracy, CPU) |
-| `src/keyfilter.*` | globalne skróty (Super, Super+litera, Alt+F4) przed przekazaniem do aplikacji |
+| `src/keyfilter.*` | globalne skróty (Super, Super+litera, Alt+Tab, Alt+F4) przed przekazaniem do aplikacji |
+| `src/dmabuf/*` | wtyczka `kafel-dmabuf`: bufory GPU aplikacji przez `zwp_linux_dmabuf_v1` v4 (import EGLImage bez kopiowania) |
 | `qml/Main.qml` | kompozytor: wyjście, xdg-shell, xdg-decoration (dekoracje po stronie serwera) |
 | `qml/ShellWindow.qml` | warstwy powłoki, zarządzanie oknami i fokusem, skróty |
 | `qml/WindowChrome.qml` | ramka okna: pasek tytułu, przyciski, przesuwanie, zmiana rozmiaru, maksymalizacja |
@@ -33,10 +34,12 @@ Jeden proces: C++ (Qt 6) + QML, oparty o **Qt Wayland Compositor**.
 
 ```bash
 # Fedora:
-sudo dnf install qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtwayland-devel cmake gcc-c++ cage
+sudo dnf install qt6-qtbase-devel qt6-qtbase-private-devel qt6-qtdeclarative-devel qt6-qtwayland-devel \
+                 libdrm-devel wayland-protocols-devel cmake gcc-c++ cage
 # Debian/IzzyOS:
 sudo apt install qt6-base-dev qt6-declarative-dev qt6-wayland-dev qml6-module-qtwayland-compositor \
-                 qml6-module-qtquick-shapes cmake g++ cage
+                 qt6-wayland-private-dev qt6-base-private-dev qt6-declarative-private-dev qt6-wayland-dev-tools \
+                 libdrm-dev libegl-dev wayland-protocols qml6-module-qtquick-shapes cmake g++ cage
 
 scripts/build-host.sh        # -> build-host/kafel
 scripts/run-cage-window.sh   # próba generalna: cała sesja w oknie, bez wylogowania
@@ -56,6 +59,10 @@ Jak działa sesja (`data/kafel-session.in`):
   klientów przez `linux-dmabuf`.
 - Po starcie: zmienne sesji trafiają do D-Bus/systemd, uruchamia się agent polkit
   i wpisy XDG Autostart (pomijane te z `OnlyShowIn` innych środowisk).
+- `kafel-portals.conf`: portale XDG (okna plików itp.) z KDE, zapasowo z GTK.
+- Wydajność (Fedora, GPU AMD, cage): start Kafla ~0,8 s, okno Konsole ~0,55 s od uruchomienia,
+  ekran Start ~4% CPU (animacje żywych kafelków), pulpit bezczynny 0%. Gdy Start zasłania
+  pulpit, tapeta, okna i pasek zadań nie są rysowane.
 
 ### Rozwój (kontener)
 
@@ -108,10 +115,12 @@ Ograniczenia:
 - Sesja przetestowana na hoście (Fedora 44, Qt 6.11, GPU AMD) w cage headless: ekran Start,
   Konsole i aplikacje Qt działają. Jeszcze nie uruchamiana przez menedżer logowania na ekranie.
   Tryb zapasowy eglfs nie ma integracji z logind.
-- **Akceleracja GPU aplikacji**: kompozytor Qt importuje bufory GPU klientów tylko przez
-  `wl_drm` (EGL_WL_bind_wayland_display), którego nie ma już Mesa ≥ 26, a Fedora nie dostarcza
-  wtyczki linux-dmabuf. Sam Kafel renderuje na GPU, ale aplikacje OpenGL/Qt Quick rysują
-  programowo (llvmpipe). Rozwiązanie: własna implementacja `zwp_linux_dmabuf_v1` v4 w Kaflu.
+- **Akceleracja GPU aplikacji** wymaga wtyczki `kafel-dmabuf` (budowana, gdy jest prywatne API
+  Qt Wayland Compositor – na Fedorze pakiet `qt6-qtbase-private-devel`). Bez niej na Mesie ≥ 26
+  aplikacje OpenGL/Qt Quick/GTK4 rysują programowo (llvmpipe): ok. 66% CPU zamiast kilku procent
+  dla prostej animacji. Wtyczka działa, gdy Kafel jest klientem Wayland (sesja w cage); obsługuje
+  formaty RGB z modyfikatorami (także kompresję DCC na AMD), bez formatów YUV (wideo przez GPU).
+  `KAFEL_NO_DMABUF=1` wyłącza ją.
 - XDG Autostart uruchamia wszystkie wpisy bez `OnlyShowIn` innych środowisk (zgodnie ze
   specyfikacją), bez warunków KDE/GNOME (`X-KDE-autostart-condition` itp.).
   Przy wylogowaniu Kafel wysyła SIGTERM do procesów, które sam uruchomił.
@@ -119,7 +128,7 @@ Ograniczenia:
 
 ## Pomysły na dalsze kroki
 
-1. `zwp_linux_dmabuf_v1` v4 (akceleracja GPU aplikacji na nowych Mesach).
+1. Formaty YUV w `kafel-dmabuf` (sprzętowe dekodowanie wideo bez kopiowania).
 2. Własny backend DRM/libinput z logind (bez pośrednictwa cage).
 3. Ekran blokady i logowania w tym samym stylu.
 4. Panel „Ustawienia komputera” (pełnoekranowa aplikacja ustawień).

@@ -8,15 +8,12 @@ Item {
     property string size
     property bool running: true
     property int page: 0
-    property date now: new Date()
+    readonly property date now: minuteClock.now
     readonly property bool compact: size === "small"
 
     clip: true
 
-    Timer {
-        interval: 1000; running: live.running; repeat: true
-        onTriggered: live.now = new Date()
-    }
+    MinuteClock { id: minuteClock; active: live.running }
     Timer {
         // losowe opóźnienie, żeby kafelki nie zmieniały się jednocześnie
         interval: 5000 + Math.random() * 4000

@@ -7,6 +7,9 @@ import Kafel.Core
 WaylandCompositor {
     id: compositor
     socketName: Launcher.socketName
+    // Nie podpowiadamy klientom Qt własnej integracji (nie mają wtyczki „kafel-dmabuf”) –
+    // używają standardowego wayland-egl z Mesy, który sam korzysta z linux-dmabuf.
+    useHardwareIntegrationExtension: false
 
     defaultSeat.keymap.layout: Launcher.keyboardLayout
 

@@ -17,6 +17,11 @@
 #include <wayland-client-core.h>
 #include <unistd.h>
 
+#ifdef KAFEL_HAVE_DMABUF
+#include <QtPlugin>
+Q_IMPORT_PLUGIN(KafelDmabufPlugin)
+#endif
+
 #include "appmodel.h"
 #include "iconprovider.h"
 #include "keyfilter.h"
@@ -52,6 +57,13 @@ int main(int argc, char *argv[])
     qputenv("QT_WAYLAND_DISABLE_WINDOWDECORATION", "1");
 
     QGuiApplication app(argc, argv);
+
+#ifdef KAFEL_HAVE_DMABUF
+    // Bufory GPU klientów: najpierw kafel-dmabuf (linux-dmabuf v4), zapasowo wayland-egl (wl_drm).
+    // Zmienną czyta kompozytor przy tworzeniu (po QGuiApplication) – nie wpływa na Kafla jako klienta.
+    if (!qEnvironmentVariableIsSet("QT_WAYLAND_HARDWARE_INTEGRATION") && !qEnvironmentVariableIsSet("KAFEL_NO_DMABUF"))
+        qputenv("QT_WAYLAND_HARDWARE_INTEGRATION", "kafel-dmabuf;wayland-egl");
+#endif
     QGuiApplication::setApplicationName(QStringLiteral("kafel"));
     QGuiApplication::setApplicationVersion(QStringLiteral(KAFEL_VERSION));
     QGuiApplication::setFont(QFont(QStringLiteral("Noto Sans"), 10));

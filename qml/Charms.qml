@@ -136,8 +136,8 @@ Item {
         opacity: charms.opened ? 1 : 0
         visible: opacity > 0
         Behavior on opacity { NumberAnimation { duration: 150 } }
-        property date now: new Date()
-        Timer { interval: 1000; running: clockBox.visible; repeat: true; triggeredOnStart: true; onTriggered: clockBox.now = new Date() }
+        readonly property date now: charmsClock.now
+        MinuteClock { id: charmsClock; active: clockBox.visible }
         Row {
             id: clockRow
             x: 25
