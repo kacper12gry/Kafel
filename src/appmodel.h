@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QAbstractListModel>
+#include <QHash>
 #include <QStringList>
 #include <QVariantMap>
 
@@ -41,6 +42,8 @@ public:
     // Ikona dla app_id okna Wayland (dopasowanie po id, StartupWMClass, Exec)
     Q_INVOKABLE QString iconForAppId(const QString &appId) const;
     Q_INVOKABLE QString nameForAppId(const QString &appId) const;
+    // Kolor tła kafelka wyliczony z dominującego koloru ikony ("" dla ikon szarych/brakujących)
+    Q_INVOKABLE QString iconColor(const QString &iconName) const;
 
     const AppEntry *find(const QString &id) const;
 
@@ -52,4 +55,5 @@ private:
     static QVariantMap toMap(const AppEntry &e);
 
     QList<AppEntry> m_apps;
+    mutable QHash<QString, QString> m_iconColors;
 };

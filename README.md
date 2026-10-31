@@ -20,7 +20,7 @@ Jeden proces: C++ (Qt 6) + QML, oparty o **Qt Wayland Compositor**.
 | `qml/ShellWindow.qml` | warstwy powłoki, zarządzanie oknami i fokusem, skróty |
 | `qml/WindowChrome.qml` | ramka okna: pasek tytułu, przyciski, przesuwanie, zmiana rozmiaru, maksymalizacja |
 | `qml/StartScreen.qml` | ekran Start: grupy kafelków, przeciąganie, zaznaczanie, wyszukiwanie |
-| `qml/Tile.qml`, `qml/LiveTile.qml` | kafelki (4 rozmiary) i żywe kafelki (zegar, kalendarz, system) |
+| `qml/Tile.qml`, `qml/LiveTile.qml` | kafelki (4 rozmiary, kolor z ikony, przechylenie przy kliknięciu) i żywe kafelki |
 | `qml/AllApps.qml` | widok „Aplikacje” (alfabetycznie) + wyniki wyszukiwania |
 | `qml/AppBar.qml` | dolny pasek poleceń zaznaczonego kafelka |
 | `qml/Charms.qml`, `qml/SidePane.qml` | pasek boczny z prawej krawędzi i panele (Ustawienia, Urządzenia, Udostępnij) |
@@ -63,6 +63,7 @@ Jak działa sesja (`data/kafel-session.in`):
 scripts/build.sh                       # kompilacja w kontenerze „debian” -> build/kafel
 scripts/run-nested.sh                  # Kafel w oknie (przez distrobox)
 scripts/test-headless.sh OUT < kroki   # test bez ekranu (Xvfb) ze zrzutami ekranu
+scripts/snapshot-host.sh OUT.png [s]   # zrzut sesji na hoście (cage headless, GPU, prawdziwe aplikacje)
 ```
 
 `KAFEL_GRAB=/ścieżka.png:sekundy` – Kafel zapisze zrzut swojego okna po podanym czasie
@@ -75,8 +76,11 @@ scripts/test-headless.sh OUT < kroki   # test bez ekranu (Xvfb) ze zrzutami ekra
 | Ekran Start | klawisz **Super**, przycisk na pasku zadań, lewy dolny róg |
 | Wyszukiwanie | zacznij pisać na ekranie Start, **Super+Q/S**, ikona lupy |
 | Wszystkie aplikacje | strzałka w lewym dolnym rogu ekranu Start |
-| Opcje kafelka | prawy przycisk (lub przytrzymanie) → pasek poleceń: odepnij, rozmiar, nowa grupa |
-| Przenoszenie kafelka | przeciągnij (także do innej grupy lub za ostatnią – nowa grupa) |
+| Opcje kafelka | prawy przycisk (lub przytrzymanie, klawisz Menu) → pasek poleceń: odepnij, rozmiar, nowa grupa |
+| Przenoszenie kafelka | przeciągnij – pozostałe kafelki rozsuwają się na żywo; za ostatnią grupą = nowa grupa; przy krawędzi ekran sam się przewija |
+| Klawiatura na ekranie Start | strzałki – fokus na kafelkach, Enter – uruchom |
+| Widok grup (zoom semantyczny) | Ctrl+kółko, Ctrl+−/+, przycisk „−” w prawym dolnym rogu; klik w grupę wraca do niej |
+| Sortowanie aplikacji | w widoku „Aplikacje”: według nazwy albo kategorii |
 | Nazwa grupy | kliknij nagłówek grupy i wpisz nową |
 | Przypięcie aplikacji | prawy przycisk na aplikacji w widoku „Aplikacje” |
 | Pasek boczny | prawy górny/dolny róg, potem ruch wzdłuż krawędzi; **Super+C** |
@@ -108,7 +112,6 @@ Ograniczenia:
   specyfikacją), bez warunków KDE/GNOME (`X-KDE-autostart-condition` itp.).
   Przy wylogowaniu Kafel wysyła SIGTERM do procesów, które sam uruchomił.
 - Jeden monitor, brak ekranu blokady, powiadomień, zasobnika systemowego, schowka między aplikacjami.
-- Przeciąganie kafelków: precyzja miejsca wstawienia w grupie do dopracowania.
 
 ## Pomysły na dalsze kroki
 

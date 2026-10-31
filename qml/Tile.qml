@@ -18,16 +18,40 @@ Item {
     readonly property string label: isLive ? ({ clock: "Zegar", calendar: "Kalendarz", system: "Ten komputer" })[liveKind] || ""
                                            : (app.name || tileData.id)
     readonly property var dims: L.SIZES[tileData.size] || L.SIZES.medium
+    readonly property color tileColor: (!isLive && Apps.iconColor(app.icon || "")) || KTheme.tileColor(tileData.id)
     readonly property bool selected: start.selection && start.selection.g === groupIndex && start.selection.t === tileIndex
+    readonly property bool focused: start.kbFocus !== null && start.kbFocus.g === groupIndex && start.kbFocus.t === tileIndex
     readonly property bool dragging: mouse.drag.active
+
+    // miejsce w siatce grupy (z podglądem przeciągania); kafelek płynnie do niego dojeżdża
+    property real slotX
+    property real slotY
+    x: slotX
+    y: slotY
+    Behavior on x { enabled: !tile.dragging && tile.start.dragInfo !== null; NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+    Behavior on y { enabled: !tile.dragging && tile.start.dragInfo !== null; NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
 
     width: KTheme.span(dims.w)
     height: KTheme.span(dims.h)
     z: dragging ? 1000 : 0
 
+    // przechylenie w stronę miejsca kliknięcia
+    property real tiltX: 0
+    property real tiltY: 0
+    readonly property bool tilted: mouse.pressed && !dragging
+
     // animacja wejścia (kafelki „wjeżdżają” od prawej, kolumnami)
     opacity: 1
-    transform: Translate { id: shift }
+    transform: [
+        Translate { id: shift },
+        Rotation {
+            origin.x: tile.width / 2
+            origin.y: tile.height / 2
+            axis { x: -tile.tiltY; y: tile.tiltX; z: 0 }
+            angle: tile.tilted && (tile.tiltX !== 0 || tile.tiltY !== 0) ? (tile.dims.w >= 4 ? 4 : 8) : 0
+            Behavior on angle { NumberAnimation { duration: 90 } }
+        }
+    ]
     function playEnter() {
         enterAnim.stop()
         tile.opacity = 0
@@ -46,8 +70,9 @@ Item {
     Rectangle {
         id: face
         anchors.fill: parent
-        color: KTheme.tileColor(tile.tileData.id)
-        scale: mouse.pressed && !tile.dragging ? 0.96 : 1
+        color: tile.tileColor
+        scale: tile.dragging ? 1.05 : tile.tilted ? 0.97 : 1
+        opacity: tile.dragging ? 0.85 : 1
         Behavior on scale { NumberAnimation { duration: 90 } }
 
         // delikatny gradient dla głębi
@@ -98,7 +123,7 @@ Item {
             color: "transparent"
             border.width: tile.selected ? 3 : 2
             border.color: tile.selected ? "white" : Qt.rgba(1, 1, 1, 0.35)
-            visible: tile.selected || mouse.containsMouse
+            visible: tile.selected || (mouse.containsMouse && !tile.start.dragInfo)
         }
         // znacznik zaznaczenia (trójkąt w rogu)
         Canvas {
@@ -117,13 +142,33 @@ Item {
         }
     }
 
+    // fokus klawiatury
+    Rectangle {
+        anchors.fill: parent
+        anchors.margins: -4
+        visible: tile.focused
+        color: "transparent"
+        border.color: "white"
+        border.width: 2
+    }
+
     MouseArea {
         id: mouse
         anchors.fill: parent
         hoverEnabled: true
+        preventStealing: true
+        enabled: !tile.start.zoomedOut
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         drag.target: tile
         drag.threshold: 12
+        drag.onActiveChanged: if (drag.active) tile.start.beginDrag(tile, tile.groupIndex, tile.tileIndex)
+        onPressed: (ev) => {
+            // -1..1 względem środka; blisko środka – bez przechylenia (samo wciśnięcie)
+            var dx = (ev.x - width / 2) / (width / 2), dy = (ev.y - height / 2) / (height / 2)
+            tile.tiltX = Math.abs(dx) > 0.25 ? dx : 0
+            tile.tiltY = Math.abs(dy) > 0.25 ? dy : 0
+        }
+        onPositionChanged: if (drag.active) tile.start.updateDrag()
         onClicked: (ev) => {
             if (ev.button === Qt.RightButton || tile.start.selection)
                 tile.start.toggleSelection(tile.groupIndex, tile.tileIndex)
@@ -131,13 +176,6 @@ Item {
                 tile.start.activateTile(tile.tileData)
         }
         onPressAndHold: tile.start.toggleSelection(tile.groupIndex, tile.tileIndex)
-        onReleased: {
-            if (drag.active || tile.x !== tile.homeX || tile.y !== tile.homeY) {
-                var p = tile.mapToItem(tile.start.tilesRoot, tile.width / 2, tile.height / 2)
-                tile.start.dropTile(tile.groupIndex, tile.tileIndex, p)
-            }
-        }
+        onReleased: if (tile.start.dragItem === tile) tile.start.endDrag()
     }
-    property real homeX
-    property real homeY
 }

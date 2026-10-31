@@ -3,7 +3,10 @@
 #include <QCollator>
 #include <QDir>
 #include <QFile>
+#include <QColor>
 #include <QFileInfo>
+#include <QIcon>
+#include <QImage>
 #include <QLocale>
 #include <QSet>
 #include <QStandardPaths>
@@ -222,4 +225,55 @@ QString AppModel::nameForAppId(const QString &appId) const
 {
     const AppEntry *e = matchAppId(appId);
     return e ? e->name : appId;
+}
+
+QString AppModel::iconColor(const QString &iconName) const
+{
+    if (iconName.isEmpty())
+        return {};
+    auto it = m_iconColors.constFind(iconName);
+    if (it != m_iconColors.constEnd())
+        return *it;
+
+    QIcon icon = QFileInfo(iconName).isAbsolute() ? QIcon(iconName) : QIcon::fromTheme(iconName);
+    QString result;
+    if (!icon.isNull()) {
+        const QImage img = icon.pixmap(QSize(32, 32)).toImage().convertToFormat(QImage::Format_ARGB32);
+        // Histogram odcieni (36 przedziałów) ważony nasyceniem i krycia – wybieramy najsilniejszy odcień.
+        double weight[36] = {};
+        double sumS[36] = {}, sumV[36] = {};
+        double total = 0;
+        for (int y = 0; y < img.height(); ++y) {
+            const QRgb *line = reinterpret_cast<const QRgb *>(img.constScanLine(y));
+            for (int x = 0; x < img.width(); ++x) {
+                const QColor c = QColor::fromRgba(line[x]);
+                const double a = c.alphaF();
+                if (a < 0.5)
+                    continue;
+                total += a;
+                const double sat = c.hsvSaturationF(), val = c.valueF();
+                if (sat < 0.25 || val < 0.2 || c.hsvHue() < 0)
+                    continue;
+                const int bin = c.hsvHue() / 10;
+                const double w = a * sat * (0.5 + val);
+                weight[bin] += w;
+                sumS[bin] += sat * w;
+                sumV[bin] += val * w;
+            }
+        }
+        int best = 0;
+        double bestW = 0;
+        for (int i = 0; i < 36; ++i) {
+            const double w = weight[i] + 0.5 * (weight[(i + 35) % 36] + weight[(i + 1) % 36]);
+            if (w > bestW) { bestW = w; best = i; }
+        }
+        // ikona musi być wyraźnie kolorowa, inaczej zostawiamy paletę
+        if (total > 0 && weight[best] / total > 0.08) {
+            const double sat = qBound(0.6, sumS[best] / weight[best] * 1.1, 0.88);
+            const double val = qBound(0.48, sumV[best] / weight[best] * 0.8, 0.70);
+            result = QColor::fromHsvF((best * 10 + 5) / 360.0, sat, val).name();
+        }
+    }
+    m_iconColors.insert(iconName, result);
+    return result;
 }

@@ -6,6 +6,21 @@ Rectangle {
     id: view
     property var start
     property string query: ""
+    property string sortMode: "name"     // name | category
+
+    // główne kategorie freedesktop -> nazwy grup
+    function categoryOf(app) {
+        var map = [
+            ["AudioVideo", "Multimedia"], ["Audio", "Multimedia"], ["Video", "Multimedia"],
+            ["Development", "Programowanie"], ["Education", "Edukacja"], ["Game", "Gry"],
+            ["Graphics", "Grafika"], ["Network", "Internet"], ["Office", "Biuro"],
+            ["Science", "Nauka"], ["Settings", "Ustawienia"], ["System", "System"], ["Utility", "Akcesoria"]
+        ]
+        for (var i = 0; i < map.length; ++i)
+            if (app.categories.indexOf(map[i][0]) >= 0)
+                return map[i][1]
+        return "Inne"
+    }
 
     color: Qt.darker(KTheme.accent, 1.18)
 
@@ -16,18 +31,38 @@ Rectangle {
         searchInput.cursorPosition = searchInput.text.length
     }
 
-    // model z nagłówkami liter
+    // model z nagłówkami (litery albo kategorie)
     readonly property var entries: {
         var apps = Apps.list(query)
         var out = []
+        if (query !== "") {
+            for (var k = 0; k < apps.length; ++k)
+                out.push({ header: false, app: apps[k] })
+            return out
+        }
+        if (sortMode === "category") {
+            var groups = {}
+            for (var i = 0; i < apps.length; ++i) {
+                var c = categoryOf(apps[i])
+                if (!groups[c]) groups[c] = []
+                groups[c].push(apps[i])
+            }
+            var names = Object.keys(groups).sort((a, b) => a === "Inne" ? 1 : b === "Inne" ? -1 : a.localeCompare(b))
+            for (var n = 0; n < names.length; ++n) {
+                out.push({ header: true, letter: names[n] })
+                for (var j = 0; j < groups[names[n]].length; ++j)
+                    out.push({ header: false, app: groups[names[n]][j] })
+            }
+            return out
+        }
         var last = ""
-        for (var i = 0; i < apps.length; ++i) {
-            var letter = apps[i].letter
-            if (query === "" && letter !== last) {
+        for (var a = 0; a < apps.length; ++a) {
+            var letter = apps[a].letter
+            if (letter !== last) {
                 out.push({ header: true, letter: letter })
                 last = letter
             }
-            out.push({ header: false, app: apps[i] })
+            out.push({ header: false, app: apps[a] })
         }
         return out
     }
@@ -39,11 +74,57 @@ Rectangle {
         text: view.query ? "Wyniki" : "Aplikacje"
         color: "white"; font.family: KTheme.font; font.weight: Font.Light; font.pixelSize: 42
     }
-    Text {
-        x: 330; y: 66
+    // wybór sortowania
+    Item {
+        id: sortSelector
+        x: 330; y: 62
+        width: sortText.implicitWidth + 24
+        height: 28
         visible: !view.query
-        text: "według nazwy"
-        color: Qt.rgba(1, 1, 1, 0.75); font.family: KTheme.font; font.pixelSize: 16
+        Rectangle { anchors.fill: parent; color: sortArea.containsMouse ? Qt.rgba(1, 1, 1, 0.12) : "transparent" }
+        Text {
+            id: sortText
+            x: 4
+            anchors.verticalCenter: parent.verticalCenter
+            text: (view.sortMode === "name" ? "według nazwy" : "według kategorii") + "  ▾"
+            color: Qt.rgba(1, 1, 1, 0.85); font.family: KTheme.font; font.pixelSize: 16
+        }
+        MouseArea { id: sortArea; anchors.fill: parent; hoverEnabled: true; onClicked: sortMenu.visible = !sortMenu.visible }
+    }
+    Rectangle {
+        id: sortMenu
+        visible: false
+        z: 20
+        x: sortSelector.x
+        y: sortSelector.y + sortSelector.height + 4
+        width: 200
+        height: sortCol.height + 8
+        color: "#f2f2f2"
+        border.color: "#bbbbbb"
+        Column {
+            id: sortCol
+            y: 4
+            width: parent.width
+            Repeater {
+                model: [["name", "według nazwy"], ["category", "według kategorii"]]
+                Rectangle {
+                    required property var modelData
+                    width: sortCol.width; height: 32
+                    color: sma.containsMouse ? "#dddddd" : "transparent"
+                    Text {
+                        x: 14; anchors.verticalCenter: parent.verticalCenter
+                        text: (view.sortMode === parent.modelData[0] ? "✓  " : "    ") + parent.modelData[1]
+                        font.family: KTheme.font; font.pixelSize: 14; color: "#111"
+                    }
+                    MouseArea {
+                        id: sma
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onClicked: { view.sortMode = parent.modelData[0]; sortMenu.visible = false; grid.contentX = -grid.leftMargin }
+                    }
+                }
+            }
+        }
     }
 
     // pole wyszukiwania
@@ -121,7 +202,8 @@ Rectangle {
                 visible: entry.modelData.header
                 anchors.verticalCenter: parent.verticalCenter
                 text: entry.modelData.header ? entry.modelData.letter : ""
-                color: "white"; font.family: KTheme.font; font.pixelSize: 26; font.weight: Font.Light
+                color: "white"; font.family: KTheme.font; font.weight: Font.Light
+                font.pixelSize: text.length > 2 ? 22 : 26
             }
 
             Rectangle {
@@ -135,7 +217,8 @@ Rectangle {
                     x: 2
                     anchors.verticalCenter: parent.verticalCenter
                     width: 40; height: 40
-                    color: entry.modelData.header ? "transparent" : KTheme.tileColor(entry.modelData.app.appId)
+                    color: entry.modelData.header ? "transparent"
+                         : (Apps.iconColor(entry.modelData.app.icon || "") || KTheme.tileColor(entry.modelData.app.appId))
                     Image {
                         anchors.centerIn: parent
                         width: 30; height: 30
