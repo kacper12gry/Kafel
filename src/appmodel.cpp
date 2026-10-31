@@ -1,0 +1,225 @@
+#include "appmodel.h"
+
+#include <QCollator>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QLocale>
+#include <QSet>
+#include <QStandardPaths>
+#include <QTextStream>
+
+namespace {
+
+QStringList applicationDirs()
+{
+    QStringList dirs;
+    QString home = qEnvironmentVariable("XDG_DATA_HOME", QDir::homePath() + "/.local/share");
+    dirs << home + "/applications";
+    QString sys = qEnvironmentVariable("XDG_DATA_DIRS", "/usr/local/share:/usr/share");
+    for (const QString &d : sys.split(':', Qt::SkipEmptyParts))
+        dirs << d + "/applications";
+    return dirs;
+}
+
+// Minimalny parser sekcji [Desktop Entry] z obsługą kluczy lokalizowanych (Name[pl]).
+bool parseDesktopFile(const QString &path, const QString &id, AppEntry &out)
+{
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
+        return false;
+
+    const QString lang = QLocale::system().name();          // pl_PL
+    const QString shortLang = lang.section('_', 0, 0);      // pl
+    QHash<QString, QString> kv;
+    bool inEntry = false;
+    QTextStream ts(&f);
+    while (!ts.atEnd()) {
+        const QString line = ts.readLine().trimmed();
+        if (line.isEmpty() || line.startsWith('#'))
+            continue;
+        if (line.startsWith('[')) {
+            inEntry = (line == QLatin1String("[Desktop Entry]"));
+            continue;
+        }
+        if (!inEntry)
+            continue;
+        const int eq = line.indexOf('=');
+        if (eq <= 0)
+            continue;
+        kv.insert(line.left(eq).trimmed(), line.mid(eq + 1).trimmed());
+    }
+
+    auto localized = [&](const QString &key) {
+        for (const QString &k : { key + '[' + lang + ']', key + '[' + shortLang + ']', key })
+            if (kv.contains(k))
+                return kv.value(k);
+        return QString();
+    };
+    auto isTrue = [&](const QString &key) { return kv.value(key).compare("true", Qt::CaseInsensitive) == 0; };
+
+    if (kv.value("Type") != QLatin1String("Application") || isTrue("NoDisplay") || isTrue("Hidden"))
+        return false;
+    if (kv.contains("OnlyShowIn") && !kv.value("OnlyShowIn").split(';').contains("Kafel"))
+        return false;
+    if (kv.value("NotShowIn").split(';').contains("Kafel"))
+        return false;
+    if (kv.contains("TryExec")) {
+        const QString t = kv.value("TryExec");
+        if (QFileInfo(t).isAbsolute() ? !QFileInfo(t).isExecutable()
+                                      : QStandardPaths::findExecutable(t).isEmpty())
+            return false;
+    }
+    if (kv.value("Exec").isEmpty())
+        return false;
+
+    out.id = id;
+    out.name = localized("Name");
+    out.genericName = localized("GenericName");
+    out.comment = localized("Comment");
+    out.icon = kv.value("Icon");
+    out.exec = kv.value("Exec");
+    out.wmClass = kv.value("StartupWMClass");
+    out.categories = kv.value("Categories").split(';', Qt::SkipEmptyParts);
+    out.terminal = isTrue("Terminal");
+    return !out.name.isEmpty();
+}
+
+} // namespace
+
+AppModel::AppModel(QObject *parent)
+    : QAbstractListModel(parent)
+{
+    refresh();
+}
+
+void AppModel::refresh()
+{
+    beginResetModel();
+    m_apps.clear();
+    QSet<QString> seen;
+    for (const QString &dir : applicationDirs()) {
+        QDir d(dir);
+        if (!d.exists())
+            continue;
+        // pliki w podkatalogach mają id z '-' zamiast '/' (spec. desktop-entry)
+        const auto files = d.entryInfoList({ "*.desktop" }, QDir::Files);
+        for (const QFileInfo &fi : files) {
+            const QString id = fi.completeBaseName();
+            if (seen.contains(id))
+                continue;
+            seen.insert(id); // pierwszy znaleziony (np. w ~/.local) przesłania kolejne
+            AppEntry e;
+            if (parseDesktopFile(fi.absoluteFilePath(), id, e))
+                m_apps.append(e);
+        }
+    }
+    QCollator coll(QLocale::system());
+    coll.setCaseSensitivity(Qt::CaseInsensitive);
+    std::sort(m_apps.begin(), m_apps.end(),
+              [&](const AppEntry &a, const AppEntry &b) { return coll.compare(a.name, b.name) < 0; });
+    endResetModel();
+    emit countChanged();
+}
+
+int AppModel::rowCount(const QModelIndex &parent) const
+{
+    return parent.isValid() ? 0 : m_apps.size();
+}
+
+QVariant AppModel::data(const QModelIndex &index, int role) const
+{
+    if (!index.isValid() || index.row() >= m_apps.size())
+        return {};
+    const AppEntry &e = m_apps.at(index.row());
+    switch (role) {
+    case IdRole: return e.id;
+    case NameRole: return e.name;
+    case GenericNameRole: return e.genericName;
+    case CommentRole: return e.comment;
+    case IconRole: return e.icon;
+    case CategoriesRole: return e.categories;
+    case LetterRole: return e.name.left(1).toUpper();
+    }
+    return {};
+}
+
+QHash<int, QByteArray> AppModel::roleNames() const
+{
+    return { { IdRole, "appId" }, { NameRole, "name" }, { GenericNameRole, "genericName" },
+             { CommentRole, "comment" }, { IconRole, "icon" }, { CategoriesRole, "categories" },
+             { LetterRole, "letter" } };
+}
+
+const AppEntry *AppModel::find(const QString &id) const
+{
+    for (const AppEntry &e : m_apps)
+        if (e.id == id)
+            return &e;
+    return nullptr;
+}
+
+QVariantMap AppModel::toMap(const AppEntry &e)
+{
+    return { { "appId", e.id }, { "name", e.name }, { "genericName", e.genericName },
+             { "comment", e.comment }, { "icon", e.icon }, { "categories", e.categories },
+             { "letter", e.name.left(1).toUpper() } };
+}
+
+QVariantMap AppModel::get(const QString &id) const
+{
+    const AppEntry *e = find(id);
+    return e ? toMap(*e) : QVariantMap();
+}
+
+bool AppModel::contains(const QString &id) const
+{
+    return find(id) != nullptr;
+}
+
+QVariantList AppModel::list(const QString &query) const
+{
+    QVariantList out;
+    const QString q = query.trimmed();
+    for (const AppEntry &e : m_apps) {
+        if (!q.isEmpty() && !e.name.contains(q, Qt::CaseInsensitive)
+            && !e.genericName.contains(q, Qt::CaseInsensitive)
+            && !e.comment.contains(q, Qt::CaseInsensitive)
+            && !e.id.contains(q, Qt::CaseInsensitive))
+            continue;
+        out << toMap(e);
+    }
+    return out;
+}
+
+const AppEntry *AppModel::matchAppId(const QString &appId) const
+{
+    if (appId.isEmpty())
+        return nullptr;
+    for (const AppEntry &e : m_apps)
+        if (e.id.compare(appId, Qt::CaseInsensitive) == 0)
+            return &e;
+    for (const AppEntry &e : m_apps)
+        if (!e.wmClass.isEmpty() && e.wmClass.compare(appId, Qt::CaseInsensitive) == 0)
+            return &e;
+    for (const AppEntry &e : m_apps) {
+        if (e.id.section('.', -1).compare(appId, Qt::CaseInsensitive) == 0)
+            return &e;
+        const QString bin = QFileInfo(e.exec.section(' ', 0, 0)).fileName();
+        if (bin.compare(appId, Qt::CaseInsensitive) == 0)
+            return &e;
+    }
+    return nullptr;
+}
+
+QString AppModel::iconForAppId(const QString &appId) const
+{
+    const AppEntry *e = matchAppId(appId);
+    return e ? e->icon : QString();
+}
+
+QString AppModel::nameForAppId(const QString &appId) const
+{
+    const AppEntry *e = matchAppId(appId);
+    return e ? e->name : appId;
+}

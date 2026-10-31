@@ -1,0 +1,39 @@
+#!/bin/bash
+# Test bez ekranu: Xvfb + Kafel w kontenerze, kroki z pliku/stdin, zrzuty ekranu do katalogu.
+# Użycie: scripts/test-headless.sh <katalog-wyników> < kroki
+#   kroki (po jednym w linii):  sleep N | shot NAZWA | key KLAWISZ | type TEKST | click/rclick/dclick X Y
+#                               move X Y | drag X1 Y1 X2 Y2 | run POLECENIE (klient Wayland)
+set -euo pipefail
+cd "$(dirname "$(readlink -f "$0")")/.."
+OUT="$(readlink -f "$1")"; mkdir -p "$OUT"
+STEPS="$(cat)"
+docker exec -i -u "$(id -u)" -e LANG=C.UTF-8 -w "$PWD" "${CONTAINER:-debian}" bash -s "$OUT" "$STEPS" <<'INNER'
+OUT=$1; STEPS=$2
+export DISPLAY=:87 XDG_RUNTIME_DIR=$(mktemp -d) HOME=$(mktemp -d) LIBGL_ALWAYS_SOFTWARE=1 \
+       QT_QPA_PLATFORM=xcb XKB_DEFAULT_LAYOUT=pl LANG=pl_PL.UTF-8 LC_ALL=C.UTF-8
+chmod 700 "$XDG_RUNTIME_DIR"
+Xvfb :87 -screen 0 1366x768x24 -nolisten tcp >/dev/null 2>&1 & XPID=$!
+sleep 1
+./build/kafel >"$OUT/kafel.log" 2>&1 & KPID=$!
+sleep 3
+SOCK=$(ls "$XDG_RUNTIME_DIR" | grep -m1 '^kafel-[0-9]*$' || true)
+while IFS= read -r line; do
+  set -- $line
+  case "${1:-}" in
+    sleep) sleep "$2" ;;
+    shot) import -window root "$OUT/$2.png" ;;
+    key) xdotool key "$2" ;;
+    type) shift; xdotool type --delay 60 "$*" ;;
+    move) xdotool mousemove "$2" "$3" ;;
+    click) xdotool mousemove "$2" "$3" click 1 ;;
+    rclick) xdotool mousemove "$2" "$3" click 3 ;;
+    dclick) xdotool mousemove "$2" "$3" click --repeat 2 --delay 80 1 ;;
+    drag) xdotool mousemove "$2" "$3" mousedown 1; sleep 0.2
+          for i in 1 2 3 4 5 6 7 8; do xdotool mousemove $(( $2 + ($4-$2)*i/8 )) $(( $3 + ($5-$3)*i/8 )); sleep 0.05; done
+          xdotool mouseup 1 ;;
+    run) shift; WAYLAND_DISPLAY=$SOCK QT_QPA_PLATFORM=wayland setsid "$@" >>"$OUT/clients.log" 2>&1 & ;;
+  esac
+done <<< "$STEPS"
+kill $KPID $XPID 2>/dev/null; wait 2>/dev/null
+echo "socket=$SOCK"; cat "$OUT/kafel.log" | grep -v "^$" | head -40
+INNER

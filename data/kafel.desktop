@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Kafel
+Comment=Środowisko z kafelkowym ekranem Start
+Exec=kafel-session
+TryExec=kafel
+DesktopNames=Kafel

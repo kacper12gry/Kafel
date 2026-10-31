@@ -1,0 +1,33 @@
+import QtQuick
+import QtWayland.Compositor
+import QtWayland.Compositor.XdgShell
+import Kafel.Core
+
+// Kompozytor Wayland: protokoły + jedno wyjście, którego oknem jest powłoka.
+WaylandCompositor {
+    id: compositor
+    socketName: Launcher.socketName
+
+    defaultSeat.keymap.layout: Launcher.keyboardLayout
+
+    WaylandOutput {
+        id: output
+        sizeFollowsWindow: true
+        // obszar dla zmaksymalizowanych okien (bez paska zadań)
+        availableGeometry: Qt.rect(0, 0, shell.workArea.width, shell.workArea.height)
+        window: ShellWindow {
+            id: shell
+            compositor: compositor
+            output: output
+        }
+    }
+
+    XdgShell {
+        onToplevelCreated: (toplevel, xdgSurface) => shell.addWindow(toplevel, xdgSurface)
+    }
+
+    // Prosimy klientów o dekoracje rysowane po stronie serwera (pasek tytułu w stylu powłoki).
+    XdgDecorationManagerV1 {
+        preferredMode: XdgToplevel.ServerSideDecoration
+    }
+}
