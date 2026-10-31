@@ -7,6 +7,8 @@
 #include <QGuiApplication>
 #include <QProcess>
 #include <QRegularExpression>
+#include <QSet>
+#include <QFileInfo>
 #include <QStandardPaths>
 
 Launcher::Launcher(AppModel *apps, QObject *parent)
@@ -43,10 +45,97 @@ QString Launcher::keyboardLayout() const
     return QStringLiteral("us");
 }
 
+bool Launcher::session() const
+{
+    // ustawiane przez kafel-session: Kafel jest głównym środowiskiem (np. w cage na sprzęcie)
+    return qEnvironmentVariableIntValue("KAFEL_SESSION") == 1;
+}
+
 bool Launcher::nested() const
 {
+    if (session())
+        return false;
     const QString p = QGuiApplication::platformName();
     return p == QLatin1String("xcb") || p == QLatin1String("wayland");
+}
+
+void Launcher::startSession()
+{
+    if (!session())
+        return;
+
+    // Usługi uruchamiane przez D-Bus/systemd (portale, aplikacje aktywowane) mają trafić do Kafla.
+    const QStringList vars = {
+        QStringLiteral("WAYLAND_DISPLAY=") + m_socketName,
+        QStringLiteral("XDG_CURRENT_DESKTOP=Kafel"),
+        QStringLiteral("XDG_SESSION_DESKTOP=kafel"),
+        QStringLiteral("XDG_SESSION_TYPE=wayland"),
+        QStringLiteral("QT_QPA_PLATFORM=wayland"),
+    };
+    if (!QStandardPaths::findExecutable("dbus-update-activation-environment").isEmpty())
+        QProcess::startDetached("dbus-update-activation-environment", QStringList{ "--systemd" } + vars);
+
+    // Agent polkit (okna z prośbą o hasło administratora)
+    for (const char *agent : { "/usr/libexec/kf6/polkit-kde-authentication-agent-1",
+                               "/usr/lib/x86_64-linux-gnu/libexec/polkit-kde-authentication-agent-1",
+                               "/usr/libexec/polkit-gnome-authentication-agent-1",
+                               "/usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1",
+                               "/usr/libexec/lxqt-policykit-agent", "/usr/bin/lxqt-policykit-agent" }) {
+        if (QFile::exists(agent)) {
+            start(QString::fromLatin1(agent), {});
+            break;
+        }
+    }
+
+    runAutostart();
+}
+
+// XDG Autostart: ~/.config/autostart nadpisuje /etc/xdg/autostart. Pomijamy wpisy tylko dla innych środowisk.
+void Launcher::runAutostart()
+{
+    QStringList dirs { qEnvironmentVariable("XDG_CONFIG_HOME", QDir::homePath() + "/.config") + "/autostart" };
+    for (const QString &d : qEnvironmentVariable("XDG_CONFIG_DIRS", "/etc/xdg").split(':', Qt::SkipEmptyParts))
+        dirs << d + "/autostart";
+
+    QSet<QString> seen;
+    for (const QString &dir : dirs) {
+        const auto files = QDir(dir).entryInfoList({ "*.desktop" }, QDir::Files);
+        for (const QFileInfo &fi : files) {
+            if (seen.contains(fi.fileName()))
+                continue;
+            seen.insert(fi.fileName());
+
+            QFile f(fi.absoluteFilePath());
+            if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
+                continue;
+            QHash<QString, QString> kv;
+            bool inEntry = false;
+            for (const QByteArray &raw : f.readAll().split('\n')) {
+                const QString line = QString::fromUtf8(raw).trimmed();
+                if (line.startsWith('['))
+                    inEntry = (line == QLatin1String("[Desktop Entry]"));
+                else if (inEntry && line.contains('='))
+                    kv.insert(line.section('=', 0, 0).trimmed(), line.section('=', 1).trimmed());
+            }
+            auto isTrue = [&](const char *k) { return kv.value(k).compare("true", Qt::CaseInsensitive) == 0; };
+            if (isTrue("Hidden") || kv.value("X-GNOME-Autostart-enabled") == QLatin1String("false"))
+                continue;
+            if (kv.contains("OnlyShowIn") && !kv.value("OnlyShowIn").split(';').contains("Kafel"))
+                continue;
+            if (kv.value("NotShowIn").split(';').contains("Kafel"))
+                continue;
+            if (kv.contains("TryExec") && QStandardPaths::findExecutable(kv.value("TryExec")).isEmpty()
+                && !QFileInfo(kv.value("TryExec")).isExecutable())
+                continue;
+            static const QRegularExpression fieldCodes(QStringLiteral("%[fFuUdDnNickvm]"));
+            QString cmd = kv.value("Exec");
+            cmd.replace(fieldCodes, QString());
+            if (!cmd.trimmed().isEmpty()) {
+                qInfo("kafel: autostart %s", qPrintable(fi.fileName()));
+                run(cmd.simplified());
+            }
+        }
+    }
 }
 
 bool Launcher::start(const QString &program, const QStringList &args)
@@ -119,8 +208,8 @@ void Launcher::power(const QString &action)
         QCoreApplication::quit();
         return;
     }
-    if (nested()) {
-        // W trybie zagnieżdżonym nie wyłączamy komputera gospodarza.
+    if (nested() || qEnvironmentVariableIntValue("KAFEL_SAFE_POWER") == 1) {
+        // W trybie zagnieżdżonym / próbnym nie wyłączamy komputera gospodarza.
         qInfo("kafel: (tryb zagnieżdżony) pominięto akcję zasilania: %s", qPrintable(action));
         QCoreApplication::quit();
         return;

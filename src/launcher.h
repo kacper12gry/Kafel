@@ -11,6 +11,7 @@ class Launcher : public QObject
     Q_PROPERTY(QString socketName READ socketName CONSTANT)
     Q_PROPERTY(QString keyboardLayout READ keyboardLayout CONSTANT)
     Q_PROPERTY(bool nested READ nested CONSTANT)
+    Q_PROPERTY(bool session READ session CONSTANT)
 
 public:
     explicit Launcher(AppModel *apps, QObject *parent = nullptr);
@@ -18,6 +19,10 @@ public:
     QString socketName() const { return m_socketName; }
     QString keyboardLayout() const;
     bool nested() const;
+    bool session() const;
+
+    // Tryb sesji: eksport zmiennych do D-Bus/systemd, agent polkit, autostart XDG.
+    Q_INVOKABLE void startSession();
 
     Q_INVOKABLE bool launch(const QString &desktopId);
     Q_INVOKABLE bool run(const QString &commandLine);
@@ -25,6 +30,7 @@ public:
     Q_INVOKABLE void power(const QString &action);
 
 private:
+    void runAutostart();
     bool start(const QString &program, const QStringList &args);
     static QString pickSocketName();
 

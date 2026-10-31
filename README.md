@@ -29,21 +29,41 @@ Jeden proces: C++ (Qt 6) + QML, oparty o **Qt Wayland Compositor**.
 
 ## Budowanie i uruchamianie
 
-Kompilacja odbywa się w kontenerze `debian` (Qt 6.8, Debian 13):
+### Sesja na prawdziwym sprzęcie (host)
 
 ```bash
-scripts/build.sh                 # -> build/kafel
-scripts/run-nested.sh            # Kafel w oknie, w bieżącej sesji (przez distrobox)
-scripts/test-headless.sh OUT < kroki   # test bez ekranu (Xvfb) ze zrzutami ekranu
+# Fedora:
+sudo dnf install qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtwayland-devel cmake gcc-c++ cage
+# Debian/IzzyOS:
+sudo apt install qt6-base-dev qt6-declarative-dev qt6-wayland-dev qml6-module-qtwayland-compositor \
+                 qml6-module-qtquick-shapes cmake g++ cage
+
+scripts/build-host.sh        # -> build-host/kafel
+scripts/run-cage-window.sh   # próba generalna: cała sesja w oknie, bez wylogowania
+scripts/install.sh           # /usr/local + sesja „Kafel” w SDDM/GDM
+scripts/uninstall.sh
 ```
 
-Zależności (Debian): `qt6-base-dev qt6-declarative-dev qt6-wayland-dev qt6-wayland
-qml6-module-qtwayland-compositor qml6-module-qtquick qml6-module-qtquick-shapes
-qml6-module-qtquick-controls qml6-module-qtqml-workerscript cmake g++ breeze-icon-theme fonts-noto-core`.
+Potem: wyloguj się i wybierz sesję **Kafel** albo uruchom `kafel-session` z konsoli tekstowej
+(Ctrl+Alt+F3). Wyjście: Ustawienia → Wyloguj. Log: `~/.local/state/kafel/session.log`.
 
-Sesja na prawdziwym sprzęcie: `cmake --install build` instaluje `kafel`, `kafel-session`
-i wpis `wayland-sessions/kafel.desktop` – Kafel pojawi się w menedżerze logowania (SDDM/GDM).
-W tym trybie działa na DRM/KMS przez `eglfs_kms`.
+Jak działa sesja (`data/kafel-session.in`):
+- Kafel działa jako pełnoekranowy klient kompozytora kioskowego **cage** (wlroots). cage przez
+  logind przejmuje GPU i urządzenia wejścia, więc nie trzeba należeć do grupy `input`;
+  obsługuje też przełączanie konsol i wiele GPU. Kafel zarządza oknami aplikacji.
+- Bez cage: zapasowo Qt `eglfs_kms` (wymaga grup `video` i `input`).
+- Układ klawiatury z `/etc/default/keyboard` lub `localectl`, motyw kursora, bufory GPU
+  klientów przez `linux-dmabuf`.
+- Po starcie: zmienne sesji trafiają do D-Bus/systemd, uruchamia się agent polkit
+  i wpisy XDG Autostart (pomijane te z `OnlyShowIn` innych środowisk).
+
+### Rozwój (kontener)
+
+```bash
+scripts/build.sh                       # kompilacja w kontenerze „debian” -> build/kafel
+scripts/run-nested.sh                  # Kafel w oknie (przez distrobox)
+scripts/test-headless.sh OUT < kroki   # test bez ekranu (Xvfb) ze zrzutami ekranu
+```
 
 ## Obsługa
 
@@ -74,14 +94,14 @@ Ograniczenia:
   klientów odmawia działania (np. terminal **foot**, **weston-terminal**). Aplikacje Qt/KDE
   działają (np. Konsole jako terminal).
 - Brak **XWayland** – działają tylko aplikacje natywne Wayland.
-- Brak integracji z **logind** w trybie KMS – użytkownik potrzebuje dostępu do `/dev/dri`
-  i `/dev/input` (grupy `video`, `input`). Nie testowane jeszcze na prawdziwym sprzęcie.
+- Sesja przetestowana w cage (Xvfb oraz headless na GPU AMD z OpenGL), ale jeszcze nie przez
+  menedżer logowania na fizycznym ekranie. Tryb zapasowy eglfs nie ma integracji z logind.
 - Jeden monitor, brak ekranu blokady, powiadomień, zasobnika systemowego, schowka między aplikacjami.
 - Przeciąganie kafelków: precyzja miejsca wstawienia w grupie do dopracowania.
 
 ## Pomysły na dalsze kroki
 
-1. Sesja na sprzęcie (KMS) i obsługa logind/seatd.
+1. Własny backend DRM/libinput z logind (bez pośrednictwa cage).
 2. Ekran blokady i logowania w tym samym stylu.
 3. Panel „Ustawienia komputera” (pełnoekranowa aplikacja ustawień).
 4. Przyciąganie okien do krawędzi (pół ekranu) i pełnoekranowe aplikacje „kafelkowe”.

@@ -47,6 +47,12 @@ target_compile_definitions(kafel PRIVATE KAFEL_VERSION="${PROJECT_VERSION}")
 target_link_libraries(kafel PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::WaylandCompositor)
 
 include(GNUInstallDirs)
+set(KAFEL_BIN "${CMAKE_INSTALL_FULL_BINDIR}/kafel")
+set(KAFEL_SESSION_BIN "${CMAKE_INSTALL_FULL_BINDIR}/kafel-session")
+configure_file(data/kafel-session.in kafel-session @ONLY)
+configure_file(data/kafel.desktop.in kafel.desktop @ONLY)
+
 install(TARGETS kafel RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-install(PROGRAMS data/kafel-session DESTINATION ${CMAKE_INSTALL_BINDIR})
-install(FILES data/kafel.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/wayland-sessions)
+install(PROGRAMS ${CMAKE_CURRENT_BINARY_DIR}/kafel-session DESTINATION ${CMAKE_INSTALL_BINDIR})
+# SDDM i GDM czytają sesje także z /usr/local/share/wayland-sessions
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/kafel.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/wayland-sessions)

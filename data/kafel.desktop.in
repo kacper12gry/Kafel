@@ -2,6 +2,6 @@
 Type=Application
 Name=Kafel
 Comment=Środowisko z kafelkowym ekranem Start
-Exec=kafel-session
-TryExec=kafel
+Exec=@KAFEL_SESSION_BIN@
+TryExec=@KAFEL_BIN@
 DesktopNames=Kafel

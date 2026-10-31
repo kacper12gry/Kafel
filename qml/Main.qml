@@ -22,6 +22,9 @@ WaylandCompositor {
         }
     }
 
+    // gniazdo istnieje po utworzeniu kompozytora – dopiero wtedy uruchamiamy programy sesji
+    Component.onCompleted: Launcher.startSession()
+
     XdgShell {
         onToplevelCreated: (toplevel, xdgSurface) => shell.addWindow(toplevel, xdgSurface)
     }

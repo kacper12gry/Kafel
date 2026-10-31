@@ -1,0 +1,63 @@
+#!/bin/sh
+# Sesja Kafel na sprzęcie – uruchamiana przez menedżer logowania (SDDM/GDM).
+#
+# Kafel działa jako pełnoekranowy klient kompozytora kioskowego „cage” (wlroots).
+# cage przez logind przejmuje GPU i urządzenia wejścia (bez grupy „input”),
+# obsługuje przełączanie konsol (Ctrl+Alt+F*) i wiele GPU. Kafel zarządza oknami aplikacji.
+# Bez cage: zapasowo Qt eglfs/KMS (wymaga członkostwa w grupach video i input).
+
+# Bez magistrali D-Bus (rzadkie) – uruchom się ponownie wewnątrz dbus-run-session.
+if [ -z "$DBUS_SESSION_BUS_ADDRESS" ] && command -v dbus-run-session >/dev/null; then
+    exec dbus-run-session -- "$0" "$@"
+fi
+
+KAFEL_BIN="@KAFEL_BIN@"
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/kafel"
+mkdir -p "$STATE"
+[ -f "$STATE/session.log" ] && mv -f "$STATE/session.log" "$STATE/session.log.old"
+exec >"$STATE/session.log" 2>&1
+echo "kafel-session: start $(date)"
+
+export KAFEL_SESSION=1
+export XDG_SESSION_TYPE=wayland
+export XDG_CURRENT_DESKTOP=Kafel
+export XDG_SESSION_DESKTOP=kafel
+export QT_WAYLAND_DISABLE_WINDOWDECORATION=1
+export MOZ_ENABLE_WAYLAND=1
+# Bufory GPU klientów przez linux-dmabuf (nowsze Mesy nie mają EGL_WL_bind_wayland_display)
+export QT_WAYLAND_HARDWARE_INTEGRATION="${QT_WAYLAND_HARDWARE_INTEGRATION:-linux-dmabuf-unstable-v1}"
+
+# Układ klawiatury: Debian (/etc/default/keyboard) albo systemd-localed (Fedora i inne)
+if [ -z "$XKB_DEFAULT_LAYOUT" ]; then
+    if [ -r /etc/default/keyboard ]; then
+        . /etc/default/keyboard
+        XKB_DEFAULT_LAYOUT="$XKBLAYOUT"; XKB_DEFAULT_VARIANT="$XKBVARIANT"
+    elif command -v localectl >/dev/null; then
+        XKB_DEFAULT_LAYOUT=$(localectl status | sed -n 's/.*X11 Layout: *//p')
+        XKB_DEFAULT_VARIANT=$(localectl status | sed -n 's/.*X11 Variant: *//p')
+    fi
+    XKB_DEFAULT_LAYOUT="${XKB_DEFAULT_LAYOUT%%,*}"
+    XKB_DEFAULT_VARIANT="${XKB_DEFAULT_VARIANT%%,*}"
+    export XKB_DEFAULT_LAYOUT XKB_DEFAULT_VARIANT
+fi
+echo "kafel-session: klawiatura ${XKB_DEFAULT_LAYOUT:-?} ${XKB_DEFAULT_VARIANT}"
+
+# Motyw kursora (cage i aplikacje)
+if [ -z "$XCURSOR_THEME" ]; then
+    for t in breeze_cursors Adwaita; do
+        if [ -d "/usr/share/icons/$t/cursors" ]; then export XCURSOR_THEME=$t; break; fi
+    done
+fi
+
+if command -v cage >/dev/null; then
+    echo "kafel-session: tryb cage"
+    # -s: przełączanie konsol, -d: bez dekoracji po stronie klienta
+    QT_QPA_PLATFORM=wayland exec cage -s -d -- "$KAFEL_BIN" "$@"
+fi
+
+echo "kafel-session: brak cage – tryb eglfs/KMS (wymaga grup video i input)"
+export QT_QPA_PLATFORM=eglfs
+export QT_QPA_EGLFS_INTEGRATION=eglfs_kms
+export QT_QPA_EGLFS_ALWAYS_SET_MODE=1
+export QT_QPA_EGLFS_HIDECURSOR=0
+exec "$KAFEL_BIN" "$@"
