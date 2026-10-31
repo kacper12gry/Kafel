@@ -25,14 +25,73 @@ Item {
     readonly property int border: decorated && !maximized ? KTheme.borderWidth : 0
     readonly property int titleHeight: decorated ? KTheme.titleBarHeight : 0
 
-    // geometria sprzed maksymalizacji
+    // geometria sprzed maksymalizacji / przyciągnięcia (pozycja ramki, rozmiar treści)
     property rect restoreGeometry: Qt.rect(0, 0, 0, 0)
+    // przyciągnięcie: "" | left | right | tl | tr | bl | br
+    property string snap: ""
+    property bool interactiveMove: false
+    property bool placed: false
 
     visible: !minimized
     width: surfaceItem.width + 2 * border
     height: surfaceItem.height + titleHeight + border
 
     function takeFocus() { surfaceItem.takeFocus() }
+
+    // rozmiar ramki <-> rozmiar treści klienta
+    function contentSize(w, h) { return Qt.size(Math.max(1, w - 2 * border), Math.max(1, h - titleHeight - border)) }
+    function rememberGeometry() {
+        if (!snap && !maximized)
+            restoreGeometry = Qt.rect(x, y, surfaceItem.width, surfaceItem.height)
+    }
+    // Przyciągnięcie do połowy/ćwiartki obszaru roboczego albo maksymalizacja ("max").
+    function snapTo(zone) {
+        if (zone === "max") {
+            if (!maximized) toggleMaximize()
+            return
+        }
+        rememberGeometry()
+        var a = shell.workArea
+        var hw = Math.round(a.width / 2), hh = Math.round(a.height / 2)
+        var r = zone === "left" ? Qt.rect(0, 0, hw, a.height)
+              : zone === "right" ? Qt.rect(a.width - hw, 0, hw, a.height)
+              : zone === "tl" ? Qt.rect(0, 0, hw, hh)
+              : zone === "tr" ? Qt.rect(a.width - hw, 0, hw, hh)
+              : zone === "bl" ? Qt.rect(0, a.height - hh, hw, hh)
+              : Qt.rect(a.width - hw, a.height - hh, hw, hh)
+        snap = zone
+        snapPosition = Qt.point(r.x, r.y)
+        toplevel.sendUnmaximized(contentSize(r.width, r.height))
+        x = r.x
+        y = r.y
+    }
+    property point snapPosition
+    // Powrót do rozmiaru sprzed przyciągnięcia/maksymalizacji (pozycję ustawia wywołujący albo restoreGeometry).
+    function restoreSize() {
+        snap = ""
+        toplevel.sendUnmaximized(Qt.size(restoreGeometry.width, restoreGeometry.height))
+    }
+    function restore() {
+        if (maximized) { toggleMaximize(); return }
+        if (snap) {
+            restoreSize()
+            x = restoreGeometry.x
+            y = restoreGeometry.y
+        }
+    }
+    // pierwsze ułożenie okna: środek obszaru roboczego, kolejne okna kaskadowo
+    onWidthChanged: placeInitially()
+    function placeInitially() {
+        if (!placed && surfaceItem.width > 1 && surfaceItem.height > 1 && !maximized && !fullscreen) {
+            placed = true
+            var n = shell.windows.indexOf(chrome)
+            var off = (Math.max(0, n) % 6) * 26
+            // wiązania width/height ramki mogą być jeszcze nieprzeliczone – liczymy z rozmiaru powierzchni
+            var fw = surfaceItem.width + 2 * border, fh = surfaceItem.height + titleHeight + border
+            x = Math.max(0, Math.round((shell.workArea.width - fw) / 2) + off - 65)
+            y = Math.max(0, Math.round((shell.workArea.height - fh) / 2) + off - 65)
+        }
+    }
     function close() { toplevel.sendClose() }
 
     // Pozycję przy (de)maksymalizacji i pełnym ekranie ustawia ShellSurfaceItem (moveItem)
@@ -41,7 +100,8 @@ Item {
         if (maximized) {
             toplevel.sendUnmaximized(Qt.size(restoreGeometry.width, restoreGeometry.height))
         } else {
-            restoreGeometry = Qt.rect(x, y, surfaceItem.width, surfaceItem.height)
+            rememberGeometry()
+            snap = ""
             toplevel.sendMaximized(Qt.size(shell.workArea.width, shell.workArea.height - (decorated ? KTheme.titleBarHeight : 0)))
         }
     }
@@ -53,7 +113,11 @@ Item {
         }
         // ShellSurfaceItem po demaksymalizacji ustawia własną (zerową) pozycję – przywracamy naszą
         function onMaximizedChanged() {
-            if (!chrome.toplevel.maximized && chrome.restoreGeometry.width > 0)
+            if (chrome.toplevel.maximized || chrome.interactiveMove)
+                return
+            if (chrome.snap)        // z maksymalizacji prosto do przyciągnięcia
+                Qt.callLater(() => { chrome.x = chrome.snapPosition.x; chrome.y = chrome.snapPosition.y })
+            else if (chrome.restoreGeometry.width > 0)
                 Qt.callLater(() => { chrome.x = chrome.restoreGeometry.x; chrome.y = chrome.restoreGeometry.y })
         }
         function onFullscreenChanged() {
@@ -101,12 +165,51 @@ Item {
                 visible: chrome.icon !== ""
             }
 
+            // Przesuwanie z przyciąganiem do krawędzi; przyciągnięte/zmaksymalizowane okno „odkleja się”.
             MouseArea {
+                id: moveArea
                 anchors.fill: parent
-                drag.target: chrome.maximized ? null : chrome
-                drag.threshold: 2
                 acceptedButtons: Qt.LeftButton | Qt.MiddleButton
-                onPressed: chrome.shell.activate(chrome)
+                property point pressScene
+                property point pressPos
+                property bool moving: false
+                onPressed: (mouse) => {
+                    chrome.shell.activate(chrome)
+                    pressScene = mapToItem(chrome.parent, mouse.x, mouse.y)
+                    pressPos = Qt.point(chrome.x, chrome.y)
+                    moving = false
+                }
+                onPositionChanged: (mouse) => {
+                    if (!(mouse.buttons & Qt.LeftButton))
+                        return
+                    var p = mapToItem(chrome.parent, mouse.x, mouse.y)
+                    if (!moving) {
+                        if (Math.abs(p.x - pressScene.x) + Math.abs(p.y - pressScene.y) < 6)
+                            return
+                        moving = true
+                        chrome.interactiveMove = true
+                        if (chrome.maximized || chrome.snap) {
+                            // okno wraca do poprzedniego rozmiaru, kursor zostaje w tym samym miejscu paska
+                            var ratio = mouse.x / width
+                            var newW = chrome.restoreGeometry.width + 2 * KTheme.borderWidth
+                            if (chrome.maximized) chrome.toggleMaximize(); else chrome.restoreSize()
+                            pressPos = Qt.point(p.x - ratio * newW, Math.max(0, p.y - KTheme.titleBarHeight / 2))
+                            pressScene = p
+                        }
+                    }
+                    chrome.x = pressPos.x + p.x - pressScene.x
+                    chrome.y = Math.max(0, pressPos.y + p.y - pressScene.y)
+                    chrome.shell.showSnapPreview(chrome.shell.snapZoneAt(p))
+                }
+                onReleased: (mouse) => {
+                    if (!moving)
+                        return
+                    var zone = chrome.shell.snapZoneAt(mapToItem(chrome.parent, mouse.x, mouse.y))
+                    chrome.shell.showSnapPreview("")
+                    moving = false
+                    chrome.interactiveMove = false
+                    if (zone) chrome.snapTo(zone)
+                }
                 onDoubleClicked: chrome.toggleMaximize()
                 onClicked: (mouse) => { if (mouse.button === Qt.MiddleButton) chrome.shell.minimize(chrome) }
             }
@@ -182,30 +285,59 @@ Item {
         }
     }
 
-    // Uchwyty zmiany rozmiaru (prawa krawędź, dolna, róg) – tylko dla okien z naszą dekoracją.
+    // Uchwyty zmiany rozmiaru (8 kierunków) – tylko dla okien z naszą dekoracją.
+    // Przy lewej/górnej krawędzi przeciwległy brzeg zostaje w miejscu (poprawiane po odpowiedzi klienta).
+    property int resizeEdges: 0          // 1 lewo, 2 prawo, 4 góra, 8 dół
+    property real anchorRight
+    property real anchorBottom
+    onHeightChanged: {
+        placeInitially()
+        if (resizeEdges & 4) y = anchorBottom - height
+    }
+    Connections {
+        target: chrome
+        function onWidthChanged() { if (chrome.resizeEdges & 1) chrome.x = chrome.anchorRight - chrome.width }
+    }
+
     component ResizeHandle: MouseArea {
-        property bool horizontal
-        property bool vertical
+        property int edges
         property real startW
         property real startH
         property point startPos
         enabled: chrome.decorated && !chrome.maximized
-        cursorShape: horizontal && vertical ? Qt.SizeFDiagCursor : horizontal ? Qt.SizeHorCursor : Qt.SizeVerCursor
+        hoverEnabled: true
+        cursorShape: (edges === 5 || edges === 10) ? Qt.SizeFDiagCursor
+                   : (edges === 6 || edges === 9) ? Qt.SizeBDiagCursor
+                   : (edges & 3) ? Qt.SizeHorCursor : Qt.SizeVerCursor
         onPressed: (mouse) => {
             startW = surfaceItem.width
             startH = surfaceItem.height
             startPos = mapToItem(chrome.parent, mouse.x, mouse.y)
+            chrome.anchorRight = chrome.x + chrome.width
+            chrome.anchorBottom = chrome.y + chrome.height
+            chrome.resizeEdges = edges
+            chrome.snap = ""
             chrome.shell.activate(chrome)
         }
         onPositionChanged: (mouse) => {
+            if (!pressed) return
             var p = mapToItem(chrome.parent, mouse.x, mouse.y)
-            var w = horizontal ? Math.max(160, startW + p.x - startPos.x) : startW
-            var h = vertical ? Math.max(100, startH + p.y - startPos.y) : startH
-            chrome.toplevel.sendResizing(Qt.size(w, h))
+            var dx = p.x - startPos.x, dy = p.y - startPos.y
+            var w = startW + ((edges & 2) ? dx : (edges & 1) ? -dx : 0)
+            var h = startH + ((edges & 8) ? dy : (edges & 4) ? -dy : 0)
+            chrome.toplevel.sendResizing(Qt.size(Math.max(160, w), Math.max(80, h)))
         }
-        onReleased: chrome.toplevel.sendUnmaximized(Qt.size(surfaceItem.width, surfaceItem.height))
+        onReleased: {
+            chrome.toplevel.sendUnmaximized(Qt.size(surfaceItem.width, surfaceItem.height))
+            Qt.callLater(() => chrome.resizeEdges = 0)
+        }
     }
-    ResizeHandle { horizontal: true; x: parent.width - 4; y: chrome.titleHeight; width: 8; height: parent.height - chrome.titleHeight - 8 }
-    ResizeHandle { vertical: true; x: 0; y: parent.height - 4; width: parent.width - 8; height: 8 }
-    ResizeHandle { horizontal: true; vertical: true; x: parent.width - 8; y: parent.height - 8; width: 12; height: 12 }
+    ResizeHandle { edges: 1;  x: -4; y: 8; width: 8; height: parent.height - 16 }
+    ResizeHandle { edges: 2;  x: parent.width - 4; y: 8; width: 8; height: parent.height - 16 }
+    ResizeHandle { edges: 4;  x: 8; y: -4; width: parent.width - 16; height: 6 }
+    ResizeHandle { edges: 8;  x: 8; y: parent.height - 4; width: parent.width - 16; height: 8 }
+    ResizeHandle { edges: 5;  x: -6; y: -6; width: 14; height: 14 }
+    ResizeHandle { edges: 6;  x: parent.width - 8; y: -6; width: 14; height: 14 }
+    ResizeHandle { edges: 9;  x: -6; y: parent.height - 8; width: 14; height: 14 }
+    ResizeHandle { edges: 10; x: parent.width - 8; y: parent.height - 8; width: 14; height: 14 }
 }

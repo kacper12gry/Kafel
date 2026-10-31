@@ -87,6 +87,10 @@ scripts/snapshot-host.sh OUT.png [s]   # zrzut sesji na hoście (cage headless, 
 | Ustawienia | pasek boczny → Ustawienia, **Super+I** (kolor akcentu, tło Start, zasilanie) |
 | Pulpit | **Super+D**, wąski pasek w prawym rogu paska zadań |
 | Poprzednia aplikacja | lewy górny róg, **Super+Tab** |
+| Przełączanie okien | **Alt+Tab** / **Alt+Shift+Tab** (miniatury na żywo), Esc anuluje |
+| Przyciąganie okien | przeciągnij pasek tytułu do boku (połowa), narożnika (ćwiartka) lub górnej krawędzi (maksymalizacja); przeciągnięcie przyciągniętego okna przywraca jego rozmiar |
+| Przyciąganie z klawiatury | **Super+←/→** połowy, **Super+↑** maksymalizacja / górne ćwiartki, **Super+↓** przywróć / dolne ćwiartki / minimalizuj |
+| Zmiana rozmiaru | dowolna krawędź lub narożnik okna |
 | Zamknij okno | **Alt+F4**, środkowy przycisk na pasku zadań |
 
 ## Stan i ograniczenia (v0.1)

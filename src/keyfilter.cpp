@@ -26,6 +26,17 @@ bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
                 return true; // Super+X nie trafia do aplikacji
             }
         }
+        if ((ke->key() == Qt::Key_Tab || ke->key() == Qt::Key_Backtab) && (ke->modifiers() & Qt::AltModifier)) {
+            m_altSwitching = true;
+            const bool back = ke->key() == Qt::Key_Backtab || (ke->modifiers() & Qt::ShiftModifier);
+            emit shortcut(back ? QStringLiteral("AltShiftTab") : QStringLiteral("AltTab"));
+            return true;
+        }
+        if (m_altSwitching && ke->key() == Qt::Key_Escape) {
+            m_altSwitching = false;
+            emit shortcut(QStringLiteral("AltEscape"));
+            return true;
+        }
         if (ke->key() == Qt::Key_F4 && (ke->modifiers() & Qt::AltModifier)) {
             emit shortcut(QStringLiteral("Alt+F4"));
             return true;
@@ -35,6 +46,11 @@ bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
 
     if (event->type() == QEvent::KeyRelease) {
         auto *ke = static_cast<QKeyEvent *>(event);
+        if (m_altSwitching && ke->key() == Qt::Key_Alt && !ke->isAutoRepeat()) {
+            m_altSwitching = false;
+            emit shortcut(QStringLiteral("AltRelease"));
+            return true;
+        }
         if ((ke->key() == Qt::Key_Meta || ke->key() == Qt::Key_Super_L || ke->key() == Qt::Key_Super_R)
             && !ke->isAutoRepeat()) {
             const bool tapped = m_superDown && !m_superUsed;

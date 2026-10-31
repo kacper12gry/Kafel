@@ -6,6 +6,7 @@
 //  - samo naciśnięcie i puszczenie Super  -> superTapped()
 //  - Super + litera                        -> shortcut("D"), shortcut("C") ...
 //  - Alt + F4                              -> shortcut("Alt+F4")
+//  - Alt + Tab / Alt + Shift + Tab         -> shortcut("AltTab" / "AltShiftTab"), puszczenie Alt -> "AltRelease"
 class KeyFilter : public QObject
 {
     Q_OBJECT
@@ -22,4 +23,5 @@ protected:
 private:
     bool m_superDown = false;
     bool m_superUsed = false;
+    bool m_altSwitching = false;
 };

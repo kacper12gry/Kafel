@@ -3,7 +3,7 @@
 # Użycie: scripts/test-headless.sh <katalog-wyników> < kroki
 #   kroki (po jednym w linii):  sleep N | shot NAZWA | key KLAWISZ | type TEKST | click/rclick/dclick X Y
 #                               move X Y | drag X1 Y1 X2 Y2 | down X Y | glide X1 Y1 X2 Y2 | up
-#                               ctrlwheel 4|5 | run POLECENIE (klient Wayland)
+#                               ctrlwheel 4|5 | keydown/keyup KLAWISZ | run POLECENIE (klient Wayland)
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
 OUT="$(readlink -f "$1")"; mkdir -p "$OUT"
@@ -28,6 +28,8 @@ while IFS= read -r line; do
     move) xdotool mousemove "$2" "$3" ;;
     down) xdotool mousemove "$2" "$3" mousedown 1 ;;
     up) xdotool mouseup 1 ;;
+    keydown) xdotool keydown "$2" ;;
+    keyup) xdotool keyup "$2" ;;
     glide) for i in 1 2 3 4 5 6 7 8 9 10; do   # płynny ruch z wciśniętym przyciskiem: glide X1 Y1 X2 Y2
              xdotool mousemove $(( $2 + ($4-$2)*i/10 )) $(( $3 + ($5-$3)*i/10 )); sleep 0.04; done ;;
     ctrlwheel) xdotool keydown ctrl click "$2" keyup ctrl ;;   # 4 = w górę, 5 = w dół

@@ -106,6 +106,80 @@ Window {
     function openSearch() {
         startScreen.openSearch()
     }
+    // --- przyciąganie okien ---
+    // Strefa pod kursorem (współrzędne obszaru roboczego): krawędzie boczne = połowy,
+    // narożniki = ćwiartki, górna krawędź = maksymalizacja.
+    function snapZoneAt(p) {
+        var a = workArea, edge = 3, corner = 80
+        if (p.x <= edge)
+            return p.y < corner ? "tl" : p.y > a.height - corner ? "bl" : "left"
+        if (p.x >= a.width - 1 - edge)
+            return p.y < corner ? "tr" : p.y > a.height - corner ? "br" : "right"
+        if (p.y <= edge)
+            return p.x < corner ? "tl" : p.x > a.width - corner ? "tr" : "max"
+        return ""
+    }
+    function zoneRect(zone) {
+        var a = workArea, hw = a.width / 2, hh = a.height / 2
+        switch (zone) {
+        case "left": return Qt.rect(0, 0, hw, a.height)
+        case "right": return Qt.rect(hw, 0, hw, a.height)
+        case "tl": return Qt.rect(0, 0, hw, hh)
+        case "tr": return Qt.rect(hw, 0, hw, hh)
+        case "bl": return Qt.rect(0, hh, hw, hh)
+        case "br": return Qt.rect(hw, hh, hw, hh)
+        case "max": return Qt.rect(0, 0, a.width, a.height)
+        }
+        return Qt.rect(0, 0, 0, 0)
+    }
+    property string snapPreviewZone: ""
+    function showSnapPreview(zone) {
+        if (zone === snapPreviewZone) return
+        if (zone) snapPreview.rect = zoneRect(zone)
+        snapPreviewZone = zone
+    }
+    // Super + strzałki
+    function snapActive(dir) {
+        var w = activeWindow
+        if (!w || w.minimized || startOpen) return
+        var s = w.maximized ? "max" : w.snap
+        if (dir === "Left")
+            s === "right" ? w.restore() : s === "tr" ? w.snapTo("tl") : s === "br" ? w.snapTo("bl") : w.snapTo("left")
+        else if (dir === "Right")
+            s === "left" ? w.restore() : s === "tl" ? w.snapTo("tr") : s === "bl" ? w.snapTo("br") : w.snapTo("right")
+        else if (dir === "Up")
+            s === "left" ? w.snapTo("tl") : s === "right" ? w.snapTo("tr") : s === "bl" ? w.snapTo("left")
+                         : s === "br" ? w.snapTo("right") : w.snapTo("max")
+        else if (dir === "Down")
+            s === "max" ? w.restore() : s === "left" ? w.snapTo("bl") : s === "right" ? w.snapTo("br")
+                        : s === "tl" ? w.snapTo("left") : s === "tr" ? w.snapTo("right") : minimize(w)
+    }
+
+    // --- Alt+Tab ---
+    property var switcherList: []
+    property int switcherIndex: 0
+    function switcherStep(delta) {
+        if (!switcher.visible) {
+            var recent = focusHistory.slice().reverse()
+            var rest = windows.filter(w => recent.indexOf(w) < 0)
+            switcherList = recent.concat(rest)
+            if (!switcherList.length) return
+            switcherIndex = 0
+            switcher.visible = true
+        }
+        var n = switcherList.length
+        switcherIndex = ((switcherIndex + delta) % n + n) % n
+    }
+    function switcherFinish(apply) {
+        if (!switcher.visible) return
+        switcher.visible = false
+        if (apply && switcherList[switcherIndex]) {
+            startOpen = false
+            activate(switcherList[switcherIndex])
+        }
+        switcherList = []
+    }
+
     function launch(id) {
         startOpen = false
         Launcher.launch(id)
@@ -122,6 +196,11 @@ Window {
             case "Q": case "S": shell.openSearch(); break
             case "I": charms.openPane("settings"); break
             case "Tab": shell.switchToPrevious(); break
+            case "Left": case "Right": case "Up": case "Down": shell.snapActive(name); break
+            case "AltTab": shell.switcherStep(1); break
+            case "AltShiftTab": shell.switcherStep(-1); break
+            case "AltRelease": shell.switcherFinish(true); break
+            case "AltEscape": shell.switcherFinish(false); break
             case "Alt+F4": if (shell.activeWindow && !shell.startOpen) shell.activeWindow.close(); break
             }
         }
@@ -152,6 +231,25 @@ Window {
                 y: shell.workArea.y
                 width: shell.workArea.width
                 height: shell.workArea.height
+
+                // podgląd przyciągnięcia
+                Rectangle {
+                    id: snapPreview
+                    property rect rect
+                    z: 99999
+                    x: rect.x + 8; y: rect.y + 8
+                    width: Math.max(0, rect.width - 16); height: Math.max(0, rect.height - 16)
+                    color: Qt.rgba(1, 1, 1, 0.18)
+                    border.color: Qt.rgba(1, 1, 1, 0.6)
+                    border.width: 2
+                    opacity: shell.snapPreviewZone ? 1 : 0
+                    visible: opacity > 0
+                    Behavior on opacity { NumberAnimation { duration: 120 } }
+                    Behavior on x { enabled: snapPreview.visible; NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                    Behavior on y { enabled: snapPreview.visible; NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                    Behavior on width { enabled: snapPreview.visible; NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                    Behavior on height { enabled: snapPreview.visible; NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                }
             }
 
             Taskbar {
@@ -169,6 +267,79 @@ Window {
                 shell: shell
                 anchors.fill: parent
                 z: 200000
+            }
+
+            // przełącznik okien Alt+Tab
+            Rectangle {
+                id: switcher
+                visible: false
+                z: 350000
+                anchors.centerIn: parent
+                readonly property int thumbW: 220
+                readonly property int thumbH: 140
+                width: Math.min(parent.width - 80, switcherRow.implicitWidth + 40)
+                height: thumbH + 90
+                color: Qt.rgba(0.08, 0.08, 0.08, 0.92)
+                border.color: KTheme.accent
+                border.width: 2
+
+                Flickable {
+                    anchors.fill: parent
+                    anchors.margins: 20
+                    anchors.bottomMargin: 50
+                    contentWidth: switcherRow.implicitWidth
+                    clip: true
+                    contentX: Math.max(0, Math.min(contentWidth - width, shell.switcherIndex * (switcher.thumbW + 12) - width / 2 + switcher.thumbW / 2))
+                    Row {
+                        id: switcherRow
+                        spacing: 12
+                        Repeater {
+                            model: switcher.visible ? shell.switcherList : []
+                            Rectangle {
+                                id: thumb
+                                required property var modelData
+                                required property int index
+                                width: switcher.thumbW
+                                height: switcher.thumbH
+                                color: index === shell.switcherIndex ? Qt.rgba(1, 1, 1, 0.18) : "transparent"
+                                border.color: index === shell.switcherIndex ? "white" : "transparent"
+                                border.width: 2
+                                // miniatura na żywo (tylko gdy przełącznik jest widoczny)
+                                ShaderEffectSource {
+                                    anchors.centerIn: parent
+                                    readonly property real sc: Math.min((parent.width - 16) / Math.max(1, thumb.modelData.width),
+                                                                        (parent.height - 16) / Math.max(1, thumb.modelData.height))
+                                    width: thumb.modelData.width * sc
+                                    height: thumb.modelData.height * sc
+                                    sourceItem: thumb.modelData.minimized ? null : thumb.modelData
+                                    visible: !thumb.modelData.minimized
+                                    live: true
+                                }
+                                Image {
+                                    anchors.centerIn: parent
+                                    visible: thumb.modelData.minimized
+                                    width: 64; height: 64
+                                    sourceSize: Qt.size(64, 64)
+                                    source: "image://icon/" + (thumb.modelData.icon || "application-x-executable")
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    onClicked: { shell.switcherIndex = thumb.index; shell.switcherFinish(true) }
+                                }
+                            }
+                        }
+                    }
+                }
+                Text {
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: 16
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: parent.width - 40
+                    horizontalAlignment: Text.AlignHCenter
+                    elide: Text.ElideRight
+                    text: shell.switcherList[shell.switcherIndex] ? shell.switcherList[shell.switcherIndex].title : ""
+                    color: "white"; font.family: KTheme.font; font.pixelSize: 15
+                }
             }
 
             Charms {
