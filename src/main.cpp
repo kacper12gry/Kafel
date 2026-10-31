@@ -3,6 +3,7 @@
 #include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
+#include <QTimer>
 
 #include "appmodel.h"
 #include "iconprovider.h"
@@ -43,6 +44,18 @@ int main(int argc, char *argv[])
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
                      [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
     engine.loadFromModule("Kafel", "Main");
+
+    // Do testów: KAFEL_GRAB=/ścieżka.png[:sekundy] – zrzut okna powłoki po podanym czasie.
+    if (qEnvironmentVariableIsSet("KAFEL_GRAB")) {
+        const QString spec = qEnvironmentVariable("KAFEL_GRAB");
+        const QString path = spec.section(':', 0, 0);
+        const int delay = spec.section(':', 1, 1).isEmpty() ? 5 : spec.section(':', 1, 1).toInt();
+        QTimer::singleShot(delay * 1000, &app, [path] {
+            for (QWindow *w : QGuiApplication::topLevelWindows())
+                if (auto *qw = qobject_cast<QQuickWindow *>(w))
+                    qInfo("kafel: zrzut %s: %s", qPrintable(path), qw->grabWindow().save(path) ? "ok" : "błąd");
+        });
+    }
 
     qInfo("kafel %s: gniazdo Wayland %s, platforma %s", KAFEL_VERSION,
           qPrintable(launcher.socketName()), qPrintable(QGuiApplication::platformName()));

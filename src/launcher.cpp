@@ -149,8 +149,11 @@ bool Launcher::start(const QString &program, const QStringList &args)
     env.insert("MOZ_ENABLE_WAYLAND", "1");
     env.insert("SDL_VIDEODRIVER", "wayland");
     env.insert("ELECTRON_OZONE_PLATFORM_HINT", "wayland");
-    for (const char *k : { "QT_QPA_EGLFS_INTEGRATION", "QT_QPA_EGLFS_KMS_CONFIG", "QT_QPA_EGLFS_ALWAYS_SET_MODE" })
-        env.remove(k);
+    // zmienne dotyczące samego Kafla nie mogą trafić do aplikacji
+    for (const QString &k : env.keys())
+        if (k.startsWith("KAFEL_") || k.startsWith("QT_QPA_EGLFS") || k == "QT_WAYLAND_CLIENT_BUFFER_INTEGRATION"
+            || k == "QT_WAYLAND_HARDWARE_INTEGRATION" || k == "QT_WAYLAND_DISABLE_WINDOWDECORATION")
+            env.remove(k);
 
     QProcess p;
     p.setProgram(program);

@@ -141,8 +141,7 @@ Rectangle {
                         width: 30; height: 30
                         sourceSize: Qt.size(30, 30)
                         source: entry.modelData.header ? "" : "image://icon/" + (entry.modelData.app.icon || "application-x-executable")
-                        asynchronous: true
-                    }
+                                }
                 }
                 Column {
                     anchors.left: iconBox.right

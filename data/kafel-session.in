@@ -24,8 +24,7 @@ export XDG_CURRENT_DESKTOP=Kafel
 export XDG_SESSION_DESKTOP=kafel
 export QT_WAYLAND_DISABLE_WINDOWDECORATION=1
 export MOZ_ENABLE_WAYLAND=1
-# Bufory GPU klientów przez linux-dmabuf (nowsze Mesy nie mają EGL_WL_bind_wayland_display)
-export QT_WAYLAND_HARDWARE_INTEGRATION="${QT_WAYLAND_HARDWARE_INTEGRATION:-linux-dmabuf-unstable-v1}"
+export QT_FORCE_STDERR_LOGGING=1   # logi Qt do session.log zamiast journald
 
 # Układ klawiatury: Debian (/etc/default/keyboard) albo systemd-localed (Fedora i inne)
 if [ -z "$XKB_DEFAULT_LAYOUT" ]; then

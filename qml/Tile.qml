@@ -77,7 +77,6 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             anchors.verticalCenterOffset: tile.tileData.size === "small" ? 0 : -8
             source: !tile.isLive ? "image://icon/" + (tile.app.icon || "application-x-executable") : ""
-            asynchronous: true
         }
 
         Text {
