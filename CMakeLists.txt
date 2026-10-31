@@ -43,6 +43,7 @@ qt_add_qml_module(kafel
         qml/KafelLogo.qml
         qml/RoundButton.qml
         qml/MinuteClock.qml
+        qml/PersonalizePane.qml
         qml/layout.js
 )
 

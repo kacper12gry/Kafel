@@ -87,7 +87,9 @@ scripts/snapshot-host.sh OUT.png [s]   # zrzut sesji na hoście (cage headless, 
 | Przenoszenie kafelka | przeciągnij – pozostałe kafelki rozsuwają się na żywo; za ostatnią grupą = nowa grupa; przy krawędzi ekran sam się przewija |
 | Klawiatura na ekranie Start | strzałki – fokus na kafelkach, Enter – uruchom |
 | Widok grup (zoom semantyczny) | Ctrl+kółko, Ctrl+−/+, przycisk „−” w prawym dolnym rogu; klik w grupę wraca do niej |
-| Sortowanie aplikacji | w widoku „Aplikacje”: według nazwy albo kategorii |
+| Sortowanie aplikacji | w widoku „Aplikacje”: według nazwy albo kategorii; na górze „Najczęściej używane” |
+| Dostosuj / Personalizuj | prawy przycisk w puste miejsce ekranu Start; klik w awatar – Personalizuj (tło Start: wzór lub obraz, kolor akcentu, tapeta pulpitu, awatar) |
+| Żywe kafelki aplikacji | plakietka z liczbą otwartych okien, na średnich i większych kafelkach przewijana miniatura okna |
 | Nazwa grupy | kliknij nagłówek grupy i wpisz nową |
 | Przypięcie aplikacji | prawy przycisk na aplikacji w widoku „Aplikacje” |
 | Pasek boczny | prawy górny/dolny róg, potem ruch wzdłuż krawędzi; **Super+C** |

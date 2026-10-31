@@ -1,0 +1,133 @@
+import QtQuick
+import Kafel.Core
+
+// Personalizacja: tło ekranu Start, kolor akcentu, tapeta pulpitu, awatar.
+SidePane {
+    id: pane
+    property var shell
+    title: "Personalizuj"
+    width: 460
+
+    // lista obrazów wczytywana przy pierwszym otwarciu panelu
+    property var images: []
+    onShownChanged: if (shown && !images.length) images = SysInfo.images()
+
+    component SectionTitle: Text {
+        topPadding: 8
+        color: "white"
+        font.family: KTheme.font
+        font.pixelSize: 18
+    }
+
+    // Siatka miniatur obrazów z opcją „domyślne” na początku.
+    component ImagePicker: Flow {
+        id: picker
+        property string settingKey
+        property string defaultLabel: "Domyślna"
+        property int thumbW: 124
+        property int thumbH: 70
+        readonly property string current: pane.shell.settings[settingKey] || ""
+        width: parent ? parent.width : 0
+        spacing: 6
+
+        Rectangle {
+            width: picker.thumbW; height: picker.thumbH
+            color: KTheme.accent
+            border.width: picker.current === "" ? 3 : 1
+            border.color: picker.current === "" ? "white" : "#555"
+            Text {
+                anchors.centerIn: parent
+                text: picker.defaultLabel
+                color: "white"; font.family: KTheme.font; font.pixelSize: 12
+            }
+            MouseArea { anchors.fill: parent; onClicked: pane.shell.setSetting(picker.settingKey, "") }
+        }
+        Repeater {
+            model: pane.images
+            Rectangle {
+                required property var modelData
+                width: picker.thumbW; height: picker.thumbH
+                color: "#2a2a2a"
+                border.width: picker.current === modelData.path ? 3 : 0
+                border.color: "white"
+                Image {
+                    anchors.fill: parent
+                    anchors.margins: parent.border.width
+                    source: "file://" + parent.modelData.path
+                    sourceSize: Qt.size(picker.thumbW * 2, picker.thumbH * 2)
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                }
+                MouseArea { anchors.fill: parent; onClicked: pane.shell.setSetting(picker.settingKey, parent.modelData.path) }
+            }
+        }
+    }
+
+    Column {
+        width: parent.width
+        spacing: 12
+
+        SectionTitle { text: "Tło ekranu Start" }
+        Flow {
+            width: parent.width
+            spacing: 6
+            Repeater {
+                model: ["Brak", "Pasy", "Kropki", "Pulpit", "Obraz"]
+                Rectangle {
+                    required property string modelData
+                    required property int index
+                    width: 76; height: 46
+                    color: KTheme.accent
+                    border.width: pane.shell.settings.startBackground === index ? 3 : 1
+                    border.color: pane.shell.settings.startBackground === index ? "white" : "#555"
+                    Text { anchors.centerIn: parent; text: parent.modelData; color: "white"; font.family: KTheme.font; font.pixelSize: 12 }
+                    MouseArea { anchors.fill: parent; onClicked: pane.shell.setSetting("startBackground", parent.index) }
+                }
+            }
+        }
+        Text {
+            visible: pane.shell.settings.startBackground === 4
+            text: "Obraz tła ekranu Start"
+            color: "#cccccc"; font.family: KTheme.font; font.pixelSize: 13
+        }
+        ImagePicker {
+            visible: pane.shell.settings.startBackground === 4
+            settingKey: "startImage"
+            defaultLabel: "Brak"
+        }
+
+        SectionTitle { text: "Kolor akcentu" }
+        Grid {
+            columns: 5
+            spacing: 8
+            Repeater {
+                model: KTheme.accents
+                Rectangle {
+                    required property string modelData
+                    width: 60; height: 38
+                    color: modelData
+                    border.width: Qt.colorEqual(KTheme.accent, modelData) ? 3 : 0
+                    border.color: "white"
+                    MouseArea { anchors.fill: parent; onClicked: pane.shell.setSetting("accent", parent.modelData) }
+                }
+            }
+        }
+
+        SectionTitle { text: "Tapeta pulpitu" }
+        ImagePicker { settingKey: "wallpaper" }
+
+        SectionTitle { text: "Awatar" }
+        ImagePicker {
+            settingKey: "avatar"
+            defaultLabel: "Z konta"
+            thumbW: 70
+            thumbH: 70
+        }
+        Text {
+            width: parent.width
+            wrapMode: Text.WordWrap
+            text: "Obrazy pochodzą z folderu Obrazy i z tapet systemowych."
+            color: "#999999"; font.family: KTheme.font; font.pixelSize: 11
+        }
+    }
+}

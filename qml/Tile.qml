@@ -23,6 +23,26 @@ Item {
     readonly property bool focused: start.kbFocus !== null && start.kbFocus.g === groupIndex && start.kbFocus.t === tileIndex
     readonly property bool dragging: mouse.drag.active
 
+    // żywy kafelek aplikacji: otwarte okna tej aplikacji, miniatura ostatniego
+    readonly property var appWindows: isLive ? [] : start.shell.windows.filter(w => w.desktopId === tileData.id)
+    readonly property var thumbWindow: {
+        for (var i = appWindows.length - 1; i >= 0; --i)
+            if (appWindows[i].thumbnail.toString() !== "") return appWindows[i]
+        return null
+    }
+    property int page: 0
+    Timer {
+        interval: 4500 + Math.random() * 3000
+        repeat: true
+        running: tile.thumbWindow !== null && tile.start.shown && tile.tileData.size !== "small"
+        onTriggered: tile.page = 1 - tile.page
+        onRunningChanged: if (!running) tile.page = 0
+    }
+    function windowsLabel(n) {
+        var last = n % 10, teen = n % 100 >= 12 && n % 100 <= 14
+        return n + (n === 1 ? " okno" : (last >= 2 && last <= 4 && !teen) ? " okna" : " okien")
+    }
+
     // miejsce w siatce grupy (z podglądem przeciągania); kafelek płynnie do niego dojeżdża
     property real slotX
     property real slotY
@@ -71,7 +91,7 @@ Item {
         id: face
         anchors.fill: parent
         color: tile.tileColor
-        scale: tile.dragging ? 1.05 : tile.tilted ? 0.97 : 1
+        scale: tile.dragging ? 1.05 : tile.tilted ? 0.97 : tile.start.customizing ? 0.94 : 1
         opacity: tile.dragging ? 0.85 : 1
         Behavior on scale { NumberAnimation { duration: 90 } }
 
@@ -92,6 +112,22 @@ Item {
             size: tile.tileData.size
         }
 
+        Item {
+            id: appPages
+            anchors.fill: parent
+            clip: true
+            visible: !tile.isLive
+
+            Item {
+                width: parent.width
+                height: parent.height * 2
+                y: -tile.page * parent.height
+                Behavior on y { NumberAnimation { duration: 600; easing.type: Easing.OutCubic } }
+
+                // strona 1: ikona
+                Item {
+                    width: appPages.width
+                    height: appPages.height
         Image {
             id: iconImage
             visible: !tile.isLive
@@ -102,6 +138,23 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             anchors.verticalCenterOffset: tile.tileData.size === "small" ? 0 : -8
             source: !tile.isLive ? "image://icon/" + (tile.app.icon || "application-x-executable") : ""
+        }
+                }
+                // strona 2: miniatura ostatniego okna aplikacji
+                Item {
+                    y: appPages.height
+                    width: appPages.width
+                    height: appPages.height
+                    Image {
+                        anchors.fill: parent
+                        anchors.margins: 6
+                        anchors.bottomMargin: 26
+                        source: tile.thumbWindow ? tile.thumbWindow.thumbnail : ""
+                        fillMode: Image.PreserveAspectFit
+                        cache: false
+                    }
+                }
+            }
         }
 
         Text {
@@ -115,6 +168,23 @@ Item {
             color: "white"
             font.family: KTheme.font
             font.pixelSize: 12
+        }
+
+        // plakietka: liczba otwartych okien aplikacji
+        Rectangle {
+            visible: tile.appWindows.length > 0
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.margins: 6
+            width: Math.max(20, badgeText.implicitWidth + 10)
+            height: 20
+            color: Qt.rgba(0, 0, 0, 0.35)
+            Text {
+                id: badgeText
+                anchors.centerIn: parent
+                text: tile.page === 1 && tile.tileData.size !== "small" ? tile.windowsLabel(tile.appWindows.length) : tile.appWindows.length
+                color: "white"; font.family: KTheme.font; font.pixelSize: 12; font.bold: true
+            }
         }
 
         // ramka podświetlenia
@@ -170,10 +240,10 @@ Item {
         }
         onPositionChanged: if (drag.active) tile.start.updateDrag()
         onClicked: (ev) => {
-            if (ev.button === Qt.RightButton || tile.start.selection)
+            if (ev.button === Qt.RightButton || tile.start.selection || tile.start.customizing)
                 tile.start.toggleSelection(tile.groupIndex, tile.tileIndex)
             else
-                tile.start.activateTile(tile.tileData)
+                tile.start.activateTile(tile.tileData, tile)
         }
         onPressAndHold: tile.start.toggleSelection(tile.groupIndex, tile.tileIndex)
         onReleased: if (tile.start.dragItem === tile) tile.start.endDrag()

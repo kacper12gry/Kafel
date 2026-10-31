@@ -1,6 +1,10 @@
 #include "sysinfo.h"
 
+#include <QDir>
+#include <QDirIterator>
 #include <QFile>
+#include <QFileInfo>
+#include <QStandardPaths>
 #include <QLocale>
 #include <QSysInfo>
 #include <QThread>
@@ -86,4 +90,51 @@ double SysInfo::cpuLoad() const
     const double load = readFile("/proc/loadavg").section(' ', 0, 0).toDouble();
     const int cores = qMax(1, QThread::idealThreadCount());
     return qBound(0.0, load / cores, 1.0);
+}
+
+QVariantList SysInfo::images() const
+{
+    QVariantList out;
+    QStringList seen;
+    const QStringList filters { "*.jpg", "*.jpeg", "*.png", "*.webp", "*.JPG", "*.PNG" };
+    auto add = [&](const QString &path) {
+        if (out.size() >= 120 || seen.contains(path))
+            return;
+        seen << path;
+        out << QVariantMap { { "path", path }, { "name", QFileInfo(path).completeBaseName() } };
+    };
+    // obrazy użytkownika (płasko + jeden poziom podkatalogów)
+    QStringList userDirs { QStandardPaths::writableLocation(QStandardPaths::PicturesLocation),
+                           QDir::homePath() + "/Obrazy", QDir::homePath() + "/Pictures" };
+    userDirs.removeDuplicates();
+    for (const QString &d : userDirs) {
+        QDirIterator it(d, filters, QDir::Files, QDirIterator::Subdirectories);
+        int n = 0;
+        while (it.hasNext() && n++ < 60) {
+            const QString p = it.next();
+            if (p.count('/') - d.count('/') <= 2)
+                add(p);
+        }
+    }
+    // tapety KDE: /usr/share/wallpapers/<nazwa>/contents/images/<rozdzielczość>.jpg – po jednej, największej
+    for (const QFileInfo &theme : QDir("/usr/share/wallpapers").entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+        QFileInfoList imgs = QDir(theme.absoluteFilePath() + "/contents/images").entryInfoList(filters, QDir::Files, QDir::Size);
+        if (!imgs.isEmpty())
+            add(imgs.first().absoluteFilePath());
+    }
+    // /usr/share/backgrounds (Fedora, GNOME, Debian)
+    QDirIterator it("/usr/share/backgrounds", filters, QDir::Files, QDirIterator::Subdirectories);
+    while (it.hasNext())
+        add(it.next());
+    return out;
+}
+
+QString SysInfo::avatar() const
+{
+    const QString home = QDir::homePath();
+    for (const QString &p : { home + "/.face.icon", home + "/.face",
+                              "/var/lib/AccountsService/icons/" + userName() })
+        if (QFileInfo(p).isFile() && QFileInfo(p).isReadable())
+            return p;
+    return {};
 }

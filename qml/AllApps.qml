@@ -55,6 +55,15 @@ Rectangle {
             }
             return out
         }
+        // najczęściej używane (z liczników uruchomień)
+        var usage = start.shell.settings.usage || {}
+        var frequent = Object.keys(usage).filter(id => Apps.contains(id))
+                                         .sort((a, b) => usage[b] - usage[a]).slice(0, 5)
+        if (frequent.length) {
+            out.push({ header: true, letter: "Najczęściej używane" })
+            for (var f = 0; f < frequent.length; ++f)
+                out.push({ header: false, app: Apps.get(frequent[f]) })
+        }
         var last = ""
         for (var a = 0; a < apps.length; ++a) {
             var letter = apps[a].letter
@@ -203,7 +212,9 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 text: entry.modelData.header ? entry.modelData.letter : ""
                 color: "white"; font.family: KTheme.font; font.weight: Font.Light
-                font.pixelSize: text.length > 2 ? 22 : 26
+                font.pixelSize: text.length > 14 ? 17 : text.length > 2 ? 22 : 26
+                width: grid.cellWidth - 10
+                elide: Text.ElideRight
             }
 
             Rectangle {
@@ -257,7 +268,7 @@ Rectangle {
                             pinMenu.x = p.x; pinMenu.y = p.y
                             pinMenu.visible = true
                         } else {
-                            view.start.shell.launch(entry.modelData.app.appId)
+                            view.start.shell.launch(entry.modelData.app.appId, iconBox)
                         }
                     }
                 }

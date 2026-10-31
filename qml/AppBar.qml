@@ -12,10 +12,30 @@ Rectangle {
 
     MouseArea { anchors.fill: parent } // nie przepuszczaj kliknięć pod spód
 
+    // pasek ekranu Start (bez zaznaczonego kafelka)
     Row {
         x: 40
         anchors.verticalCenter: parent.verticalCenter
         spacing: 12
+        visible: !bar.tile
+        RoundButton {
+            icon: bar.start.customizing ? "open" : "resize"
+            label: bar.start.customizing ? "Gotowe" : "Dostosuj"
+            checked: bar.start.customizing
+            onClicked: { bar.start.customizing = !bar.start.customizing; bar.start.startBar = bar.start.customizing }
+        }
+        RoundButton {
+            icon: "settings"
+            label: "Personalizuj"
+            onClicked: { bar.start.startBar = false; bar.start.customizing = false; bar.start.personalizing = true }
+        }
+    }
+
+    Row {
+        x: 40
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: 12
+        visible: bar.tile !== null
 
         RoundButton {
             icon: "unpin"
@@ -38,7 +58,11 @@ Rectangle {
             icon: "open"
             label: "Otwórz"
             enabled: bar.tile && bar.tile.id.indexOf("live:") !== 0
-            onClicked: { var t = bar.tile; bar.start.selection = null; bar.start.activateTile(t) }
+            onClicked: {
+                var s = bar.start.selection, t = bar.tile
+                bar.start.selection = null
+                bar.start.activateTile(t, bar.start.tileItemFor(s.g, s.t))
+            }
         }
     }
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QObject>
+#include <QVariantList>
 
 // Dane dla żywych kafelków i panelu informacji.
 class SysInfo : public QObject
@@ -27,4 +28,8 @@ public:
     Q_INVOKABLE QString memoryText() const;   // "3,1 / 15,6 GB"
     Q_INVOKABLE QString uptimeText() const;   // "2 h 14 min"
     Q_INVOKABLE double cpuLoad() const;       // średnie obciążenie 1 min / liczba rdzeni
+    // Obrazy do wyboru tapety/tła/awatara: ~/Obrazy (Pictures), tapety systemowe (KDE, /usr/share/backgrounds)
+    Q_INVOKABLE QVariantList images() const;
+    // Obraz konta użytkownika (~/.face.icon, ~/.face, AccountsService) albo ""
+    Q_INVOKABLE QString avatar() const;
 };

@@ -221,6 +221,12 @@ QString AppModel::iconForAppId(const QString &appId) const
     return e ? e->icon : QString();
 }
 
+QString AppModel::desktopIdForAppId(const QString &appId) const
+{
+    const AppEntry *e = matchAppId(appId);
+    return e ? e->id : QString();
+}
+
 QString AppModel::nameForAppId(const QString &appId) const
 {
     const AppEntry *e = matchAppId(appId);

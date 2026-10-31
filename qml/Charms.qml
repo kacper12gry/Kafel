@@ -201,11 +201,11 @@ Item {
             Row {
                 spacing: 8
                 Repeater {
-                    model: ["Brak", "Pasy", "Kropki", "Pulpit"]
+                    model: ["Brak", "Pasy", "Kropki", "Pulpit", "Obraz"]
                     Rectangle {
                         required property string modelData
                         required property int index
-                        width: 68; height: 44
+                        width: 56; height: 44
                         color: KTheme.accent
                         border.width: charms.shell.settings.startBackground === index ? 3 : 1
                         border.color: charms.shell.settings.startBackground === index ? "white" : "#555"

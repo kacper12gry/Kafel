@@ -5,6 +5,9 @@ import QtQuick.Shapes
 Item {
     id: wp
     clip: true
+    // obraz tapety (ścieżka); pusty = generowana tapeta w kolorze akcentu
+    property string image: ""
+    readonly property bool hasImage: image !== "" && picture.status === Image.Ready
 
     Rectangle {
         anchors.fill: parent
@@ -16,7 +19,7 @@ Item {
     }
 
     Repeater {
-        model: 3
+        model: wp.hasImage ? 0 : 3
         Shape {
             anchors.fill: parent
             opacity: 0.10 + index * 0.05
@@ -34,5 +37,16 @@ Item {
                 PathLine { x: 0; y: wp.height }
             }
         }
+    }
+
+    Image {
+        id: picture
+        anchors.fill: parent
+        source: wp.image ? "file://" + wp.image : ""
+        sourceSize: Qt.size(wp.width, wp.height)
+        fillMode: Image.PreserveAspectCrop
+        asynchronous: true
+        cache: false
+        visible: wp.hasImage
     }
 }

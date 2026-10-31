@@ -14,6 +14,9 @@ FocusScope {
     property Item dragItem: null
     property var kbFocus: null            // fokus klawiatury: { g, t }
     property bool zoomedOut: false        // zoom semantyczny (widok grup)
+    property bool startBar: false         // dolny pasek ekranu Start (prawy przycisk w puste miejsce)
+    property bool customizing: false      // tryb „Dostosuj”: nazwy grup do edycji, klik zaznacza kafelek
+    property bool personalizing: false    // panel personalizacji
     property alias tilesRoot: tilesRow
 
     signal enterAnimation()
@@ -31,6 +34,9 @@ FocusScope {
             selection = null
             zoomedOut = false
             kbFocus = null
+            startBar = false
+            customizing = false
+            personalizing = false
             tilesView.contentX = -tilesView.leftMargin
             screen.forceActiveFocus()
             screen.enterAnimation()
@@ -41,13 +47,17 @@ FocusScope {
     }
 
     // --- akcje ---
-    function activateTile(t) {
+    function activateTile(t, item) {
         if (t.id.indexOf("live:") === 0) {
             if (t.id === "live:system")
                 shell.showDesktop()
             return
         }
-        shell.launch(t.id)
+        shell.launch(t.id, item)
+    }
+    function tileItemFor(g, t) {
+        var grp = groupRepeater.itemAt(g)
+        return grp ? grp.tileAt(t) : null
     }
     function toggleSelection(g, t) {
         if (selection && selection.g === g && selection.t === t)
@@ -242,7 +252,9 @@ FocusScope {
 
     Keys.onPressed: (ev) => {
         if (ev.key === Qt.Key_Escape) {
-            if (selection) selection = null
+            if (personalizing) personalizing = false
+            else if (selection) selection = null
+            else if (customizing || startBar) { customizing = false; startBar = false }
             else if (zoomedOut) zoomedOut = false
             else if (allApps) allApps = false
             else shell.startOpen = false
@@ -253,7 +265,7 @@ FocusScope {
                       ev.key === Qt.Key_Up ? -1 : ev.key === Qt.Key_Down ? 1 : 0)
             ev.accepted = true
         } else if (!allApps && kbFocus && (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter)) {
-            activateTile(shell.groups[kbFocus.g].tiles[kbFocus.t])
+            activateTile(shell.groups[kbFocus.g].tiles[kbFocus.t], tileItemFor(kbFocus.g, kbFocus.t))
             ev.accepted = true
         } else if (!allApps && kbFocus && (ev.key === Qt.Key_Menu || (ev.key === Qt.Key_F10 && (ev.modifiers & Qt.ShiftModifier)))) {
             toggleSelection(kbFocus.g, kbFocus.t)
@@ -277,6 +289,14 @@ FocusScope {
     Wallpaper {
         anchors.fill: parent
         visible: screen.shell.settings.startBackground === 3
+        image: screen.shell.settings.wallpaper || ""
+    }
+    // własny obraz tła ekranu Start (przyciemniony, żeby kafelki były czytelne)
+    Wallpaper {
+        anchors.fill: parent
+        visible: screen.shell.settings.startBackground === 4
+        image: screen.shell.settings.startImage || ""
+        Rectangle { anchors.fill: parent; color: Qt.rgba(0, 0, 0, 0.25) }
     }
     Canvas {
         id: pattern
@@ -309,9 +329,17 @@ FocusScope {
         // klik w puste miejsce: odznacz, a drugi raz – wróć do pulpitu
         anchors.fill: parent
         acceptedButtons: Qt.LeftButton | Qt.RightButton
-        onClicked: {
-            if (screen.selection) screen.selection = null
-            else if (screen.shell.windows.length) screen.shell.startOpen = false
+        onClicked: (ev) => {
+            if (ev.button === Qt.RightButton) {
+                screen.selection = null
+                screen.startBar = !screen.startBar
+            } else if (screen.selection || screen.startBar || screen.customizing) {
+                screen.selection = null
+                screen.startBar = false
+                screen.customizing = false
+            } else if (screen.shell.windows.length) {
+                screen.shell.startOpen = false
+            }
         }
     }
 
@@ -348,7 +376,16 @@ FocusScope {
         Rectangle {
             width: 40; height: 40
             color: KTheme.accentDark
-            CharmIcon { anchors.centerIn: parent; width: 26; height: 26; name: "user" }
+            CharmIcon { anchors.centerIn: parent; width: 26; height: 26; name: "user"; visible: !avatarImage.visible }
+            Image {
+                id: avatarImage
+                anchors.fill: parent
+                source: screen.shell.avatarPath ? "file://" + screen.shell.avatarPath : ""
+                sourceSize: Qt.size(80, 80)
+                fillMode: Image.PreserveAspectCrop
+                visible: status === Image.Ready
+            }
+            MouseArea { anchors.fill: parent; onClicked: screen.personalizing = true }
         }
         HeaderButton { icon: "power"; onClicked: powerMenu.visible = !powerMenu.visible }
         HeaderButton { icon: "search"; onClicked: screen.openSearch() }
@@ -463,6 +500,14 @@ FocusScope {
                         selectByMouse: true
                         enabled: !screen.zoomedOut
                         onEditingFinished: if (text !== group.modelData.name) screen.renameGroup(group.index, text)
+                        Rectangle {
+                            anchors.fill: parent
+                            anchors.margins: -4
+                            visible: screen.customizing
+                            color: Qt.rgba(1, 1, 1, 0.1)
+                            border.color: Qt.rgba(1, 1, 1, 0.5)
+                            z: -1
+                        }
                         Text {
                             visible: !parent.text && !parent.activeFocus
                             text: "Nazwij grupę"
@@ -567,7 +612,7 @@ FocusScope {
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 30
         width: 32; height: 32
-        visible: !screen.allApps && !screen.selection
+        visible: !screen.allApps && !screen.selection && !screen.startBar && !screen.customizing
         color: zb.containsMouse ? Qt.rgba(1, 1, 1, 0.2) : Qt.rgba(1, 1, 1, 0.08)
         border.color: Qt.rgba(1, 1, 1, 0.6)
         Text {
@@ -585,7 +630,7 @@ FocusScope {
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 24
         width: 40; height: 40
-        opacity: !screen.allApps && !screen.selection ? 1 : 0
+        opacity: !screen.allApps && !screen.selection && !screen.startBar && !screen.customizing ? 1 : 0
         visible: opacity > 0
         Behavior on opacity { NumberAnimation { duration: 150 } }
         RoundButton { icon: "down"; diameter: 36; onClicked: screen.allApps = true }
@@ -606,8 +651,15 @@ FocusScope {
         start: screen
         anchors.left: parent.left
         anchors.right: parent.right
-        y: screen.selection ? parent.height - height : parent.height
+        y: screen.selection || screen.startBar || screen.customizing ? parent.height - height : parent.height
         visible: y < parent.height
         Behavior on y { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+    }
+
+    PersonalizePane {
+        shell: screen.shell
+        z: 50
+        shown: screen.personalizing
+        onCloseRequested: screen.personalizing = false
     }
 }

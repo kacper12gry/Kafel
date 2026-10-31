@@ -21,6 +21,15 @@ Item {
     readonly property string appId: toplevel ? toplevel.appId : ""
     readonly property string appName: Apps.nameForAppId(appId)
     readonly property string icon: Apps.iconForAppId(appId)
+    readonly property string desktopId: Apps.desktopIdForAppId(appId)
+    // miniatura dla żywego kafelka aplikacji
+    property url thumbnail
+    function updateThumbnail() {
+        if (minimized || width < 20 || height < 20)
+            return
+        var sc = Math.min(1, 320 / width)
+        grabToImage(r => chrome.thumbnail = r.url, Qt.size(Math.round(width * sc), Math.round(height * sc)))
+    }
 
     readonly property int border: decorated && !maximized ? KTheme.borderWidth : 0
     readonly property int titleHeight: decorated ? KTheme.titleBarHeight : 0
