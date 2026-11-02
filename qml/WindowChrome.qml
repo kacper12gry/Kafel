@@ -103,6 +103,8 @@ Item {
         }
     }
     function close() { toplevel.sendClose() }
+    // app_id potrafi dojść po utworzeniu okna – odśwież grupowanie na pasku zadań
+    onAppIdChanged: if (shell) shell.windows = shell.windows.slice()
 
     // Pozycję przy (de)maksymalizacji i pełnym ekranie ustawia ShellSurfaceItem (moveItem)
     // na podstawie WaylandOutput.availableGeometry – tu wysyłamy tylko rozmiar.

@@ -23,7 +23,7 @@ Window {
     property var focusHistory: []     // ostatnio aktywne okna (najnowsze na końcu)
     property int topZ: 1
     property var settings: ({ accent: KTheme.accent + "", startBackground: 1, bootToDesktop: false,
-                              wallpaper: "", startImage: "", avatar: "", usage: ({}) })
+                              wallpaper: "", startImage: "", avatar: "", usage: ({}), taskbarPins: [] })
     readonly property string avatarPath: settings.avatar || SysInfo.avatar()
     property var groups: []
 
@@ -44,6 +44,8 @@ Window {
         for (var i = 0; i < g.length; ++i)
             g[i].tiles = g[i].tiles.filter(t => t.id.indexOf("live:") === 0 || Apps.contains(t.id))
         groups = g
+        if (settings.taskbarPins)
+            settings.taskbarPins = settings.taskbarPins.filter(id => Apps.contains(id))
     }
     function saveState() {
         StartLayout.save({ version: 1, settings: settings, groups: groups })
@@ -60,6 +62,76 @@ Window {
         groups = g
         saveState()
     }
+
+
+    // --- pasek zadań: przypięte aplikacje + grupy okien ---
+    readonly property var taskItems: buildTaskItems(windows, settings.taskbarPins || [])
+    function appKey(w) { return w.desktopId || ("app:" + w.appId) }
+    function buildTaskItems(ws, pins) {
+        var items = [], byKey = {}
+        for (var i = 0; i < pins.length; ++i) {
+            var a = Apps.get(pins[i])
+            if (!a || !a.appId) continue
+            var e = { key: pins[i], desktopId: pins[i], name: a.name, icon: a.icon, pinned: true, windows: [] }
+            byKey[e.key] = e
+            items.push(e)
+        }
+        for (var j = 0; j < ws.length; ++j) {
+            var w = ws[j], k = appKey(w)
+            if (!byKey[k]) {
+                byKey[k] = { key: k, desktopId: w.desktopId, name: w.appName || w.title, icon: w.icon,
+                             pinned: false, windows: [] }
+                items.push(byKey[k])
+            }
+            byKey[k].windows.push(w)
+        }
+        return items
+    }
+    function isTaskPinned(id) { return (settings.taskbarPins || []).indexOf(id) >= 0 }
+    function pinToTaskbar(id) {
+        if (!id || isTaskPinned(id)) return
+        setSetting("taskbarPins", (settings.taskbarPins || []).concat([id]))
+    }
+    function unpinFromTaskbar(id) {
+        setSetting("taskbarPins", (settings.taskbarPins || []).filter(x => x !== id))
+    }
+    function moveTaskPin(id, delta) {
+        var p = (settings.taskbarPins || []).slice(), i = p.indexOf(id), j = i + delta
+        if (i < 0 || j < 0 || j >= p.length) return
+        p.splice(i, 1); p.splice(j, 0, id)
+        setSetting("taskbarPins", p)
+    }
+    // Kliknięcie przycisku aplikacji: uruchom / aktywuj / zminimalizuj / przełącz między oknami grupy.
+    function taskClick(entry) {
+        startOpen = false
+        var ws = entry.windows
+        if (!ws.length) { launch(entry.desktopId); return }
+        var act = ws.indexOf(activeWindow) >= 0 && !activeWindow.minimized
+        if (!act) {
+            // najpóźniej aktywne okno grupy
+            for (var i = focusHistory.length - 1; i >= 0; --i)
+                if (ws.indexOf(focusHistory[i]) >= 0) { activate(focusHistory[i]); return }
+            activate(ws[ws.length - 1])
+        } else if (ws.length === 1) {
+            minimize(ws[0])
+        } else {
+            activate(ws[(ws.indexOf(activeWindow) + 1) % ws.length])
+        }
+    }
+    function newInstance(entry) {
+        if (entry.desktopId) launch(entry.desktopId)
+    }
+    function closeAll(entry) {
+        entry.windows.slice().forEach(w => w.close())
+    }
+    // menu kontekstowe przycisku aplikacji
+    property var taskMenuEntry: null
+    property real taskMenuX: 0
+    function showTaskMenu(entry, x) {
+        taskMenuEntry = entry
+        taskMenuX = x
+    }
+    function hideTaskMenu() { taskMenuEntry = null }
 
     // --- okna ---
     Component { id: chromeComponent; WindowChrome {} }
@@ -275,6 +347,118 @@ Window {
                     Behavior on y { enabled: snapPreview.visible; NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
                     Behavior on width { enabled: snapPreview.visible; NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
                     Behavior on height { enabled: snapPreview.visible; NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                }
+            }
+
+            // tło zamykające menu paska zadań
+            MouseArea {
+                anchors.fill: parent
+                z: 100001
+                visible: shell.taskMenuEntry !== null
+                acceptedButtons: Qt.AllButtons
+                onPressed: shell.hideTaskMenu()
+            }
+            Rectangle {
+                id: taskMenu
+                z: 100002
+                visible: shell.taskMenuEntry !== null
+                readonly property var entry: shell.taskMenuEntry
+                readonly property var ws: entry ? entry.windows : []
+                readonly property var items: buildItems()
+                function buildItems() {
+                    if (!entry) return []
+                    var it = []
+                    for (var i = 0; i < ws.length && i < 8; ++i)
+                        it.push({ kind: "window", label: ws[i].title, win: ws[i] })
+                    if (ws.length) it.push({ kind: "sep" })
+                    if (entry.desktopId) {
+                        it.push({ kind: "new", label: ws.length ? "Uruchom nową instancję" : "Uruchom" })
+                        it.push({ kind: "pin", label: entry.pinned ? "Odepnij od paska zadań" : "Przypnij do paska zadań" })
+                    }
+                    if (entry.pinned) {
+                        var pins = shell.settings.taskbarPins || [], pi = pins.indexOf(entry.desktopId)
+                        if (pi > 0) it.push({ kind: "left", label: "Przesuń w lewo" })
+                        if (pi >= 0 && pi < pins.length - 1) it.push({ kind: "right", label: "Przesuń w prawo" })
+                    }
+                    if (ws.length === 1) {
+                        it.push({ kind: "min", label: ws[0].minimized ? "Przywróć" : "Minimalizuj" })
+                        it.push({ kind: "max", label: ws[0].maximized ? "Przywróć rozmiar" : "Maksymalizuj" })
+                    }
+                    if (ws.length) {
+                        if (it[it.length - 1].kind !== "sep") it.push({ kind: "sep" })
+                        it.push({ kind: "close", label: ws.length > 1 ? "Zamknij wszystkie okna (" + ws.length + ")" : "Zamknij okno" })
+                    }
+                    return it
+                }
+                function run(item) {
+                    var e = entry, w = item.win
+                    shell.hideTaskMenu()
+                    switch (item.kind) {
+                    case "window": shell.startOpen = false; shell.activate(w); break
+                    case "new": shell.newInstance(e); break
+                    case "pin": e.pinned ? shell.unpinFromTaskbar(e.desktopId) : shell.pinToTaskbar(e.desktopId); break
+                    case "left": shell.moveTaskPin(e.desktopId, -1); break
+                    case "right": shell.moveTaskPin(e.desktopId, 1); break
+                    case "min": e.windows[0].minimized ? shell.activate(e.windows[0]) : shell.minimize(e.windows[0]); break
+                    case "max": shell.activate(e.windows[0]); e.windows[0].toggleMaximize(); break
+                    case "close": shell.closeAll(e); break
+                    }
+                }
+                width: 260
+                height: menuCol.height + 8
+                x: Math.max(0, Math.min(shell.width - width, shell.taskMenuX - width / 2))
+                y: shell.height - KTheme.taskbarHeight - height - 2
+                color: "#f2f2f2"
+                border.color: "#999"
+                Column {
+                    id: menuCol
+                    y: 4
+                    width: parent.width
+                    Repeater {
+                        model: taskMenu.items
+                        delegate: Item {
+                            id: mi
+                            required property var modelData
+                            readonly property bool sep: modelData.kind === "sep"
+                            width: menuCol.width
+                            height: sep ? 9 : 32
+                            Rectangle {
+                                visible: mi.sep
+                                anchors.centerIn: parent
+                                width: parent.width - 16; height: 1; color: "#c4c4c4"
+                            }
+                            Rectangle {
+                                visible: !mi.sep
+                                anchors.fill: parent
+                                color: miArea.containsMouse ? "#dddddd" : "transparent"
+                            }
+                            Image {
+                                visible: mi.modelData.kind === "window"
+                                x: 10; anchors.verticalCenter: parent.verticalCenter
+                                width: 16; height: 16
+                                sourceSize: Qt.size(16, 16)
+                                source: mi.modelData.kind === "window" ? "image://icon/" + (taskMenu.entry.icon || "application-x-executable") : ""
+                            }
+                            Text {
+                                visible: !mi.sep
+                                x: mi.modelData.kind === "window" ? 34 : 14
+                                width: parent.width - x - 10
+                                anchors.verticalCenter: parent.verticalCenter
+                                elide: Text.ElideRight
+                                text: mi.modelData.label || ""
+                                font.family: KTheme.font; font.pixelSize: 14
+                                font.bold: mi.modelData.kind === "window" && mi.modelData.win === shell.activeWindow
+                                color: "#111"
+                            }
+                            MouseArea {
+                                id: miArea
+                                anchors.fill: parent
+                                enabled: !mi.sep
+                                hoverEnabled: true
+                                onClicked: taskMenu.run(mi.modelData)
+                            }
+                        }
+                    }
                 }
             }
 

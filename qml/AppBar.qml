@@ -43,6 +43,13 @@ Rectangle {
             onClicked: bar.start.unpinSelected()
         }
         RoundButton {
+            readonly property bool taskPinned: bar.tile && bar.start.shell.isTaskPinned(bar.tile.id)
+            icon: "pin"
+            label: taskPinned ? "Odepnij od paska zadań" : "Przypnij do paska zadań"
+            enabled: bar.tile && bar.tile.id.indexOf("live:") !== 0
+            onClicked: taskPinned ? bar.start.shell.unpinFromTaskbar(bar.tile.id) : bar.start.shell.pinToTaskbar(bar.tile.id)
+        }
+        RoundButton {
             id: resizeButton
             icon: "resize"
             label: "Zmień rozmiar"

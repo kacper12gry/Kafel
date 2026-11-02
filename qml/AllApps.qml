@@ -311,16 +311,37 @@ Rectangle {
         id: pinMenu
         property string appId
         visible: false
-        width: 220
-        height: 38
+        width: 240
+        height: 76
         color: "#f2f2f2"
         border.color: "#bbbbbb"
-        Text { x: 14; anchors.verticalCenter: parent.verticalCenter; text: "Przypnij do ekranu Start"; font.family: KTheme.font; font.pixelSize: 14; color: "#111" }
-        MouseArea {
+        MouseArea { anchors.fill: parent; hoverEnabled: true; onExited: pinMenu.visible = false }
+        Column {
             anchors.fill: parent
-            hoverEnabled: true
-            onClicked: { view.start.pin(pinMenu.appId); pinMenu.visible = false }
-            onExited: pinMenu.visible = false
+            Repeater {
+                model: [ { label: "Przypnij do ekranu Start", task: false },
+                         { label: view.start.shell.isTaskPinned(pinMenu.appId) ? "Odepnij od paska zadań" : "Przypnij do paska zadań", task: true } ]
+                delegate: Rectangle {
+                    required property var modelData
+                    width: pinMenu.width; height: 38
+                    color: pa.containsMouse ? "#dddddd" : "transparent"
+                    Text { x: 14; anchors.verticalCenter: parent.verticalCenter; text: parent.modelData.label; font.family: KTheme.font; font.pixelSize: 14; color: "#111" }
+                    MouseArea {
+                        id: pa
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onClicked: {
+                            if (parent.modelData.task) {
+                                var sh = view.start.shell
+                                sh.isTaskPinned(pinMenu.appId) ? sh.unpinFromTaskbar(pinMenu.appId) : sh.pinToTaskbar(pinMenu.appId)
+                            } else {
+                                view.start.pin(pinMenu.appId)
+                            }
+                            pinMenu.visible = false
+                        }
+                    }
+                }
+            }
         }
     }
 }

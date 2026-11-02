@@ -40,11 +40,14 @@ Rectangle {
         }
 
         Repeater {
-            model: bar.shell.windows
+            model: bar.shell.taskItems
             delegate: Rectangle {
                 id: task
                 required property var modelData
-                readonly property bool isActive: modelData === bar.shell.activeWindow && !modelData.minimized
+                readonly property var ws: modelData.windows
+                readonly property bool running: ws.length > 0
+                readonly property bool isActive: ws.indexOf(bar.shell.activeWindow) >= 0 && !bar.shell.activeWindow.minimized
+                readonly property bool allMinimized: ws.length > 0 && ws.every(w => w.minimized)
                 width: 60
                 height: bar.height
                 color: taskArea.containsMouse ? Qt.rgba(1, 1, 1, isActive ? 0.25 : 0.14)
@@ -57,31 +60,48 @@ Rectangle {
                     width: 24; height: 24
                     sourceSize: Qt.size(24, 24)
                     source: "image://icon/" + (task.modelData.icon || "application-x-executable")
+                    opacity: task.running ? 1 : 0.85
                 }
-                // podkreślenie uruchomionej aplikacji
+                // podkreślenie uruchomionej aplikacji (podwójne, gdy ma kilka okien)
                 Rectangle {
+                    visible: task.running
                     anchors.bottom: parent.bottom
                     anchors.horizontalCenter: parent.horizontalCenter
-                    width: parent.width - 8
+                    width: parent.width - (task.ws.length > 1 ? 14 : 8)
                     height: 2
                     color: KTheme.accentLight
-                    opacity: task.modelData.minimized ? 0.5 : 1
+                    opacity: task.allMinimized ? 0.5 : 1
+                }
+                Rectangle {
+                    visible: task.ws.length > 1
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: 3
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: parent.width - 20
+                    height: 2
+                    color: KTheme.accentLight
+                    opacity: 0.6
                 }
                 MouseArea {
                     id: taskArea
                     anchors.fill: parent
                     hoverEnabled: true
-                    acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+                    acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
                     onClicked: (mouse) => {
-                        if (mouse.button === Qt.MiddleButton) { task.modelData.close(); return }
-                        bar.shell.startOpen = false
-                        if (task.isActive) bar.shell.minimize(task.modelData)
-                        else bar.shell.activate(task.modelData)
+                        if (mouse.button === Qt.RightButton) {
+                            bar.shell.showTaskMenu(task.modelData, task.mapToItem(null, task.width / 2, 0).x)
+                        } else if (mouse.button === Qt.MiddleButton) {
+                            bar.shell.newInstance(task.modelData)
+                        } else {
+                            bar.shell.taskClick(task.modelData)
+                        }
                     }
                 }
                 ToolTipBox {
-                    visible: taskArea.containsMouse
-                    text: task.modelData.title
+                    visible: taskArea.containsMouse && bar.shell.taskMenuEntry === null
+                    text: task.running ? (task.ws.length > 1 ? task.modelData.name + " (" + task.ws.length + " okna)"
+                                                              : task.ws[0].title)
+                                       : task.modelData.name
                 }
             }
         }
