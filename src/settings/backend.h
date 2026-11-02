@@ -45,6 +45,7 @@ public:
     // --- gesty ---
     Q_INVOKABLE bool inputReadable() const;        // czy proces może czytać /dev/input (grupa „input”)
     Q_INVOKABLE bool inInputGroup() const;
+    Q_INVOKABLE QString gestureStatus() const;      // ok-host | ok | no-access | no-touchpad | no-libinput | "" (nieznany)
 
     // --- domyślne aplikacje ---
     Q_INVOKABLE QVariantList defaultApps() const;       // [{id, label, current, currentName, candidates:[{id,name}]}]

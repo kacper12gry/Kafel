@@ -59,6 +59,24 @@ qt_add_qml_module(kafel
 )
 
 target_compile_definitions(kafel PRIVATE KAFEL_VERSION="${PROJECT_VERSION}")
+# Gesty gładzika przez protokół hosta (zwp_pointer_gestures_v1): kod klienta generuje wayland-scanner
+pkg_get_variable(WAYLAND_SCANNER_BIN wayland-scanner wayland_scanner)
+pkg_get_variable(WAYLAND_PROTOCOLS_DIR wayland-protocols pkgdatadir)
+set(GESTURES_XML "${WAYLAND_PROTOCOLS_DIR}/unstable/pointer-gestures/pointer-gestures-unstable-v1.xml")
+if(WAYLAND_SCANNER_BIN AND EXISTS "${GESTURES_XML}")
+    set(GEST_GEN "${CMAKE_CURRENT_BINARY_DIR}/gestures-proto")
+    file(MAKE_DIRECTORY "${GEST_GEN}")
+    add_custom_command(
+        OUTPUT "${GEST_GEN}/pointer-gestures-unstable-v1-client-protocol.h" "${GEST_GEN}/pointer-gestures-unstable-v1-protocol.c"
+        COMMAND "${WAYLAND_SCANNER_BIN}" client-header "${GESTURES_XML}" "${GEST_GEN}/pointer-gestures-unstable-v1-client-protocol.h"
+        COMMAND "${WAYLAND_SCANNER_BIN}" private-code "${GESTURES_XML}" "${GEST_GEN}/pointer-gestures-unstable-v1-protocol.c"
+        DEPENDS "${GESTURES_XML}")
+    target_sources(kafel PRIVATE "${GEST_GEN}/pointer-gestures-unstable-v1-protocol.c")
+    target_include_directories(kafel PRIVATE "${GEST_GEN}")
+    target_compile_definitions(kafel PRIVATE KAFEL_HAVE_WLGESTURES)
+    target_link_libraries(kafel PRIVATE PkgConfig::WAYLAND_CLIENT)
+    message(STATUS "Gesty gładzika: klient zwp_pointer_gestures_v1 włączony")
+endif()
 if(LIBINPUT_FOUND)
     target_compile_definitions(kafel PRIVATE KAFEL_HAVE_LIBINPUT)
     target_link_libraries(kafel PRIVATE PkgConfig::LIBINPUT)
@@ -102,6 +120,7 @@ target_link_libraries(kafel PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::
 include(GNUInstallDirs)
 set(KAFEL_BIN "${CMAKE_INSTALL_FULL_BINDIR}/kafel")
 set(KAFEL_SESSION_BIN "${CMAKE_INSTALL_FULL_BINDIR}/kafel-session")
+set(KAFEL_HOST_BIN "${CMAKE_INSTALL_FULL_BINDIR}/kafel-host")
 configure_file(data/kafel-session.in kafel-session @ONLY)
 configure_file(data/kafel.desktop.in kafel.desktop @ONLY)
 
@@ -148,3 +167,26 @@ target_link_libraries(kafel-settings PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Qu
 install(TARGETS kafel-settings RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 configure_file(data/kafel-settings.desktop.in kafel-settings.desktop @ONLY)
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/kafel-settings.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+
+
+# --- kafel-host: własny host sesji (kompozytor kioskowy na wlroots, wywodzi się z cage, licencja MIT) ---
+# Zastępuje cage: dodaje protokół gestów gładzika (zwp_pointer_gestures_v1) i tryb testowy gestów.
+pkg_check_modules(WLROOTS IMPORTED_TARGET wlroots-0.20)
+pkg_check_modules(WAYLAND_SERVER_HOST IMPORTED_TARGET wayland-server)
+pkg_check_modules(XKBCOMMON IMPORTED_TARGET xkbcommon)
+if(WLROOTS_FOUND AND WAYLAND_SERVER_HOST_FOUND AND XKBCOMMON_FOUND)
+    set(CAGE_VERSION "kafel-host ${PROJECT_VERSION} (na bazie cage 0.3.0)")
+    set(CAGE_HAS_XWAYLAND 0)
+    configure_file(host/config.h.in ${CMAKE_CURRENT_BINARY_DIR}/host-config/config.h @ONLY)
+    add_executable(kafel-host
+        host/cage.c host/idle_inhibit_v1.c host/output.c host/seat.c host/view.c host/xdg_shell.c host/selftest.c)
+    set_target_properties(kafel-host PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
+    target_include_directories(kafel-host PRIVATE host ${CMAKE_CURRENT_BINARY_DIR}/host-config)
+    target_compile_definitions(kafel-host PRIVATE WLR_USE_UNSTABLE)
+    target_compile_options(kafel-host PRIVATE -Wall -Wno-unused-parameter)
+    target_link_libraries(kafel-host PRIVATE PkgConfig::WLROOTS PkgConfig::WAYLAND_SERVER_HOST PkgConfig::XKBCOMMON m)
+    install(TARGETS kafel-host RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+    message(STATUS "kafel-host: wlroots-0.20 znaleziony – budowanie hosta sesji")
+else()
+    message(STATUS "kafel-host: brak wlroots-0.20-devel – sesja użyje cage")
+endif()

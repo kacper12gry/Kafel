@@ -58,6 +58,12 @@ Potem: wyloguj się i wybierz sesję **Kafel** albo uruchom `kafel-session` z ko
 (Ctrl+Alt+F3). Wyjście: Ustawienia → Wyloguj. Log: `~/.local/state/kafel/session.log`.
 
 Jak działa sesja (`data/kafel-session.in`):
+- Kafel działa jako pełnoekranowy klient hosta sesji: **`kafel-host`** (własny kompozytor kioskowy na wlroots 0.20,
+  katalog `host/`, wywodzi się z cage 0.3.0, licencja MIT – `host/LICENSE-cage`) albo, gdy go brak lub przy awarii
+  zaraz po starcie, **cage**. `kafel-host` dodaje to, czego cage nie ma: protokół gestów gładzika
+  (`zwp_pointer_gestures_v1`, gesty z libinput trafiają do Kafla bez grupy `input`) i tryb testowy gestów
+  (`KAFEL_HOST_TEST="swipe3-up@4000;pinch-in@6000"`). Budowanie wymaga `wlroots-devel` (`scripts/build-host.sh`).
+- (poniżej opis cage dotyczy obu hostów)
 - Kafel działa jako pełnoekranowy klient kompozytora kioskowego **cage** (wlroots). cage przez
   logind przejmuje GPU i urządzenia wejścia, więc nie trzeba należeć do grupy `input`;
   obsługuje też przełączanie konsol i wiele GPU. Kafel zarządza oknami aplikacji.
@@ -125,7 +131,7 @@ scripts/snapshot-host.sh OUT.png [s]   # zrzut sesji na hoście (cage headless, 
 | Powiadomienia | dymki w prawym górnym rogu (klik zamyka) |
 | Kafelek Pulpit | pierwszy kafelek na ekranie Start (podgląd tapety i okien): powrót do pulpitu bez zmiany okien |
 | Gesty dotyku | od prawej krawędzi = pasek boczny, od lewej = poprzednia aplikacja, od dołu = Start / pasek poleceń, od góry = menu okna (krótko) / zamknięcie okna (daleko); 3 palce: góra = Start, dół = pulpit, lewo/prawo = pulpit wirtualny; 4 palce: poprzednia aplikacja; szczypanie na Start = widok grup; przytrzymanie = menu kontekstowe |
-| Gesty gładzika | te same 3/4-palcowe gesty, ale tylko gdy użytkownik jest w grupie `input` (cage nie przekazuje gestów, więc Kafel czyta gładzik przez libinput); Ustawienia → Gesty |
+| Gesty gładzika | te same 3/4-palcowe gesty i szczypanie na Start; działają w sesji `kafel-host` (host przekazuje gesty protokołem, bez grupy `input`); w sesji cage zastępczo przez libinput z grupą `input`; Ustawienia → Gesty |
 | Pulpity wirtualne | 4 pulpity: **Ctrl+Alt+←/→** (albo Super+Ctrl+←/→) przełącza, **Ctrl+Alt+1…4** wybiera, **Super+Ctrl+Shift+←/→** przenosi aktywne okno; wskaźnik z panelem w zasobniku, „Przenieś na pulpit” w menu okna |
 | Powiadomienia | dzwonek w zasobniku: historia (50), odznaka z liczbą, „Nie przeszkadzaj” |
 | Domyślne aplikacje, Bluetooth, Wyświetlacz | Ustawienia → odpowiednie strony (`xdg-mime`, `bluetoothctl`, skala interfejsu 100–200% po ponownym zalogowaniu) |

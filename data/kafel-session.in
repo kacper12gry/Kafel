@@ -12,6 +12,7 @@ if [ -z "$DBUS_SESSION_BUS_ADDRESS" ] && command -v dbus-run-session >/dev/null;
 fi
 
 KAFEL_BIN="@KAFEL_BIN@"
+KAFEL_HOST_BIN="@KAFEL_HOST_BIN@"
 STATE="${XDG_STATE_HOME:-$HOME/.local/state}/kafel"
 mkdir -p "$STATE"
 [ -f "$STATE/session.log" ] && mv -f "$STATE/session.log" "$STATE/session.log.old"
@@ -63,6 +64,18 @@ if [ -z "$XCURSOR_THEME" ]; then
     for t in breeze_cursors Adwaita; do
         if [ -d "/usr/share/icons/$t/cursors" ]; then export XCURSOR_THEME=$t; break; fi
     done
+fi
+
+# Host sesji: kafel-host (własny kompozytor kioskowy na wlroots, z gestami gładzika) albo cage.
+# Host przejmuje GPU i wejście przez logind (bez grup input/video), Kafel jest jego pełnoekranowym klientem.
+if [ -x "$KAFEL_HOST_BIN" ]; then
+    echo "kafel-session: tryb kafel-host"
+    started=$(date +%s)
+    QT_QPA_PLATFORM=wayland "$KAFEL_HOST_BIN" -s -d -- "$KAFEL_BIN" "$@"
+    rc=$?
+    # awaria zaraz po starcie (np. brak sterownika/wlroots) – zapasowo cage; normalne zakończenie sesji kończy skrypt
+    if [ "$rc" -eq 0 ] || [ $(( $(date +%s) - started )) -ge 5 ]; then exit "$rc"; fi
+    echo "kafel-session: kafel-host zakończył się kodem $rc po <5 s – próbuję cage"
 fi
 
 if command -v cage >/dev/null; then

@@ -7,7 +7,8 @@ warn() { echo "UWAGA   $1"; }
 fail() { echo "BRAK    $1"; bad=1; }
 have() { command -v "$1" >/dev/null 2>&1; }
 
-have cage && ok "cage (kompozytor kioskowy – wymagany w sesji)" || fail "cage – sudo dnf install cage"
+[ -x build-host/kafel-host ] && ok "kafel-host (host sesji z gestami gładzika)" || warn "kafel-host niezbudowany (potrzebny wlroots-devel: sudo dnf install wlroots-devel, potem scripts/build-host.sh) – sesja użyje cage"
+have cage && ok "cage (zapasowy host sesji)" || { [ -x build-host/kafel-host ] && warn "brak cage (zapasowy host)" || fail "cage – sudo dnf install cage"; }
 [ -x build-host/kafel ] && ok "build-host/kafel zbudowany" || fail "build-host/kafel – uruchom scripts/build-host.sh"
 [ -x build-host/kafel-settings ] && ok "build-host/kafel-settings (aplikacja Ustawienia)" || fail "build-host/kafel-settings – uruchom scripts/build-host.sh"
 if [ -x /usr/local/bin/kafel ] && [ -x /usr/local/bin/kafel-session ]; then ok "zainstalowano w /usr/local/bin"; else warn "jeszcze nie zainstalowano – scripts/install.sh"; fi
@@ -27,7 +28,7 @@ done
 [ -n "$(ls /usr/share/xdg-desktop-portal/portals/*.portal 2>/dev/null)" ] && ok "portale XDG (okna plików itp.)" || warn "brak portali XDG"
 have wpctl && ok "wpctl (głośność w zasobniku i klawisze)" || warn "brak wpctl (PipeWire) – bez wskaźnika głośności"
 if ldconfig -p 2>/dev/null | grep -q "libpam.so.0" && ls /etc/pam.d/kscreensaver /etc/pam.d/login >/dev/null 2>&1; then ok "PAM (blokada ekranu: libpam + usługa kscreensaver/login)"; else warn "brak libpam lub usługi PAM – blokada ekranu będzie wyłączona"; fi
-if id -nG | tr ' ' '\n' | grep -qx input; then ok "grupa input (gesty gładzika przez libinput)"; else warn "użytkownik nie jest w grupie input – gesty gładzika wyłączone (gesty ekranu dotykowego działają); patrz Ustawienia → Gesty"; fi
+if [ -x build-host/kafel-host ]; then ok "gesty gładzika: przez kafel-host (grupa input niepotrzebna)"; elif id -nG | tr ' ' '\n' | grep -qx input; then ok "grupa input (gesty gładzika przez libinput)"; else warn "gesty gładzika wymagają kafel-host albo grupy input; patrz Ustawienia → Gesty"; fi
 have pactl && ok "pactl (urządzenia dźwięku w Ustawieniach)" || warn "brak pactl – strona Dźwięk będzie pusta"
 have localectl && ok "localectl (język systemu)" || warn "brak localectl – bez zmiany języka"
 have gsettings && ok "gsettings (motyw GTK)" || warn "brak gsettings – motyw ciemny nie obejmie GTK (sudo dnf install glib2)"

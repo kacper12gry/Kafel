@@ -8,7 +8,7 @@ OUT="$(readlink -f "${1:-/tmp/kafel-session-test.png}")"; DELAY="${2:-6}"
 [ -x build-host/kafel ] || scripts/build-host.sh >/dev/null
 [ -f build-host/kafel-session ] || { echo "brak build-host/kafel-session – uruchom scripts/build-host.sh"; exit 1; }
 RUN="$(mktemp -d "${XDG_CACHE_HOME:-$HOME/.cache}/kafel-session-test.XXXXXX")"; mkdir -p "$RUN/home"; chmod 700 "$RUN"
-sed "s|^KAFEL_BIN=.*|KAFEL_BIN=\"$PWD/build-host/kafel\"|" build-host/kafel-session > "$RUN/kafel-session"; chmod +x "$RUN/kafel-session"
+sed -e "s|^KAFEL_BIN=.*|KAFEL_BIN=\"$PWD/build-host/kafel\"|" -e "s|^KAFEL_HOST_BIN=.*|KAFEL_HOST_BIN=\"$PWD/build-host/kafel-host\"|" build-host/kafel-session > "$RUN/kafel-session"; chmod +x "$RUN/kafel-session"
 cleanup() {
     for p in $(pgrep -u "$(id -u)"); do
         { tr '\0' '\n' < /proc/$p/environ | grep -q "^XDG_RUNTIME_DIR=$RUN$" && kill -9 "$p"; } 2>/dev/null
@@ -33,7 +33,7 @@ check "skrypt sesji wystartował"            "kafel-session: start"
 check "klawiatura rozpoznana"               "kafel-session: klawiatura"
 check "pierwsze logowanie: ustawienia zapisane" "kafel-session: ustawienia z"
 [ -s "$RUN/home/.config/kafel/system.json" ] && echo "OK    system.json utworzony" || { echo "BŁĄD  brak system.json"; fail=1; }
-check "cage uruchomiony"                    "tryb cage"
+check "host sesji uruchomiony (kafel-host lub cage)" "tryb (kafel-host|cage)"
 check "Kafel działa (gniazdo Wayland)"      "kafel [0-9.]+: gniazdo Wayland"
 grep -qE "TypeError|ReferenceError|Cannot assign" "$LOG" 2>/dev/null && { echo "BŁĄD  błędy QML w logu:"; grep -E "TypeError|ReferenceError|Cannot assign" "$LOG" | head -5; fail=1; }
 [ -s "$OUT" ] && echo "OK    zrzut ekranu: $OUT" || { echo "BŁĄD  brak zrzutu ekranu"; fail=1; }

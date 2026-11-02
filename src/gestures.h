@@ -10,12 +10,23 @@
 class QSocketNotifier;
 struct libinput;
 #endif
+#ifdef KAFEL_HAVE_WLGESTURES
+#include <atomic>
+#include <thread>
+struct wl_display;
+struct wl_event_queue;
+struct wl_seat;
+struct wl_pointer;
+struct zwp_pointer_gestures_v1;
+struct zwp_pointer_gesture_swipe_v1;
+struct zwp_pointer_gesture_pinch_v1;
+#endif
 
 // Gesty dotykowe i gładzika.
 //  * Ekran dotykowy (zdarzenia QTouchEvent z cage): przeciągnięcie od krawędzi ekranu (edgeSwipe) oraz przeciągnięcia
 //    3/4 palcami (swipe).
-//  * Gładzik: cage nie udostępnia protokołu gestów, więc – jeśli proces ma dostęp do /dev/input (grupa „input”) –
-//    czytamy gesty bezpośrednio przez libinput (swipe 3/4 palców, pinch). Bez dostępu gesty gładzika są niedostępne.
+//  * Gładzik: (1) protokół zwp_pointer_gestures_v1 hosta sesji (kafel-host przekazuje gesty z libinput – nie wymaga
+//    grupy „input”); (2) zapasowo, gdy host go nie ma (cage), bezpośrednio libinput – tylko z dostępem do /dev/input.
 class Gestures : public QObject
 {
     Q_OBJECT
@@ -57,13 +68,39 @@ private:
     qreal m_topDistance = 0;
     bool m_active = false;
 
+    // wspólna logika swipe/pinch dla obu źródeł gładzika
+    void padSwipeBegin(int fingers);
+    void padSwipeUpdate(double dx, double dy);
+    void padPinchEnd(double scale, bool cancelled);
+    void writeStatusFile() const;
+    int m_padFingers = 0;
+    QPointF m_padSum;
+    bool m_padFired = false;
+
     QString m_touchpadStatus = QStringLiteral("no-libinput");
+#ifdef KAFEL_HAVE_WLGESTURES
+    bool startWaylandGestures();
+    void waylandLoop();
+    wl_display *m_wlDisplay = nullptr;
+    wl_event_queue *m_wlQueue = nullptr;
+    zwp_pointer_gestures_v1 *m_wlGestures = nullptr;
+    wl_seat *m_wlSeat = nullptr;
+    wl_pointer *m_wlPointer = nullptr;
+    zwp_pointer_gesture_swipe_v1 *m_wlSwipe = nullptr;
+    zwp_pointer_gesture_pinch_v1 *m_wlPinch = nullptr;
+    std::thread m_wlThread;
+    std::atomic<bool> m_wlRun { false };
+public:
+    // wywoływane z callbacków Wayland (wątek odczytu)
+    void wlSeatCaps(uint32_t caps);
+    void wlSwipeBegin(int f) { QMetaObject::invokeMethod(this, [this, f] { padSwipeBegin(f); }, Qt::QueuedConnection); }
+    void wlSwipeUpdate(double dx, double dy) { QMetaObject::invokeMethod(this, [this, dx, dy] { padSwipeUpdate(dx, dy); }, Qt::QueuedConnection); }
+    void wlPinchEnd(double scale, bool c) { QMetaObject::invokeMethod(this, [this, scale, c] { padPinchEnd(scale, c); }, Qt::QueuedConnection); }
+private:
+#endif
 #ifdef KAFEL_HAVE_LIBINPUT
     void dispatchLibinput();
     libinput *m_li = nullptr;
     QSocketNotifier *m_notifier = nullptr;
-    int m_gestFingers = 0;
-    QPointF m_gestSum;
-    bool m_gestFired = false;
 #endif
 };

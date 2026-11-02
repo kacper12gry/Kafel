@@ -2,11 +2,23 @@
 
 #include <QDir>
 #include <cerrno>
+#include <cstring>
 #include <QEvent>
 #include <QGuiApplication>
 #include <QTouchEvent>
 #include <QWindow>
+#include <QFile>
+#include <QStandardPaths>
 #include <QtMath>
+
+#ifdef KAFEL_HAVE_WLGESTURES
+#include <QtGui/qguiapplication_platform.h>
+#include <poll.h>
+#include <wayland-client.h>
+extern "C" {
+#include "pointer-gestures-unstable-v1-client-protocol.h"
+}
+#endif
 
 #ifdef KAFEL_HAVE_LIBINPUT
 #include <QSocketNotifier>
@@ -19,6 +31,10 @@ Gestures::Gestures(QObject *parent) : QObject(parent) {}
 
 Gestures::~Gestures()
 {
+#ifdef KAFEL_HAVE_WLGESTURES
+    m_wlRun = false;
+    if (m_wlThread.joinable()) m_wlThread.join();
+#endif
 #ifdef KAFEL_HAVE_LIBINPUT
     if (m_li) libinput_unref(m_li);
 #endif
@@ -135,9 +151,20 @@ void Gestures::touchUpdate(int id, const QPointF &p, int phase)
 // ---------- gładzik (libinput) ----------
 void Gestures::startTouchpad()
 {
+#ifdef KAFEL_HAVE_WLGESTURES
+    if (m_wlRun) return;
+    if (startWaylandGestures()) {
+        m_touchpadStatus = QStringLiteral("ok-host");
+        qInfo("kafel: gesty gładzika: przez protokół hosta sesji (zwp_pointer_gestures_v1)");
+        emit touchpadStatusChanged();
+        writeStatusFile();
+        return;
+    }
+#endif
 #ifndef KAFEL_HAVE_LIBINPUT
     m_touchpadStatus = QStringLiteral("no-libinput");
     emit touchpadStatusChanged();
+    writeStatusFile();
 #else
     if (m_li) return;
     static const libinput_interface iface {
@@ -163,6 +190,7 @@ void Gestures::startTouchpad()
     else m_touchpadStatus = QStringLiteral("ok");
     emit touchpadStatusChanged();
     qInfo("kafel: gesty gładzika: %s", qPrintable(m_touchpadStatus));
+    writeStatusFile();
     if (!anyTouchpad) { libinput_unref(m_li); m_li = nullptr; return; }
 
     m_notifier = new QSocketNotifier(libinput_get_fd(m_li), QSocketNotifier::Read, this);
@@ -179,25 +207,139 @@ void Gestures::dispatchLibinput()
     while (libinput_event *ev = libinput_get_event(m_li)) {
         const auto type = libinput_event_get_type(ev);
         if (type == LIBINPUT_EVENT_GESTURE_SWIPE_BEGIN) {
-            auto *g = libinput_event_get_gesture_event(ev);
-            m_gestFingers = libinput_event_gesture_get_finger_count(g);
-            m_gestSum = QPointF(); m_gestFired = false;
+            padSwipeBegin(libinput_event_gesture_get_finger_count(libinput_event_get_gesture_event(ev)));
         } else if (type == LIBINPUT_EVENT_GESTURE_SWIPE_UPDATE) {
             auto *g = libinput_event_get_gesture_event(ev);
-            m_gestSum += QPointF(libinput_event_gesture_get_dx(g), libinput_event_gesture_get_dy(g));
-            // reagujemy od razu po przekroczeniu progu (suma jednostek „pikseli” libinput)
-            if (!m_gestFired && m_gestFingers >= 3 && QPointF::dotProduct(m_gestSum, m_gestSum) > 70.0 * 70.0) {
-                m_gestFired = true;
-                emit swipe(m_gestFingers, directionOf(m_gestSum), QStringLiteral("touchpad"));
-            }
+            padSwipeUpdate(libinput_event_gesture_get_dx(g), libinput_event_gesture_get_dy(g));
         } else if (type == LIBINPUT_EVENT_GESTURE_PINCH_END) {
             auto *g = libinput_event_get_gesture_event(ev);
-            if (!libinput_event_gesture_get_cancelled(g)) {
-                const double s = libinput_event_gesture_get_scale(g);
-                if (qAbs(s - 1.0) > 0.2) emit pinch(s, QStringLiteral("touchpad"));
-            }
+            padPinchEnd(libinput_event_gesture_get_scale(g), libinput_event_gesture_get_cancelled(g));
         }
         libinput_event_destroy(ev);
+    }
+}
+#endif
+
+// ---------- wspólna logika gładzika (libinput i protokół Wayland) ----------
+void Gestures::padSwipeBegin(int fingers) { m_padFingers = fingers; m_padSum = QPointF(); m_padFired = false; }
+
+void Gestures::padSwipeUpdate(double dx, double dy)
+{
+    m_padSum += QPointF(dx, dy);
+    // reagujemy od razu po przekroczeniu progu (suma jednostek „pikseli” libinput)
+    if (!m_padFired && m_padFingers >= 3 && QPointF::dotProduct(m_padSum, m_padSum) > 70.0 * 70.0) {
+        m_padFired = true;
+        emit swipe(m_padFingers, directionOf(m_padSum), QStringLiteral("touchpad"));
+    }
+}
+
+void Gestures::padPinchEnd(double scale, bool cancelled)
+{
+    if (!cancelled && qAbs(scale - 1.0) > 0.2) emit pinch(scale, QStringLiteral("touchpad"));
+}
+
+void Gestures::writeStatusFile() const
+{
+    // Ustawienia (osobny proces) czytają stan stąd
+    const QString dir = qEnvironmentVariable("XDG_RUNTIME_DIR");
+    if (dir.isEmpty()) return;
+    QFile f(dir + QStringLiteral("/kafel-gestures.status"));
+    if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) f.write(m_touchpadStatus.toUtf8());
+}
+
+// ---------- gładzik: protokół zwp_pointer_gestures_v1 hosta ----------
+#ifdef KAFEL_HAVE_WLGESTURES
+namespace {
+void regGlobal(void *data, wl_registry *reg, uint32_t name, const char *iface, uint32_t version);
+void regRemove(void *, wl_registry *, uint32_t) {}
+const wl_registry_listener regListener { regGlobal, regRemove };
+
+struct WlState { Gestures *g; zwp_pointer_gestures_v1 **gest; wl_seat **seat; };
+
+void seatCaps(void *data, wl_seat *, uint32_t caps) { static_cast<Gestures *>(data)->wlSeatCaps(caps); }
+void seatName(void *, wl_seat *, const char *) {}
+const wl_seat_listener seatListener { seatCaps, seatName };
+
+void regGlobal(void *data, wl_registry *reg, uint32_t name, const char *iface, uint32_t version)
+{
+    auto *st = static_cast<WlState *>(data);
+    if (strcmp(iface, zwp_pointer_gestures_v1_interface.name) == 0)
+        *st->gest = static_cast<zwp_pointer_gestures_v1 *>(wl_registry_bind(reg, name, &zwp_pointer_gestures_v1_interface, qMin<uint32_t>(version, 1)));
+    else if (strcmp(iface, "wl_seat") == 0 && !*st->seat)
+        *st->seat = static_cast<wl_seat *>(wl_registry_bind(reg, name, &wl_seat_interface, qMin<uint32_t>(version, 5)));
+}
+
+// swipe
+void swBegin(void *d, zwp_pointer_gesture_swipe_v1 *, uint32_t, uint32_t, wl_surface *, uint32_t fingers) { static_cast<Gestures *>(d)->wlSwipeBegin(int(fingers)); }
+void swUpdate(void *d, zwp_pointer_gesture_swipe_v1 *, uint32_t, wl_fixed_t dx, wl_fixed_t dy) { static_cast<Gestures *>(d)->wlSwipeUpdate(wl_fixed_to_double(dx), wl_fixed_to_double(dy)); }
+void swEnd(void *, zwp_pointer_gesture_swipe_v1 *, uint32_t, uint32_t, int32_t) {}
+const zwp_pointer_gesture_swipe_v1_listener swipeListener { swBegin, swUpdate, swEnd };
+
+// pinch
+void pnBegin(void *, zwp_pointer_gesture_pinch_v1 *, uint32_t, uint32_t, wl_surface *, uint32_t) {}
+double g_pinchScale = 1.0;
+void pnUpdate(void *, zwp_pointer_gesture_pinch_v1 *, uint32_t, wl_fixed_t, wl_fixed_t, wl_fixed_t scale, wl_fixed_t) { g_pinchScale = wl_fixed_to_double(scale); }
+void pnEnd(void *d, zwp_pointer_gesture_pinch_v1 *, uint32_t, uint32_t, int32_t cancelled) { static_cast<Gestures *>(d)->wlPinchEnd(g_pinchScale, cancelled != 0); g_pinchScale = 1.0; }
+const zwp_pointer_gesture_pinch_v1_listener pinchListener { pnBegin, pnUpdate, pnEnd };
+}
+
+void Gestures::wlSeatCaps(uint32_t caps)
+{
+    // wywoływane w wątku odczytu; wl_seat.get_pointer tylko przy zgłoszonej zdolności wskaźnika
+    const bool hasPointer = caps & WL_SEAT_CAPABILITY_POINTER;
+    if (hasPointer && !m_wlPointer) {
+        m_wlPointer = wl_seat_get_pointer(m_wlSeat);
+        m_wlSwipe = zwp_pointer_gestures_v1_get_swipe_gesture(m_wlGestures, m_wlPointer);
+        zwp_pointer_gesture_swipe_v1_add_listener(m_wlSwipe, &swipeListener, this);
+        m_wlPinch = zwp_pointer_gestures_v1_get_pinch_gesture(m_wlGestures, m_wlPointer);
+        zwp_pointer_gesture_pinch_v1_add_listener(m_wlPinch, &pinchListener, this);
+    } else if (!hasPointer && m_wlPointer) {
+        zwp_pointer_gesture_swipe_v1_destroy(m_wlSwipe);
+        zwp_pointer_gesture_pinch_v1_destroy(m_wlPinch);
+        wl_pointer_destroy(m_wlPointer);
+        m_wlSwipe = nullptr; m_wlPinch = nullptr; m_wlPointer = nullptr;
+    }
+}
+
+bool Gestures::startWaylandGestures()
+{
+    auto *wl = qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>();
+    if (!wl || !wl->display()) return false;      // nie jesteśmy klientem Wayland (np. xcb w testach)
+    m_wlDisplay = wl->display();
+    m_wlQueue = wl_display_create_queue(m_wlDisplay);
+
+    // własna kolejka zdarzeń – nie przeszkadzamy wtyczce Qt
+    auto *wrapper = static_cast<wl_display *>(wl_proxy_create_wrapper(m_wlDisplay));
+    wl_proxy_set_queue(reinterpret_cast<wl_proxy *>(wrapper), m_wlQueue);
+    wl_registry *reg = wl_display_get_registry(wrapper);
+    wl_proxy_wrapper_destroy(wrapper);
+    static WlState st;
+    st = { this, &m_wlGestures, &m_wlSeat };
+    wl_registry_add_listener(reg, &regListener, &st);
+    wl_display_roundtrip_queue(m_wlDisplay, m_wlQueue);
+    if (!m_wlGestures || !m_wlSeat) {
+        wl_registry_destroy(reg);
+        return false;       // host nie udostępnia gestów (np. cage)
+    }
+    wl_seat_add_listener(m_wlSeat, &seatListener, this);
+    wl_display_roundtrip_queue(m_wlDisplay, m_wlQueue);    // zdolności siedzenia -> get_pointer
+
+    m_wlRun = true;
+    m_wlThread = std::thread([this] { waylandLoop(); });
+    return true;
+}
+
+void Gestures::waylandLoop()
+{
+    // klasyczny odczyt na własnej kolejce równolegle z wątkiem Qt (prepare_read/read_events koordynują dostęp)
+    while (m_wlRun) {
+        while (wl_display_prepare_read_queue(m_wlDisplay, m_wlQueue) != 0)
+            wl_display_dispatch_queue_pending(m_wlDisplay, m_wlQueue);
+        wl_display_flush(m_wlDisplay);
+        pollfd pfd { wl_display_get_fd(m_wlDisplay), POLLIN, 0 };
+        if (poll(&pfd, 1, 300) > 0) wl_display_read_events(m_wlDisplay);
+        else wl_display_cancel_read(m_wlDisplay);
+        wl_display_dispatch_queue_pending(m_wlDisplay, m_wlQueue);
     }
 }
 #endif

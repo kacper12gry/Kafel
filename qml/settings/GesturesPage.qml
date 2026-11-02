@@ -5,8 +5,8 @@ import KafelSettings.Core
 Page {
     id: page
     title: "Gesty"
-    readonly property bool access: Backend.inputReadable()
-    readonly property bool grouped: Backend.inInputGroup()
+    readonly property string status: Backend.gestureStatus()
+    readonly property bool padOk: status === "ok-host" || status === "ok"
 
     component Toggle: Row {
         id: tg
@@ -51,31 +51,27 @@ Page {
 
     Rectangle {
         width: parent.width; height: ti.implicitHeight + 28
-        color: Theme.panel; border.color: page.access ? Theme.line : "#c0504a"
+        color: Theme.panel; border.color: page.padOk ? Theme.line : "#c0504a"
         Column {
             id: ti
             x: 16; y: 14; width: parent.width - 32; spacing: 10
             Text { text: "Gładzik"; color: Theme.text; font.family: Theme.font; font.pixelSize: 17 }
             Text {
                 width: parent.width; wrapMode: Text.WordWrap
-                text: page.access ? "Dostęp do urządzeń wejścia jest dostępny – gesty gładzika działają: trzy palce w górę/dół/lewo/prawo oraz cztery palce w lewo/prawo (jak powyżej), szczypanie na ekranie Start."
-                                  : "Kafel działa wewnątrz kompozytora cage, który nie przekazuje gestów wielopalcowych. Aby je włączyć, Kafel musi czytać gładzik bezpośrednio (libinput), a do tego użytkownik musi należeć do grupy „input”."
-                color: page.access ? Theme.text : Theme.subtext; font.family: Theme.font; font.pixelSize: 14
+                color: page.padOk ? Theme.text : Theme.subtext; font.family: Theme.font; font.pixelSize: 14
+                text: page.status === "ok-host" ? "Gesty gładzika działają: host sesji (kafel-host) przekazuje je Kaflowi. Trzy palce w górę/dół/lewo/prawo oraz cztery palce w lewo/prawo (jak powyżej), szczypanie na ekranie Start."
+                    : page.status === "ok" ? "Gesty gładzika działają (Kafel czyta gładzik bezpośrednio przez libinput)."
+                    : page.status === "no-touchpad" ? "Nie wykryto gładzika z obsługą gestów wielopalcowych."
+                    : "Gesty gładzika są niedostępne w tej sesji: host sesji nie przekazuje gestów (cage ich nie obsługuje). Uruchom sesję przez kafel-host (scripts/install.sh instaluje go razem z Kaflem) albo – zastępczo – dodaj użytkownika do grupy „input”, aby Kafel czytał gładzik przez libinput."
             }
             Text {
-                visible: !page.access
+                visible: !page.padOk && page.status !== "no-touchpad"
                 width: parent.width; wrapMode: Text.WordWrap
-                text: "sudo usermod -aG input $USER   (potem wyloguj się i zaloguj ponownie)"
-                color: Theme.accent; font.family: "monospace"; font.pixelSize: 14
-            }
-            Text {
-                visible: !page.access
-                width: parent.width; wrapMode: Text.WordWrap
-                text: "Uwaga: grupa „input” daje programom użytkownika odczyt wszystkich klawiszy i myszy w systemie. Włącz ją tylko, jeśli akceptujesz to ryzyko."
+                text: "Zastępczo (mniej bezpiecznie): sudo usermod -aG input $USER, potem wyloguj się i zaloguj ponownie. Grupa „input” daje programom użytkownika odczyt wszystkich klawiszy i myszy w systemie."
                 color: Theme.subtext; font.family: Theme.font; font.pixelSize: 13
             }
             Text {
-                visible: page.access && !SystemConfig.gesturesTouchpad
+                visible: page.padOk && !SystemConfig.gesturesTouchpad
                 text: "Gesty gładzika są wyłączone powyżej."; color: Theme.subtext; font.family: Theme.font; font.pixelSize: 13
             }
         }

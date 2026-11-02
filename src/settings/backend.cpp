@@ -428,3 +428,9 @@ bool SettingsBackend::inInputGroup() const
 {
     return run(QStringLiteral("id"), { QStringLiteral("-nG") }).split(' ').contains(QLatin1String("input"));
 }
+
+QString SettingsBackend::gestureStatus() const
+{
+    QFile f(qEnvironmentVariable("XDG_RUNTIME_DIR") + QStringLiteral("/kafel-gestures.status"));
+    return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()).trimmed() : QString();
+}
