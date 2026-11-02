@@ -123,6 +123,9 @@ scripts/snapshot-host.sh OUT.png [s]   # zrzut sesji na hoście (cage headless, 
 | Zasobnik | sieć, głośność (suwak, kółko), bateria; ikony aplikacji w tle (lewy = otwórz, prawy = menu) |
 | Klawisze multimedialne | głośność ±5% / wyciszenie, jasność ±10% (laptopy) – ze wskaźnikiem na ekranie |
 | Powiadomienia | dymki w prawym górnym rogu (klik zamyka) |
+| Kafelek Pulpit | pierwszy kafelek na ekranie Start (podgląd tapety i okien): powrót do pulpitu bez zmiany okien |
+| Gesty dotyku | od prawej krawędzi = pasek boczny, od lewej = poprzednia aplikacja, od dołu = Start / pasek poleceń, od góry = menu okna (krótko) / zamknięcie okna (daleko); 3 palce: góra = Start, dół = pulpit, lewo/prawo = pulpit wirtualny; 4 palce: poprzednia aplikacja; szczypanie na Start = widok grup; przytrzymanie = menu kontekstowe |
+| Gesty gładzika | te same 3/4-palcowe gesty, ale tylko gdy użytkownik jest w grupie `input` (cage nie przekazuje gestów, więc Kafel czyta gładzik przez libinput); Ustawienia → Gesty |
 | Pulpity wirtualne | 4 pulpity: **Ctrl+Alt+←/→** (albo Super+Ctrl+←/→) przełącza, **Ctrl+Alt+1…4** wybiera, **Super+Ctrl+Shift+←/→** przenosi aktywne okno; wskaźnik z panelem w zasobniku, „Przenieś na pulpit” w menu okna |
 | Powiadomienia | dzwonek w zasobniku: historia (50), odznaka z liczbą, „Nie przeszkadzaj” |
 | Domyślne aplikacje, Bluetooth, Wyświetlacz | Ustawienia → odpowiednie strony (`xdg-mime`, `bluetoothctl`, skala interfejsu 100–200% po ponownym zalogowaniu) |

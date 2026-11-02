@@ -609,6 +609,20 @@ FocusScope {
         }
     }
 
+    // szczypanie dwoma palcami: zoom semantyczny (widok grup)
+    PinchHandler {
+        id: pinch
+        target: null
+        enabled: !screen.allApps && !screen.selection
+        property real last: 1
+        onActiveScaleChanged: last = activeScale
+        onActiveChanged: {
+            if (active) { last = 1; return }
+            if (last < 0.8) screen.zoomedOut = true
+            else if (last > 1.25) screen.zoomedOut = false
+        }
+    }
+
     // przycisk zoomu semantycznego (prawy dolny róg)
     Rectangle {
         anchors.right: parent.right

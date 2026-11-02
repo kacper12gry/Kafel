@@ -19,6 +19,8 @@ class SystemConfig : public QObject
     Q_PROPERTY(QString layoutToggle READ layoutToggle NOTIFY keyboardChanged)         // alt_shift | ctrl_shift | win_space | caps | none
     Q_PROPERTY(int lockMinutes READ lockMinutes NOTIFY powerChanged)                  // 0 = nigdy
     Q_PROPERTY(bool lockOnSleep READ lockOnSleep NOTIFY powerChanged)
+    Q_PROPERTY(bool gesturesTouch READ gesturesTouch NOTIFY gesturesChanged)
+    Q_PROPERTY(bool gesturesTouchpad READ gesturesTouchpad NOTIFY gesturesChanged)
     Q_PROPERTY(double displayScale READ displayScale NOTIFY displayChanged)        // 1.0 .. 2.0 (po ponownym zalogowaniu)
     Q_PROPERTY(QString scheme READ scheme NOTIFY appearanceChanged)                   // dark | light
 
@@ -34,6 +36,9 @@ public:
     QStringList layoutCodes() const;
     QString layoutToggle() const { return m_toggle; }
     QString scheme() const { return m_scheme; }
+    bool gesturesTouch() const { return m_gTouch; }
+    bool gesturesTouchpad() const { return m_gTouchpad; }
+    Q_INVOKABLE void setGestures(bool touch, bool touchpad);
     double displayScale() const { return m_scale; }
     Q_INVOKABLE void setDisplayScale(double scale);
     int lockMinutes() const { return m_lockMinutes; }
@@ -60,6 +65,7 @@ signals:
     void appearanceChanged();
     void powerChanged();
     void displayChanged();
+    void gesturesChanged();
 
 private:
     void load();
@@ -72,6 +78,7 @@ private:
     QString m_scheme = QStringLiteral("light");
     bool m_haveAppearance = false;
     double m_scale = 1.0;
+    bool m_gTouch = true, m_gTouchpad = true;
     int m_lockMinutes = 10;
     bool m_lockOnSleep = true;
     QFileSystemWatcher m_watcher;

@@ -128,7 +128,16 @@ Rectangle {
                             if (from >= 0 && to !== from) bar.shell.reorderTask(task.modelData.key, to)
                         }
                     }
+                    // przytrzymanie palca = menu kontekstowe (odpowiednik prawego przycisku)
+                    pressAndHoldInterval: 500
+                    onPressAndHold: {
+                        if (moved || containsPress === false) return
+                        suppressNextClick = true
+                        bar.shell.showTaskMenu(task.modelData, task.mapToItem(null, task.width / 2, 0).x)
+                    }
+                    property bool suppressNextClick: false
                     onClicked: (mouse) => {
+                        if (suppressNextClick) { suppressNextClick = false; return }
                         if (moved) return
                         if (mouse.button === Qt.RightButton) {
                             bar.shell.showTaskMenu(task.modelData, task.mapToItem(null, task.width / 2, 0).x)

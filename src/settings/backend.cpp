@@ -415,3 +415,16 @@ void SettingsBackend::btAction(const QString &action, const QString &mac)
         if (e == QProcess::FailedToStart) { emit operationFinished(QStringLiteral("bluetooth"), false, QStringLiteral("Nie można uruchomić bluetoothctl")); p->deleteLater(); } });
     p->start(QStringLiteral("bluetoothctl"), { QStringLiteral("--timeout"), QStringLiteral("30"), action, mac });
 }
+
+// ---------- gesty ----------
+bool SettingsBackend::inputReadable() const
+{
+    for (const QString &n : QDir(QStringLiteral("/dev/input")).entryList({ QStringLiteral("event*") }, QDir::System))
+        if (QFile(QStringLiteral("/dev/input/") + n).open(QIODevice::ReadOnly)) return true;
+    return false;
+}
+
+bool SettingsBackend::inInputGroup() const
+{
+    return run(QStringLiteral("id"), { QStringLiteral("-nG") }).split(' ').contains(QLatin1String("input"));
+}

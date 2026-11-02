@@ -27,6 +27,7 @@ done
 [ -n "$(ls /usr/share/xdg-desktop-portal/portals/*.portal 2>/dev/null)" ] && ok "portale XDG (okna plików itp.)" || warn "brak portali XDG"
 have wpctl && ok "wpctl (głośność w zasobniku i klawisze)" || warn "brak wpctl (PipeWire) – bez wskaźnika głośności"
 if ldconfig -p 2>/dev/null | grep -q "libpam.so.0" && ls /etc/pam.d/kscreensaver /etc/pam.d/login >/dev/null 2>&1; then ok "PAM (blokada ekranu: libpam + usługa kscreensaver/login)"; else warn "brak libpam lub usługi PAM – blokada ekranu będzie wyłączona"; fi
+if id -nG | tr ' ' '\n' | grep -qx input; then ok "grupa input (gesty gładzika przez libinput)"; else warn "użytkownik nie jest w grupie input – gesty gładzika wyłączone (gesty ekranu dotykowego działają); patrz Ustawienia → Gesty"; fi
 have pactl && ok "pactl (urządzenia dźwięku w Ustawieniach)" || warn "brak pactl – strona Dźwięk będzie pusta"
 have localectl && ok "localectl (język systemu)" || warn "brak localectl – bez zmiany języka"
 have gsettings && ok "gsettings (motyw GTK)" || warn "brak gsettings – motyw ciemny nie obejmie GTK (sudo dnf install glib2)"

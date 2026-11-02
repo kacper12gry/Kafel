@@ -42,12 +42,14 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
     auto reload = [this] {
         const auto oldLayouts = m_layouts; const auto oldToggle = m_toggle; const auto oldScheme = m_scheme;
         const int oldLock = m_lockMinutes; const bool oldSleep = m_lockOnSleep;
+        const bool oldGT = m_gTouch, oldGP = m_gTouchpad;
         load();
         if (!QFile::exists(path())) return;
         if (!m_watcher.files().contains(path())) m_watcher.addPath(path());
         if (oldLayouts != m_layouts || oldToggle != m_toggle) emit keyboardChanged();
         if (oldScheme != m_scheme) emit appearanceChanged();
         if (oldLock != m_lockMinutes || oldSleep != m_lockOnSleep) emit powerChanged();
+        if (oldGT != m_gTouch || oldGP != m_gTouchpad) emit gesturesChanged();
     };
     connect(&m_watcher, &QFileSystemWatcher::fileChanged, this, reload);
     connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, reload);
@@ -102,6 +104,9 @@ void SystemConfig::load()
     }
     if (m_layouts.isEmpty()) m_layouts = detectLayouts();
     m_toggle = kb.value(QStringLiteral("toggle"), QStringLiteral("alt_shift")).toString();
+    const QVariantMap gs = root.value(QStringLiteral("gestures")).toMap();
+    m_gTouch = gs.value(QStringLiteral("touch"), true).toBool();
+    m_gTouchpad = gs.value(QStringLiteral("touchpad"), true).toBool();
     const QVariantMap dp = root.value(QStringLiteral("display")).toMap();
     m_scale = qBound(1.0, dp.value(QStringLiteral("scale"), 1.0).toDouble(), 2.0);
     // KAFEL_SCALE (zmienna środowiska) ma pierwszeństwo – tak Kafel faktycznie wystartował
@@ -119,6 +124,7 @@ void SystemConfig::save() const
     QJsonObject kb{ { "layouts", QJsonArray::fromVariantList(m_layouts) }, { "toggle", m_toggle } };
     QJsonObject root{ { "keyboard", kb }, { "appearance", QJsonObject{ { "scheme", m_scheme } } },
                       { "display", QJsonObject{ { "scale", m_scale } } },
+                      { "gestures", QJsonObject{ { "touch", m_gTouch }, { "touchpad", m_gTouchpad } } },
                       { "power", QJsonObject{ { "lockMinutes", m_lockMinutes }, { "lockOnSleep", m_lockOnSleep } } } };
     QDir().mkpath(QFileInfo(path()).absolutePath());
     QSaveFile f(path());
@@ -168,6 +174,13 @@ void SystemConfig::setKeyboard(const QVariantList &layouts, const QString &toggl
     m_layouts = layouts; m_toggle = toggle;
     save();
     emit keyboardChanged();
+}
+
+void SystemConfig::setGestures(bool touch, bool touchpad)
+{
+    m_gTouch = touch; m_gTouchpad = touchpad;
+    save();
+    emit gesturesChanged();
 }
 
 void SystemConfig::setDisplayScale(double scale)

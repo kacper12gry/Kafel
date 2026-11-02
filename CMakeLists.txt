@@ -7,6 +7,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 WaylandCompositor DBus)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(WAYLAND_CLIENT REQUIRED IMPORTED_TARGET wayland-client)
+pkg_check_modules(LIBINPUT IMPORTED_TARGET libinput)   # opcjonalnie: gesty gładzika
 qt_standard_project_setup(REQUIRES 6.5)
 qt_policy(SET QTP0004 NEW)
 
@@ -21,6 +22,7 @@ qt_add_executable(kafel
     src/notifications.h src/notifications.cpp
     src/sysconfig.h src/sysconfig.cpp
     src/authenticator.h src/authenticator.cpp
+    src/gestures.h src/gestures.cpp
     src/sessionevents.h src/sessionevents.cpp
     src/keyfilter.h src/keyfilter.cpp
     src/iconprovider.h
@@ -57,6 +59,13 @@ qt_add_qml_module(kafel
 )
 
 target_compile_definitions(kafel PRIVATE KAFEL_VERSION="${PROJECT_VERSION}")
+if(LIBINPUT_FOUND)
+    target_compile_definitions(kafel PRIVATE KAFEL_HAVE_LIBINPUT)
+    target_link_libraries(kafel PRIVATE PkgConfig::LIBINPUT)
+    message(STATUS "Gesty gładzika: libinput znaleziony")
+else()
+    message(STATUS "Gesty gładzika: brak libinput-devel – tylko gesty ekranu dotykowego")
+endif()
 
 # Wtyczka kafel-dmabuf (bufory GPU klientów przez linux-dmabuf v4) – wymaga prywatnego API Qt Wayland
 # Compositor i EGL. Bez nich Kafel działa, ale aplikacje OpenGL mogą rysować programowo.
@@ -130,6 +139,7 @@ qt_add_qml_module(kafel-settings
         qml/settings/DefaultAppsPage.qml
         qml/settings/BluetoothPage.qml
         qml/settings/DisplayPage.qml
+        qml/settings/GesturesPage.qml
         qml/settings/NetworkPage.qml
         qml/settings/AboutPage.qml
 )

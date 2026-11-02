@@ -34,6 +34,7 @@ Q_IMPORT_PLUGIN(KafelDmabufPlugin)
 #include "sysconfig.h"
 #include "authenticator.h"
 #include "sessionevents.h"
+#include "gestures.h"
 
 // SIGTERM/SIGHUP -> zapis do gniazda, obsługa w pętli zdarzeń (endSession w main).
 static int signalPipe[2];
@@ -104,6 +105,10 @@ int main(int argc, char *argv[])
     SystemConfig sysconfig;
     Authenticator authenticator;
     SessionEvents sessionEvents;
+    Gestures gestures;
+    app.installEventFilter(&gestures);
+    QObject::connect(&sysconfig, &SystemConfig::gesturesChanged, &gestures, [&] { if (sysconfig.gesturesTouchpad()) gestures.startTouchpad(); });
+    if (sysconfig.gesturesTouchpad()) gestures.startTouchpad();
     if (qEnvironmentVariableIntValue("KAFEL_SESSION") == 1 && qEnvironmentVariableIntValue("KAFEL_SAFE_POWER") != 1)
         sysconfig.ensureDefaults();
     KeyFilter keys;
@@ -175,6 +180,7 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "SystemConfig", &sysconfig);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Authenticator", &authenticator);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "SessionEvents", &sessionEvents);
+    qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Gestures", &gestures);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "ShellKeys", &keys);
 
     QQmlApplicationEngine engine;

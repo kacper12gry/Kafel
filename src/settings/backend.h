@@ -42,6 +42,10 @@ public:
     Q_INVOKABLE void setAudioVolume(const QString &kind, const QString &name, double v);
     Q_INVOKABLE void setAudioMute(const QString &kind, const QString &name, bool mute);
 
+    // --- gesty ---
+    Q_INVOKABLE bool inputReadable() const;        // czy proces może czytać /dev/input (grupa „input”)
+    Q_INVOKABLE bool inInputGroup() const;
+
     // --- domyślne aplikacje ---
     Q_INVOKABLE QVariantList defaultApps() const;       // [{id, label, current, currentName, candidates:[{id,name}]}]
     Q_INVOKABLE void setDefaultApp(const QString &categoryId, const QString &desktopId);

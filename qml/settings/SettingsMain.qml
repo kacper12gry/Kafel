@@ -16,6 +16,7 @@ Window {
         { id: "appearance", label: "Wygląd",           glyph: "◐", comp: "AppearancePage.qml" },
         { id: "language",   label: "Język i region",   glyph: "A", comp: "LanguagePage.qml" },
         { id: "display",    label: "Wyświetlacz",      glyph: "▭", comp: "DisplayPage.qml" },
+        { id: "gestures",   label: "Gesty",            glyph: "✋", comp: "GesturesPage.qml" },
         { id: "sound",      label: "Dźwięk",           glyph: "♪", comp: "SoundPage.qml" },
         { id: "power",      label: "Blokada i zasilanie", glyph: "⏻", comp: "PowerPage.qml" },
         { id: "bluetooth",  label: "Bluetooth",        glyph: "B", comp: "BluetoothPage.qml" },

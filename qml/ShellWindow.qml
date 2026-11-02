@@ -500,6 +500,76 @@ Window {
     }
     property int toastSeq: 0
 
+    // --- gesty (ekran dotykowy, gładzik) ---
+    // Przeciągnięcie od krawędzi: prawa = pasek boczny, lewa = poprzednia aplikacja, dół = Start / pasek poleceń,
+    // góra = menu okna (krótko) albo zamknięcie okna (do połowy ekranu).
+    // Trzy palce: góra = Start, dół = Pulpit, lewo/prawo = pulpit wirtualny. Cztery palce: lewo/prawo = poprzednia aplikacja.
+    Connections {
+        target: Gestures
+        function onEdgeSwipe(edge) {
+            if (shell.locked || !SystemConfig.gesturesTouch) return
+            switch (edge) {
+            case "right": charms.open(); break
+            case "left": shell.startOpen = false; shell.switchToPrevious(); break
+            case "bottom":
+                if (shell.startOpen) startScreen.startBar = true
+                else shell.startOpen = true
+                break
+            case "top":
+                if (shell.activeWindow && !shell.startOpen && !shell.activeWindow.minimized)
+                    shell.showWindowMenu(shell.activeWindow, Math.max(0, shell.width / 2 - 110), 0)
+                break
+            case "top-long":
+                if (shell.activeWindow && !shell.startOpen) shell.activeWindow.close()
+                break
+            }
+        }
+        function onSwipe(fingers, dir, source) {
+            if (shell.locked) return
+            if (source === "touch" && !SystemConfig.gesturesTouch) return
+            if (source === "touchpad" && !SystemConfig.gesturesTouchpad) return
+            if (fingers === 3) {
+                if (dir === "up") shell.startOpen = true
+                else if (dir === "down") { if (shell.startOpen) shell.startOpen = false; else shell.showDesktop() }
+                else if (dir === "left") shell.switchWorkspace(shell.currentWorkspace + 1)
+                else if (dir === "right") shell.switchWorkspace(shell.currentWorkspace - 1)
+            } else if (fingers >= 4) {
+                if (dir === "left" || dir === "right") { shell.startOpen = false; shell.switchToPrevious() }
+                else if (dir === "up") shell.openSearch()
+            }
+        }
+        function onPinch(scale, source) {
+            if (shell.locked || !shell.startOpen) return
+            if (source === "touchpad" && !SystemConfig.gesturesTouchpad) return
+            startScreen.zoomedOut = scale < 1
+        }
+    }
+
+    // symulacja gestów dotykowych (testy): KAFEL_SELFTEST="touch:edge-right@2000"
+    function simTouch(kind) {
+        var w = width, h = height, g = Gestures
+        function seq(ids, from, to, steps) {
+            for (var i = 0; i < ids.length; ++i) g.feedTouch(ids[i], from[i][0], from[i][1], 0)
+            for (var s = 1; s <= steps; ++s)
+                for (var j = 0; j < ids.length; ++j)
+                    g.feedTouch(ids[j], from[j][0] + (to[j][0] - from[j][0]) * s / steps, from[j][1] + (to[j][1] - from[j][1]) * s / steps, 1)
+            for (var k = 0; k < ids.length; ++k) g.feedTouch(ids[k], to[k][0], to[k][1], 2)
+        }
+        var c = [[w / 2 - 60, h / 2], [w / 2, h / 2], [w / 2 + 60, h / 2]]
+        function moved(dx, dy) { return c.map(p => [p[0] + dx, p[1] + dy]) }
+        switch (kind) {
+        case "edge-right": seq([1], [[w - 3, h / 2]], [[w - 160, h / 2]], 8); break
+        case "edge-left": seq([1], [[3, h / 2]], [[160, h / 2]], 8); break
+        case "edge-bottom": seq([1], [[w / 2, h - 3]], [[w / 2, h - 160]], 8); break
+        case "edge-top": seq([1], [[w / 2, 3]], [[w / 2, 140]], 8); break
+        case "edge-top-long": seq([1], [[w / 2, 3]], [[w / 2, h * 0.6]], 12); break
+        case "swipe3-up": seq([1, 2, 3], c, moved(0, -260), 8); break
+        case "swipe3-down": seq([1, 2, 3], c, moved(0, 260), 8); break
+        case "swipe3-left": seq([1, 2, 3], c, moved(-260, 0), 8); break
+        case "swipe3-right": seq([1, 2, 3], c, moved(260, 0), 8); break
+        }
+    }
+
     // --- zrzut ekranu ---
     function screenshot(windowOnly) {
         var target = (windowOnly && activeWindow && !activeWindow.minimized) ? activeWindow : shell.contentItem
@@ -639,6 +709,7 @@ Window {
         if (kind === "run") Launcher.run(arg)
         else if (kind === "snap" && activeWindow) activeWindow.snapTo(arg)
         else if (kind === "restore" && activeWindow) activeWindow.restore()
+        else if (kind === "touch") simTouch(arg)
         else if (kind === "auth") Authenticator.authenticate(arg)      // test PAM: jedna próba hasła
         else if (kind === "do") {      // lock | unlock | screenshot | run | calendar
             if (arg === "lock") lock()
