@@ -180,6 +180,16 @@ Item {
             width: parent.width
             spacing: 14
 
+            Rectangle {
+                width: parent.width; height: 40
+                color: allSet.containsMouse ? Qt.lighter(KTheme.accent, 1.2) : KTheme.accent
+                Text { anchors.centerIn: parent; text: "Wszystkie ustawienia"; color: "white"; font.family: KTheme.font; font.pixelSize: 15 }
+                MouseArea {
+                    id: allSet; anchors.fill: parent; hoverEnabled: true
+                    onClicked: { charms.pane = ""; charms.shell.openSettings("") }
+                }
+            }
+
             SectionTitle { text: "Personalizacja" }
             Text { text: "Kolor akcentu"; color: "#cccccc"; font.family: KTheme.font; font.pixelSize: 13 }
             Grid {

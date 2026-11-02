@@ -1,0 +1,263 @@
+#include "backend.h"
+
+#include "../sysconfig.h"
+
+#include <QDir>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLocale>
+#include <QProcess>
+#include <QRegularExpression>
+#include <QStandardPaths>
+
+SettingsBackend::SettingsBackend(const QString &initialPage, QObject *parent) : QObject(parent), m_page(initialPage) {}
+
+QString SettingsBackend::run(const QString &program, const QStringList &args, int timeoutMs) const
+{
+    if (QStandardPaths::findExecutable(program).isEmpty())
+        return {};
+    QProcess p;
+    p.setProcessChannelMode(QProcess::SeparateChannels);
+    p.start(program, args);
+    if (!p.waitForFinished(timeoutMs)) { p.kill(); p.waitForFinished(500); return {}; }
+    return QString::fromUtf8(p.readAllStandardOutput());
+}
+
+void SettingsBackend::async(const QString &what, const QString &program, const QStringList &args)
+{
+    auto *p = new QProcess(this);
+    connect(p, &QProcess::finished, this, [this, p, what](int code, QProcess::ExitStatus) {
+        QString msg = QString::fromUtf8(p->readAllStandardError()).trimmed();
+        if (msg.isEmpty()) msg = QString::fromUtf8(p->readAllStandardOutput()).trimmed();
+        emit operationFinished(what, code == 0, msg);
+        p->deleteLater();
+    });
+    connect(p, &QProcess::errorOccurred, this, [this, p, what](QProcess::ProcessError e) {
+        if (e == QProcess::FailedToStart) { emit operationFinished(what, false, tr("Nie można uruchomić polecenia")); p->deleteLater(); }
+    });
+    p->start(program, args);
+}
+
+QString SettingsBackend::accent() const
+{
+    QFile f(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/kafel/start.json"));
+    if (f.open(QIODevice::ReadOnly)) {
+        const QString a = QJsonDocument::fromJson(f.readAll()).object().value(QStringLiteral("settings")).toObject().value(QStringLiteral("accent")).toString();
+        if (!a.isEmpty()) return a;
+    }
+    return QStringLiteral("#4b2c8c");
+}
+
+QString SettingsBackend::cpuModel() const
+{
+    QFile f(QStringLiteral("/proc/cpuinfo"));
+    if (f.open(QIODevice::ReadOnly))
+        for (const QByteArray &l : f.readAll().split('\n'))
+            if (l.startsWith("model name")) return QString::fromUtf8(l.mid(l.indexOf(':') + 1)).trimmed();
+    return {};
+}
+
+QString SettingsBackend::gpuName() const
+{
+    // pierwsze urządzenie DRM z nazwą sterownika
+    for (const QString &card : QDir(QStringLiteral("/sys/class/drm")).entryList({ QStringLiteral("card?") })) {
+        QFile f(QStringLiteral("/sys/class/drm/%1/device/uevent").arg(card));
+        if (f.open(QIODevice::ReadOnly))
+            for (const QByteArray &l : f.readAll().split('\n'))
+                if (l.startsWith("DRIVER=")) return QString::fromUtf8(l.mid(7));
+    }
+    return {};
+}
+
+// ---------- klawiatura ----------
+static QString xkbListPath()
+{
+    for (const char *p : { "/usr/share/X11/xkb/rules/evdev.lst", "/usr/share/xkb/rules/evdev.lst" })
+        if (QFile::exists(QLatin1String(p))) return QLatin1String(p);
+    return {};
+}
+
+QVariantList SettingsBackend::allLayouts() const
+{
+    QVariantList out;
+    QFile f(xkbListPath());
+    if (!f.open(QIODevice::ReadOnly)) return out;
+    bool in = false;
+    static const QRegularExpression re(QStringLiteral("^\\s+(\\S+)\\s+(.*)$"));
+    for (const QByteArray &raw : f.readAll().split('\n')) {
+        const QString l = QString::fromUtf8(raw);
+        if (l.startsWith(QLatin1Char('!'))) { in = l.trimmed() == QLatin1String("! layout"); continue; }
+        if (!in) continue;
+        const auto m = re.match(l);
+        if (m.hasMatch()) out << QVariantMap{ { "code", m.captured(1) }, { "name", m.captured(2).trimmed() } };
+    }
+    return out;
+}
+
+QVariantList SettingsBackend::variantsFor(const QString &layout) const
+{
+    QVariantList out;
+    QFile f(xkbListPath());
+    if (!f.open(QIODevice::ReadOnly)) return out;
+    bool in = false;
+    static const QRegularExpression re(QStringLiteral("^\\s+(\\S+)\\s+(\\S+):\\s*(.*)$"));
+    for (const QByteArray &raw : f.readAll().split('\n')) {
+        const QString l = QString::fromUtf8(raw);
+        if (l.startsWith(QLatin1Char('!'))) { in = l.trimmed() == QLatin1String("! variant"); continue; }
+        if (!in) continue;
+        const auto m = re.match(l);
+        if (m.hasMatch() && m.captured(2) == layout)
+            out << QVariantMap{ { "code", m.captured(1) }, { "name", m.captured(3).trimmed() } };
+    }
+    return out;
+}
+
+QString SettingsBackend::layoutName(const QString &code, const QString &variant) const
+{
+    if (!variant.isEmpty())
+        for (const QVariant &v : variantsFor(code))
+            if (v.toMap().value(QStringLiteral("code")).toString() == variant) return v.toMap().value(QStringLiteral("name")).toString();
+    for (const QVariant &v : allLayouts())
+        if (v.toMap().value(QStringLiteral("code")).toString() == code) return v.toMap().value(QStringLiteral("name")).toString();
+    return code;
+}
+
+// ---------- motyw ----------
+void SettingsBackend::setScheme(const QString &scheme)
+{
+    SystemConfig cfg;
+    cfg.setScheme(scheme);
+    SystemConfig::applyScheme(scheme, true);
+}
+
+// ---------- język ----------
+QVariantList SettingsBackend::locales() const
+{
+    QVariantList out;
+    for (const QString &l : run(QStringLiteral("localectl"), { QStringLiteral("list-locales") }).split('\n', Qt::SkipEmptyParts)) {
+        if (!l.endsWith(QLatin1String(".UTF-8")) || l.startsWith(QLatin1String("C."))) continue;
+        const QLocale loc(l.section('.', 0, 0));
+        QString name = loc.nativeLanguageName();
+        if (name.isEmpty()) continue;
+        name[0] = name[0].toUpper();
+        if (!loc.nativeTerritoryName().isEmpty()) name += QStringLiteral(" (") + loc.nativeTerritoryName() + QLatin1Char(')');
+        out << QVariantMap{ { "code", l }, { "name", name } };
+    }
+    return out;
+}
+
+QString SettingsBackend::currentLocale() const
+{
+    const QString out = run(QStringLiteral("localectl"), { QStringLiteral("status") });
+    static const QRegularExpression re(QStringLiteral("LANG=(\\S+)"));
+    const auto m = re.match(out);
+    return m.hasMatch() ? m.captured(1) : qEnvironmentVariable("LANG");
+}
+
+void SettingsBackend::setLocale(const QString &code)
+{
+    // localectl pyta o uprawnienia przez polkit (agent w sesji pokaże okno z hasłem)
+    async(QStringLiteral("locale"), QStringLiteral("localectl"), { QStringLiteral("set-locale"), QStringLiteral("LANG=") + code });
+}
+
+// ---------- dźwięk ----------
+QVariantList SettingsBackend::audioDevices(const QString &kind) const
+{
+    QVariantList out;
+    const QString k = kind == QLatin1String("source") ? QStringLiteral("sources") : QStringLiteral("sinks");
+    const QString def = run(QStringLiteral("pactl"), { QStringLiteral("get-default-") + kind }).trimmed();
+    const auto doc = QJsonDocument::fromJson(run(QStringLiteral("pactl"), { QStringLiteral("-f"), QStringLiteral("json"), QStringLiteral("list"), k }).toUtf8());
+    for (const QJsonValue &v : doc.array()) {
+        const QJsonObject o = v.toObject();
+        const QString name = o.value(QStringLiteral("name")).toString();
+        if (kind == QLatin1String("source") && name.endsWith(QLatin1String(".monitor")))
+            continue;     // „monitory” wyjść to nie mikrofony
+        double vol = 0;
+        const QJsonObject chans = o.value(QStringLiteral("volume")).toObject();
+        if (!chans.isEmpty())
+            vol = chans.begin()->toObject().value(QStringLiteral("value_percent")).toString().remove('%').toDouble() / 100.0;
+        out << QVariantMap{ { "name", name }, { "description", o.value(QStringLiteral("description")).toString() },
+                            { "volume", vol }, { "muted", o.value(QStringLiteral("mute")).toBool() }, { "isDefault", name == def } };
+    }
+    return out;
+}
+
+void SettingsBackend::setDefaultAudio(const QString &kind, const QString &name)
+{
+    run(QStringLiteral("pactl"), { QStringLiteral("set-default-") + kind, name });
+}
+void SettingsBackend::setAudioVolume(const QString &kind, const QString &name, double v)
+{
+    run(QStringLiteral("pactl"), { QStringLiteral("set-%1-volume").arg(kind), name, QString::number(qRound(qBound(0.0, v, 1.5) * 100)) + QLatin1Char('%') }, 1500);
+}
+void SettingsBackend::setAudioMute(const QString &kind, const QString &name, bool mute)
+{
+    run(QStringLiteral("pactl"), { QStringLiteral("set-%1-mute").arg(kind), name, mute ? QStringLiteral("1") : QStringLiteral("0") }, 1500);
+}
+
+// ---------- sieć ----------
+static QStringList splitEscaped(const QString &line)
+{
+    QStringList out; QString cur;
+    for (int i = 0; i < line.size(); ++i) {
+        if (line[i] == QLatin1Char('\\') && i + 1 < line.size()) { cur += line[++i]; }
+        else if (line[i] == QLatin1Char(':')) { out << cur; cur.clear(); }
+        else cur += line[i];
+    }
+    out << cur;
+    return out;
+}
+
+void SettingsBackend::refreshNetwork()
+{
+    if (QStandardPaths::findExecutable(QStringLiteral("nmcli")).isEmpty()) {
+        m_wifiAvailable = false; emit wifiChanged(); emit wifiScanned({}); return;
+    }
+    auto *p = new QProcess(this);
+    connect(p, &QProcess::finished, this, [this, p] {
+        QVariantList nets; QString active; QSet<QString> seen;
+        for (const QString &line : QString::fromUtf8(p->readAllStandardOutput()).split('\n', Qt::SkipEmptyParts)) {
+            const QStringList f = splitEscaped(line);   // IN-USE, SSID, SIGNAL, SECURITY
+            if (f.size() < 4 || f[1].isEmpty() || seen.contains(f[1])) continue;
+            seen.insert(f[1]);
+            const bool act = f[0] == QLatin1String("*");
+            if (act) active = f[1];
+            nets << QVariantMap{ { "ssid", f[1] }, { "signal", f[2].toInt() }, { "security", f[3] }, { "active", act } };
+        }
+        const bool radio = run(QStringLiteral("nmcli"), { QStringLiteral("radio"), QStringLiteral("wifi") }).trimmed() == QLatin1String("enabled");
+        const bool avail = run(QStringLiteral("nmcli"), { QStringLiteral("-t"), QStringLiteral("-f"), QStringLiteral("TYPE"), QStringLiteral("device") })
+                               .contains(QLatin1String("wifi"));
+        m_wifiAvailable = avail; m_wifiEnabled = radio; m_activeSsid = active;
+        emit wifiChanged();
+        emit wifiScanned(nets);
+        p->deleteLater();
+    });
+    p->start(QStringLiteral("nmcli"), { QStringLiteral("-t"), QStringLiteral("-f"), QStringLiteral("IN-USE,SSID,SIGNAL,SECURITY"),
+                                        QStringLiteral("device"), QStringLiteral("wifi"), QStringLiteral("list") });
+}
+
+void SettingsBackend::setWifiEnabled(bool on)
+{
+    run(QStringLiteral("nmcli"), { QStringLiteral("radio"), QStringLiteral("wifi"), on ? QStringLiteral("on") : QStringLiteral("off") });
+    refreshNetwork();
+}
+
+void SettingsBackend::connectWifi(const QString &ssid, const QString &password)
+{
+    QStringList args { QStringLiteral("--wait"), QStringLiteral("20"), QStringLiteral("device"), QStringLiteral("wifi"), QStringLiteral("connect"), ssid };
+    if (!password.isEmpty()) args << QStringLiteral("password") << password;
+    async(QStringLiteral("wifi"), QStringLiteral("nmcli"), args);
+}
+
+void SettingsBackend::disconnectWifi()
+{
+    const QString devs = run(QStringLiteral("nmcli"), { QStringLiteral("-t"), QStringLiteral("-f"), QStringLiteral("DEVICE,TYPE"), QStringLiteral("device") });
+    for (const QString &l : devs.split('\n'))
+        if (l.endsWith(QLatin1String(":wifi"))) { run(QStringLiteral("nmcli"), { QStringLiteral("device"), QStringLiteral("disconnect"), l.section(':', 0, 0) }, 8000); break; }
+    refreshNetwork();
+}
+
+bool SettingsBackend::hasNetworkEditor() const { return !QStandardPaths::findExecutable(QStringLiteral("nm-connection-editor")).isEmpty(); }
+void SettingsBackend::openNetworkEditor() { QProcess::startDetached(QStringLiteral("nm-connection-editor"), {}); }

@@ -46,6 +46,8 @@ Item {
     height: surfaceItem.height + titleHeight + border
 
     function takeFocus() { surfaceItem.takeFocus() }
+    readonly property real contentWidth: surfaceItem.width
+    readonly property real contentHeight: surfaceItem.height
 
     // rozmiar ramki <-> rozmiar treści klienta
     function contentSize(w, h) { return Qt.size(Math.max(1, w - 2 * border), Math.max(1, h - titleHeight - border)) }
@@ -136,6 +138,9 @@ Item {
             if (!chrome.toplevel.fullscreen && chrome.restoreGeometry.width > 0)
                 Qt.callLater(() => { chrome.x = chrome.restoreGeometry.x; chrome.y = chrome.restoreGeometry.y })
         }
+        // Okna z własną dekoracją (GTK, Firefox...) same proszą o przesunięcie / zmianę rozmiaru
+        function onStartMove(seat) { if (!chrome.decorated) chrome.shell.beginClientMove(chrome) }
+        function onStartResize(seat, edges) { if (!chrome.decorated) chrome.shell.beginClientResize(chrome, edges) }
         function onSetMaximized() { if (!chrome.maximized) chrome.toggleMaximize() }
         function onUnsetMaximized() { if (chrome.maximized) chrome.toggleMaximize() }
         function onSetMinimized() { chrome.shell.minimize(chrome) }
@@ -316,7 +321,7 @@ Item {
         property real startW
         property real startH
         property point startPos
-        enabled: chrome.decorated && !chrome.maximized
+        enabled: !chrome.maximized && !chrome.fullscreen
         hoverEnabled: true
         cursorShape: (edges === 5 || edges === 10) ? Qt.SizeFDiagCursor
                    : (edges === 6 || edges === 9) ? Qt.SizeBDiagCursor
@@ -344,12 +349,17 @@ Item {
             Qt.callLater(() => chrome.resizeEdges = 0)
         }
     }
-    ResizeHandle { edges: 1;  x: -4; y: 8; width: 8; height: parent.height - 16 }
-    ResizeHandle { edges: 2;  x: parent.width - 4; y: 8; width: 8; height: parent.height - 16 }
-    ResizeHandle { edges: 4;  x: 8; y: -4; width: parent.width - 16; height: 6 }
-    ResizeHandle { edges: 8;  x: 8; y: parent.height - 4; width: parent.width - 16; height: 8 }
-    ResizeHandle { edges: 5;  x: -6; y: -6; width: 14; height: 14 }
-    ResizeHandle { edges: 6;  x: parent.width - 8; y: -6; width: 14; height: 14 }
-    ResizeHandle { edges: 9;  x: -6; y: parent.height - 8; width: 14; height: 14 }
-    ResizeHandle { edges: 10; x: parent.width - 8; y: parent.height - 8; width: 14; height: 14 }
+    // Okna z naszą ramką: uchwyty na krawędzi (4 px na zewnątrz i w środku). Okna z własną dekoracją (CSD)
+    // mają uchwyty tylko tuż poza powierzchnią – sama powierzchnia należy do klienta (GTK rysuje własne).
+    readonly property int hOut: decorated ? 4 : 6
+    readonly property int hIn: decorated ? 4 : 0
+    ResizeHandle { edges: 1;  x: -chrome.hOut; y: 8; width: chrome.hOut + chrome.hIn; height: parent.height - 16 }
+    ResizeHandle { edges: 2;  x: parent.width - chrome.hIn; y: 8; width: chrome.hOut + chrome.hIn; height: parent.height - 16 }
+    ResizeHandle { edges: 4;  x: 8; y: -chrome.hOut; width: parent.width - 16; height: chrome.hOut + (chrome.decorated ? 2 : 0) }
+    ResizeHandle { edges: 8;  x: 8; y: parent.height - chrome.hIn; width: parent.width - 16; height: chrome.hOut + chrome.hIn }
+    readonly property int hCorner: decorated ? 8 : 0     // ile narożnika wchodzi do wnętrza okna
+    ResizeHandle { edges: 5;  x: -chrome.hOut; y: -chrome.hOut; width: chrome.hOut + chrome.hCorner; height: chrome.hOut + chrome.hCorner }
+    ResizeHandle { edges: 6;  x: parent.width - chrome.hCorner; y: -chrome.hOut; width: chrome.hOut + chrome.hCorner; height: chrome.hOut + chrome.hCorner }
+    ResizeHandle { edges: 9;  x: -chrome.hOut; y: parent.height - chrome.hCorner; width: chrome.hOut + chrome.hCorner; height: chrome.hOut + chrome.hCorner }
+    ResizeHandle { edges: 10; x: parent.width - chrome.hCorner; y: parent.height - chrome.hCorner; width: chrome.hOut + chrome.hCorner; height: chrome.hOut + chrome.hCorner }
 }

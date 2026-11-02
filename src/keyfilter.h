@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QObject>
+#include <QPointF>
 
 // Globalne skróty powłoki. Filtr widzi klawisze, zanim trafią do klienta Wayland.
 //  - samo naciśnięcie i puszczenie Super  -> superTapped()
@@ -10,17 +11,38 @@
 class KeyFilter : public QObject
 {
     Q_OBJECT
+    Q_PROPERTY(bool trackPointer READ trackPointer WRITE setTrackPointer NOTIFY trackPointerChanged)
+    Q_PROPERTY(QString layoutToggle READ layoutToggle WRITE setLayoutToggle NOTIFY layoutToggleChanged)
+    Q_PROPERTY(QPointF pointer READ pointer)      // ostatnia pozycja kursora (współrzędne okna powłoki)
 public:
     using QObject::QObject;
+
+    // Gdy włączone: pozycja kursora i puszczenie przycisku docierają do QML także wtedy, gdy mysz „trzyma”
+    // klient Wayland (przesuwanie/zmiana rozmiaru okien z własną dekoracją – GTK, Firefox).
+    bool trackPointer() const { return m_track; }
+    void setTrackPointer(bool on) { if (on != m_track) { m_track = on; emit trackPointerChanged(); } }
+    QPointF pointer() const { return m_pointer; }
+    // Skrót przełączania układu (alt_shift | ctrl_shift | win_space | caps | none) – zgodnie z opcją xkb grp:*_toggle;
+    // samo przełączenie robi xkb (cage i kompozytor), my tylko zliczamy dla wskaźnika.
+    QString layoutToggle() const { return m_layoutToggle; }
+    void setLayoutToggle(const QString &t) { if (t != m_layoutToggle) { m_layoutToggle = t; emit layoutToggleChanged(); } }
 
 signals:
     void superTapped();
     void shortcut(const QString &name);
+    void pointerMoved(qreal x, qreal y);
+    void pointerReleased(qreal x, qreal y);
+    void trackPointerChanged();
+    void layoutToggleChanged();
+    void layoutToggled();
 
 protected:
     bool eventFilter(QObject *obj, QEvent *event) override;
 
 private:
+    QString m_layoutToggle = QStringLiteral("alt_shift");
+    bool m_track = false;
+    QPointF m_pointer;
     bool m_superDown = false;
     bool m_superUsed = false;
     bool m_altSwitching = false;

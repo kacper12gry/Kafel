@@ -1,0 +1,69 @@
+#pragma once
+
+#include <QObject>
+#include <QVariantList>
+
+// Zaplecze aplikacji „Ustawienia”: układy klawiatury (xkb), motyw, język, dźwięk (pactl), sieć (nmcli).
+class SettingsBackend : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(QString initialPage READ initialPage CONSTANT)
+    Q_PROPERTY(QString accent READ accent CONSTANT)
+    Q_PROPERTY(bool wifiAvailable READ wifiAvailable NOTIFY wifiChanged)
+    Q_PROPERTY(bool wifiEnabled READ wifiEnabled NOTIFY wifiChanged)
+    Q_PROPERTY(QString activeSsid READ activeSsid NOTIFY wifiChanged)
+    Q_PROPERTY(QString cpuModel READ cpuModel CONSTANT)
+    Q_PROPERTY(QString gpuName READ gpuName CONSTANT)
+
+public:
+    explicit SettingsBackend(const QString &initialPage, QObject *parent = nullptr);
+
+    QString initialPage() const { return m_page; }
+    QString accent() const;
+    QString cpuModel() const;
+    QString gpuName() const;
+
+    // --- klawiatura ---
+    Q_INVOKABLE QVariantList allLayouts() const;                 // [{code, name}]
+    Q_INVOKABLE QVariantList variantsFor(const QString &layout) const;   // [{code, name}]
+    Q_INVOKABLE QString layoutName(const QString &code, const QString &variant) const;
+
+    // --- motyw ---
+    Q_INVOKABLE void setScheme(const QString &scheme);
+
+    // --- język ---
+    Q_INVOKABLE QVariantList locales() const;                    // [{code, name}]
+    Q_INVOKABLE QString currentLocale() const;
+    Q_INVOKABLE void setLocale(const QString &code);
+
+    // --- dźwięk ---
+    Q_INVOKABLE QVariantList audioDevices(const QString &kind) const;   // "sink" | "source"
+    Q_INVOKABLE void setDefaultAudio(const QString &kind, const QString &name);
+    Q_INVOKABLE void setAudioVolume(const QString &kind, const QString &name, double v);
+    Q_INVOKABLE void setAudioMute(const QString &kind, const QString &name, bool mute);
+
+    // --- sieć ---
+    bool wifiAvailable() const { return m_wifiAvailable; }
+    bool wifiEnabled() const { return m_wifiEnabled; }
+    QString activeSsid() const { return m_activeSsid; }
+    Q_INVOKABLE void refreshNetwork();                           // stan + lista sieci (wifiScanned)
+    Q_INVOKABLE void setWifiEnabled(bool on);
+    Q_INVOKABLE void connectWifi(const QString &ssid, const QString &password);
+    Q_INVOKABLE void disconnectWifi();
+    Q_INVOKABLE bool hasNetworkEditor() const;
+    Q_INVOKABLE void openNetworkEditor();
+
+    Q_INVOKABLE QString run(const QString &program, const QStringList &args, int timeoutMs = 4000) const;
+
+signals:
+    void wifiChanged();
+    void wifiScanned(const QVariantList &networks);              // [{ssid, signal, security, active}]
+    void operationFinished(const QString &what, bool ok, const QString &message);
+
+private:
+    void async(const QString &what, const QString &program, const QStringList &args);
+
+    QString m_page;
+    bool m_wifiAvailable = false, m_wifiEnabled = false;
+    QString m_activeSsid;
+};

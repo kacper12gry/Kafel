@@ -266,6 +266,80 @@ Window {
                         : s === "tl" ? w.snapTo("left") : s === "tr" ? w.snapTo("right") : minimize(w)
     }
 
+    // --- przesuwanie i zmiana rozmiaru okien z dekoracją po stronie klienta ---
+    // Klient (GTK, Firefox...) wysyła xdg_toplevel.move / resize po kliknięciu własnego paska lub krawędzi.
+    // Śledzimy wskaźnik globalnie (ShellKeys), bo mysz „trzyma” wtedy klient; dzięki temu działa przyciąganie.
+    property var pointerOp: null
+    function beginClientMove(chrome) {
+        var p = ShellKeys.pointer
+        activate(chrome)
+        var off
+        if (chrome.maximized || chrome.snap) {
+            // okno wraca do poprzedniego rozmiaru, kursor zostaje w tym samym miejscu paska
+            var ratio = Math.max(0, Math.min(1, (p.x - chrome.x) / Math.max(1, chrome.width)))
+            var newW = chrome.restoreGeometry.width
+            if (chrome.maximized) chrome.toggleMaximize(); else chrome.restoreSize()
+            off = Qt.point(ratio * newW, Math.min(24, Math.max(0, p.y - chrome.y)))
+        } else {
+            off = Qt.point(p.x - chrome.x, p.y - chrome.y)
+        }
+        chrome.interactiveMove = true
+        pointerOp = { kind: "move", chrome: chrome, off: off }
+        ShellKeys.trackPointer = true
+    }
+    function beginClientResize(chrome, qtEdges) {
+        if (chrome.maximized || chrome.fullscreen) return
+        // Qt::Edge: góra 1, lewo 2, prawo 4, dół 8  ->  nasze: lewo 1, prawo 2, góra 4, dół 8
+        var e = (qtEdges & 2 ? 1 : 0) | (qtEdges & 4 ? 2 : 0) | (qtEdges & 1 ? 4 : 0) | (qtEdges & 8 ? 8 : 0)
+        activate(chrome)
+        chrome.snap = ""
+        chrome.anchorRight = chrome.x + chrome.width
+        chrome.anchorBottom = chrome.y + chrome.height
+        chrome.resizeEdges = e
+        pointerOp = { kind: "resize", chrome: chrome, edges: e, start: ShellKeys.pointer,
+                      w: chrome.contentWidth, h: chrome.contentHeight }
+        ShellKeys.trackPointer = true
+    }
+    function endPointerOp() {
+        pointerOp = null
+        ShellKeys.trackPointer = false
+    }
+    Connections {
+        target: ShellKeys
+        enabled: shell.pointerOp !== null
+        function onPointerMoved(px, py) {
+            var op = shell.pointerOp
+            if (!op || !op.chrome) return
+            var c = op.chrome
+            if (op.kind === "move") {
+                c.x = px - op.off.x
+                c.y = Math.max(0, py - op.off.y)
+                shell.showSnapPreview(shell.snapZoneAt(Qt.point(px, py)))
+            } else {
+                var dx = px - op.start.x, dy = py - op.start.y
+                var w = op.w + ((op.edges & 2) ? dx : (op.edges & 1) ? -dx : 0)
+                var h = op.h + ((op.edges & 8) ? dy : (op.edges & 4) ? -dy : 0)
+                c.toplevel.sendResizing(Qt.size(Math.max(160, w), Math.max(80, h)))
+            }
+        }
+        function onPointerReleased(px, py) {
+            var op = shell.pointerOp
+            shell.endPointerOp()
+            if (!op || !op.chrome) return
+            var c = op.chrome
+            if (op.kind === "move") {
+                var zone = shell.snapZoneAt(Qt.point(px, py))
+                shell.showSnapPreview("")
+                c.interactiveMove = false
+                // po zakończeniu własnej pętli przesuwania w Qt
+                if (zone) Qt.callLater(() => c.snapTo(zone))
+            } else {
+                c.toplevel.sendUnmaximized(Qt.size(c.contentWidth, c.contentHeight))
+                Qt.callLater(() => c.resizeEdges = 0)
+            }
+        }
+    }
+
     // --- Alt+Tab ---
     property var switcherList: []
     property int switcherIndex: 0
@@ -311,6 +385,24 @@ Window {
             windows[i].updateThumbnail()
     }
     onStartOpenChanged: if (startOpen) refreshThumbnails()
+
+    // --- układ klawiatury (wskaźnik w zasobniku) ---
+    property int layoutIndex: 0
+    readonly property string layoutCode: SystemConfig.layoutCodes.length > 0
+                                         ? SystemConfig.layoutCodes[layoutIndex % SystemConfig.layoutCodes.length].toUpperCase() : ""
+    Binding { target: ShellKeys; property: "layoutToggle"; value: SystemConfig.layoutToggle }
+    Connections {
+        target: ShellKeys
+        function onLayoutToggled() { shell.layoutIndex = (shell.layoutIndex + 1) % Math.max(1, SystemConfig.layoutCodes.length) }
+    }
+    Connections {
+        target: SystemConfig
+        function onKeyboardChanged() { shell.layoutIndex = 0 }
+    }
+    function openSettings(page) {
+        startOpen = false
+        Launcher.run("kafel-settings" + (page ? " --page " + page : ""))
+    }
 
     // --- wskaźnik głośności / jasności (OSD) ---
     property string osdKind: ""
@@ -455,7 +547,7 @@ Window {
                             Text { anchors.centerIn: parent; text: "Ustawienia sieci"; font.family: KTheme.font; font.pixelSize: 13; color: "#111" }
                             MouseArea {
                                 id: nm; anchors.fill: parent; hoverEnabled: true
-                                onClicked: { shell.hideTrayPanel(); Launcher.run("nm-connection-editor") }
+                                onClicked: { shell.hideTrayPanel(); shell.openSettings("network") }
                             }
                         }
                     }
@@ -524,6 +616,20 @@ Window {
                                 enabled: !tmi.modelData.separator && !tmi.modelData.header && tmi.modelData.enabled !== false
                                 onClicked: { TrayHost.menuEvent(shell.trayMenuRow, tmi.modelData.id); shell.hideTrayPanel() }
                             }
+                        }
+                    }
+                    // układ klawiatury
+                    Column {
+                        visible: shell.trayPanel === "layout"
+                        width: parent.width; spacing: 4
+                        Text { text: "Układ klawiatury: " + shell.layoutCode; font.family: KTheme.font; font.pixelSize: 16; font.bold: true; color: "#111" }
+                        Text { text: "Przełączanie: " + ({ alt_shift: "Alt+Shift", ctrl_shift: "Ctrl+Shift", win_space: "Super+Spacja", caps: "Caps Lock" }[SystemConfig.layoutToggle] || "–")
+                               font.family: KTheme.font; font.pixelSize: 14; color: "#333" }
+                        Item { width: 1; height: 4 }
+                        Rectangle {
+                            width: parent.width; height: 30; color: ks.containsMouse ? "#dddddd" : "#e8e8e8"
+                            Text { anchors.centerIn: parent; text: "Ustawienia klawiatury"; font.family: KTheme.font; font.pixelSize: 13; color: "#111" }
+                            MouseArea { id: ks; anchors.fill: parent; hoverEnabled: true; onClicked: { shell.hideTrayPanel(); shell.openSettings("keyboard") } }
                         }
                     }
                     // bateria

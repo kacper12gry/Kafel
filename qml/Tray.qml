@@ -78,6 +78,18 @@ Row {
         }
     }
 
+    // układ klawiatury (tylko przy kilku układach)
+    Slot {
+        panel: "layout"
+        visible: SystemConfig.layoutCodes.length > 1
+        width: visible ? 34 : 0
+        Text {
+            anchors.centerIn: parent
+            text: tray.shell.layoutCode
+            color: "white"; font.family: KTheme.font; font.pixelSize: 13; font.bold: true
+        }
+    }
+
     // sieć
     Slot {
         panel: "network"

@@ -26,6 +26,13 @@ export QT_WAYLAND_DISABLE_WINDOWDECORATION=1
 export MOZ_ENABLE_WAYLAND=1
 export QT_FORCE_STDERR_LOGGING=1   # logi Qt do session.log zamiast journald
 
+# Ustawienia z aplikacji „Ustawienia” (układy klawiatury) – plik generowany przez Kafel, tylko bezpieczne znaki
+SETTINGS_ENV="${XDG_CONFIG_HOME:-$HOME/.config}/kafel/session.env"
+if [ -r "$SETTINGS_ENV" ] && [ -z "$XKB_DEFAULT_LAYOUT" ]; then
+    set -a; . "$SETTINGS_ENV"; set +a
+    echo "kafel-session: ustawienia z $SETTINGS_ENV"
+fi
+
 # Układ klawiatury: Debian (/etc/default/keyboard) albo systemd-localed (Fedora i inne)
 if [ -z "$XKB_DEFAULT_LAYOUT" ]; then
     if [ -r /etc/default/keyboard ]; then
@@ -40,6 +47,14 @@ if [ -z "$XKB_DEFAULT_LAYOUT" ]; then
     export XKB_DEFAULT_LAYOUT XKB_DEFAULT_VARIANT
 fi
 echo "kafel-session: klawiatura ${XKB_DEFAULT_LAYOUT:-?} ${XKB_DEFAULT_VARIANT}"
+
+# Motyw Qt aplikacji: platformtheme „kde” czyta kolory/ikony z kdeglobals (ciemny motyw, ikony Breeze).
+# Sam Kafel go nie ładuje – Launcher przekazuje to tylko uruchamianym aplikacjom.
+if [ -z "$KAFEL_APP_QT_PLATFORMTHEME" ]; then
+    for d in /usr/lib64/qt6/plugins /usr/lib/x86_64-linux-gnu/qt6/plugins /usr/lib/qt6/plugins; do
+        if [ -e "$d/platformthemes/KDEPlasmaPlatformTheme6.so" ]; then export KAFEL_APP_QT_PLATFORMTHEME=kde; break; fi
+    done
+fi
 
 # Motyw kursora (cage i aplikacje)
 if [ -z "$XCURSOR_THEME" ]; then

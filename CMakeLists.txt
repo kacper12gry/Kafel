@@ -4,7 +4,7 @@ project(kafel VERSION 0.1.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Qml Quick WaylandCompositor DBus)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 WaylandCompositor DBus)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(WAYLAND_CLIENT REQUIRED IMPORTED_TARGET wayland-client)
 qt_standard_project_setup(REQUIRES 6.5)
@@ -19,6 +19,7 @@ qt_add_executable(kafel
     src/sysstatus.h src/sysstatus.cpp
     src/trayhost.h src/trayhost.cpp
     src/notifications.h src/notifications.cpp
+    src/sysconfig.h src/sysconfig.cpp
     src/keyfilter.h src/keyfilter.cpp
     src/iconprovider.h
 )
@@ -96,3 +97,36 @@ install(PROGRAMS ${CMAKE_CURRENT_BINARY_DIR}/kafel-session DESTINATION ${CMAKE_I
 # SDDM i GDM czytają sesje także z /usr/local/share/wayland-sessions
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/kafel.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/wayland-sessions)
 install(FILES data/kafel-portals.conf DESTINATION ${CMAKE_INSTALL_DATADIR}/xdg-desktop-portal)
+
+
+# --- Ustawienia systemu (osobna aplikacja) ---
+set_source_files_properties(qml/settings/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+qt_add_executable(kafel-settings
+    src/settings/main.cpp
+    src/settings/backend.h src/settings/backend.cpp
+    src/sysconfig.h src/sysconfig.cpp
+    src/sysinfo.h src/sysinfo.cpp
+)
+qt_add_qml_module(kafel-settings
+    URI KafelSettings
+    VERSION 1.0
+    QML_FILES
+        qml/settings/SettingsMain.qml
+        qml/settings/Theme.qml
+        qml/settings/Page.qml
+        qml/settings/SButton.qml
+        qml/settings/SSwitch.qml
+        qml/settings/SSlider.qml
+        qml/settings/NavItem.qml
+        qml/settings/KeyboardPage.qml
+        qml/settings/AppearancePage.qml
+        qml/settings/LanguagePage.qml
+        qml/settings/SoundPage.qml
+        qml/settings/NetworkPage.qml
+        qml/settings/AboutPage.qml
+)
+target_compile_definitions(kafel-settings PRIVATE KAFEL_VERSION="${PROJECT_VERSION}")
+target_link_libraries(kafel-settings PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::DBus)
+install(TARGETS kafel-settings RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+configure_file(data/kafel-settings.desktop.in kafel-settings.desktop @ONLY)
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/kafel-settings.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)

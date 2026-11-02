@@ -11,7 +11,9 @@ WaylandCompositor {
     // używają standardowego wayland-egl z Mesy, który sam korzysta z linux-dmabuf.
     useHardwareIntegrationExtension: false
 
-    defaultSeat.keymap.layout: Launcher.keyboardLayout
+    defaultSeat.keymap.layout: SystemConfig.keyboardLayout
+    defaultSeat.keymap.variant: SystemConfig.keyboardVariant
+    defaultSeat.keymap.options: SystemConfig.keyboardOptions
 
     WaylandOutput {
         id: output

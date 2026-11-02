@@ -2,12 +2,23 @@
 
 #include <QKeyEvent>
 #include <QKeySequence>
+#include <QMouseEvent>
 
 bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
 {
     // Każde zdarzenie klawiatury trafia najpierw do okna – reagujemy tylko tam, żeby nie liczyć podwójnie.
     if (!obj->isWindowType())
         return false;
+
+    if (event->type() == QEvent::MouseMove || event->type() == QEvent::MouseButtonRelease) {
+        auto *me = static_cast<QMouseEvent *>(event);
+        m_pointer = me->position();
+        if (m_track) {
+            if (event->type() == QEvent::MouseMove) emit pointerMoved(m_pointer.x(), m_pointer.y());
+            else emit pointerReleased(m_pointer.x(), m_pointer.y());
+        }
+        return false;
+    }
 
     if (event->type() == QEvent::KeyPress) {
         auto *ke = static_cast<QKeyEvent *>(event);
@@ -17,6 +28,23 @@ bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
                 m_superUsed = false;
             }
             return false;
+        }
+        if (!ke->isAutoRepeat()) {   // przełączanie układu (xkb robi swoje, my liczymy dla wskaźnika)
+            // Drugi klawisz skrótu dociera już jako „nieznany” (xkb zamienił go na zmianę grupy), więc
+            // rozpoznajemy go po kodzie skanowania (evdev + 8): Shift 50/62, Ctrl 37/105, Alt 64, Spacja 65, Caps 66.
+            const quint32 sc = ke->nativeScanCode();
+            const auto mods = ke->modifiers();
+            const bool isShift = sc == 50 || sc == 62, isCtrl = sc == 37 || sc == 105, isAlt = sc == 64;
+            bool toggled = false;
+            if (m_layoutToggle == QLatin1String("alt_shift"))
+                toggled = (isShift && (mods & Qt::AltModifier)) || (isAlt && (mods & Qt::ShiftModifier));
+            else if (m_layoutToggle == QLatin1String("ctrl_shift"))
+                toggled = (isShift && (mods & Qt::ControlModifier)) || (isCtrl && (mods & Qt::ShiftModifier));
+            else if (m_layoutToggle == QLatin1String("win_space"))
+                toggled = sc == 65 && (m_superDown || (mods & Qt::MetaModifier));
+            else if (m_layoutToggle == QLatin1String("caps"))
+                toggled = sc == 66;
+            if (toggled) emit layoutToggled();
         }
         switch (ke->key()) {    // klawisze multimedialne / jasności (laptopy)
         case Qt::Key_VolumeUp: emit shortcut(QStringLiteral("VolumeUp")); return true;

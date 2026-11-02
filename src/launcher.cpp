@@ -175,6 +175,9 @@ bool Launcher::start(const QString &program, const QStringList &args)
     env.insert("MOZ_ENABLE_WAYLAND", "1");
     env.insert("SDL_VIDEODRIVER", "wayland");
     env.insert("ELECTRON_OZONE_PLATFORM_HINT", "wayland");
+    // motyw Qt aplikacji (np. „kde” – kolory z kdeglobals); sam Kafel go nie ładuje
+    if (env.contains("KAFEL_APP_QT_PLATFORMTHEME"))
+        env.insert("QT_QPA_PLATFORMTHEME", env.value("KAFEL_APP_QT_PLATFORMTHEME"));
     // zmienne dotyczące samego Kafla nie mogą trafić do aplikacji
     for (const QString &k : env.keys())
         if (k.startsWith("KAFEL_") || k.startsWith("QT_QPA_EGLFS") || k == "QT_WAYLAND_CLIENT_BUFFER_INTEGRATION"
@@ -232,7 +235,13 @@ bool Launcher::run(const QString &commandLine)
     QStringList parts = QProcess::splitCommand(commandLine);
     if (parts.isEmpty())
         return false;
-    const QString program = parts.takeFirst();
+    QString program = parts.takeFirst();
+    // programy Kafla (kafel-settings) leżą obok kafel także przed instalacją (build-host/)
+    if (!program.contains('/') && QStandardPaths::findExecutable(program).isEmpty()) {
+        const QString local = QCoreApplication::applicationDirPath() + QLatin1Char('/') + program;
+        if (QFileInfo(local).isExecutable())
+            program = local;
+    }
     return start(program, parts);
 }
 
