@@ -18,6 +18,7 @@ Window {
         { id: "sound",      label: "Dźwięk",           glyph: "♪", comp: "SoundPage.qml" },
         { id: "power",      label: "Blokada i zasilanie", glyph: "⏻", comp: "PowerPage.qml" },
         { id: "network",    label: "Sieć",             glyph: "⇄", comp: "NetworkPage.qml" },
+        { id: "defaults",   label: "Domyślne aplikacje", glyph: "★", comp: "DefaultAppsPage.qml" },
         { id: "about",      label: "O systemie",       glyph: "i", comp: "AboutPage.qml" }
     ]
     property string current: "keyboard"

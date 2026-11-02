@@ -127,6 +127,7 @@ qt_add_qml_module(kafel-settings
         qml/settings/LanguagePage.qml
         qml/settings/SoundPage.qml
         qml/settings/PowerPage.qml
+        qml/settings/DefaultAppsPage.qml
         qml/settings/NetworkPage.qml
         qml/settings/AboutPage.qml
 )

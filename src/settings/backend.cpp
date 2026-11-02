@@ -3,6 +3,9 @@
 #include "../sysconfig.h"
 
 #include <QDir>
+#include <algorithm>
+#include <QSet>
+#include <QDirIterator>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -263,3 +266,89 @@ void SettingsBackend::disconnectWifi()
 
 bool SettingsBackend::hasNetworkEditor() const { return !QStandardPaths::findExecutable(QStringLiteral("nm-connection-editor")).isEmpty(); }
 void SettingsBackend::openNetworkEditor() { QProcess::startDetached(QStringLiteral("nm-connection-editor"), {}); }
+
+// ---------- domyślne aplikacje ----------
+namespace {
+struct MimeCategory { const char *id; const char *label; QStringList mimes; };
+const QList<MimeCategory> &mimeCategories()
+{
+    static const QList<MimeCategory> c {
+        { "browser", "Przeglądarka internetowa", { "x-scheme-handler/http", "x-scheme-handler/https", "text/html" } },
+        { "mail", "Poczta e-mail", { "x-scheme-handler/mailto" } },
+        { "files", "Menedżer plików", { "inode/directory" } },
+        { "text", "Edytor tekstu", { "text/plain" } },
+        { "image", "Przeglądarka obrazów", { "image/png", "image/jpeg", "image/gif", "image/webp" } },
+        { "video", "Odtwarzacz wideo", { "video/mp4", "video/x-matroska", "video/webm" } },
+        { "audio", "Odtwarzacz muzyki", { "audio/mpeg", "audio/flac", "audio/x-wav" } },
+        { "pdf", "Przeglądarka PDF", { "application/pdf" } },
+        { "archive", "Archiwa", { "application/zip", "application/x-compressed-tar" } },
+    };
+    return c;
+}
+
+struct DesktopInfo { QString id, name; QStringList mimes; bool hidden = false; };
+
+QList<DesktopInfo> scanDesktopFiles()
+{
+    QList<DesktopInfo> out;
+    QStringList dirs = QStandardPaths::standardLocations(QStandardPaths::ApplicationsLocation);
+    QSet<QString> seen;
+    const QString lang = QLocale().name().section('_', 0, 0);
+    for (const QString &dir : dirs) {
+        QDirIterator it(dir, { QStringLiteral("*.desktop") }, QDir::Files, QDirIterator::Subdirectories);
+        while (it.hasNext()) {
+            const QString file = it.next();
+            QString id = QDir(dir).relativeFilePath(file);
+            id.replace('/', '-');
+            if (seen.contains(id)) continue;
+            seen.insert(id);
+            QFile f(file);
+            if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) continue;
+            DesktopInfo d; d.id = id;
+            bool inEntry = false; QString localized;
+            for (const QByteArray &raw : f.readAll().split('\n')) {
+                const QString l = QString::fromUtf8(raw).trimmed();
+                if (l.startsWith('[')) { inEntry = l == QLatin1String("[Desktop Entry]"); continue; }
+                if (!inEntry || !l.contains('=')) continue;
+                const QString k = l.section('=', 0, 0), v = l.section('=', 1);
+                if (k == QLatin1String("Name")) d.name = v;
+                else if (k == QLatin1String("Name[") + lang + QLatin1Char(']')) localized = v;
+                else if (k == QLatin1String("MimeType")) d.mimes = v.split(';', Qt::SkipEmptyParts);
+                else if (k == QLatin1String("NoDisplay") || k == QLatin1String("Hidden")) d.hidden |= v.compare(QLatin1String("true"), Qt::CaseInsensitive) == 0;
+            }
+            if (!localized.isEmpty()) d.name = localized;
+            if (!d.hidden && !d.name.isEmpty()) out << d;
+        }
+    }
+    return out;
+}
+}
+
+QVariantList SettingsBackend::defaultApps() const
+{
+    QVariantList out;
+    const auto apps = scanDesktopFiles();
+    for (const MimeCategory &c : mimeCategories()) {
+        const QString cur = run(QStringLiteral("xdg-mime"), { QStringLiteral("query"), QStringLiteral("default"), c.mimes.first() }).trimmed();
+        QVariantList cands;
+        QString curName;
+        for (const DesktopInfo &a : apps) {
+            if (a.id == cur) curName = a.name;
+            if (a.mimes.contains(c.mimes.first()))
+                cands << QVariantMap{ { "id", a.id }, { "name", a.name } };
+        }
+        std::sort(cands.begin(), cands.end(), [](const QVariant &x, const QVariant &y) {
+            return x.toMap().value(QStringLiteral("name")).toString().toLower() < y.toMap().value(QStringLiteral("name")).toString().toLower(); });
+        out << QVariantMap{ { "id", QLatin1String(c.id) }, { "label", QString::fromUtf8(c.label) }, { "current", cur },
+                            { "currentName", curName.isEmpty() ? cur : curName }, { "candidates", cands } };
+    }
+    return out;
+}
+
+void SettingsBackend::setDefaultApp(const QString &categoryId, const QString &desktopId)
+{
+    for (const MimeCategory &c : mimeCategories())
+        if (categoryId == QLatin1String(c.id))
+            for (const QString &mime : c.mimes)
+                run(QStringLiteral("xdg-mime"), { QStringLiteral("default"), desktopId, mime }, 8000);
+}
