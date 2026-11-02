@@ -149,6 +149,13 @@ Rectangle {
         }
     }
 
+    // Zasobnik systemowy
+    Tray {
+        id: tray
+        shell: bar.shell
+        anchors.right: clock.left
+    }
+
     // Zegar
     Item {
         id: clock

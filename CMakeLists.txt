@@ -16,6 +16,7 @@ qt_add_executable(kafel
     src/launcher.h src/launcher.cpp
     src/startlayout.h src/startlayout.cpp
     src/sysinfo.h src/sysinfo.cpp
+    src/sysstatus.h src/sysstatus.cpp
     src/keyfilter.h src/keyfilter.cpp
     src/iconprovider.h
 )
@@ -32,6 +33,7 @@ qt_add_qml_module(kafel
         qml/Wallpaper.qml
         qml/WindowChrome.qml
         qml/Taskbar.qml
+        qml/Tray.qml
         qml/StartScreen.qml
         qml/Tile.qml
         qml/LiveTile.qml

@@ -147,6 +147,11 @@ Window {
         taskMenuX = x
     }
     function hideTaskMenu() { taskMenuEntry = null }
+    // panele zasobnika (sieć / głośność / bateria)
+    property string trayPanel: ""
+    property real trayPanelX: 0
+    function showTrayPanel(name, x) { hideTaskMenu(); SysStatus.refresh(); trayPanelX = x; trayPanel = name }
+    function hideTrayPanel() { trayPanel = "" }
 
     // --- okna ---
     Component { id: chromeComponent; WindowChrome {} }
@@ -369,9 +374,80 @@ Window {
             MouseArea {
                 anchors.fill: parent
                 z: 100001
-                visible: shell.taskMenuEntry !== null
+                visible: shell.taskMenuEntry !== null || shell.trayPanel !== ""
                 acceptedButtons: Qt.AllButtons
-                onPressed: shell.hideTaskMenu()
+                onPressed: { shell.hideTaskMenu(); shell.hideTrayPanel() }
+            }
+            // panel zasobnika
+            Rectangle {
+                id: trayFlyout
+                z: 100002
+                visible: shell.trayPanel !== ""
+                width: 260
+                height: flyCol.implicitHeight + 24
+                x: Math.max(0, Math.min(shell.width - width, shell.trayPanelX - width / 2))
+                y: shell.height - KTheme.taskbarHeight - height - 2
+                color: "#f2f2f2"
+                border.color: "#999"
+                Column {
+                    id: flyCol
+                    x: 16; y: 12
+                    width: parent.width - 32
+                    spacing: 10
+                    // sieć
+                    Column {
+                        visible: shell.trayPanel === "network"
+                        width: parent.width; spacing: 4
+                        Text { text: "Sieć"; font.family: KTheme.font; font.pixelSize: 16; font.bold: true; color: "#111" }
+                        Text {
+                            width: parent.width; elide: Text.ElideRight
+                            text: SysStatus.networkKind === "none" ? "Brak połączenia"
+                                  : (SysStatus.networkKind === "wifi" ? "Wi-Fi: " : "Kabel: ") + SysStatus.networkName
+                            font.family: KTheme.font; font.pixelSize: 14; color: "#333"
+                        }
+                        Item { width: 1; height: 4 }
+                        Rectangle {
+                            width: parent.width; height: 30; color: nm.containsMouse ? "#dddddd" : "#e8e8e8"
+                            Text { anchors.centerIn: parent; text: "Ustawienia sieci"; font.family: KTheme.font; font.pixelSize: 13; color: "#111" }
+                            MouseArea {
+                                id: nm; anchors.fill: parent; hoverEnabled: true
+                                onClicked: { shell.hideTrayPanel(); Launcher.run("nm-connection-editor") }
+                            }
+                        }
+                    }
+                    // głośność
+                    Column {
+                        visible: shell.trayPanel === "volume"
+                        width: parent.width; spacing: 8
+                        Text { text: "Głośność: " + (SysStatus.muted ? "wyciszona" : Math.round(SysStatus.volume * 100) + "%"); font.family: KTheme.font; font.pixelSize: 16; font.bold: true; color: "#111" }
+                        Item {
+                            id: slider
+                            width: parent.width; height: 24
+                            Rectangle { y: 10; width: parent.width; height: 4; color: "#bbb" }
+                            Rectangle { y: 10; width: parent.width * SysStatus.volume; height: 4; color: SysStatus.muted ? "#999" : KTheme.accent }
+                            Rectangle { x: parent.width * SysStatus.volume - 5; y: 2; width: 10; height: 20; color: "#444" }
+                            MouseArea {
+                                anchors.fill: parent
+                                function setFrom(m) { SysStatus.setVolume(m.x / width) }
+                                onPressed: (m) => setFrom(m)
+                                onPositionChanged: (m) => { if (pressed) setFrom(m) }
+                                onWheel: (w) => SysStatus.setVolume(SysStatus.volume + (w.angleDelta.y > 0 ? 0.05 : -0.05))
+                            }
+                        }
+                        Rectangle {
+                            width: parent.width; height: 30; color: mu.containsMouse ? "#dddddd" : "#e8e8e8"
+                            Text { anchors.centerIn: parent; text: SysStatus.muted ? "Włącz dźwięk" : "Wycisz"; font.family: KTheme.font; font.pixelSize: 13; color: "#111" }
+                            MouseArea { id: mu; anchors.fill: parent; hoverEnabled: true; onClicked: SysStatus.toggleMute() }
+                        }
+                    }
+                    // bateria
+                    Column {
+                        visible: shell.trayPanel === "battery"
+                        width: parent.width; spacing: 4
+                        Text { text: "Bateria: " + SysStatus.batteryPercent + "%"; font.family: KTheme.font; font.pixelSize: 16; font.bold: true; color: "#111" }
+                        Text { text: SysStatus.charging ? "Ładowanie / zasilanie sieciowe" : "Na baterii"; font.family: KTheme.font; font.pixelSize: 14; color: "#333" }
+                    }
+                }
             }
             Rectangle {
                 id: taskMenu

@@ -28,6 +28,7 @@ Q_IMPORT_PLUGIN(KafelDmabufPlugin)
 #include "launcher.h"
 #include "startlayout.h"
 #include "sysinfo.h"
+#include "sysstatus.h"
 
 // SIGTERM/SIGHUP -> zapis do gniazda, obsługa w pętli zdarzeń (endSession w main).
 static int signalPipe[2];
@@ -76,6 +77,7 @@ int main(int argc, char *argv[])
     Launcher launcher(&apps);
     StartLayout layout;
     SysInfo sysinfo;
+    SysStatus sysstatus;
     KeyFilter keys;
     app.installEventFilter(&keys);
 
@@ -139,6 +141,7 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Launcher", &launcher);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "StartLayout", &layout);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "SysInfo", &sysinfo);
+    qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "SysStatus", &sysstatus);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "ShellKeys", &keys);
 
     QQmlApplicationEngine engine;

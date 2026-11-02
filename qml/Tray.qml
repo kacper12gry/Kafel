@@ -1,0 +1,114 @@
+import QtQuick
+import Kafel.Core
+
+// Zasobnik systemowy na pasku zadań: sieć, głośność, bateria. Kliknięcie otwiera panel (ShellWindow.trayPanel).
+Row {
+    id: tray
+    property var shell
+    height: parent.height
+
+    component Slot: Rectangle {
+        id: slot
+        property string panel
+        property alias area: ma
+        default property alias content: holder.data
+        width: 30
+        height: tray.height
+        color: ma.containsMouse || tray.shell.trayPanel === panel ? Qt.rgba(1, 1, 1, 0.15) : "transparent"
+        Item { id: holder; anchors.fill: parent }
+        MouseArea {
+            id: ma
+            anchors.fill: parent
+            hoverEnabled: true
+            onClicked: {
+                if (tray.shell.trayPanel === slot.panel) { tray.shell.hideTrayPanel(); return }
+                tray.shell.showTrayPanel(slot.panel, slot.mapToItem(null, slot.width / 2, 0).x)
+            }
+        }
+    }
+
+    // sieć
+    Slot {
+        panel: "network"
+        Canvas {
+            id: net
+            anchors.centerIn: parent
+            width: 18; height: 18
+            readonly property string kind: SysStatus.networkKind
+            onKindChanged: requestPaint()
+            onPaint: {
+                var c = getContext("2d")
+                c.reset()
+                c.strokeStyle = "white"; c.fillStyle = "white"; c.lineWidth = 2
+                if (kind === "wifi") {
+                    for (var i = 1; i <= 3; ++i) {
+                        c.beginPath(); c.arc(9, 16, i * 5, -Math.PI * 0.8, -Math.PI * 0.2); c.stroke()
+                    }
+                    c.beginPath(); c.arc(9, 15, 1.6, 0, 2 * Math.PI); c.fill()
+                } else if (kind === "ethernet") {
+                    c.strokeRect(3, 3, 12, 8)
+                    c.fillRect(8, 11, 2, 3); c.fillRect(4, 14, 10, 2)
+                } else {
+                    c.globalAlpha = 0.5
+                    c.strokeRect(3, 3, 12, 8)
+                    c.fillRect(8, 11, 2, 3); c.fillRect(4, 14, 10, 2)
+                    c.globalAlpha = 1
+                    c.beginPath(); c.moveTo(2, 16); c.lineTo(16, 2); c.stroke()
+                }
+            }
+        }
+    }
+
+    // głośność
+    Slot {
+        panel: "volume"
+        visible: SysStatus.hasVolume
+        width: visible ? 30 : 0
+        Canvas {
+            id: vol
+            anchors.centerIn: parent
+            width: 18; height: 18
+            readonly property real level: SysStatus.muted ? 0 : SysStatus.volume
+            readonly property bool muted: SysStatus.muted
+            onLevelChanged: requestPaint()
+            onMutedChanged: requestPaint()
+            onPaint: {
+                var c = getContext("2d")
+                c.reset()
+                c.fillStyle = "white"; c.strokeStyle = "white"; c.lineWidth = 2
+                c.beginPath(); c.moveTo(2, 7); c.lineTo(6, 7); c.lineTo(10, 3); c.lineTo(10, 15); c.lineTo(6, 11); c.lineTo(2, 11); c.closePath(); c.fill()
+                if (muted) {
+                    c.beginPath(); c.moveTo(12, 6); c.lineTo(17, 12); c.moveTo(17, 6); c.lineTo(12, 12); c.stroke()
+                } else {
+                    if (level > 0) { c.beginPath(); c.arc(10, 9, 4, -0.9, 0.9); c.stroke() }
+                    if (level > 0.5) { c.beginPath(); c.arc(10, 9, 7.5, -0.9, 0.9); c.stroke() }
+                }
+            }
+        }
+    }
+
+    // bateria
+    Slot {
+        panel: "battery"
+        visible: SysStatus.hasBattery
+        width: visible ? 40 : 0
+        Row {
+            anchors.centerIn: parent
+            spacing: 3
+            Item {
+                width: 20; height: 12
+                anchors.verticalCenter: parent.verticalCenter
+                Rectangle {
+                    x: 0; y: 0; width: 18; height: 12
+                    color: "transparent"; border.color: "white"; border.width: 1
+                    Rectangle {
+                        x: 2; y: 2; height: 8
+                        width: Math.max(1, (parent.width - 4) * SysStatus.batteryPercent / 100)
+                        color: SysStatus.charging ? "#7be07b" : SysStatus.batteryPercent <= 15 ? "#ff5a4d" : "white"
+                    }
+                }
+                Rectangle { x: 18; y: 4; width: 2; height: 4; color: "white" }
+            }
+        }
+    }
+}
