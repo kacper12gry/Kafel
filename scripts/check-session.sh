@@ -33,7 +33,7 @@ have nmcli && ok "nmcli (sieć w zasobniku)" || warn "brak nmcli – bez wskaźn
 [ -n "$(ls /sys/class/backlight 2>/dev/null)" ] && ok "podświetlenie ekranu (klawisze jasności przez logind)"
 rpm -q qt6-qtbase-private-devel >/dev/null 2>&1 && ok "qt6-qtbase-private-devel (wtyczka GPU kafel-dmabuf)" \
     || warn "brak qt6-qtbase-private-devel – aplikacje OpenGL będą liczone procesorem (sudo dnf install qt6-qtbase-private-devel, potem scripts/build-host.sh)"
-if ls build-host/*dmabuf*.so >/dev/null 2>&1 || find build-host -name "*kafel_dmabuf*.so" 2>/dev/null | grep -q .; then ok "wtyczka kafel-dmabuf zbudowana"; else warn "wtyczka kafel-dmabuf niezbudowana"; fi
+if grep -q "kafel-dmabuf" build-host/kafel 2>/dev/null; then ok "wtyczka kafel-dmabuf wbudowana (GPU aplikacji)"; else warn "wtyczka kafel-dmabuf niezbudowana"; fi
 if busctl --user list 2>/dev/null | grep -q "org.kde.StatusNotifierWatcher"; then
     warn "w bieżącej sesji działa inny StatusNotifierWatcher (Plasma) – to normalne tutaj; w sesji Kafla jego rolę przejmie Kafel"
 fi
