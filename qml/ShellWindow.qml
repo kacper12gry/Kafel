@@ -457,7 +457,27 @@ Window {
         }
     }
 
+    // Do testów: KAFEL_SELFTEST="run:polecenie@ms;snap:tr@ms;max:@ms" – kroki wykonywane po zadanym czasie
+    function selftestStep(step) {
+        var i = step.indexOf(":"), kind = step.substring(0, i), arg = step.substring(i + 1)
+        if (kind === "run") Launcher.run(arg)
+        else if (kind === "snap" && activeWindow) activeWindow.snapTo(arg)
+        else if (kind === "restore" && activeWindow) activeWindow.restore()
+    }
+    function startSelftest() {
+        var s = Launcher.environment("KAFEL_SELFTEST")
+        if (!s) return
+        s.split(";").forEach(function (item) {
+            var at = item.lastIndexOf("@")
+            var t = Qt.createQmlObject('import QtQuick; Timer { property string step }', shell)
+            t.step = item.substring(0, at); t.interval = parseInt(item.substring(at + 1))
+            t.triggered.connect(function () { shell.selftestStep(t.step) })
+            t.start()
+        })
+    }
+
     Component.onCompleted: {
+        startSelftest()
         loadState()
         startOpen = !settings.bootToDesktop
     }

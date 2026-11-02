@@ -27,6 +27,7 @@ public:
 
     Q_INVOKABLE bool launch(const QString &desktopId);
     Q_INVOKABLE bool run(const QString &commandLine);
+    Q_INVOKABLE QString environment(const QString &name) const { return qEnvironmentVariable(qPrintable(name)); }
     // "logout" | "suspend" | "reboot" | "poweroff"
     Q_INVOKABLE void power(const QString &action);
     // SIGTERM do procesów uruchomionych przez Kafel (wylogowanie / koniec sesji)

@@ -76,6 +76,9 @@ Jak działa sesja (`data/kafel-session.in`):
 Pierwsze logowanie: `kafel --init-config` (wywoływane przez `kafel-session`) zapisuje wykryty układ klawiatury
 (z `kxkbrc` Plasmy albo z języka systemu) i motyw (z `kdeglobals`). Aplikacjom Qt skrypt sesji ustawia
 `QT_QPA_PLATFORMTHEME=kde` (tylko dla uruchamianych programów) – dzięki temu dziedziczą kolory z `kdeglobals`.
+Okna GTK rysują wokół siebie cień, więc rozmiar i położenie liczymy po geometrii okna (`set_window_geometry`),
+a przyciągnięte okno, które nie chce się zmniejszyć do strefy (minimalny rozmiar), zostaje przyklejone do prawej/dolnej
+krawędzi. Test na prawdziwych aplikacjach: `KAFEL_SELFTEST="run:gtk3-icon-browser@1500;snap:tr@4000" scripts/snapshot-host.sh out.png 8`.
 Okna z własną dekoracją (GTK, Firefox) same proszą o przesunięcie/zmianę rozmiaru; Kafel śledzi wtedy wskaźnik
 globalnie, więc działa przyciąganie do krawędzi i narożników także dla nich.
 

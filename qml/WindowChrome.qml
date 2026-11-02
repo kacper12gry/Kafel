@@ -42,18 +42,22 @@ Item {
     property bool placed: false
 
     visible: !minimized
-    width: surfaceItem.width + 2 * border
-    height: surfaceItem.height + titleHeight + border
+    // Okna z własną dekoracją (GTK) rysują wokół siebie cień: powierzchnia jest większa od „geometrii okna”
+    // (xdg_surface.set_window_geometry). Rozmiary i położenie liczymy po geometrii – cień wystaje poza ramkę.
+    readonly property rect geo: xdgSurface ? xdgSurface.windowGeometry : Qt.rect(0, 0, 0, 0)
+    readonly property bool hasGeo: !decorated && geo.width > 0 && geo.height > 0
+    readonly property real contentWidth: hasGeo ? geo.width : surfaceItem.width
+    readonly property real contentHeight: hasGeo ? geo.height : surfaceItem.height
+    width: contentWidth + 2 * border
+    height: contentHeight + titleHeight + border
 
     function takeFocus() { surfaceItem.takeFocus() }
-    readonly property real contentWidth: surfaceItem.width
-    readonly property real contentHeight: surfaceItem.height
 
     // rozmiar ramki <-> rozmiar treści klienta
     function contentSize(w, h) { return Qt.size(Math.max(1, w - 2 * border), Math.max(1, h - titleHeight - border)) }
     function rememberGeometry() {
         if (!snap && !maximized)
-            restoreGeometry = Qt.rect(x, y, surfaceItem.width, surfaceItem.height)
+            restoreGeometry = Qt.rect(x, y, contentWidth, contentHeight)
     }
     // Przyciągnięcie do połowy/ćwiartki obszaru roboczego albo maksymalizacja ("max").
     function snapTo(zone) {
@@ -71,10 +75,20 @@ Item {
               : zone === "bl" ? Qt.rect(0, a.height - hh, hw, hh)
               : Qt.rect(a.width - hw, a.height - hh, hw, hh)
         snap = zone
-        snapPosition = Qt.point(r.x, r.y)
         toplevel.sendUnmaximized(contentSize(r.width, r.height))
-        x = r.x
-        y = r.y
+        applySnapPosition()
+    }
+    // Okno przyciągnięte do prawej/dolnej krawędzi zostaje do niej „przyklejone”, także gdy klient nie chce
+    // się zmniejszyć do strefy (minimalny rozmiar) – wtedy wystaje w stronę środka, nie poza ekran.
+    function applySnapPosition() {
+        if (!snap) return
+        var a = shell.workArea
+        var right = snap === "right" || snap === "tr" || snap === "br"
+        var bottom = snap === "bl" || snap === "br"
+        var px = right ? Math.max(0, a.width - width) : 0
+        var py = bottom ? Math.max(0, a.height - height) : 0
+        snapPosition = Qt.point(px, py)
+        if (!interactiveMove && resizeEdges === 0) { x = px; y = py }
     }
     property point snapPosition
     // Powrót do rozmiaru sprzed przyciągnięcia/maksymalizacji (pozycję ustawia wywołujący albo restoreGeometry).
@@ -91,7 +105,7 @@ Item {
         }
     }
     // pierwsze ułożenie okna: środek obszaru roboczego, kolejne okna kaskadowo
-    onWidthChanged: placeInitially()
+    onWidthChanged: { placeInitially(); if (snap) applySnapPosition() }
     function placeInitially() {
         if (!placed && surfaceItem.width > 1 && surfaceItem.height > 1 && !maximized && !fullscreen) {
             placed = true
@@ -99,7 +113,7 @@ Item {
             var n = shell.windows.indexOf(chrome)
             var off = (Math.max(0, n) % 6) * 26
             // wiązania width/height ramki mogą być jeszcze nieprzeliczone – liczymy z rozmiaru powierzchni
-            var fw = surfaceItem.width + 2 * border, fh = surfaceItem.height + titleHeight + border
+            var fw = contentWidth + 2 * border, fh = contentHeight + titleHeight + border
             x = Math.max(0, Math.round((shell.workArea.width - fw) / 2) + off - 65)
             y = Math.max(0, Math.round((shell.workArea.height - fh) / 2) + off - 65)
         }
@@ -145,7 +159,7 @@ Item {
         function onUnsetMaximized() { if (chrome.maximized) chrome.toggleMaximize() }
         function onSetMinimized() { chrome.shell.minimize(chrome) }
         function onSetFullscreen(output) {
-            chrome.restoreGeometry = Qt.rect(chrome.x, chrome.y, surfaceItem.width, surfaceItem.height)
+            chrome.restoreGeometry = Qt.rect(chrome.x, chrome.y, chrome.contentWidth, chrome.contentHeight)
             chrome.z = 150000
             chrome.toplevel.sendFullscreen(Qt.size(chrome.shell.width, chrome.shell.height))
         }
@@ -291,8 +305,8 @@ Item {
 
     ShellSurfaceItem {
         id: surfaceItem
-        x: chrome.border
-        y: chrome.titleHeight
+        x: chrome.border - (chrome.hasGeo ? chrome.geo.x : 0)
+        y: chrome.titleHeight - (chrome.hasGeo ? chrome.geo.y : 0)
         shellSurface: chrome.xdgSurface
         moveItem: chrome
         autoCreatePopupItems: true
@@ -309,6 +323,7 @@ Item {
     property real anchorBottom
     onHeightChanged: {
         placeInitially()
+        if (snap) applySnapPosition()
         if (resizeEdges & 4) y = anchorBottom - height
     }
     Connections {
@@ -327,8 +342,8 @@ Item {
                    : (edges === 6 || edges === 9) ? Qt.SizeBDiagCursor
                    : (edges & 3) ? Qt.SizeHorCursor : Qt.SizeVerCursor
         onPressed: (mouse) => {
-            startW = surfaceItem.width
-            startH = surfaceItem.height
+            startW = chrome.contentWidth
+            startH = chrome.contentHeight
             startPos = mapToItem(chrome.parent, mouse.x, mouse.y)
             chrome.anchorRight = chrome.x + chrome.width
             chrome.anchorBottom = chrome.y + chrome.height
@@ -345,7 +360,7 @@ Item {
             chrome.toplevel.sendResizing(Qt.size(Math.max(160, w), Math.max(80, h)))
         }
         onReleased: {
-            chrome.toplevel.sendUnmaximized(Qt.size(surfaceItem.width, surfaceItem.height))
+            chrome.toplevel.sendUnmaximized(Qt.size(chrome.contentWidth, chrome.contentHeight))
             Qt.callLater(() => chrome.resizeEdges = 0)
         }
     }
