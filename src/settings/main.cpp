@@ -8,6 +8,8 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
+#include <QQuickWindow>
+#include <QTimer>
 #include <qqml.h>
 
 int main(int argc, char *argv[])
@@ -24,7 +26,19 @@ int main(int argc, char *argv[])
     parser.addHelpOption();
     QCommandLineOption page(QStringLiteral("page"), QStringLiteral("Strona do otwarcia (keyboard, appearance, language, sound, network, about)"), QStringLiteral("nazwa"));
     parser.addOption(page);
+    QCommandLineOption setScheme(QStringLiteral("set-scheme"), QStringLiteral("Ustaw motyw (light lub dark) i zakończ"), QStringLiteral("motyw"));
+    parser.addOption(setScheme);
     parser.process(app);
+
+    if (parser.isSet(setScheme)) {      // tryb bez okna – do skryptów i testów
+        const QString scheme = parser.value(setScheme);
+        if (scheme != QLatin1String("light") && scheme != QLatin1String("dark")) {
+            qCritical("motyw: light albo dark");
+            return 2;
+        }
+        SettingsBackend(QString()).setScheme(scheme);
+        return 0;
+    }
 
     SettingsBackend backend(parser.value(page));
     SystemConfig config;
@@ -36,5 +50,16 @@ int main(int argc, char *argv[])
     QQmlApplicationEngine engine;
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
     engine.loadFromModule("KafelSettings", "SettingsMain");
+    // Do testów: KAFEL_SETTINGS_GRAB=/ścieżka.png[:ms] – zapisuje zrzut okna po podanym czasie i kończy
+    const QString grab = qEnvironmentVariable("KAFEL_SETTINGS_GRAB");
+    if (!grab.isEmpty()) {
+        const QString path = grab.section(':', 0, 0);
+        const int ms = grab.contains(':') ? grab.section(':', 1, 1).toInt() : 2500;
+        QTimer::singleShot(ms, &app, [&engine, &app, path] {
+            if (auto *w = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0)))
+                w->grabWindow().save(path);
+            app.quit();
+        });
+    }
     return app.exec();
 }

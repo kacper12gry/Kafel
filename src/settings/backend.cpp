@@ -172,6 +172,8 @@ QVariantList SettingsBackend::audioDevices(const QString &kind) const
     for (const QJsonValue &v : doc.array()) {
         const QJsonObject o = v.toObject();
         const QString name = o.value(QStringLiteral("name")).toString();
+        if (name.startsWith(QLatin1String("input.loopback.sink.role.")))
+            continue;     // wirtualne „role” (multimedia, alarmy...) z PipeWire – nie są urządzeniami
         if (kind == QLatin1String("source") && name.endsWith(QLatin1String(".monitor")))
             continue;     // „monitory” wyjść to nie mikrofony
         double vol = 0;

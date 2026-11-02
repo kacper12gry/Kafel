@@ -28,7 +28,9 @@ export QT_FORCE_STDERR_LOGGING=1   # logi Qt do session.log zamiast journald
 
 # Ustawienia z aplikacji „Ustawienia” (układy klawiatury) – plik generowany przez Kafel, tylko bezpieczne znaki
 SETTINGS_ENV="${XDG_CONFIG_HOME:-$HOME/.config}/kafel/session.env"
-if [ -r "$SETTINGS_ENV" ] && [ -z "$XKB_DEFAULT_LAYOUT" ]; then
+# pierwsze logowanie: wykryj układ klawiatury (np. z Plasmy) i motyw, zanim wstanie cage
+[ -r "$SETTINGS_ENV" ] || "$KAFEL_BIN" --init-config
+if [ -r "$SETTINGS_ENV" ]; then
     set -a; . "$SETTINGS_ENV"; set +a
     echo "kafel-session: ustawienia z $SETTINGS_ENV"
 fi

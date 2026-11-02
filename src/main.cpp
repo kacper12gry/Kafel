@@ -57,6 +57,17 @@ static bool connectionAlive(int fd, ino_t inode)
 
 int main(int argc, char *argv[])
 {
+    // kafel --init-config: pierwsze uruchomienie sesji – zapisz wykryty układ klawiatury i motyw, zanim wstanie cage
+    // (bez ekranu, więc QCoreApplication).
+    for (int i = 1; i < argc; ++i) {
+        if (qstrcmp(argv[i], "--init-config") == 0) {
+            QCoreApplication core(argc, argv);
+            SystemConfig cfg;
+            if (cfg.ensureDefaults())
+                fprintf(stderr, "kafel: zapisano domyślne ustawienia systemowe (%s)\n", qPrintable(SystemConfig::path()));
+            return 0;
+        }
+    }
     // Kompozytor sam rysuje dekoracje; nie chcemy, by Qt dekorował nasze okno w trybie zagnieżdżonym.
     qputenv("QT_WAYLAND_DISABLE_WINDOWDECORATION", "1");
 

@@ -9,6 +9,7 @@ have() { command -v "$1" >/dev/null 2>&1; }
 
 have cage && ok "cage (kompozytor kioskowy – wymagany w sesji)" || fail "cage – sudo dnf install cage"
 [ -x build-host/kafel ] && ok "build-host/kafel zbudowany" || fail "build-host/kafel – uruchom scripts/build-host.sh"
+[ -x build-host/kafel-settings ] && ok "build-host/kafel-settings (aplikacja Ustawienia)" || fail "build-host/kafel-settings – uruchom scripts/build-host.sh"
 if [ -x /usr/local/bin/kafel ] && [ -x /usr/local/bin/kafel-session ]; then ok "zainstalowano w /usr/local/bin"; else warn "jeszcze nie zainstalowano – scripts/install.sh"; fi
 if [ -f /usr/local/share/wayland-sessions/kafel.desktop ] || [ -f /usr/share/wayland-sessions/kafel.desktop ]; then
     ok "sesja „Kafel” widoczna dla menedżera logowania"
@@ -25,6 +26,9 @@ done
 [ -z "$pa" ] && warn "brak agenta polkit – okna z hasłem administratora się nie pojawią (sudo dnf install polkit-kde)"
 [ -n "$(ls /usr/share/xdg-desktop-portal/portals/*.portal 2>/dev/null)" ] && ok "portale XDG (okna plików itp.)" || warn "brak portali XDG"
 have wpctl && ok "wpctl (głośność w zasobniku i klawisze)" || warn "brak wpctl (PipeWire) – bez wskaźnika głośności"
+have pactl && ok "pactl (urządzenia dźwięku w Ustawieniach)" || warn "brak pactl – strona Dźwięk będzie pusta"
+have localectl && ok "localectl (język systemu)" || warn "brak localectl – bez zmiany języka"
+have gsettings && ok "gsettings (motyw GTK)" || warn "brak gsettings – motyw ciemny nie obejmie GTK (sudo dnf install glib2)"
 have nmcli && ok "nmcli (sieć w zasobniku)" || warn "brak nmcli – bez wskaźnika sieci"
 [ -n "$(ls /sys/class/backlight 2>/dev/null)" ] && ok "podświetlenie ekranu (klawisze jasności przez logind)"
 rpm -q qt6-qtbase-private-devel >/dev/null 2>&1 && ok "qt6-qtbase-private-devel (wtyczka GPU kafel-dmabuf)" \

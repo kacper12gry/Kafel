@@ -28,6 +28,8 @@ Jeden proces: C++ (Qt 6) + QML, oparty o **Qt Wayland Compositor**.
 | `qml/Taskbar.qml`, `qml/Tray.qml` | pasek zadań (przypięte aplikacje, grupy okien, przeciąganie) i zasobnik (sieć, głośność, bateria, ikony aplikacji) |
 | `src/sysstatus.*` | stan baterii (sysfs), głośności (`wpctl`), sieci (`nmcli`), jasności (logind) |
 | `src/trayhost.*` | StatusNotifierWatcher/Host + menu dbusmenu: ikony aplikacji w tle |
+| `src/sysconfig.*` | ustawienia systemowe `~/.config/kafel/system.json` (+ `session.env` dla skryptu sesji): układy klawiatury, motyw jasny/ciemny; Kafel obserwuje plik i stosuje zmiany na żywo |
+| `src/settings/*`, `qml/settings/*` | aplikacja **Ustawienia** (`kafel-settings`): klawiatura, wygląd, język, dźwięk, sieć, o systemie |
 | `src/notifications.*` | demon powiadomień `org.freedesktop.Notifications` (dymki w prawym górnym rogu) |
 | `qml/KTheme.qml` | kolory, siatka kafelków, czcionki |
 
@@ -71,6 +73,12 @@ Jak działa sesja (`data/kafel-session.in`):
   ekran Start ~4% CPU (animacje żywych kafelków), pulpit bezczynny 0%. Gdy Start zasłania
   pulpit, tapeta, okna i pasek zadań nie są rysowane.
 
+Pierwsze logowanie: `kafel --init-config` (wywoływane przez `kafel-session`) zapisuje wykryty układ klawiatury
+(z `kxkbrc` Plasmy albo z języka systemu) i motyw (z `kdeglobals`). Aplikacjom Qt skrypt sesji ustawia
+`QT_QPA_PLATFORMTHEME=kde` (tylko dla uruchamianych programów) – dzięki temu dziedziczą kolory z `kdeglobals`.
+Okna z własną dekoracją (GTK, Firefox) same proszą o przesunięcie/zmianę rozmiaru; Kafel śledzi wtedy wskaźnik
+globalnie, więc działa przyciąganie do krawędzi i narożników także dla nich.
+
 ### Rozwój (kontener)
 
 ```bash
@@ -112,6 +120,9 @@ scripts/snapshot-host.sh OUT.png [s]   # zrzut sesji na hoście (cage headless, 
 | Zasobnik | sieć, głośność (suwak, kółko), bateria; ikony aplikacji w tle (lewy = otwórz, prawy = menu) |
 | Klawisze multimedialne | głośność ±5% / wyciszenie, jasność ±10% (laptopy) – ze wskaźnikiem na ekranie |
 | Powiadomienia | dymki w prawym górnym rogu (klik zamyka) |
+| Ustawienia systemu | pasek boczny → Ustawienia → „Wszystkie ustawienia”, kafelek/aplikacja „Ustawienia”, `kafel-settings --page keyboard\|appearance\|language\|sound\|network\|about` |
+| Układ klawiatury | Ustawienia → Klawiatura: kilka układów (np. `pl` + `us`), skrót przełączania (Alt+Shift, Ctrl+Shift, Super+Spacja, Caps Lock); wskaźnik w zasobniku |
+| Motyw jasny/ciemny | Ustawienia → Wygląd (GTK: gsettings + settings.ini, Qt/KDE: `plasma-apply-colorscheme`; `kafel-settings --set-scheme dark`) |
 
 ## Stan i ograniczenia (v0.1)
 

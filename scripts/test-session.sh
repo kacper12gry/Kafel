@@ -31,6 +31,8 @@ fail=0
 check() { if grep -qE "$2" "$LOG" 2>/dev/null; then echo "OK    $1"; else echo "BŁĄD  $1"; fail=1; fi; }
 check "skrypt sesji wystartował"            "kafel-session: start"
 check "klawiatura rozpoznana"               "kafel-session: klawiatura"
+check "pierwsze logowanie: ustawienia zapisane" "kafel-session: ustawienia z"
+[ -s "$RUN/home/.config/kafel/system.json" ] && echo "OK    system.json utworzony" || { echo "BŁĄD  brak system.json"; fail=1; }
 check "cage uruchomiony"                    "tryb cage"
 check "Kafel działa (gniazdo Wayland)"      "kafel [0-9.]+: gniazdo Wayland"
 grep -qE "TypeError|ReferenceError|Cannot assign" "$LOG" 2>/dev/null && { echo "BŁĄD  błędy QML w logu:"; grep -E "TypeError|ReferenceError|Cannot assign" "$LOG" | head -5; fail=1; }
