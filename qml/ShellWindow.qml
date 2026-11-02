@@ -152,6 +152,18 @@ Window {
     property real trayPanelX: 0
     function showTrayPanel(name, x) { hideTaskMenu(); SysStatus.refresh(); trayPanelX = x; trayPanel = name }
     function hideTrayPanel() { trayPanel = "" }
+    // menu ikony aplikacji (dbusmenu)
+    property var trayMenuItems: []
+    property int trayMenuRow: -1
+    property real trayMenuX: 0
+    Connections {
+        target: TrayHost
+        function onMenuReady(row, items) {
+            shell.trayMenuRow = row
+            shell.trayMenuItems = items
+            shell.showTrayPanel("menu", shell.trayMenuX)
+        }
+    }
 
     // --- okna ---
     Component { id: chromeComponent; WindowChrome {} }
@@ -438,6 +450,48 @@ Window {
                             width: parent.width; height: 30; color: mu.containsMouse ? "#dddddd" : "#e8e8e8"
                             Text { anchors.centerIn: parent; text: SysStatus.muted ? "Włącz dźwięk" : "Wycisz"; font.family: KTheme.font; font.pixelSize: 13; color: "#111" }
                             MouseArea { id: mu; anchors.fill: parent; hoverEnabled: true; onClicked: SysStatus.toggleMute() }
+                        }
+                    }
+                    // menu ikony aplikacji
+                    ListView {
+                        visible: shell.trayPanel === "menu"
+                        width: parent.width
+                        height: Math.min(contentHeight, 420)
+                        clip: true
+                        model: shell.trayPanel === "menu" ? shell.trayMenuItems : []
+                        delegate: Item {
+                            id: tmi
+                            required property var modelData
+                            width: ListView.view.width
+                            height: modelData.separator ? 9 : 30
+                            Rectangle {
+                                visible: tmi.modelData.separator
+                                anchors.centerIn: parent
+                                width: parent.width; height: 1; color: "#c4c4c4"
+                            }
+                            Rectangle {
+                                visible: !tmi.modelData.separator
+                                anchors.fill: parent
+                                color: tmm.containsMouse && !tmi.modelData.header ? "#dddddd" : "transparent"
+                            }
+                            Text {
+                                visible: !tmi.modelData.separator
+                                x: 4 + tmi.modelData.depth * 14
+                                width: parent.width - x - 4
+                                anchors.verticalCenter: parent.verticalCenter
+                                elide: Text.ElideRight
+                                text: (tmi.modelData.checked ? "✓ " : "") + (tmi.modelData.label || "")
+                                font.family: KTheme.font; font.pixelSize: 14
+                                font.bold: tmi.modelData.header
+                                color: tmi.modelData.enabled === false ? "#999" : "#111"
+                            }
+                            MouseArea {
+                                id: tmm
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                enabled: !tmi.modelData.separator && !tmi.modelData.header && tmi.modelData.enabled !== false
+                                onClicked: { TrayHost.menuEvent(shell.trayMenuRow, tmi.modelData.id); shell.hideTrayPanel() }
+                            }
                         }
                     }
                     // bateria

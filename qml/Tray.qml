@@ -27,6 +27,57 @@ Row {
         }
     }
 
+    // ikony aplikacji (StatusNotifierItem)
+    Repeater {
+        model: TrayHost
+        delegate: Rectangle {
+            id: ti
+            required property int index
+            required property string icon
+            required property string title
+            required property string status
+            visible: status !== "Passive"
+            width: visible ? 30 : 0
+            height: tray.height
+            color: tma.containsMouse ? Qt.rgba(1, 1, 1, 0.15) : "transparent"
+            Image {
+                anchors.centerIn: parent
+                width: 20; height: 20
+                sourceSize: Qt.size(20, 20)
+                source: ti.icon
+                cache: false
+            }
+            MouseArea {
+                id: tma
+                anchors.fill: parent
+                hoverEnabled: true
+                acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
+                onClicked: (m) => {
+                    var p = ti.mapToItem(null, ti.width / 2, 0)
+                    var gy = tray.shell.height - 20
+                    tray.shell.hideTrayPanel()
+                    if (m.button === Qt.RightButton) {
+                        tray.shell.trayMenuX = p.x
+                        TrayHost.showMenu(ti.index, p.x, gy)
+                    } else if (m.button === Qt.MiddleButton) {
+                        TrayHost.secondaryActivate(ti.index, p.x, gy)
+                    } else {
+                        TrayHost.activate(ti.index, p.x, gy)
+                    }
+                }
+            }
+            Rectangle {
+                visible: tma.containsMouse && ti.title !== ""
+                y: -height - 6
+                x: (parent.width - width) / 2
+                width: Math.min(260, tt.implicitWidth + 16); height: tt.implicitHeight + 10
+                color: "#f2f2f2"; border.color: "#999"
+                Text { id: tt; anchors.centerIn: parent; width: parent.width - 16; elide: Text.ElideRight
+                       text: ti.title; font.family: KTheme.font; font.pixelSize: 12; color: "#222" }
+            }
+        }
+    }
+
     // sieć
     Slot {
         panel: "network"
