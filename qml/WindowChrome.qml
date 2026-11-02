@@ -338,9 +338,12 @@ Item {
         property point startPos
         enabled: !chrome.maximized && !chrome.fullscreen
         hoverEnabled: true
-        cursorShape: (edges === 5 || edges === 10) ? Qt.SizeFDiagCursor
-                   : (edges === 6 || edges === 9) ? Qt.SizeBDiagCursor
-                   : (edges & 3) ? Qt.SizeHorCursor : Qt.SizeVerCursor
+        readonly property int shape: (edges === 5 || edges === 10) ? Qt.SizeFDiagCursor
+                                   : (edges === 6 || edges === 9) ? Qt.SizeBDiagCursor
+                                   : (edges & 3) ? Qt.SizeHorCursor : Qt.SizeVerCursor
+        // MouseArea.cursorShape nie działa w oknie kompozytora – kursor ustawia powłoka
+        onContainsMouseChanged: chrome.shell.shellCursor = containsMouse && enabled ? shape : -1
+        onEnabledChanged: if (!enabled && containsMouse) chrome.shell.shellCursor = -1
         onPressed: (mouse) => {
             startW = chrome.contentWidth
             startH = chrome.contentHeight

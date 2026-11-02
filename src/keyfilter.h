@@ -17,6 +17,10 @@ class KeyFilter : public QObject
 public:
     using QObject::QObject;
 
+    // Kształt kursora okna powłoki (Qt::CursorShape; -1 = domyślny). Cursor z QML (MouseArea.cursorShape)
+    // nie działa w oknie kompozytora, więc ustawiamy go bezpośrednio.
+    Q_INVOKABLE void setCursor(int shape);
+
     // Gdy włączone: pozycja kursora i puszczenie przycisku docierają do QML także wtedy, gdy mysz „trzyma”
     // klient Wayland (przesuwanie/zmiana rozmiaru okien z własną dekoracją – GTK, Firefox).
     bool trackPointer() const { return m_track; }

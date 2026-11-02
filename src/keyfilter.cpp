@@ -1,7 +1,10 @@
 #include "keyfilter.h"
 
 #include <QKeyEvent>
+#include <QCursor>
+#include <QGuiApplication>
 #include <QKeySequence>
+#include <QWindow>
 #include <QMouseEvent>
 
 bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
@@ -96,4 +99,11 @@ bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
         }
     }
     return false;
+}
+
+void KeyFilter::setCursor(int shape)
+{
+    for (QWindow *w : QGuiApplication::topLevelWindows()) {
+        w->setCursor(QCursor(shape < 0 ? Qt::ArrowCursor : Qt::CursorShape(shape)));
+    }
 }

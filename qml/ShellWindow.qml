@@ -17,6 +17,14 @@ Window {
     property WaylandCompositor compositor
     property WaylandOutput output
 
+    // Kursor okna powłoki (Qt::CursorShape; -1 = strzałka) ustawiany przez uchwyty zmiany rozmiaru itp.
+    property int shellCursor: -1
+    onShellCursorChanged: applyCursor()
+    function applyCursor() {
+        ShellKeys.setCursor(clientCursorShown ? Qt.BlankCursor : shellCursor)
+    }
+    property bool clientCursorShown: false
+
     // --- stan ---
     property bool startOpen: false
     property var windows: []          // obiekty WindowChrome
@@ -491,6 +499,19 @@ Window {
             id: mouseTracker
             anchors.fill: parent
             windowSystemCursorEnabled: true
+
+            // Kursor ustawiony przez klienta (strzałki zmiany rozmiaru, kursor tekstowy, rączka...). Gdy wskaźnik jest
+            // nad oknem klienta, rysujemy jego kursor i chowamy kursor okna powłoki; poza oknami działa kursor powłoki.
+            WaylandCursorItem {
+                id: clientCursor
+                z: 500000
+                seat: shell.compositor.defaultSeat
+                inputEventsEnabled: false
+                x: mouseTracker.mouseX
+                y: mouseTracker.mouseY
+                visible: !!mouseTracker.mouseInside && shell.compositor.defaultSeat.mouseFocus !== null
+                onVisibleChanged: { shell.clientCursorShown = visible; shell.applyCursor() }
+            }
 
             Wallpaper {
                 anchors.fill: parent

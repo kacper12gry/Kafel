@@ -95,8 +95,13 @@ void Launcher::startSession()
         QStringLiteral("XDG_SESSION_TYPE=wayland"),
         QStringLiteral("QT_QPA_PLATFORM=wayland"),
     };
+    QStringList allVars = vars;
+    // motyw Qt także dla usług aktywowanych przez D-Bus/systemd (np. portal okien plików, Dolphin z D-Bus)
+    const QString qtTheme = qEnvironmentVariable("KAFEL_APP_QT_PLATFORMTHEME");
+    if (!qtTheme.isEmpty())
+        allVars << QStringLiteral("QT_QPA_PLATFORMTHEME=") + qtTheme;
     if (!QStandardPaths::findExecutable("dbus-update-activation-environment").isEmpty())
-        QProcess::startDetached("dbus-update-activation-environment", QStringList{ "--systemd" } + vars);
+        QProcess::startDetached("dbus-update-activation-environment", QStringList{ "--systemd" } + allVars);
 
     // Agent polkit (okna z prośbą o hasło administratora); KAFEL_SKIP_AGENT=1 – testy sesji na działającym pulpicie
     if (qEnvironmentVariableIntValue("KAFEL_SKIP_AGENT") != 1) {
