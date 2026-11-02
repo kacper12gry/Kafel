@@ -13,6 +13,14 @@ bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
     if (!obj->isWindowType())
         return false;
 
+    switch (event->type()) {   // aktywność użytkownika
+    case QEvent::MouseMove: case QEvent::MouseButtonPress: case QEvent::MouseButtonRelease:
+    case QEvent::Wheel: case QEvent::KeyPress: case QEvent::TouchBegin:
+        m_idle.restart();
+        break;
+    default: break;
+    }
+
     if (event->type() == QEvent::MouseMove || event->type() == QEvent::MouseButtonRelease) {
         auto *me = static_cast<QMouseEvent *>(event);
         m_pointer = me->position();
@@ -50,6 +58,7 @@ bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
             if (toggled) emit layoutToggled();
         }
         switch (ke->key()) {    // klawisze multimedialne / jasności (laptopy)
+        case Qt::Key_Print: emit shortcut((ke->modifiers() & Qt::AltModifier) ? QStringLiteral("AltPrint") : QStringLiteral("Print")); return true;
         case Qt::Key_VolumeUp: emit shortcut(QStringLiteral("VolumeUp")); return true;
         case Qt::Key_VolumeDown: emit shortcut(QStringLiteral("VolumeDown")); return true;
         case Qt::Key_VolumeMute: emit shortcut(QStringLiteral("VolumeMute")); return true;
@@ -74,6 +83,10 @@ bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
         if (m_altSwitching && ke->key() == Qt::Key_Escape) {
             m_altSwitching = false;
             emit shortcut(QStringLiteral("AltEscape"));
+            return true;
+        }
+        if (ke->key() == Qt::Key_F2 && (ke->modifiers() & Qt::AltModifier)) {
+            emit shortcut(QStringLiteral("Alt+F2"));
             return true;
         }
         if (ke->key() == Qt::Key_F4 && (ke->modifiers() & Qt::AltModifier)) {

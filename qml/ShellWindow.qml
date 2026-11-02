@@ -38,7 +38,7 @@ Window {
     readonly property rect workArea: Qt.rect(0, 0, width, height - KTheme.taskbarHeight)
     // Ekran Start w pełni zasłania pulpit – nie rysujemy tego, czego nie widać (tapeta, okna, pasek).
     // Klienci pod spodem nie dostają wtedy sygnałów klatek i sami ograniczają rysowanie.
-    readonly property bool desktopCovered: startOpen && startScreen.opacity >= 1 && startScreen.scale <= 1
+    readonly property bool desktopCovered: locked || (startOpen && startScreen.opacity >= 1 && startScreen.scale <= 1)
     readonly property var activeWindow: focusHistory.length ? focusHistory[focusHistory.length - 1] : null
 
     // --- trwałość ---
@@ -394,6 +394,91 @@ Window {
     }
     onStartOpenChanged: if (startOpen) refreshThumbnails()
 
+    // --- blokada ekranu ---
+    property bool locked: false
+    function lock() {
+        if (locked) return
+        if (!Authenticator.available) {
+            toast("Blokada ekranu niedostępna", "Brak PAM – nie można zweryfikować hasła, więc ekran nie zostanie zablokowany.")
+            return
+        }
+        startOpen = false
+        hideTaskMenu(); hideTrayPanel(); hideDesktopMenu()
+        charms.close(); charms.pane = ""
+        switcherFinish(false)
+        runDialog.close()
+        locked = true
+        // żadne okno nie dostaje klawiszy, dopóki ekran jest zablokowany
+        compositor.defaultSeat.keyboardFocus = null
+    }
+    function unlock() {
+        if (!locked) return
+        locked = false
+        ShellKeys.resetIdle()
+        if (activeWindow) activate(activeWindow)
+    }
+    // zasilanie i sesja z menu (Start, pasek boczny, pulpit)
+    function powerAction(name) {
+        if (name === "lock") lock()
+        else Launcher.power(name)
+    }
+    // automatyczna blokada po bezczynności
+    Timer {
+        interval: 5000
+        running: SystemConfig.lockMinutes > 0 && !shell.locked
+        repeat: true
+        onTriggered: if (ShellKeys.idleMs() >= SystemConfig.lockMinutes * 60000) shell.lock()
+    }
+    Connections {
+        target: SessionEvents
+        function onLockRequested() { shell.lock() }
+        function onAboutToSleep() { if (SystemConfig.lockOnSleep) shell.lock() }
+    }
+    // krótkie powiadomienie wewnętrzne (zrzut ekranu, błędy)
+    function toast(summary, body) {
+        toastModel.append({ nid: 900000 + (++toastSeq), app: "Kafel", icon: "", summary: summary, body: body || "", timeout: 5000, stamp: Date.now() })
+        while (toastModel.count > 5) toastModel.remove(0)
+    }
+    property int toastSeq: 0
+
+    // --- zrzut ekranu ---
+    function screenshot(windowOnly) {
+        var target = (windowOnly && activeWindow && !activeWindow.minimized) ? activeWindow : shell.contentItem
+        target.grabToImage(function (result) {
+            var path = Launcher.screenshotPath()
+            if (result.saveToFile(path)) toast("Zapisano zrzut ekranu", path)
+            else toast("Nie udało się zapisać zrzutu ekranu", path)
+        })
+    }
+
+    // --- menu pulpitu (prawy przycisk na tapecie) ---
+    property bool desktopMenuOpen: false
+    property point desktopMenuPos: Qt.point(0, 0)
+    function showDesktopMenu(x, y) { hideTaskMenu(); hideTrayPanel(); desktopMenuPos = Qt.point(x, y); desktopMenuOpen = true }
+    function hideDesktopMenu() { desktopMenuOpen = false }
+
+    // --- kalendarz (klik w zegar) ---
+    property int calYear: new Date().getFullYear()
+    property int calMonth: new Date().getMonth()
+    function calShift(d) {
+        var m = calMonth + d
+        calYear += Math.floor(m / 12)
+        calMonth = ((m % 12) + 12) % 12
+    }
+    function calCells() {
+        var first = new Date(calYear, calMonth, 1)
+        var offset = (first.getDay() + 6) % 7          // poniedziałek = 0
+        var days = new Date(calYear, calMonth + 1, 0).getDate()
+        var today = new Date()
+        var cells = []
+        for (var i = 0; i < 42; ++i) {
+            var d = i - offset + 1
+            cells.push({ day: d >= 1 && d <= days ? d : 0,
+                         today: d === today.getDate() && calMonth === today.getMonth() && calYear === today.getFullYear() })
+        }
+        return cells
+    }
+
     // --- układ klawiatury (wskaźnik w zasobniku) ---
     property int layoutIndex: 0
     readonly property string layoutCode: SystemConfig.layoutCodes.length > 0
@@ -442,9 +527,15 @@ Window {
     // --- skróty globalne ---
     Connections {
         target: ShellKeys
-        function onSuperTapped() { shell.toggleStart() }
+        function onSuperTapped() { if (!shell.locked) shell.toggleStart() }
         function onShortcut(name) {
+            if (shell.locked && ["VolumeUp", "VolumeDown", "VolumeMute", "BrightnessUp", "BrightnessDown"].indexOf(name) < 0)
+                return
             switch (name) {
+            case "L": shell.lock(); break
+            case "R": case "Alt+F2": runDialog.open(); break
+            case "Print": shell.screenshot(false); break
+            case "AltPrint": shell.screenshot(true); break
             case "D": shell.showDesktop(); break
             case "C": charms.open(); break
             case "Q": case "S": shell.openSearch(); break
@@ -471,6 +562,13 @@ Window {
         if (kind === "run") Launcher.run(arg)
         else if (kind === "snap" && activeWindow) activeWindow.snapTo(arg)
         else if (kind === "restore" && activeWindow) activeWindow.restore()
+        else if (kind === "auth") Authenticator.authenticate(arg)      // test PAM: jedna próba hasła
+        else if (kind === "do") {      // lock | unlock | screenshot | run | calendar
+            if (arg === "lock") lock()
+            else if (arg === "unlock") unlock()
+            else if (arg === "screenshot") screenshot(false)
+            else if (arg === "run") runDialog.open()
+        }
     }
     function startSelftest() {
         var s = Launcher.environment("KAFEL_SELFTEST")
@@ -519,6 +617,13 @@ Window {
                 image: shell.settings.wallpaper || ""
             }
 
+            MouseArea {
+                anchors.fill: parent
+                visible: !shell.desktopCovered
+                acceptedButtons: Qt.RightButton
+                onClicked: (m) => shell.showDesktopMenu(m.x, m.y)
+            }
+
             Item {
                 id: windowLayer
                 visible: !shell.desktopCovered
@@ -547,20 +652,77 @@ Window {
                 }
             }
 
+            // menu pulpitu
+            Rectangle {
+                id: desktopMenu
+                z: 100002
+                visible: shell.desktopMenuOpen
+                readonly property var items: [
+                    { id: "start", label: "Ekran Start" },
+                    { id: "run", label: "Uruchom…" },
+                    { id: "sep1" },
+                    { id: "personalize", label: "Personalizuj" },
+                    { id: "settings", label: "Ustawienia" },
+                    { id: "shot", label: "Zrzut ekranu" },
+                    { id: "sep2" },
+                    { id: "lock", label: "Zablokuj ekran" }
+                ]
+                function run(id) {
+                    shell.hideDesktopMenu()
+                    switch (id) {
+                    case "start": shell.startOpen = true; break
+                    case "run": runDialog.open(); break
+                    case "personalize": shell.openSettings("appearance"); break
+                    case "settings": shell.openSettings(""); break
+                    case "shot": Qt.callLater(() => shell.screenshot(false)); break
+                    case "lock": shell.lock(); break
+                    }
+                }
+                width: 230
+                height: dmCol.height + 8
+                x: Math.min(shell.desktopMenuPos.x, shell.width - width)
+                y: Math.min(shell.desktopMenuPos.y, shell.height - KTheme.taskbarHeight - height)
+                color: "#f2f2f2"; border.color: "#999"
+                Column {
+                    id: dmCol
+                    y: 4; width: parent.width
+                    Repeater {
+                        model: desktopMenu.items
+                        delegate: Item {
+                            required property var modelData
+                            width: dmCol.width
+                            height: modelData.label ? 32 : 9
+                            Rectangle { visible: !modelData.label; anchors.centerIn: parent; width: parent.width - 16; height: 1; color: "#c4c4c4" }
+                            Rectangle { visible: !!modelData.label; anchors.fill: parent; color: dma.containsMouse ? "#dddddd" : "transparent" }
+                            Text { visible: !!modelData.label; x: 14; anchors.verticalCenter: parent.verticalCenter
+                                   text: modelData.label || ""; font.family: KTheme.font; font.pixelSize: 14; color: "#111" }
+                            MouseArea { id: dma; anchors.fill: parent; enabled: !!modelData.label; hoverEnabled: true
+                                        onClicked: desktopMenu.run(modelData.id) }
+                        }
+                    }
+                }
+            }
+
+            RunDialog {
+                id: runDialog
+                shell: shell
+                z: 270000
+            }
+
             // tło zamykające menu paska zadań
             MouseArea {
                 anchors.fill: parent
                 z: 100001
-                visible: shell.taskMenuEntry !== null || shell.trayPanel !== ""
+                visible: shell.taskMenuEntry !== null || shell.trayPanel !== "" || shell.desktopMenuOpen
                 acceptedButtons: Qt.AllButtons
-                onPressed: { shell.hideTaskMenu(); shell.hideTrayPanel() }
+                onPressed: { shell.hideTaskMenu(); shell.hideTrayPanel(); shell.hideDesktopMenu() }
             }
             // panel zasobnika
             Rectangle {
                 id: trayFlyout
                 z: 100002
                 visible: shell.trayPanel !== ""
-                width: 260
+                width: shell.trayPanel === "calendar" ? 262 : 260
                 height: flyCol.implicitHeight + 24
                 x: Math.max(0, Math.min(shell.width - width, shell.trayPanelX - width / 2))
                 y: shell.height - KTheme.taskbarHeight - height - 2
@@ -571,6 +733,42 @@ Window {
                     x: 16; y: 12
                     width: parent.width - 32
                     spacing: 10
+                    // kalendarz
+                    Column {
+                        visible: shell.trayPanel === "calendar"
+                        width: parent.width; spacing: 6
+                        Row {
+                            width: parent.width; height: 30
+                            Rectangle { width: 30; height: 30; color: pm.containsMouse ? "#dddddd" : "transparent"
+                                Text { anchors.centerIn: parent; text: "‹"; font.pixelSize: 20; color: "#111" }
+                                MouseArea { id: pm; anchors.fill: parent; hoverEnabled: true; onClicked: shell.calShift(-1) } }
+                            Text { width: parent.width - 60; height: 30; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                   text: Qt.locale().monthName(shell.calMonth) + " " + shell.calYear
+                                   font.family: KTheme.font; font.pixelSize: 16; font.bold: true; color: "#111" }
+                            Rectangle { width: 30; height: 30; color: nm2.containsMouse ? "#dddddd" : "transparent"
+                                Text { anchors.centerIn: parent; text: "›"; font.pixelSize: 20; color: "#111" }
+                                MouseArea { id: nm2; anchors.fill: parent; hoverEnabled: true; onClicked: shell.calShift(1) } }
+                        }
+                        Grid {
+                            columns: 7; spacing: 0
+                            Repeater { model: ["Pn", "Wt", "Śr", "Cz", "Pt", "So", "Nd"]
+                                Text { required property string modelData; width: 32; height: 24; horizontalAlignment: Text.AlignHCenter
+                                       text: modelData; font.family: KTheme.font; font.pixelSize: 12; color: "#777" } }
+                            Repeater {
+                                model: shell.trayPanel === "calendar" ? shell.calCells() : []
+                                Rectangle {
+                                    required property var modelData
+                                    width: 32; height: 30
+                                    color: modelData.today ? KTheme.accent : "transparent"
+                                    Text { anchors.centerIn: parent; text: modelData.day > 0 ? modelData.day : ""
+                                           font.family: KTheme.font; font.pixelSize: 13
+                                           color: modelData.today ? "white" : "#111" }
+                                }
+                            }
+                        }
+                        Text { width: parent.width; horizontalAlignment: Text.AlignHCenter
+                               text: Qt.locale().toString(new Date(), "dddd, d MMMM yyyy"); font.family: KTheme.font; font.pixelSize: 13; color: "#555" }
+                    }
                     // sieć
                     Column {
                         visible: shell.trayPanel === "network"
@@ -912,6 +1110,13 @@ Window {
                     text: shell.switcherList[shell.switcherIndex] ? shell.switcherList[shell.switcherIndex].title : ""
                     color: "white"; font.family: KTheme.font; font.pixelSize: 15
                 }
+            }
+
+            LockScreen {
+                id: lockScreen
+                shell: shell
+                z: 900000
+                anchors.fill: parent
             }
 
             // dymki powiadomień (prawy górny róg)

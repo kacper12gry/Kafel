@@ -17,6 +17,8 @@ class SystemConfig : public QObject
     Q_PROPERTY(QString keyboardOptions READ keyboardOptions NOTIFY keyboardChanged)   // "grp:alt_shift_toggle"
     Q_PROPERTY(QStringList layoutCodes READ layoutCodes NOTIFY keyboardChanged)       // ["pl","us"]
     Q_PROPERTY(QString layoutToggle READ layoutToggle NOTIFY keyboardChanged)         // alt_shift | ctrl_shift | win_space | caps | none
+    Q_PROPERTY(int lockMinutes READ lockMinutes NOTIFY powerChanged)                  // 0 = nigdy
+    Q_PROPERTY(bool lockOnSleep READ lockOnSleep NOTIFY powerChanged)
     Q_PROPERTY(QString scheme READ scheme NOTIFY appearanceChanged)                   // dark | light
 
 public:
@@ -31,6 +33,9 @@ public:
     QStringList layoutCodes() const;
     QString layoutToggle() const { return m_toggle; }
     QString scheme() const { return m_scheme; }
+    int lockMinutes() const { return m_lockMinutes; }
+    bool lockOnSleep() const { return m_lockOnSleep; }
+    Q_INVOKABLE void setPower(int lockMinutes, bool lockOnSleep);
 
     // Układy jako lista {layout, variant}
     Q_INVOKABLE QVariantList layouts() const { return m_layouts; }
@@ -50,6 +55,7 @@ public:
 signals:
     void keyboardChanged();
     void appearanceChanged();
+    void powerChanged();
 
 private:
     void load();
@@ -61,5 +67,7 @@ private:
     QString m_toggle = QStringLiteral("alt_shift");
     QString m_scheme = QStringLiteral("light");
     bool m_haveAppearance = false;
+    int m_lockMinutes = 10;
+    bool m_lockOnSleep = true;
     QFileSystemWatcher m_watcher;
 };

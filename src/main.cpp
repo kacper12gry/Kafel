@@ -32,6 +32,8 @@ Q_IMPORT_PLUGIN(KafelDmabufPlugin)
 #include "trayhost.h"
 #include "notifications.h"
 #include "sysconfig.h"
+#include "authenticator.h"
+#include "sessionevents.h"
 
 // SIGTERM/SIGHUP -> zapis do gniazda, obsługa w pętli zdarzeń (endSession w main).
 static int signalPipe[2];
@@ -96,6 +98,8 @@ int main(int argc, char *argv[])
     TrayHost tray(trayPix);
     NotificationServer notifications;
     SystemConfig sysconfig;
+    Authenticator authenticator;
+    SessionEvents sessionEvents;
     if (qEnvironmentVariableIntValue("KAFEL_SESSION") == 1 && qEnvironmentVariableIntValue("KAFEL_SAFE_POWER") != 1)
         sysconfig.ensureDefaults();
     KeyFilter keys;
@@ -165,6 +169,8 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "TrayHost", &tray);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Notifications", &notifications);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "SystemConfig", &sysconfig);
+    qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Authenticator", &authenticator);
+    qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "SessionEvents", &sessionEvents);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "ShellKeys", &keys);
 
     QQmlApplicationEngine engine;

@@ -139,11 +139,79 @@ Rectangle {
                         }
                     }
                 }
+                // podpis dla nieuruchomionych (przypiętych) aplikacji
                 ToolTipBox {
-                    visible: taskArea.containsMouse && bar.shell.taskMenuEntry === null && bar.dragFrom < 0
-                    text: task.running ? (task.ws.length > 1 ? task.modelData.name + " (" + task.ws.length + " okna)"
-                                                              : task.ws[0].title)
-                                       : task.modelData.name
+                    visible: taskArea.containsMouse && !task.running && bar.shell.taskMenuEntry === null && bar.dragFrom < 0
+                    text: task.modelData.name
+                }
+
+                // podgląd okien aplikacji po chwili nad przyciskiem
+                property bool previewShown: false
+                Timer {
+                    interval: 450
+                    running: taskArea.containsMouse && task.running && bar.shell.taskMenuEntry === null
+                             && bar.shell.trayPanel === "" && bar.dragFrom < 0
+                    onTriggered: task.previewShown = true
+                }
+                Connections {
+                    target: taskArea
+                    function onContainsMouseChanged() { if (!taskArea.containsMouse) task.previewShown = false }
+                }
+                Rectangle {
+                    id: preview
+                    visible: task.previewShown && task.running && bar.shell.taskMenuEntry === null
+                    readonly property real tw: 190
+                    readonly property real th: 118
+                    readonly property var shown: task.ws.slice(0, 4)
+                    width: shown.length * (tw + 10) + 10 + (task.ws.length > 4 ? 40 : 0)
+                    height: th + 52
+                    y: -height - 6
+                    readonly property real bx: task.mapToItem(bar, 0, 0).x
+                    x: Math.max(-bx, Math.min(bar.width - bx - width, (task.width - width) / 2))
+                    color: Qt.rgba(0.1, 0.1, 0.1, 0.96)
+                    border.color: KTheme.accent
+                    border.width: 1
+                    Row {
+                        x: 10; y: 10; spacing: 10
+                        Repeater {
+                            model: preview.shown
+                            Column {
+                                id: pv
+                                required property var modelData
+                                width: preview.tw; spacing: 6
+                                Rectangle {
+                                    width: preview.tw; height: preview.th
+                                    color: Qt.rgba(1, 1, 1, 0.07)
+                                    border.color: pv.modelData === bar.shell.activeWindow ? KTheme.accentLight : "transparent"
+                                    ShaderEffectSource {
+                                        anchors.centerIn: parent
+                                        readonly property real sc: Math.min((preview.tw - 8) / Math.max(1, pv.modelData.width),
+                                                                            (preview.th - 8) / Math.max(1, pv.modelData.height))
+                                        width: pv.modelData.width * sc
+                                        height: pv.modelData.height * sc
+                                        sourceItem: pv.modelData.minimized || !preview.visible ? null : pv.modelData
+                                        visible: !pv.modelData.minimized
+                                        live: preview.visible
+                                    }
+                                    Image {
+                                        anchors.centerIn: parent
+                                        visible: pv.modelData.minimized
+                                        width: 48; height: 48; sourceSize: Qt.size(48, 48)
+                                        source: "image://icon/" + (task.modelData.icon || "application-x-executable")
+                                    }
+                                }
+                                Text {
+                                    width: preview.tw; elide: Text.ElideRight; horizontalAlignment: Text.AlignHCenter
+                                    text: pv.modelData.title; color: "white"; font.family: KTheme.font; font.pixelSize: 12
+                                }
+                            }
+                        }
+                    }
+                    Text {
+                        visible: task.ws.length > 4
+                        anchors.right: parent.right; anchors.rightMargin: 10; y: 10 + preview.th / 2
+                        text: "+" + (task.ws.length - 4); color: "white"; font.family: KTheme.font; font.pixelSize: 15
+                    }
                 }
             }
         }
@@ -165,6 +233,17 @@ Rectangle {
         height: parent.height
         readonly property date now: taskbarClock.now
         MinuteClock { id: taskbarClock }
+        Rectangle { anchors.fill: parent; color: clockArea.containsMouse || bar.shell.trayPanel === "calendar" ? Qt.rgba(1, 1, 1, 0.15) : "transparent"; z: -1 }
+        MouseArea {
+            id: clockArea
+            anchors.fill: parent
+            hoverEnabled: true
+            onClicked: {
+                if (bar.shell.trayPanel === "calendar") { bar.shell.hideTrayPanel(); return }
+                var d = new Date(); bar.shell.calYear = d.getFullYear(); bar.shell.calMonth = d.getMonth()
+                bar.shell.showTrayPanel("calendar", clock.mapToItem(null, clock.width / 2, 0).x)
+            }
+        }
         Column {
             anchors.centerIn: parent
             Text {

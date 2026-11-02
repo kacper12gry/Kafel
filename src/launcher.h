@@ -27,6 +27,8 @@ public:
 
     Q_INVOKABLE bool launch(const QString &desktopId);
     Q_INVOKABLE bool run(const QString &commandLine);
+    // Ścieżka nowego zrzutu ekranu: ~/Obrazy/Zrzuty ekranu/Zrzut ekranu RRRR-MM-DD GG-MM-SS.png (tworzy katalog)
+    Q_INVOKABLE QString screenshotPath() const;
     Q_INVOKABLE QString environment(const QString &name) const { return qEnvironmentVariable(qPrintable(name)); }
     // "logout" | "suspend" | "reboot" | "poweroff"
     Q_INVOKABLE void power(const QString &action);

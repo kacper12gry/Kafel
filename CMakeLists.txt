@@ -20,6 +20,8 @@ qt_add_executable(kafel
     src/trayhost.h src/trayhost.cpp
     src/notifications.h src/notifications.cpp
     src/sysconfig.h src/sysconfig.cpp
+    src/authenticator.h src/authenticator.cpp
+    src/sessionevents.h src/sessionevents.cpp
     src/keyfilter.h src/keyfilter.cpp
     src/iconprovider.h
 )
@@ -36,6 +38,8 @@ qt_add_qml_module(kafel
         qml/Wallpaper.qml
         qml/WindowChrome.qml
         qml/Taskbar.qml
+        qml/LockScreen.qml
+        qml/RunDialog.qml
         qml/Tray.qml
         qml/StartScreen.qml
         qml/Tile.qml
@@ -122,6 +126,7 @@ qt_add_qml_module(kafel-settings
         qml/settings/AppearancePage.qml
         qml/settings/LanguagePage.qml
         qml/settings/SoundPage.qml
+        qml/settings/PowerPage.qml
         qml/settings/NetworkPage.qml
         qml/settings/AboutPage.qml
 )

@@ -1,4 +1,5 @@
 #include "launcher.h"
+#include <QDateTime>
 #include "appmodel.h"
 
 #include <QCoreApplication>
@@ -248,6 +249,15 @@ bool Launcher::run(const QString &commandLine)
             program = local;
     }
     return start(program, parts);
+}
+
+QString Launcher::screenshotPath() const
+{
+    QString base = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
+    if (base.isEmpty()) base = QDir::homePath();
+    const QString dir = base + QStringLiteral("/Zrzuty ekranu");
+    QDir().mkpath(dir);
+    return dir + QStringLiteral("/Zrzut ekranu ") + QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd HH-mm-ss")) + QStringLiteral(".png");
 }
 
 void Launcher::power(const QString &action)

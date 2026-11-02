@@ -16,6 +16,7 @@ Window {
         { id: "appearance", label: "Wygląd",           glyph: "◐", comp: "AppearancePage.qml" },
         { id: "language",   label: "Język i region",   glyph: "A", comp: "LanguagePage.qml" },
         { id: "sound",      label: "Dźwięk",           glyph: "♪", comp: "SoundPage.qml" },
+        { id: "power",      label: "Blokada i zasilanie", glyph: "⏻", comp: "PowerPage.qml" },
         { id: "network",    label: "Sieć",             glyph: "⇄", comp: "NetworkPage.qml" },
         { id: "about",      label: "O systemie",       glyph: "i", comp: "AboutPage.qml" }
     ]

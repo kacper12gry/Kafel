@@ -417,13 +417,13 @@ FocusScope {
             y: 4
             width: parent.width
             Repeater {
-                model: [["suspend", "Uśpij"], ["poweroff", "Zamknij"], ["reboot", "Uruchom ponownie"], ["logout", "Wyloguj"]]
+                model: [["lock", "Zablokuj"], ["suspend", "Uśpij"], ["poweroff", "Zamknij"], ["reboot", "Uruchom ponownie"], ["logout", "Wyloguj"]]
                 Rectangle {
                     required property var modelData
                     width: powerCol.width; height: 34
                     color: pm.containsMouse ? "#dddddd" : "transparent"
                     Text { x: 14; anchors.verticalCenter: parent.verticalCenter; text: parent.modelData[1]; font.family: KTheme.font; font.pixelSize: 14; color: "#111" }
-                    MouseArea { id: pm; anchors.fill: parent; hoverEnabled: true; onClicked: Launcher.power(parent.modelData[0]) }
+                    MouseArea { id: pm; anchors.fill: parent; hoverEnabled: true; onClicked: screen.shell.powerAction(parent.modelData[0]) }
                 }
             }
         }

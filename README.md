@@ -123,6 +123,12 @@ scripts/snapshot-host.sh OUT.png [s]   # zrzut sesji na hoście (cage headless, 
 | Zasobnik | sieć, głośność (suwak, kółko), bateria; ikony aplikacji w tle (lewy = otwórz, prawy = menu) |
 | Klawisze multimedialne | głośność ±5% / wyciszenie, jasność ±10% (laptopy) – ze wskaźnikiem na ekranie |
 | Powiadomienia | dymki w prawym górnym rogu (klik zamyka) |
+| Blokada ekranu | **Super+L**, menu zasilania, `loginctl lock-session`, automatycznie po bezczynności i przy uśpieniu (Ustawienia → Blokada i zasilanie); hasło sprawdza PAM (usługa `kscreensaver`/`login`) |
+| Uruchom | **Super+R** albo **Alt+F2**: nazwa aplikacji (podpowiedzi) lub polecenie |
+| Zrzut ekranu | **Print** (cały ekran), **Alt+Print** (aktywne okno) → `~/Obrazy/Zrzuty ekranu/` |
+| Kalendarz | klik w zegar na pasku zadań |
+| Menu pulpitu | prawy przycisk na tapecie (Start, Uruchom, Personalizuj, Ustawienia, Zrzut, Zablokuj) |
+| Podgląd okien | po chwili nad przyciskiem aplikacji na pasku zadań (miniatury na żywo) |
 | Ustawienia systemu | pasek boczny → Ustawienia → „Wszystkie ustawienia”, kafelek/aplikacja „Ustawienia”, `kafel-settings --page keyboard\|appearance\|language\|sound\|network\|about` |
 | Układ klawiatury | Ustawienia → Klawiatura: kilka układów (np. `pl` + `us`), skrót przełączania (Alt+Shift, Ctrl+Shift, Super+Spacja, Caps Lock); wskaźnik w zasobniku |
 | Motyw jasny/ciemny | Ustawienia → Wygląd (GTK: gsettings + settings.ini, Qt/KDE: `plasma-apply-colorscheme`; `kafel-settings --set-scheme dark`) |

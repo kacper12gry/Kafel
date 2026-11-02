@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QObject>
+#include <QElapsedTimer>
 #include <QPointF>
 
 // Globalne skróty powłoki. Filtr widzi klawisze, zanim trafią do klienta Wayland.
@@ -15,11 +16,14 @@ class KeyFilter : public QObject
     Q_PROPERTY(QString layoutToggle READ layoutToggle WRITE setLayoutToggle NOTIFY layoutToggleChanged)
     Q_PROPERTY(QPointF pointer READ pointer)      // ostatnia pozycja kursora (współrzędne okna powłoki)
 public:
-    using QObject::QObject;
+    explicit KeyFilter(QObject *parent = nullptr) : QObject(parent) { m_idle.start(); }
 
     // Kształt kursora okna powłoki (Qt::CursorShape; -1 = domyślny). Cursor z QML (MouseArea.cursorShape)
     // nie działa w oknie kompozytora, więc ustawiamy go bezpośrednio.
     Q_INVOKABLE void setCursor(int shape);
+    // Czas bez aktywności użytkownika (klawisze, mysz) w ms – do automatycznej blokady
+    Q_INVOKABLE qint64 idleMs() const { return m_idle.elapsed(); }
+    Q_INVOKABLE void resetIdle() { m_idle.restart(); }
 
     // Gdy włączone: pozycja kursora i puszczenie przycisku docierają do QML także wtedy, gdy mysz „trzyma”
     // klient Wayland (przesuwanie/zmiana rozmiaru okien z własną dekoracją – GTK, Firefox).
@@ -45,6 +49,7 @@ protected:
 
 private:
     QString m_layoutToggle = QStringLiteral("alt_shift");
+    QElapsedTimer m_idle;
     bool m_track = false;
     QPointF m_pointer;
     bool m_superDown = false;

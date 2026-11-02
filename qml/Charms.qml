@@ -235,13 +235,13 @@ Item {
                 width: parent.width
                 spacing: 8
                 Repeater {
-                    model: [["logout", "Wyloguj"], ["suspend", "Uśpij"], ["reboot", "Uruchom ponownie"], ["poweroff", "Zamknij"]]
+                    model: [["lock", "Zablokuj"], ["logout", "Wyloguj"], ["suspend", "Uśpij"], ["reboot", "Uruchom ponownie"], ["poweroff", "Zamknij"]]
                     Rectangle {
                         required property var modelData
                         width: 140; height: 36
                         color: pa.containsMouse ? "#444" : "#2d2d2d"
                         Text { anchors.centerIn: parent; text: parent.modelData[1]; color: "white"; font.family: KTheme.font; font.pixelSize: 13 }
-                        MouseArea { id: pa; anchors.fill: parent; hoverEnabled: true; onClicked: Launcher.power(parent.modelData[0]) }
+                        MouseArea { id: pa; anchors.fill: parent; hoverEnabled: true; onClicked: charms.shell.powerAction(parent.modelData[0]) }
                     }
                 }
             }

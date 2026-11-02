@@ -41,11 +41,13 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
     if (QFile::exists(path())) m_watcher.addPath(path());
     auto reload = [this] {
         const auto oldLayouts = m_layouts; const auto oldToggle = m_toggle; const auto oldScheme = m_scheme;
+        const int oldLock = m_lockMinutes; const bool oldSleep = m_lockOnSleep;
         load();
         if (!QFile::exists(path())) return;
         if (!m_watcher.files().contains(path())) m_watcher.addPath(path());
         if (oldLayouts != m_layouts || oldToggle != m_toggle) emit keyboardChanged();
         if (oldScheme != m_scheme) emit appearanceChanged();
+        if (oldLock != m_lockMinutes || oldSleep != m_lockOnSleep) emit powerChanged();
     };
     connect(&m_watcher, &QFileSystemWatcher::fileChanged, this, reload);
     connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, reload);
@@ -100,6 +102,9 @@ void SystemConfig::load()
     }
     if (m_layouts.isEmpty()) m_layouts = detectLayouts();
     m_toggle = kb.value(QStringLiteral("toggle"), QStringLiteral("alt_shift")).toString();
+    const QVariantMap pw = root.value(QStringLiteral("power")).toMap();
+    m_lockMinutes = qBound(0, pw.value(QStringLiteral("lockMinutes"), 10).toInt(), 24 * 60);
+    m_lockOnSleep = pw.value(QStringLiteral("lockOnSleep"), true).toBool();
     const QVariantMap ap = root.value(QStringLiteral("appearance")).toMap();
     m_haveAppearance = ap.contains(QStringLiteral("scheme"));
     m_scheme = m_haveAppearance ? ap.value(QStringLiteral("scheme")).toString() : (detectDark() ? QStringLiteral("dark") : QStringLiteral("light"));
@@ -108,7 +113,8 @@ void SystemConfig::load()
 void SystemConfig::save() const
 {
     QJsonObject kb{ { "layouts", QJsonArray::fromVariantList(m_layouts) }, { "toggle", m_toggle } };
-    QJsonObject root{ { "keyboard", kb }, { "appearance", QJsonObject{ { "scheme", m_scheme } } } };
+    QJsonObject root{ { "keyboard", kb }, { "appearance", QJsonObject{ { "scheme", m_scheme } } },
+                      { "power", QJsonObject{ { "lockMinutes", m_lockMinutes }, { "lockOnSleep", m_lockOnSleep } } } };
     QDir().mkpath(QFileInfo(path()).absolutePath());
     QSaveFile f(path());
     if (f.open(QIODevice::WriteOnly)) {
@@ -156,6 +162,14 @@ void SystemConfig::setKeyboard(const QVariantList &layouts, const QString &toggl
     m_layouts = layouts; m_toggle = toggle;
     save();
     emit keyboardChanged();
+}
+
+void SystemConfig::setPower(int lockMinutes, bool lockOnSleep)
+{
+    m_lockMinutes = qBound(0, lockMinutes, 24 * 60);
+    m_lockOnSleep = lockOnSleep;
+    save();
+    emit powerChanged();
 }
 
 void SystemConfig::setScheme(const QString &scheme)
