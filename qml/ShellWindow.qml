@@ -52,6 +52,7 @@ Window {
 
     // --- trwałość ---
     function loadState() {
+        var migrated = false
         var s = StartLayout.load()
         if (s.settings)
             settings = Object.assign({}, settings, s.settings)
@@ -60,7 +61,18 @@ Window {
         // odfiltruj aplikacje, których już nie ma
         for (var i = 0; i < g.length; ++i)
             g[i].tiles = g[i].tiles.filter(t => t.id.indexOf("live:") === 0 || Apps.contains(t.id))
+        // jednorazowo: kafelek „Pulpit” także dla istniejących układów (użytkownik może go odpiąć)
+        if (!settings.desktopTile) {
+            var has = false
+            for (var gi = 0; gi < g.length; ++gi)
+                for (var ti = 0; ti < g[gi].tiles.length; ++ti)
+                    if (g[gi].tiles[ti].id === "live:desktop") has = true
+            if (!has && g.length) g[0].tiles.unshift({ id: "live:desktop", size: "wide" })
+            settings = Object.assign({}, settings, { desktopTile: true })
+            migrated = true
+        }
         groups = g
+        if (migrated) saveState()
         if (settings.taskbarPins)
             settings.taskbarPins = settings.taskbarPins.filter(id => Apps.contains(id))
     }

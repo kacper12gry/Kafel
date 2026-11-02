@@ -60,7 +60,7 @@ function defaultGroups(apps) {
             if (app.categories.indexOf(cats[i]) >= 0) return true
         return false
     }
-    var daily = [{ id: "live:clock", size: "wide" }, { id: "live:calendar", size: "medium" }]
+    var daily = [{ id: "live:desktop", size: "wide" }, { id: "live:clock", size: "wide" }, { id: "live:calendar", size: "medium" }]
     var media = []
     var system = [{ id: "live:system", size: "wide" }]
     var preferred = {

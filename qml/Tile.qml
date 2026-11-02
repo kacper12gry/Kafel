@@ -15,7 +15,7 @@ Item {
     readonly property bool isLive: tileData.id.indexOf("live:") === 0
     readonly property string liveKind: isLive ? tileData.id.substring(5) : ""
     readonly property var app: isLive ? ({}) : Apps.get(tileData.id)
-    readonly property string label: isLive ? ({ clock: "Zegar", calendar: "Kalendarz", system: "Ten komputer" })[liveKind] || ""
+    readonly property string label: isLive ? ({ clock: "Zegar", calendar: "Kalendarz", system: "Ten komputer", desktop: "Pulpit" })[liveKind] || ""
                                            : (app.name || tileData.id)
     readonly property var dims: L.SIZES[tileData.size] || L.SIZES.medium
     readonly property color tileColor: (!isLive && Apps.iconColor(app.icon || "")) || KTheme.tileColor(tileData.id)
@@ -104,9 +104,37 @@ Item {
             }
         }
 
+        // kafelek „Pulpit”: podgląd tapety, powrót do okien bez ich zmiany
+        Item {
+            anchors.fill: parent
+            visible: tile.liveKind === "desktop"
+            clip: true
+            Wallpaper {
+                anchors.fill: parent
+                image: tile.start.shell.settings.wallpaper || ""
+            }
+            Rectangle { anchors.fill: parent; color: Qt.rgba(0, 0, 0, 0.18) }
+            // miniatury otwartych okien na pulpicie bieżącego pulpitu
+            Repeater {
+                model: tile.liveKind === "desktop" ? tile.start.shell.windowsOn(tile.start.shell.currentWorkspace).slice(0, 4) : []
+                Rectangle {
+                    required property var modelData
+                    required property int index
+                    x: 14 + index * 16; y: 14 + index * 12
+                    width: parent.width * 0.38; height: parent.height * 0.42
+                    color: Qt.rgba(1, 1, 1, 0.85); border.color: Qt.rgba(0, 0, 0, 0.35)
+                    Rectangle { width: parent.width; height: 7; color: KTheme.accent }
+                }
+            }
+            Rectangle {   // pasek zadań na miniaturze
+                anchors.bottom: parent.bottom; width: parent.width; height: 6
+                color: Qt.rgba(0, 0, 0, 0.5)
+            }
+        }
+
         LiveTile {
             anchors.fill: parent
-            visible: tile.isLive
+            visible: tile.isLive && tile.liveKind !== "desktop"
             running: tile.isLive && tile.start.shown
             kind: tile.liveKind
             size: tile.tileData.size

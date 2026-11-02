@@ -49,6 +49,10 @@ FocusScope {
     // --- akcje ---
     function activateTile(t, item) {
         if (t.id.indexOf("live:") === 0) {
+            if (t.id === "live:desktop") {
+                shell.startOpen = false          // powrót do pulpitu: okna zostają jak były
+                return
+            }
             if (t.id === "live:system")
                 shell.showDesktop()
             return
