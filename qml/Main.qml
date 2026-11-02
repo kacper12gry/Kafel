@@ -18,6 +18,8 @@ WaylandCompositor {
     WaylandOutput {
         id: output
         sizeFollowsWindow: true
+        // klienci rysują w skali całkowitej (kompozytor zmniejsza do skali ułamkowej)
+        scaleFactor: Math.max(1, Math.ceil(SystemConfig.displayScale))
         // obszar dla zmaksymalizowanych okien (bez paska zadań)
         availableGeometry: Qt.rect(0, 0, shell.workArea.width, shell.workArea.height)
         window: ShellWindow {

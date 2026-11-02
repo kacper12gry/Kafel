@@ -187,7 +187,8 @@ bool Launcher::start(const QString &program, const QStringList &args)
     // zmienne dotyczące samego Kafla nie mogą trafić do aplikacji
     for (const QString &k : env.keys())
         if (k.startsWith("KAFEL_") || k.startsWith("QT_QPA_EGLFS") || k == "QT_WAYLAND_CLIENT_BUFFER_INTEGRATION"
-            || k == "QT_WAYLAND_HARDWARE_INTEGRATION" || k == "QT_WAYLAND_DISABLE_WINDOWDECORATION")
+            || k == "QT_WAYLAND_HARDWARE_INTEGRATION" || k == "QT_WAYLAND_DISABLE_WINDOWDECORATION"
+            || k == "QT_SCALE_FACTOR")      // skala Kafla nie może podwójnie skalować aplikacji
             env.remove(k);
 
     QProcess p;

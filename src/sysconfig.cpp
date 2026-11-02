@@ -102,6 +102,10 @@ void SystemConfig::load()
     }
     if (m_layouts.isEmpty()) m_layouts = detectLayouts();
     m_toggle = kb.value(QStringLiteral("toggle"), QStringLiteral("alt_shift")).toString();
+    const QVariantMap dp = root.value(QStringLiteral("display")).toMap();
+    m_scale = qBound(1.0, dp.value(QStringLiteral("scale"), 1.0).toDouble(), 2.0);
+    // KAFEL_SCALE (zmienna środowiska) ma pierwszeństwo – tak Kafel faktycznie wystartował
+    if (!qEnvironmentVariableIsEmpty("KAFEL_SCALE")) m_scale = qBound(1.0, qEnvironmentVariable("KAFEL_SCALE").toDouble(), 2.0);
     const QVariantMap pw = root.value(QStringLiteral("power")).toMap();
     m_lockMinutes = qBound(0, pw.value(QStringLiteral("lockMinutes"), 10).toInt(), 24 * 60);
     m_lockOnSleep = pw.value(QStringLiteral("lockOnSleep"), true).toBool();
@@ -114,6 +118,7 @@ void SystemConfig::save() const
 {
     QJsonObject kb{ { "layouts", QJsonArray::fromVariantList(m_layouts) }, { "toggle", m_toggle } };
     QJsonObject root{ { "keyboard", kb }, { "appearance", QJsonObject{ { "scheme", m_scheme } } },
+                      { "display", QJsonObject{ { "scale", m_scale } } },
                       { "power", QJsonObject{ { "lockMinutes", m_lockMinutes }, { "lockOnSleep", m_lockOnSleep } } } };
     QDir().mkpath(QFileInfo(path()).absolutePath());
     QSaveFile f(path());
@@ -134,6 +139,7 @@ void SystemConfig::writeSessionEnv() const
     text += QStringLiteral("XKB_DEFAULT_LAYOUT=%1\n").arg(safe(keyboardLayout()));
     text += QStringLiteral("XKB_DEFAULT_VARIANT=%1\n").arg(safe(keyboardVariant()));
     text += QStringLiteral("XKB_DEFAULT_OPTIONS=%1\n").arg(safe(keyboardOptions()));
+    text += QStringLiteral("KAFEL_SCALE=%1\n").arg(QString::number(m_scale, 'f', 2));
     f.write(text.toUtf8());
     f.commit();
 }
@@ -162,6 +168,13 @@ void SystemConfig::setKeyboard(const QVariantList &layouts, const QString &toggl
     m_layouts = layouts; m_toggle = toggle;
     save();
     emit keyboardChanged();
+}
+
+void SystemConfig::setDisplayScale(double scale)
+{
+    m_scale = qBound(1.0, scale, 2.0);
+    save();
+    emit displayChanged();
 }
 
 void SystemConfig::setPower(int lockMinutes, bool lockOnSleep)

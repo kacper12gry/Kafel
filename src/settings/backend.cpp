@@ -352,3 +352,66 @@ void SettingsBackend::setDefaultApp(const QString &categoryId, const QString &de
             for (const QString &mime : c.mimes)
                 run(QStringLiteral("xdg-mime"), { QStringLiteral("default"), desktopId, mime }, 8000);
 }
+
+// ---------- Bluetooth ----------
+void SettingsBackend::refreshBluetooth()
+{
+    if (QStandardPaths::findExecutable(QStringLiteral("bluetoothctl")).isEmpty()) {
+        m_btAvailable = false; m_btPowered = false; emit btChanged(); emit btDevices({}); return;
+    }
+    const QString show = run(QStringLiteral("bluetoothctl"), { QStringLiteral("show") });
+    m_btAvailable = show.contains(QLatin1String("Controller"));
+    m_btPowered = show.contains(QLatin1String("Powered: yes"));
+    emit btChanged();
+    QVariantList devs;
+    if (m_btAvailable) {
+        static const QRegularExpression re(QStringLiteral("^Device\\s+(\\S+)\\s+(.*)$"));
+        for (const QString &l : run(QStringLiteral("bluetoothctl"), { QStringLiteral("devices") }).split('\n', Qt::SkipEmptyParts)) {
+            const auto m = re.match(l.trimmed());
+            if (!m.hasMatch()) continue;
+            const QString info = run(QStringLiteral("bluetoothctl"), { QStringLiteral("info"), m.captured(1) }, 2500);
+            auto flag = [&](const char *k) { return info.contains(QLatin1String(k) + QLatin1String(": yes")); };
+            devs << QVariantMap{ { "mac", m.captured(1) }, { "name", m.captured(2) }, { "paired", flag("Paired") },
+                                 { "connected", flag("Connected") }, { "trusted", flag("Trusted") } };
+        }
+    }
+    emit btDevices(devs);
+}
+
+void SettingsBackend::setBtPowered(bool on)
+{
+    run(QStringLiteral("bluetoothctl"), { QStringLiteral("power"), on ? QStringLiteral("on") : QStringLiteral("off") }, 6000);
+    refreshBluetooth();
+}
+
+void SettingsBackend::btScan()
+{
+    emit btScanning(true);
+    auto *p = new QProcess(this);
+    connect(p, &QProcess::finished, this, [this, p] { p->deleteLater(); emit btScanning(false); refreshBluetooth(); });
+    connect(p, &QProcess::errorOccurred, this, [this, p](QProcess::ProcessError e) {
+        if (e == QProcess::FailedToStart) { p->deleteLater(); emit btScanning(false); } });
+    p->start(QStringLiteral("bluetoothctl"), { QStringLiteral("--timeout"), QStringLiteral("8"), QStringLiteral("scan"), QStringLiteral("on") });
+}
+
+void SettingsBackend::btAction(const QString &action, const QString &mac)
+{
+    static const QStringList allowed { QStringLiteral("connect"), QStringLiteral("disconnect"), QStringLiteral("pair"), QStringLiteral("remove") };
+    static const QRegularExpression macRe(QStringLiteral("^[0-9A-Fa-f:]{17}$"));
+    if (!allowed.contains(action) || !macRe.match(mac).hasMatch()) return;
+    // parowanie: zaufaj i połącz od razu po udanym sparowaniu
+    auto *p = new QProcess(this);
+    connect(p, &QProcess::finished, this, [this, p, action, mac](int code, QProcess::ExitStatus) {
+        QString msg = QString::fromUtf8(p->readAllStandardOutput()).trimmed();
+        if (code == 0 && action == QLatin1String("pair")) {
+            run(QStringLiteral("bluetoothctl"), { QStringLiteral("trust"), mac });
+            run(QStringLiteral("bluetoothctl"), { QStringLiteral("connect"), mac }, 15000);
+        }
+        emit operationFinished(QStringLiteral("bluetooth"), code == 0 && !msg.contains(QLatin1String("Failed")), msg.section('\n', -1));
+        p->deleteLater();
+        refreshBluetooth();
+    });
+    connect(p, &QProcess::errorOccurred, this, [this, p](QProcess::ProcessError e) {
+        if (e == QProcess::FailedToStart) { emit operationFinished(QStringLiteral("bluetooth"), false, QStringLiteral("Nie można uruchomić bluetoothctl")); p->deleteLater(); } });
+    p->start(QStringLiteral("bluetoothctl"), { QStringLiteral("--timeout"), QStringLiteral("30"), action, mac });
+}

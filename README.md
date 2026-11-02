@@ -123,6 +123,9 @@ scripts/snapshot-host.sh OUT.png [s]   # zrzut sesji na hoście (cage headless, 
 | Zasobnik | sieć, głośność (suwak, kółko), bateria; ikony aplikacji w tle (lewy = otwórz, prawy = menu) |
 | Klawisze multimedialne | głośność ±5% / wyciszenie, jasność ±10% (laptopy) – ze wskaźnikiem na ekranie |
 | Powiadomienia | dymki w prawym górnym rogu (klik zamyka) |
+| Pulpity wirtualne | 4 pulpity: **Ctrl+Alt+←/→** (albo Super+Ctrl+←/→) przełącza, **Ctrl+Alt+1…4** wybiera, **Super+Ctrl+Shift+←/→** przenosi aktywne okno; wskaźnik z panelem w zasobniku, „Przenieś na pulpit” w menu okna |
+| Powiadomienia | dzwonek w zasobniku: historia (50), odznaka z liczbą, „Nie przeszkadzaj” |
+| Domyślne aplikacje, Bluetooth, Wyświetlacz | Ustawienia → odpowiednie strony (`xdg-mime`, `bluetoothctl`, skala interfejsu 100–200% po ponownym zalogowaniu) |
 | Blokada ekranu | **Super+L**, menu zasilania, `loginctl lock-session`, automatycznie po bezczynności i przy uśpieniu (Ustawienia → Blokada i zasilanie); hasło sprawdza PAM (usługa `kscreensaver`/`login`) |
 | Uruchom | **Super+R** albo **Alt+F2**: nazwa aplikacji (podpowiedzi) lub polecenie |
 | Zrzut ekranu | **Print** (cały ekran), **Alt+Print** (aktywne okno) → `~/Obrazy/Zrzuty ekranu/` |

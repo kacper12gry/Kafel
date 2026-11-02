@@ -70,6 +70,10 @@ int main(int argc, char *argv[])
             return 0;
         }
     }
+    // Skalowanie interfejsu Kafla (Ustawienia → Wyświetlacz): tylko powłoka; aplikacje dostają skalę z wl_output
+    if (!qEnvironmentVariableIsSet("QT_SCALE_FACTOR") && !qEnvironmentVariableIsEmpty("KAFEL_SCALE")
+        && qEnvironmentVariable("KAFEL_SCALE").toDouble() > 1.0)
+        qputenv("QT_SCALE_FACTOR", qgetenv("KAFEL_SCALE"));
     // Kompozytor sam rysuje dekoracje; nie chcemy, by Qt dekorował nasze okno w trybie zagnieżdżonym.
     qputenv("QT_WAYLAND_DISABLE_WINDOWDECORATION", "1");
 

@@ -46,6 +46,16 @@ public:
     Q_INVOKABLE QVariantList defaultApps() const;       // [{id, label, current, currentName, candidates:[{id,name}]}]
     Q_INVOKABLE void setDefaultApp(const QString &categoryId, const QString &desktopId);
 
+    // --- Bluetooth (bluetoothctl) ---
+    Q_PROPERTY(bool btAvailable READ btAvailable NOTIFY btChanged)
+    Q_PROPERTY(bool btPowered READ btPowered NOTIFY btChanged)
+    bool btAvailable() const { return m_btAvailable; }
+    bool btPowered() const { return m_btPowered; }
+    Q_INVOKABLE void refreshBluetooth();                   // stan + lista urządzeń (btDevices)
+    Q_INVOKABLE void setBtPowered(bool on);
+    Q_INVOKABLE void btScan();                             // ok. 8 s wyszukiwania; potem btDevices
+    Q_INVOKABLE void btAction(const QString &action, const QString &mac);   // connect | disconnect | pair | remove
+
     // --- sieć ---
     bool wifiAvailable() const { return m_wifiAvailable; }
     bool wifiEnabled() const { return m_wifiEnabled; }
@@ -61,6 +71,9 @@ public:
 
 signals:
     void wifiChanged();
+    void btChanged();
+    void btDevices(const QVariantList &devices);   // [{mac, name, paired, connected, trusted}]
+    void btScanning(bool on);
     void wifiScanned(const QVariantList &networks);              // [{ssid, signal, security, active}]
     void operationFinished(const QString &what, bool ok, const QString &message);
 
@@ -69,5 +82,6 @@ private:
 
     QString m_page;
     bool m_wifiAvailable = false, m_wifiEnabled = false;
+    bool m_btAvailable = false, m_btPowered = false;
     QString m_activeSsid;
 };
