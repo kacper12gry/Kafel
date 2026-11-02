@@ -15,6 +15,12 @@ Rectangle {
         color: Qt.rgba(1, 1, 1, 0.12)
     }
 
+    // przeciąganie przycisków: indeks przeciąganego, miejsce docelowe i przesunięcie myszy
+    property int dragFrom: -1
+    property int dragTo: -1
+    property real dragDx: 0
+    readonly property int taskW: 60
+
     Row {
         id: left
         height: parent.height
@@ -44,6 +50,18 @@ Rectangle {
             delegate: Rectangle {
                 id: task
                 required property var modelData
+                required property int index
+                readonly property bool dragged: bar.dragFrom === index
+                // przesunięcie względem miejsca w Row: przeciągany podąża za myszą, reszta ustępuje miejsca
+                readonly property real shiftX: dragged ? bar.dragDx
+                    : (bar.dragFrom >= 0 && bar.dragFrom < bar.dragTo && index > bar.dragFrom && index <= bar.dragTo) ? -bar.taskW
+                    : (bar.dragFrom > bar.dragTo && bar.dragFrom >= 0 && index >= bar.dragTo && index < bar.dragFrom) ? bar.taskW : 0
+                z: dragged ? 10 : 0
+                transform: Translate {
+                    x: task.shiftX
+                    Behavior on x { enabled: !task.dragged; NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                }
+                opacity: dragged ? 0.85 : 1
                 readonly property var ws: modelData.windows
                 readonly property bool running: ws.length > 0
                 readonly property bool isActive: ws.indexOf(bar.shell.activeWindow) >= 0 && !bar.shell.activeWindow.minimized
@@ -87,7 +105,31 @@ Rectangle {
                     anchors.fill: parent
                     hoverEnabled: true
                     acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
+                    property real pressX: 0
+                    property bool moved: false
+                    onPressed: (mouse) => {
+                        moved = false
+                        pressX = mapToItem(bar, mouse.x, 0).x
+                    }
+                    onPositionChanged: (mouse) => {
+                        if (!pressed || !(pressedButtons & Qt.LeftButton)) return
+                        var dx = mapToItem(bar, mouse.x, 0).x - pressX
+                        if (!moved && Math.abs(dx) < 6) return
+                        moved = true
+                        var n = bar.shell.taskItems.length
+                        bar.dragFrom = task.index
+                        bar.dragDx = Math.max(-task.index * bar.taskW, Math.min((n - 1 - task.index) * bar.taskW, dx))
+                        bar.dragTo = Math.max(0, Math.min(n - 1, task.index + Math.round(bar.dragDx / bar.taskW)))
+                    }
+                    onReleased: {
+                        if (moved) {
+                            var to = bar.dragTo, from = bar.dragFrom
+                            bar.dragFrom = -1; bar.dragTo = -1; bar.dragDx = 0
+                            if (from >= 0 && to !== from) bar.shell.reorderTask(task.modelData.key, to)
+                        }
+                    }
                     onClicked: (mouse) => {
+                        if (moved) return
                         if (mouse.button === Qt.RightButton) {
                             bar.shell.showTaskMenu(task.modelData, task.mapToItem(null, task.width / 2, 0).x)
                         } else if (mouse.button === Qt.MiddleButton) {
@@ -98,7 +140,7 @@ Rectangle {
                     }
                 }
                 ToolTipBox {
-                    visible: taskArea.containsMouse && bar.shell.taskMenuEntry === null
+                    visible: taskArea.containsMouse && bar.shell.taskMenuEntry === null && bar.dragFrom < 0
                     text: task.running ? (task.ws.length > 1 ? task.modelData.name + " (" + task.ws.length + " okna)"
                                                               : task.ws[0].title)
                                        : task.modelData.name

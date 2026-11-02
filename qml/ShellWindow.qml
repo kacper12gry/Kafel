@@ -65,9 +65,10 @@ Window {
 
 
     // --- pasek zadań: przypięte aplikacje + grupy okien ---
-    readonly property var taskItems: buildTaskItems(windows, settings.taskbarPins || [])
+    property var taskOrder: []          // kolejność kluczy na pasku (przypięte i uruchomione)
+    readonly property var taskItems: buildTaskItems(windows, settings.taskbarPins || [], taskOrder)
     function appKey(w) { return w.desktopId || ("app:" + w.appId) }
-    function buildTaskItems(ws, pins) {
+    function buildTaskItems(ws, pins, order) {
         var items = [], byKey = {}
         for (var i = 0; i < pins.length; ++i) {
             var a = Apps.get(pins[i])
@@ -85,6 +86,12 @@ Window {
             }
             byKey[k].windows.push(w)
         }
+        if (order.length) {
+            var pos = {}
+            order.forEach((k2, n) => pos[k2] = n)
+            items = items.map((e2, n) => ({ e: e2, n: n, p: pos[e2.key] === undefined ? 1e6 : pos[e2.key] }))
+                         .sort((a, b) => a.p - b.p || a.n - b.n).map(x => x.e)
+        }
         return items
     }
     function isTaskPinned(id) { return (settings.taskbarPins || []).indexOf(id) >= 0 }
@@ -95,11 +102,19 @@ Window {
     function unpinFromTaskbar(id) {
         setSetting("taskbarPins", (settings.taskbarPins || []).filter(x => x !== id))
     }
-    function moveTaskPin(id, delta) {
-        var p = (settings.taskbarPins || []).slice(), i = p.indexOf(id), j = i + delta
-        if (i < 0 || j < 0 || j >= p.length) return
-        p.splice(i, 1); p.splice(j, 0, id)
-        setSetting("taskbarPins", p)
+    // Przeniesienie przycisku na nową pozycję; kolejność przypiętych zapisuje się w ustawieniach.
+    function reorderTask(key, toIndex) {
+        var keys = taskItems.map(e => e.key), i = keys.indexOf(key)
+        toIndex = Math.max(0, Math.min(keys.length - 1, toIndex))
+        if (i < 0 || i === toIndex) return
+        keys.splice(i, 1); keys.splice(toIndex, 0, key)
+        taskOrder = keys
+        var pins = keys.filter(k => isTaskPinned(k))
+        if (pins.join() !== (settings.taskbarPins || []).join())
+            setSetting("taskbarPins", pins)
+    }
+    function moveTask(key, delta) {
+        reorderTask(key, taskItems.map(e => e.key).indexOf(key) + delta)
     }
     // Kliknięcie przycisku aplikacji: uruchom / aktywuj / zminimalizuj / przełącz między oknami grupy.
     function taskClick(entry) {
@@ -375,11 +390,9 @@ Window {
                         it.push({ kind: "new", label: ws.length ? "Uruchom nową instancję" : "Uruchom" })
                         it.push({ kind: "pin", label: entry.pinned ? "Odepnij od paska zadań" : "Przypnij do paska zadań" })
                     }
-                    if (entry.pinned) {
-                        var pins = shell.settings.taskbarPins || [], pi = pins.indexOf(entry.desktopId)
-                        if (pi > 0) it.push({ kind: "left", label: "Przesuń w lewo" })
-                        if (pi >= 0 && pi < pins.length - 1) it.push({ kind: "right", label: "Przesuń w prawo" })
-                    }
+                    var ti = shell.taskItems.map(x => x.key).indexOf(entry.key)
+                    if (ti > 0) it.push({ kind: "left", label: "Przesuń w lewo" })
+                    if (ti >= 0 && ti < shell.taskItems.length - 1) it.push({ kind: "right", label: "Przesuń w prawo" })
                     if (ws.length === 1) {
                         it.push({ kind: "min", label: ws[0].minimized ? "Przywróć" : "Minimalizuj" })
                         it.push({ kind: "max", label: ws[0].maximized ? "Przywróć rozmiar" : "Maksymalizuj" })
@@ -397,8 +410,8 @@ Window {
                     case "window": shell.startOpen = false; shell.activate(w); break
                     case "new": shell.newInstance(e); break
                     case "pin": e.pinned ? shell.unpinFromTaskbar(e.desktopId) : shell.pinToTaskbar(e.desktopId); break
-                    case "left": shell.moveTaskPin(e.desktopId, -1); break
-                    case "right": shell.moveTaskPin(e.desktopId, 1); break
+                    case "left": shell.moveTask(e.key, -1); break
+                    case "right": shell.moveTask(e.key, 1); break
                     case "min": e.windows[0].minimized ? shell.activate(e.windows[0]) : shell.minimize(e.windows[0]); break
                     case "max": shell.activate(e.windows[0]); e.windows[0].toggleMaximize(); break
                     case "close": shell.closeAll(e); break
