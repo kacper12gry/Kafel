@@ -128,6 +128,8 @@ scripts/snapshot-host.sh OUT.png [s]   # zrzut sesji na hoście (cage headless, 
 | Zrzut ekranu | **Print** (cały ekran), **Alt+Print** (aktywne okno) → `~/Obrazy/Zrzuty ekranu/` |
 | Kalendarz | klik w zegar na pasku zadań |
 | Menu pulpitu | prawy przycisk na tapecie (Start, Uruchom, Personalizuj, Ustawienia, Zrzut, Zablokuj) |
+| Menu okna | prawy przycisk na pasku tytułu (Przywróć, Maksymalizuj, Minimalizuj, Przyciągnij, Zamknij) |
+| Jasność | zasobnik → ikona słońca (suwak, kółko myszy) albo klawisze jasności |
 | Podgląd okien | po chwili nad przyciskiem aplikacji na pasku zadań (miniatury na żywo) |
 | Ustawienia systemu | pasek boczny → Ustawienia → „Wszystkie ustawienia”, kafelek/aplikacja „Ustawienia”, `kafel-settings --page keyboard\|appearance\|language\|sound\|network\|about` |
 | Układ klawiatury | Ustawienia → Klawiatura: kilka układów (np. `pl` + `us`), skrót przełączania (Alt+Shift, Ctrl+Shift, Super+Spacja, Caps Lock); wskaźnik w zasobniku |

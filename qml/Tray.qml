@@ -90,6 +90,27 @@ Row {
         }
     }
 
+    // jasność (laptopy)
+    Slot {
+        panel: "brightness"
+        visible: SysStatus.hasBrightness
+        width: visible ? 30 : 0
+        Canvas {
+            anchors.centerIn: parent
+            width: 18; height: 18
+            onPaint: {
+                var c = getContext("2d")
+                c.reset()
+                c.strokeStyle = "white"; c.fillStyle = "white"; c.lineWidth = 1.6
+                c.beginPath(); c.arc(9, 9, 3.5, 0, 2 * Math.PI); c.fill()
+                for (var i = 0; i < 8; ++i) {
+                    var a = i * Math.PI / 4
+                    c.beginPath(); c.moveTo(9 + Math.cos(a) * 6, 9 + Math.sin(a) * 6); c.lineTo(9 + Math.cos(a) * 8.5, 9 + Math.sin(a) * 8.5); c.stroke()
+                }
+            }
+        }
+    }
+
     // sieć
     Slot {
         panel: "network"

@@ -200,12 +200,17 @@ Item {
             MouseArea {
                 id: moveArea
                 anchors.fill: parent
-                acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+                acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
                 property point pressScene
                 property point pressPos
                 property bool moving: false
                 onPressed: (mouse) => {
                     chrome.shell.activate(chrome)
+                    if (mouse.button === Qt.RightButton) {
+                        var sp = mapToItem(null, mouse.x, mouse.y)
+                        chrome.shell.showWindowMenu(chrome, sp.x, sp.y)
+                        return
+                    }
                     pressScene = mapToItem(chrome.parent, mouse.x, mouse.y)
                     pressPos = Qt.point(chrome.x, chrome.y)
                     moving = false

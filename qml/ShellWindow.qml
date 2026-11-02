@@ -403,7 +403,7 @@ Window {
             return
         }
         startOpen = false
-        hideTaskMenu(); hideTrayPanel(); hideDesktopMenu()
+        hideTaskMenu(); hideTrayPanel(); hideDesktopMenu(); hideWindowMenu()
         charms.close(); charms.pane = ""
         switcherFinish(false)
         runDialog.close()
@@ -456,6 +456,16 @@ Window {
     property point desktopMenuPos: Qt.point(0, 0)
     function showDesktopMenu(x, y) { hideTaskMenu(); hideTrayPanel(); desktopMenuPos = Qt.point(x, y); desktopMenuOpen = true }
     function hideDesktopMenu() { desktopMenuOpen = false }
+
+    // --- menu okna (prawy przycisk na pasku tytułu) ---
+    property var windowMenuChrome: null
+    property point windowMenuPos: Qt.point(0, 0)
+    function showWindowMenu(chrome, x, y) {
+        hideTaskMenu(); hideTrayPanel(); hideDesktopMenu()
+        windowMenuChrome = chrome
+        windowMenuPos = Qt.point(x, y)
+    }
+    function hideWindowMenu() { windowMenuChrome = null }
 
     // --- kalendarz (klik w zegar) ---
     property int calYear: new Date().getFullYear()
@@ -652,6 +662,61 @@ Window {
                 }
             }
 
+            // menu okna
+            Rectangle {
+                id: windowMenu
+                z: 100002
+                visible: shell.windowMenuChrome !== null
+                readonly property var c: shell.windowMenuChrome
+                readonly property var items: !c ? [] : [
+                    { id: "restore", label: "Przywróć", on: c.maximized || c.snap !== "" },
+                    { id: "max", label: "Maksymalizuj", on: !c.maximized },
+                    { id: "min", label: "Minimalizuj", on: true },
+                    { id: "sep1" },
+                    { id: "left", label: "Przyciągnij do lewej", on: true },
+                    { id: "right", label: "Przyciągnij do prawej", on: true },
+                    { id: "sep2" },
+                    { id: "close", label: "Zamknij", on: true }
+                ]
+                function run(id) {
+                    var w = c
+                    shell.hideWindowMenu()
+                    if (!w) return
+                    switch (id) {
+                    case "restore": w.restore(); break
+                    case "max": w.snapTo("max"); break
+                    case "min": shell.minimize(w); break
+                    case "left": w.snapTo("left"); break
+                    case "right": w.snapTo("right"); break
+                    case "close": w.close(); break
+                    }
+                }
+                width: 220
+                height: wmCol.height + 8
+                x: Math.min(shell.windowMenuPos.x, shell.width - width)
+                y: Math.min(shell.windowMenuPos.y, shell.height - KTheme.taskbarHeight - height)
+                color: "#f2f2f2"; border.color: "#999"
+                Column {
+                    id: wmCol
+                    y: 4; width: parent.width
+                    Repeater {
+                        model: windowMenu.items
+                        delegate: Item {
+                            required property var modelData
+                            width: wmCol.width
+                            height: modelData.label ? 32 : 9
+                            Rectangle { visible: !modelData.label; anchors.centerIn: parent; width: parent.width - 16; height: 1; color: "#c4c4c4" }
+                            Rectangle { visible: !!modelData.label; anchors.fill: parent; color: wma.containsMouse && modelData.on ? "#dddddd" : "transparent" }
+                            Text { visible: !!modelData.label; x: 14; anchors.verticalCenter: parent.verticalCenter
+                                   text: modelData.label || ""; font.family: KTheme.font; font.pixelSize: 14
+                                   color: modelData.on === false ? "#999" : (modelData.id === "close" ? "#b00020" : "#111") }
+                            MouseArea { id: wma; anchors.fill: parent; hoverEnabled: true; enabled: !!modelData.label && modelData.on !== false
+                                        onClicked: windowMenu.run(modelData.id) }
+                        }
+                    }
+                }
+            }
+
             // menu pulpitu
             Rectangle {
                 id: desktopMenu
@@ -713,9 +778,9 @@ Window {
             MouseArea {
                 anchors.fill: parent
                 z: 100001
-                visible: shell.taskMenuEntry !== null || shell.trayPanel !== "" || shell.desktopMenuOpen
+                visible: shell.taskMenuEntry !== null || shell.trayPanel !== "" || shell.desktopMenuOpen || shell.windowMenuChrome !== null
                 acceptedButtons: Qt.AllButtons
-                onPressed: { shell.hideTaskMenu(); shell.hideTrayPanel(); shell.hideDesktopMenu() }
+                onPressed: { shell.hideTaskMenu(); shell.hideTrayPanel(); shell.hideDesktopMenu(); shell.hideWindowMenu() }
             }
             // panel zasobnika
             Rectangle {
@@ -854,6 +919,24 @@ Window {
                                 hoverEnabled: true
                                 enabled: !tmi.modelData.separator && !tmi.modelData.header && tmi.modelData.enabled !== false
                                 onClicked: { TrayHost.menuEvent(shell.trayMenuRow, tmi.modelData.id); shell.hideTrayPanel() }
+                            }
+                        }
+                    }
+                    // jasność ekranu
+                    Column {
+                        visible: shell.trayPanel === "brightness"
+                        width: parent.width; spacing: 8
+                        Text { text: "Jasność: " + Math.round(SysStatus.brightness * 100) + "%"; font.family: KTheme.font; font.pixelSize: 16; font.bold: true; color: "#111" }
+                        Item {
+                            width: parent.width; height: 24
+                            Rectangle { y: 10; width: parent.width; height: 4; color: "#bbb" }
+                            Rectangle { y: 10; width: parent.width * SysStatus.brightness; height: 4; color: KTheme.accent }
+                            Rectangle { x: parent.width * SysStatus.brightness - 5; y: 2; width: 10; height: 20; color: "#444" }
+                            MouseArea {
+                                anchors.fill: parent
+                                onPressed: (m) => SysStatus.setBrightness(m.x / width)
+                                onPositionChanged: (m) => { if (pressed) SysStatus.setBrightness(m.x / width) }
+                                onWheel: (w) => SysStatus.setBrightness(SysStatus.brightness + (w.angleDelta.y > 0 ? 0.05 : -0.05))
                             }
                         }
                     }
