@@ -18,6 +18,7 @@ qt_add_executable(kafel
     src/sysinfo.h src/sysinfo.cpp
     src/sysstatus.h src/sysstatus.cpp
     src/trayhost.h src/trayhost.cpp
+    src/notifications.h src/notifications.cpp
     src/keyfilter.h src/keyfilter.cpp
     src/iconprovider.h
 )

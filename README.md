@@ -25,7 +25,10 @@ Jeden proces: C++ (Qt 6) + QML, oparty o **Qt Wayland Compositor**.
 | `qml/AllApps.qml` | widok „Aplikacje” (alfabetycznie) + wyniki wyszukiwania |
 | `qml/AppBar.qml` | dolny pasek poleceń zaznaczonego kafelka |
 | `qml/Charms.qml`, `qml/SidePane.qml` | pasek boczny z prawej krawędzi i panele (Ustawienia, Urządzenia, Udostępnij) |
-| `qml/Taskbar.qml` | pasek zadań pulpitu |
+| `qml/Taskbar.qml`, `qml/Tray.qml` | pasek zadań (przypięte aplikacje, grupy okien, przeciąganie) i zasobnik (sieć, głośność, bateria, ikony aplikacji) |
+| `src/sysstatus.*` | stan baterii (sysfs), głośności (`wpctl`), sieci (`nmcli`), jasności (logind) |
+| `src/trayhost.*` | StatusNotifierWatcher/Host + menu dbusmenu: ikony aplikacji w tle |
+| `src/notifications.*` | demon powiadomień `org.freedesktop.Notifications` (dymki w prawym górnym rogu) |
 | `qml/KTheme.qml` | kolory, siatka kafelków, czcionki |
 
 ## Budowanie i uruchamianie
@@ -42,7 +45,9 @@ sudo apt install qt6-base-dev qt6-declarative-dev qt6-wayland-dev qml6-module-qt
                  libdrm-dev libegl-dev wayland-protocols qml6-module-qtquick-shapes cmake g++ cage
 
 scripts/build-host.sh        # -> build-host/kafel
+scripts/check-session.sh     # czy host jest gotowy (cage, agent polkit, portale, wpctl, nmcli...)
 scripts/run-cage-window.sh   # próba generalna: cała sesja w oknie, bez wylogowania
+scripts/test-session.sh      # test prawdziwego kafel-session w izolacji (headless, prywatny D-Bus) + zrzut
 scripts/install.sh           # /usr/local + sesja „Kafel” w SDDM/GDM
 scripts/uninstall.sh
 ```
@@ -57,6 +62,8 @@ Jak działa sesja (`data/kafel-session.in`):
 - Bez cage: zapasowo Qt `eglfs_kms` (wymaga grup `video` i `input`).
 - Układ klawiatury z `/etc/default/keyboard` lub `localectl`, motyw kursora, bufory GPU
   klientów przez `linux-dmabuf`.
+- W trybie próbnym (`KAFEL_SAFE_POWER=1`, np. `run-cage-window.sh`) Kafel **nie** ruszy środowiska D-Bus/systemd
+  działającego pulpitu, agenta polkit ani autostartu – tylko prawdziwa sesja to robi.
 - Po starcie: zmienne sesji trafiają do D-Bus/systemd, uruchamia się agent polkit
   i wpisy XDG Autostart (pomijane te z `OnlyShowIn` innych środowisk).
 - `kafel-portals.conf`: portale XDG (okna plików itp.) z KDE, zapasowo z GTK.
@@ -100,7 +107,11 @@ scripts/snapshot-host.sh OUT.png [s]   # zrzut sesji na hoście (cage headless, 
 | Przyciąganie okien | przeciągnij pasek tytułu do boku (połowa), narożnika (ćwiartka) lub górnej krawędzi (maksymalizacja); przeciągnięcie przyciągniętego okna przywraca jego rozmiar |
 | Przyciąganie z klawiatury | **Super+←/→** połowy, **Super+↑** maksymalizacja / górne ćwiartki, **Super+↓** przywróć / dolne ćwiartki / minimalizuj |
 | Zmiana rozmiaru | dowolna krawędź lub narożnik okna |
-| Zamknij okno | **Alt+F4**, środkowy przycisk na pasku zadań |
+| Zamknij okno | **Alt+F4**, prawy przycisk na pasku zadań → Zamknij |
+| Pasek zadań | prawy przycisk na aplikacji: lista okien, nowa instancja, przypnij/odepnij, przesuń, zamknij; środkowy = nowa instancja; przeciąganie zmienia kolejność |
+| Zasobnik | sieć, głośność (suwak, kółko), bateria; ikony aplikacji w tle (lewy = otwórz, prawy = menu) |
+| Klawisze multimedialne | głośność ±5% / wyciszenie, jasność ±10% (laptopy) – ze wskaźnikiem na ekranie |
+| Powiadomienia | dymki w prawym górnym rogu (klik zamyka) |
 
 ## Stan i ograniczenia (v0.1)
 

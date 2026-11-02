@@ -1,5 +1,8 @@
 #include "sysstatus.h"
 
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusPendingCall>
 #include <QDir>
 #include <QFile>
 #include <QProcess>
@@ -17,14 +20,43 @@ SysStatus::SysStatus(QObject *parent) : QObject(parent)
     m_fast.setInterval(2000);     // głośność (zmienia się też z klawiszy / innych aplikacji)
     m_slow.setInterval(15000);    // bateria, sieć
     connect(&m_fast, &QTimer::timeout, this, &SysStatus::readVolume);
-    connect(&m_slow, &QTimer::timeout, this, [this] { readBattery(); readNetwork(); });
+    connect(&m_slow, &QTimer::timeout, this, [this] { readBattery(); readNetwork(); readBrightness(); });
     m_fast.start();
     m_slow.start();
     refresh();
 }
 
+void SysStatus::readBrightness()
+{
+    if (m_blDir.isEmpty()) {
+        const auto devs = QDir(QStringLiteral("/sys/class/backlight")).entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+        if (devs.isEmpty()) return;
+        m_blName = devs.first();
+        m_blDir = QStringLiteral("/sys/class/backlight/") + m_blName;
+        m_blMax = readFile(m_blDir + QStringLiteral("/max_brightness")).toInt();
+        if (m_blMax <= 0) { m_blDir.clear(); return; }
+        emit brightnessChanged();
+    }
+    const double b = double(readFile(m_blDir + QStringLiteral("/brightness")).toInt()) / m_blMax;
+    if (qAbs(b - m_brightness) > 0.002) { m_brightness = b; emit brightnessChanged(); }
+}
+
+void SysStatus::setBrightness(double v)
+{
+    if (m_blDir.isEmpty()) return;
+    v = qBound(0.02, v, 1.0);     // nie wygaszamy ekranu całkowicie
+    m_brightness = v;
+    emit brightnessChanged();
+    auto m = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.login1"),
+                                            QStringLiteral("/org/freedesktop/login1/session/auto"),
+                                            QStringLiteral("org.freedesktop.login1.Session"), QStringLiteral("SetBrightness"));
+    m << QStringLiteral("backlight") << m_blName << uint(qRound(v * m_blMax));
+    QDBusConnection::systemBus().asyncCall(m);
+}
+
 void SysStatus::refresh()
 {
+    readBrightness();
     readBattery();
     readVolume();
     readNetwork();

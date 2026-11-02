@@ -80,6 +80,12 @@ void Launcher::startSession()
 {
     if (!session())
         return;
+    // Próba generalna w oknie / testy na działającym pulpicie (KAFEL_SAFE_POWER): nie ruszamy środowiska
+    // D-Bus/systemd prawdziwej sesji, nie rejestrujemy agenta polkit i nie uruchamiamy autostartu.
+    if (qEnvironmentVariableIntValue("KAFEL_SAFE_POWER") == 1) {
+        qInfo("kafel: tryb bezpieczny – pomijam środowisko D-Bus, agenta polkit i autostart");
+        return;
+    }
 
     // Usługi uruchamiane przez D-Bus/systemd (portale, aplikacje aktywowane) mają trafić do Kafla.
     const QStringList vars = {
@@ -92,15 +98,18 @@ void Launcher::startSession()
     if (!QStandardPaths::findExecutable("dbus-update-activation-environment").isEmpty())
         QProcess::startDetached("dbus-update-activation-environment", QStringList{ "--systemd" } + vars);
 
-    // Agent polkit (okna z prośbą o hasło administratora)
-    for (const char *agent : { "/usr/libexec/kf6/polkit-kde-authentication-agent-1",
-                               "/usr/lib/x86_64-linux-gnu/libexec/polkit-kde-authentication-agent-1",
-                               "/usr/libexec/polkit-gnome-authentication-agent-1",
-                               "/usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1",
-                               "/usr/libexec/lxqt-policykit-agent", "/usr/bin/lxqt-policykit-agent" }) {
-        if (QFile::exists(agent)) {
-            start(QString::fromLatin1(agent), {});
-            break;
+    // Agent polkit (okna z prośbą o hasło administratora); KAFEL_SKIP_AGENT=1 – testy sesji na działającym pulpicie
+    if (qEnvironmentVariableIntValue("KAFEL_SKIP_AGENT") != 1) {
+        for (const QString &agent : { QStringLiteral("/usr/libexec/kf6/polkit-kde-authentication-agent-1"),
+                                      QStringLiteral("/usr/lib/x86_64-linux-gnu/libexec/polkit-kde-authentication-agent-1"),
+                                      QStringLiteral("/usr/libexec/polkit-gnome-authentication-agent-1"),
+                                      QStringLiteral("/usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1"),
+                                      QStringLiteral("/usr/libexec/lxqt-policykit-agent"),
+                                      QStringLiteral("/usr/bin/lxqt-policykit-agent") }) {
+            if (QFile::exists(agent)) {
+                start(agent, {});
+                break;
+            }
         }
     }
 

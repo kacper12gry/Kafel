@@ -312,6 +312,33 @@ Window {
     }
     onStartOpenChanged: if (startOpen) refreshThumbnails()
 
+    // --- wskaźnik głośności / jasności (OSD) ---
+    property string osdKind: ""
+    function showOsd(kind) {
+        if (kind === "brightness" && !SysStatus.hasBrightness) return
+        if (kind === "volume" && !SysStatus.hasVolume) return
+        osdKind = kind
+        osdHide.restart()
+    }
+    // --- powiadomienia ---
+    Connections {
+        target: Notifications
+        function onNotified(id, app, icon, summary, body, timeout) {
+            for (var i = 0; i < toastModel.count; ++i)
+                if (toastModel.get(i).nid === id) {
+                    toastModel.set(i, { nid: id, app: app, icon: icon, summary: summary, body: body, timeout: timeout, stamp: Date.now() })
+                    return
+                }
+            toastModel.append({ nid: id, app: app, icon: icon, summary: summary, body: body, timeout: timeout, stamp: Date.now() })
+            while (toastModel.count > 5) toastModel.remove(0)
+        }
+        function onCloseRequested(id) {
+            for (var i = 0; i < toastModel.count; ++i)
+                if (toastModel.get(i).nid === id) { toastModel.remove(i); return }
+        }
+    }
+    ListModel { id: toastModel }
+
     // --- skróty globalne ---
     Connections {
         target: ShellKeys
@@ -328,6 +355,11 @@ Window {
             case "AltShiftTab": shell.switcherStep(-1); break
             case "AltRelease": shell.switcherFinish(true); break
             case "AltEscape": shell.switcherFinish(false); break
+            case "VolumeUp": SysStatus.setVolume(SysStatus.volume + 0.05); shell.showOsd("volume"); break
+            case "VolumeDown": SysStatus.setVolume(SysStatus.volume - 0.05); shell.showOsd("volume"); break
+            case "VolumeMute": SysStatus.toggleMute(); shell.showOsd("volume"); break
+            case "BrightnessUp": SysStatus.setBrightness(SysStatus.brightness + 0.1); shell.showOsd("brightness"); break
+            case "BrightnessDown": SysStatus.setBrightness(SysStatus.brightness - 0.1); shell.showOsd("brightness"); break
             case "Alt+F4": if (shell.activeWindow && !shell.startOpen) shell.activeWindow.close(); break
             }
         }
@@ -734,6 +766,91 @@ Window {
                     color: "white"; font.family: KTheme.font; font.pixelSize: 15
                 }
             }
+
+            // dymki powiadomień (prawy górny róg)
+            Column {
+                z: 260000
+                anchors.top: parent.top
+                anchors.right: parent.right
+                anchors.margins: 12
+                spacing: 8
+                Repeater {
+                    model: toastModel
+                    delegate: Rectangle {
+                        id: toast
+                        required property int index
+                        required property int nid
+                        required property string app
+                        required property string icon
+                        required property string summary
+                        required property string body
+                        required property int timeout
+                        required property double stamp
+                        width: 340
+                        height: Math.max(64, toastCol.implicitHeight + 20)
+                        color: Qt.rgba(0.1, 0.1, 0.1, 0.95)
+                        border.color: KTheme.accent
+                        border.width: 2
+                        Image {
+                            x: 12; y: 12; width: 40; height: 40
+                            sourceSize: Qt.size(40, 40)
+                            visible: toast.icon !== ""
+                            source: toast.icon !== "" ? "image://icon/" + toast.icon : ""
+                        }
+                        Column {
+                            id: toastCol
+                            x: toast.icon !== "" ? 64 : 14
+                            y: 10
+                            width: parent.width - x - 12
+                            spacing: 3
+                            Text { width: parent.width; elide: Text.ElideRight; text: toast.summary; color: "white"
+                                   font.family: KTheme.font; font.pixelSize: 15; font.bold: true }
+                            Text { width: parent.width; visible: text !== ""; text: toast.body; color: Qt.rgba(1, 1, 1, 0.8)
+                                   textFormat: Text.StyledText; wrapMode: Text.Wrap; maximumLineCount: 4; elide: Text.ElideRight
+                                   font.family: KTheme.font; font.pixelSize: 13 }
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: { Notifications.dismiss(toast.nid, 2); toastModel.remove(toast.index) }
+                        }
+                        Timer {
+                            // timeout < 0: domyślnie 6 s; 0: dłużej (nie ma obsługi „stałych” dymków)
+                            interval: toast.timeout > 0 ? toast.timeout : toast.timeout === 0 ? 15000 : 6000
+                            running: true
+                            onTriggered: { Notifications.dismiss(toast.nid, 1); toastModel.remove(toast.index) }
+                        }
+                    }
+                }
+            }
+
+            // wskaźnik głośności / jasności
+            Rectangle {
+                id: osd
+                z: 260001
+                visible: opacity > 0
+                opacity: shell.osdKind !== "" ? 1 : 0
+                Behavior on opacity { NumberAnimation { duration: 150 } }
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: parent.height - KTheme.taskbarHeight - height - 60
+                width: 260; height: 64
+                color: Qt.rgba(0.1, 0.1, 0.1, 0.92)
+                border.color: KTheme.accent; border.width: 2
+                readonly property real level: shell.osdKind === "brightness" ? SysStatus.brightness
+                                              : SysStatus.muted ? 0 : SysStatus.volume
+                Text {
+                    x: 14; y: 8
+                    text: shell.osdKind === "brightness" ? "Jasność" : SysStatus.muted ? "Głośność: wyciszona" : "Głośność"
+                    color: "white"; font.family: KTheme.font; font.pixelSize: 13
+                }
+                Text {
+                    anchors.right: parent.right; anchors.rightMargin: 14; y: 8
+                    text: Math.round(osd.level * 100) + "%"
+                    color: "white"; font.family: KTheme.font; font.pixelSize: 13
+                }
+                Rectangle { x: 14; y: 40; width: parent.width - 28; height: 6; color: Qt.rgba(1, 1, 1, 0.25) }
+                Rectangle { x: 14; y: 40; width: (parent.width - 28) * osd.level; height: 6; color: KTheme.accentLight }
+            }
+            Timer { id: osdHide; interval: 1300; onTriggered: shell.osdKind = "" }
 
             Charms {
                 id: charms

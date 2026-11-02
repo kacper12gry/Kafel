@@ -18,6 +18,14 @@ bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
             }
             return false;
         }
+        switch (ke->key()) {    // klawisze multimedialne / jasności (laptopy)
+        case Qt::Key_VolumeUp: emit shortcut(QStringLiteral("VolumeUp")); return true;
+        case Qt::Key_VolumeDown: emit shortcut(QStringLiteral("VolumeDown")); return true;
+        case Qt::Key_VolumeMute: emit shortcut(QStringLiteral("VolumeMute")); return true;
+        case Qt::Key_MonBrightnessUp: emit shortcut(QStringLiteral("BrightnessUp")); return true;
+        case Qt::Key_MonBrightnessDown: emit shortcut(QStringLiteral("BrightnessDown")); return true;
+        default: break;
+        }
         if (m_superDown || (ke->modifiers() & Qt::MetaModifier)) {
             m_superUsed = true;
             const QString key = QKeySequence(ke->key()).toString();
