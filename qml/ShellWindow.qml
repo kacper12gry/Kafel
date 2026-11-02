@@ -158,7 +158,7 @@ Window {
     // panele zasobnika (sieć / głośność / bateria)
     property string trayPanel: ""
     property real trayPanelX: 0
-    function showTrayPanel(name, x) { hideTaskMenu(); SysStatus.refresh(); trayPanelX = x; trayPanel = name }
+    function showTrayPanel(name, x) { hideTaskMenu(); SysStatus.refresh(); trayPanelX = x; trayPanel = name; if (name === "notifications") unread = 0 }
     function hideTrayPanel() { trayPanel = "" }
     // menu ikony aplikacji (dbusmenu)
     property var trayMenuItems: []
@@ -434,8 +434,21 @@ Window {
         function onLockRequested() { shell.lock() }
         function onAboutToSleep() { if (SystemConfig.lockOnSleep) shell.lock() }
     }
+    // --- centrum powiadomień: historia i tryb „nie przeszkadzać” ---
+    ListModel { id: historyModel }
+    property int unread: 0
+    property bool dnd: false
+    function pushHistory(app, icon, summary, body) {
+        historyModel.insert(0, { app: app, icon: icon, summary: summary, body: body, when: Date.now() })
+        while (historyModel.count > 50) historyModel.remove(historyModel.count - 1)
+        if (!(trayPanel === "notifications")) unread++
+    }
+    function clearHistory() { historyModel.clear(); unread = 0 }
+
     // krótkie powiadomienie wewnętrzne (zrzut ekranu, błędy)
     function toast(summary, body) {
+        pushHistory("Kafel", "", summary, body || "")
+        if (dnd) return
         toastModel.append({ nid: 900000 + (++toastSeq), app: "Kafel", icon: "", summary: summary, body: body || "", timeout: 5000, stamp: Date.now() })
         while (toastModel.count > 5) toastModel.remove(0)
     }
@@ -519,6 +532,8 @@ Window {
     Connections {
         target: Notifications
         function onNotified(id, app, icon, summary, body, timeout) {
+            shell.pushHistory(app, icon, summary, body)
+            if (shell.dnd) return
             for (var i = 0; i < toastModel.count; ++i)
                 if (toastModel.get(i).nid === id) {
                     toastModel.set(i, { nid: id, app: app, icon: icon, summary: summary, body: body, timeout: timeout, stamp: Date.now() })
@@ -787,7 +802,7 @@ Window {
                 id: trayFlyout
                 z: 100002
                 visible: shell.trayPanel !== ""
-                width: shell.trayPanel === "calendar" ? 262 : 260
+                width: shell.trayPanel === "calendar" ? 262 : shell.trayPanel === "notifications" ? 360 : 260
                 height: flyCol.implicitHeight + 24
                 x: Math.max(0, Math.min(shell.width - width, shell.trayPanelX - width / 2))
                 y: shell.height - KTheme.taskbarHeight - height - 2
@@ -798,6 +813,59 @@ Window {
                     x: 16; y: 12
                     width: parent.width - 32
                     spacing: 10
+                    // centrum powiadomień
+                    Column {
+                        visible: shell.trayPanel === "notifications"
+                        width: parent.width; spacing: 8
+                        Row {
+                            width: parent.width; height: 30; spacing: 10
+                            Text { anchors.verticalCenter: parent.verticalCenter; text: "Powiadomienia"; font.family: KTheme.font; font.pixelSize: 16; font.bold: true; color: "#111" }
+                            Item { width: parent.width - 330; height: 1 }
+                            Text { anchors.verticalCenter: parent.verticalCenter; text: "Nie przeszkadzaj"; font.family: KTheme.font; font.pixelSize: 12; color: "#444" }
+                            Rectangle {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 38; height: 20; color: shell.dnd ? KTheme.accent : "#bbb"
+                                Rectangle { y: 3; height: 14; width: 14; x: shell.dnd ? 21 : 3; color: "white"; Behavior on x { NumberAnimation { duration: 100 } } }
+                                MouseArea { anchors.fill: parent; onClicked: shell.dnd = !shell.dnd }
+                            }
+                        }
+                        ListView {
+                            width: parent.width
+                            height: Math.min(contentHeight, 360)
+                            clip: true
+                            spacing: 6
+                            model: historyModel
+                            delegate: Rectangle {
+                                required property string app
+                                required property string icon
+                                required property string summary
+                                required property string body
+                                required property double when
+                                width: ListView.view.width
+                                height: Math.max(52, nc.implicitHeight + 14)
+                                color: "#e8e8e8"
+                                Image { x: 8; y: 8; width: 32; height: 32; sourceSize: Qt.size(32, 32); visible: icon !== ""
+                                        source: icon !== "" ? "image://icon/" + icon : "" }
+                                Column {
+                                    id: nc
+                                    x: icon !== "" ? 50 : 10; y: 7; width: parent.width - x - 10; spacing: 2
+                                    Row { width: parent.width
+                                        Text { width: parent.width - 60; elide: Text.ElideRight; text: summary; font.family: KTheme.font; font.pixelSize: 13; font.bold: true; color: "#111" }
+                                        Text { text: Qt.formatTime(new Date(when), "HH:mm"); font.family: KTheme.font; font.pixelSize: 11; color: "#777" } }
+                                    Text { width: parent.width; visible: body !== ""; text: body; textFormat: Text.StyledText; wrapMode: Text.Wrap; maximumLineCount: 3
+                                           elide: Text.ElideRight; font.family: KTheme.font; font.pixelSize: 12; color: "#333" }
+                                    Text { text: app; font.family: KTheme.font; font.pixelSize: 11; color: "#888"; visible: app !== "" }
+                                }
+                            }
+                        }
+                        Text { visible: historyModel.count === 0; text: "Brak powiadomień"; font.family: KTheme.font; font.pixelSize: 14; color: "#666" }
+                        Rectangle {
+                            visible: historyModel.count > 0
+                            width: parent.width; height: 30; color: cl.containsMouse ? "#dddddd" : "#e8e8e8"
+                            Text { anchors.centerIn: parent; text: "Wyczyść wszystko"; font.family: KTheme.font; font.pixelSize: 13; color: "#111" }
+                            MouseArea { id: cl; anchors.fill: parent; hoverEnabled: true; onClicked: shell.clearHistory() }
+                        }
+                    }
                     // kalendarz
                     Column {
                         visible: shell.trayPanel === "calendar"

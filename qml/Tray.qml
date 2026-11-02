@@ -27,6 +27,35 @@ Row {
         }
     }
 
+    // powiadomienia
+    Slot {
+        panel: "notifications"
+        width: 32
+        Canvas {
+            anchors.centerIn: parent
+            width: 18; height: 18
+            property bool dnd: tray.shell.dnd
+            onDndChanged: requestPaint()
+            onPaint: {
+                var c = getContext("2d")
+                c.reset()
+                c.fillStyle = "white"; c.strokeStyle = "white"; c.lineWidth = 1.6
+                c.globalAlpha = dnd ? 0.5 : 1
+                c.beginPath(); c.moveTo(3, 13); c.quadraticCurveTo(4, 12, 4.5, 8); c.bezierCurveTo(4.5, 3, 13.5, 3, 13.5, 8)
+                c.quadraticCurveTo(14, 12, 15, 13); c.closePath(); c.fill()
+                c.beginPath(); c.arc(9, 14.5, 1.8, 0, Math.PI); c.fill()
+                if (dnd) { c.beginPath(); c.moveTo(2, 16); c.lineTo(16, 2); c.stroke() }
+            }
+        }
+        Rectangle {
+            visible: tray.shell.unread > 0
+            x: 18; y: 8; width: Math.max(14, badge.implicitWidth + 6); height: 14; radius: 7
+            color: "#e0453d"
+            Text { id: badge; anchors.centerIn: parent; text: tray.shell.unread > 9 ? "9+" : tray.shell.unread
+                   color: "white"; font.pixelSize: 10; font.bold: true }
+        }
+    }
+
     // ikony aplikacji (StatusNotifierItem)
     Repeater {
         model: TrayHost
