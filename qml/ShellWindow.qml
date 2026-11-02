@@ -39,7 +39,16 @@ Window {
     // Ekran Start w pełni zasłania pulpit – nie rysujemy tego, czego nie widać (tapeta, okna, pasek).
     // Klienci pod spodem nie dostają wtedy sygnałów klatek i sami ograniczają rysowanie.
     readonly property bool desktopCovered: locked || (startOpen && startScreen.opacity >= 1 && startScreen.scale <= 1)
-    readonly property var activeWindow: focusHistory.length ? focusHistory[focusHistory.length - 1] : null
+    // pulpity wirtualne: każde okno należy do jednego; widoczne i aktywne są tylko okna bieżącego
+    property int currentWorkspace: 0
+    readonly property int workspaceCount: 4
+    function lastOnWorkspace(h, ws) {
+        for (var i = h.length - 1; i >= 0; --i)
+            if (h[i].workspace === ws) return h[i]
+        return null
+    }
+    function windowsOn(ws) { return windows.filter(w => w.workspace === ws) }
+    readonly property var activeWindow: lastOnWorkspace(focusHistory, currentWorkspace)
 
     // --- trwałość ---
     function loadState() {
@@ -74,7 +83,7 @@ Window {
 
     // --- pasek zadań: przypięte aplikacje + grupy okien ---
     property var taskOrder: []          // kolejność kluczy na pasku (przypięte i uruchomione)
-    readonly property var taskItems: buildTaskItems(windows, settings.taskbarPins || [], taskOrder)
+    readonly property var taskItems: buildTaskItems(windows.filter(w => w.workspace === currentWorkspace), settings.taskbarPins || [], taskOrder)
     function appKey(w) { return w.desktopId || ("app:" + w.appId) }
     function buildTaskItems(ws, pins, order) {
         var items = [], byKey = {}
@@ -180,7 +189,7 @@ Window {
         var n = windows.length
         var chrome = chromeComponent.createObject(windowLayer, {
             shell: shell, toplevel: toplevel, xdgSurface: xdgSurface,
-            x: 80 + (n % 8) * 32, y: 40 + (n % 8) * 28
+            x: 80 + (n % 8) * 32, y: 40 + (n % 8) * 28, workspace: currentWorkspace
         })
         windows = windows.concat([chrome])
         startOpen = false
@@ -196,6 +205,8 @@ Window {
     function activate(chrome) {
         if (!chrome)
             return
+        if (chrome.workspace !== currentWorkspace)
+            currentWorkspace = chrome.workspace
         chrome.minimized = false
         chrome.z = ++topZ
         chrome.takeFocus()
@@ -205,17 +216,40 @@ Window {
         chrome.updateThumbnail()
         chrome.minimized = true
         focusHistory = [chrome].concat(focusHistory.filter(w => w !== chrome))
-        var next = focusHistory.filter(w => !w.minimized)
+        var next = focusHistory.filter(w => !w.minimized && w.workspace === currentWorkspace)
         if (next.length)
             activate(next[next.length - 1])
     }
     function showDesktop() {
         startOpen = false
         for (var i = 0; i < windows.length; ++i)
-            windows[i].minimized = true
+            if (windows[i].workspace === currentWorkspace) windows[i].minimized = true
+    }
+    // --- pulpity wirtualne ---
+    function switchWorkspace(n) {
+        n = Math.max(0, Math.min(workspaceCount - 1, n))
+        if (n === currentWorkspace || locked) return
+        startOpen = false
+        hideTaskMenu(); hideTrayPanel(); hideWindowMenu()
+        switcherFinish(false)
+        currentWorkspace = n
+        var w = activeWindow
+        if (w && !w.minimized) activate(w)
+    }
+    function moveToWorkspace(chrome, n, follow) {
+        if (!chrome) return
+        n = Math.max(0, Math.min(workspaceCount - 1, n))
+        chrome.workspace = n
+        if (follow) {
+            currentWorkspace = n
+            activate(chrome)
+        } else if (n !== currentWorkspace) {
+            var w = activeWindow
+            if (w && !w.minimized) activate(w)
+        }
     }
     function switchToPrevious() {
-        var visible = focusHistory.filter(w => w !== activeWindow)
+        var visible = focusHistory.filter(w => w !== activeWindow && w.workspace === currentWorkspace)
         if (visible.length)
             activate(visible[visible.length - 1])
     }
@@ -353,8 +387,8 @@ Window {
     property int switcherIndex: 0
     function switcherStep(delta) {
         if (!switcher.visible) {
-            var recent = focusHistory.slice().reverse()
-            var rest = windows.filter(w => recent.indexOf(w) < 0)
+            var recent = focusHistory.filter(w => w.workspace === currentWorkspace).reverse()
+            var rest = windows.filter(w => w.workspace === currentWorkspace && recent.indexOf(w) < 0)
             switcherList = recent.concat(rest)
             if (!switcherList.length) return
             switcherIndex = 0
@@ -559,6 +593,12 @@ Window {
             switch (name) {
             case "L": shell.lock(); break
             case "R": case "Alt+F2": runDialog.open(); break
+            case "Ctrl+Left": case "Ctrl+Alt+Left": shell.switchWorkspace(shell.currentWorkspace - 1); break
+            case "Ctrl+Right": case "Ctrl+Alt+Right": shell.switchWorkspace(shell.currentWorkspace + 1); break
+            case "Ctrl+Alt+1": case "Ctrl+Alt+2": case "Ctrl+Alt+3": case "Ctrl+Alt+4":
+                shell.switchWorkspace(parseInt(name.slice(-1)) - 1); break
+            case "Ctrl+Shift+Left": shell.moveToWorkspace(shell.activeWindow, shell.currentWorkspace - 1, true); break
+            case "Ctrl+Shift+Right": shell.moveToWorkspace(shell.activeWindow, shell.currentWorkspace + 1, true); break
             case "Print": shell.screenshot(false); break
             case "AltPrint": shell.screenshot(true); break
             case "D": shell.showDesktop(); break
@@ -691,6 +731,11 @@ Window {
                     { id: "left", label: "Przyciągnij do lewej", on: true },
                     { id: "right", label: "Przyciągnij do prawej", on: true },
                     { id: "sep2" },
+                    { id: "ws0", label: "Przenieś na pulpit 1", on: c.workspace !== 0 },
+                    { id: "ws1", label: "Przenieś na pulpit 2", on: c.workspace !== 1 },
+                    { id: "ws2", label: "Przenieś na pulpit 3", on: c.workspace !== 2 },
+                    { id: "ws3", label: "Przenieś na pulpit 4", on: c.workspace !== 3 },
+                    { id: "sep3" },
                     { id: "close", label: "Zamknij", on: true }
                 ]
                 function run(id) {
@@ -704,6 +749,8 @@ Window {
                     case "left": w.snapTo("left"); break
                     case "right": w.snapTo("right"); break
                     case "close": w.close(); break
+                    default:
+                        if (id.indexOf("ws") === 0) shell.moveToWorkspace(w, parseInt(id.slice(2)), false)
                     }
                 }
                 width: 220
@@ -813,6 +860,34 @@ Window {
                     x: 16; y: 12
                     width: parent.width - 32
                     spacing: 10
+                    // pulpity wirtualne
+                    Column {
+                        visible: shell.trayPanel === "workspaces"
+                        width: parent.width; spacing: 4
+                        Text { text: "Pulpity"; font.family: KTheme.font; font.pixelSize: 16; font.bold: true; color: "#111" }
+                        Repeater {
+                            model: shell.workspaceCount
+                            Rectangle {
+                                required property int index
+                                width: parent.width; height: 34
+                                color: index === shell.currentWorkspace ? KTheme.accent : wsa.containsMouse ? "#dddddd" : "#e8e8e8"
+                                Text { x: 12; anchors.verticalCenter: parent.verticalCenter
+                                       text: "Pulpit " + (index + 1); font.family: KTheme.font; font.pixelSize: 14
+                                       color: index === shell.currentWorkspace ? "white" : "#111" }
+                                Text { anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
+                                       text: {
+                                           var n = shell.trayPanel === "workspaces" ? shell.windowsOn(index).length : 0
+                                           return n === 0 ? "pusty" : n + (n === 1 ? " okno" : n < 5 ? " okna" : " okien")
+                                       }
+                                       font.family: KTheme.font; font.pixelSize: 12
+                                       color: index === shell.currentWorkspace ? "#ddd" : "#666" }
+                                MouseArea { id: wsa; anchors.fill: parent; hoverEnabled: true
+                                            onClicked: { shell.hideTrayPanel(); shell.switchWorkspace(index) } }
+                            }
+                        }
+                        Text { width: parent.width; wrapMode: Text.Wrap; font.family: KTheme.font; font.pixelSize: 11; color: "#777"
+                               text: "Ctrl+Alt+←/→ przełącza, Ctrl+Shift+←/→ przenosi okno (Super+Ctrl+←/→ też)." }
+                    }
                     // centrum powiadomień
                     Column {
                         visible: shell.trayPanel === "notifications"

@@ -68,8 +68,11 @@ bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
         }
         if (m_superDown || (ke->modifiers() & Qt::MetaModifier)) {
             m_superUsed = true;
-            const QString key = QKeySequence(ke->key()).toString();
+            QString key = QKeySequence(ke->key()).toString();
             if (!key.isEmpty()) {
+                // Super+Ctrl+X / Super+Shift+X (pulpity wirtualne)
+                if (ke->modifiers() & Qt::ShiftModifier) key = QStringLiteral("Shift+") + key;
+                if (ke->modifiers() & Qt::ControlModifier) key = QStringLiteral("Ctrl+") + key;
                 emit shortcut(key);
                 return true; // Super+X nie trafia do aplikacji
             }
@@ -83,6 +86,12 @@ bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
         if (m_altSwitching && ke->key() == Qt::Key_Escape) {
             m_altSwitching = false;
             emit shortcut(QStringLiteral("AltEscape"));
+            return true;
+        }
+        if ((ke->modifiers() & Qt::ControlModifier) && (ke->modifiers() & Qt::AltModifier)
+            && (ke->key() == Qt::Key_Left || ke->key() == Qt::Key_Right
+                || (ke->key() >= Qt::Key_1 && ke->key() <= Qt::Key_4))) {
+            emit shortcut(QStringLiteral("Ctrl+Alt+") + QKeySequence(ke->key()).toString());
             return true;
         }
         if (ke->key() == Qt::Key_F2 && (ke->modifiers() & Qt::AltModifier)) {

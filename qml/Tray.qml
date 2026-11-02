@@ -27,6 +27,17 @@ Row {
         }
     }
 
+    // pulpity wirtualne
+    Slot {
+        panel: "workspaces"
+        width: 30
+        Rectangle {
+            anchors.centerIn: parent; width: 20; height: 16
+            color: "transparent"; border.color: "white"; border.width: 1
+            Text { anchors.centerIn: parent; text: tray.shell.currentWorkspace + 1; color: "white"; font.family: KTheme.font; font.pixelSize: 11; font.bold: true }
+        }
+    }
+
     // powiadomienia
     Slot {
         panel: "notifications"

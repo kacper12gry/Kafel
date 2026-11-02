@@ -41,7 +41,8 @@ Item {
     property bool interactiveMove: false
     property bool placed: false
 
-    visible: !minimized
+    property int workspace: 0
+    visible: !minimized && workspace === shell.currentWorkspace
     // Okna z własną dekoracją (GTK) rysują wokół siebie cień: powierzchnia jest większa od „geometrii okna”
     // (xdg_surface.set_window_geometry). Rozmiary i położenie liczymy po geometrii – cień wystaje poza ramkę.
     readonly property rect geo: xdgSurface ? xdgSurface.windowGeometry : Qt.rect(0, 0, 0, 0)
