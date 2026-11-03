@@ -130,6 +130,31 @@ Row {
         }
     }
 
+    // udostępnianie ekranu trwa (nagrywanie / transmisja)
+    Rectangle {
+        visible: tray.shell.screenSharing
+        width: visible ? 30 : 0
+        height: tray.height
+        color: "transparent"
+        Rectangle {
+            id: recDot
+            anchors.centerIn: parent; width: 12; height: 12; radius: 6; color: "#ff3b30"
+            SequentialAnimation on opacity {
+                running: tray.shell.screenSharing; loops: Animation.Infinite
+                NumberAnimation { to: 0.35; duration: 700 }
+                NumberAnimation { to: 1; duration: 700 }
+            }
+        }
+        MouseArea { id: recArea; anchors.fill: parent; hoverEnabled: true }
+        Rectangle {
+            visible: recArea.containsMouse
+            y: -height - 6; x: (parent.width - width) / 2
+            width: rt.implicitWidth + 16; height: rt.implicitHeight + 10
+            color: "#f2f2f2"; border.color: "#999"
+            Text { id: rt; anchors.centerIn: parent; text: "Ekran jest udostępniany"; font.family: KTheme.font; font.pixelSize: 12; color: "#222" }
+        }
+    }
+
     // jasność (laptopy)
     Slot {
         panel: "brightness"

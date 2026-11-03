@@ -15,6 +15,7 @@ Window {
     color: "black"
 
     property var xdgShell
+    property var screencast
     property WaylandCompositor compositor
     property WaylandOutput output
 
@@ -590,6 +591,18 @@ Window {
         }
     }
 
+    // --- udostępnianie ekranu: zgoda, odmowy, wskaźnik ---
+    property string consentExe: ""
+    Connections {
+        target: shell.screencast
+        function onConsentRequested(exe) { shell.consentExe = exe || "portal"; consentDialog.open = true }
+        function onCaptureDenied(exe) {
+            shell.toast("Zablokowano przechwytywanie ekranu",
+                        "Program „" + exe + "” próbował nagrać ekran. Zezwól w Ustawieniach → Udostępnianie ekranu.")
+        }
+    }
+    readonly property bool screenSharing: screencast ? screencast.capturing : false
+
     // --- „program nie odpowiada” (xdg-shell ping/pong) ---
     property double pingLast: Date.now()
     function pingWindows() {
@@ -787,6 +800,7 @@ Window {
         else if (kind === "snap" && activeWindow) activeWindow.snapTo(arg)
         else if (kind === "restore" && activeWindow) activeWindow.restore()
         else if (kind === "touch") simTouch(arg)
+        else if (kind === "consent") { consentDialog.open = false; screencast.consent(arg === "allow") }
         else if (kind === "auth") Authenticator.authenticate(arg)      // test PAM: jedna próba hasła
         else if (kind === "do") {      // lock | unlock | screenshot | run | calendar
             if (arg === "lock") lock()
@@ -986,6 +1000,42 @@ Window {
                                    text: modelData.label || ""; font.family: KTheme.font; font.pixelSize: 14; color: "#111" }
                             MouseArea { id: dma; anchors.fill: parent; enabled: !!modelData.label; hoverEnabled: true
                                         onClicked: desktopMenu.run(modelData.id) }
+                        }
+                    }
+                }
+            }
+
+            // zgoda na udostępnianie ekranu
+            Rectangle {
+                id: consentDialog
+                property bool open: false
+                z: 276000
+                visible: open && !shell.locked
+                width: 460; height: ccol.implicitHeight + 36
+                x: (parent.width - width) / 2
+                y: parent.height * 0.28
+                color: Qt.rgba(0.12, 0.12, 0.13, 0.98)
+                border.color: KTheme.accent; border.width: 2
+                Column {
+                    id: ccol
+                    x: 18; y: 16; width: parent.width - 36; spacing: 12
+                    Text { text: "Udostępnianie ekranu"; color: "white"; font.family: KTheme.font; font.pixelSize: 18; font.bold: true }
+                    Text { width: parent.width; wrapMode: Text.Wrap
+                           text: "Program zażądał nagrywania lub udostępniania całego ekranu (np. OBS, przeglądarka, komunikator). Cokolwiek jest widoczne na ekranie – także powiadomienia i hasła – zobaczy odbiorca. Zezwolić?"
+                           color: Qt.rgba(1, 1, 1, 0.8); font.family: KTheme.font; font.pixelSize: 14 }
+                    Row {
+                        spacing: 10
+                        Rectangle {
+                            width: 130; height: 34; color: ya.containsMouse ? Qt.lighter(KTheme.accent, 1.2) : KTheme.accent
+                            Text { anchors.centerIn: parent; text: "Zezwól"; color: "white"; font.family: KTheme.font; font.pixelSize: 14 }
+                            MouseArea { id: ya; anchors.fill: parent; hoverEnabled: true
+                                        onClicked: { consentDialog.open = false; shell.screencast.consent(true) } }
+                        }
+                        Rectangle {
+                            width: 110; height: 34; color: na.containsMouse ? Qt.rgba(1, 1, 1, 0.25) : Qt.rgba(1, 1, 1, 0.14)
+                            Text { anchors.centerIn: parent; text: "Odmów"; color: "white"; font.family: KTheme.font; font.pixelSize: 14 }
+                            MouseArea { id: na; anchors.fill: parent; hoverEnabled: true
+                                        onClicked: { consentDialog.open = false; shell.screencast.consent(false) } }
                         }
                     }
                 }

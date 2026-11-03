@@ -24,6 +24,7 @@ qt_add_executable(kafel
     src/authenticator.h src/authenticator.cpp
     src/gestures.h src/gestures.cpp
     src/outputcontrol.h src/outputcontrol.cpp
+    src/screencast.h src/screencast.cpp
     src/sessionevents.h src/sessionevents.cpp
     src/keyfilter.h src/keyfilter.cpp
     src/iconprovider.h
@@ -135,6 +136,11 @@ endif()
 target_link_libraries(kafel PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::WaylandCompositor Qt6::DBus
                                     PkgConfig::WAYLAND_CLIENT)
 
+# Udostępnianie ekranu: serwer wlr-screencopy w kompozytorze Kafla (korzysta z niego xdg-desktop-portal-wlr dla OBS itp.)
+qt6_generate_wayland_protocol_server_sources(kafel
+    FILES "${CMAKE_CURRENT_SOURCE_DIR}/protocols/wlr-screencopy-unstable-v1.xml")
+target_include_directories(kafel PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
+
 include(GNUInstallDirs)
 set(KAFEL_BIN "${CMAKE_INSTALL_FULL_BINDIR}/kafel")
 set(KAFEL_SESSION_BIN "${CMAKE_INSTALL_FULL_BINDIR}/kafel-session")
@@ -177,6 +183,7 @@ qt_add_qml_module(kafel-settings
         qml/settings/BluetoothPage.qml
         qml/settings/DisplayPage.qml
         qml/settings/GesturesPage.qml
+        qml/settings/ScreenSharePage.qml
         qml/settings/NetworkPage.qml
         qml/settings/AboutPage.qml
 )
@@ -207,4 +214,20 @@ if(WLROOTS_FOUND AND WAYLAND_SERVER_HOST_FOUND AND XKBCOMMON_FOUND)
     message(STATUS "kafel-host: wlroots-0.20 znaleziony – budowanie hosta sesji")
 else()
     message(STATUS "kafel-host: brak wlroots-0.20-devel – sesja użyje cage")
+endif()
+
+
+# --- narzędzie testowe wlr-screencopy (nie jest instalowane) ---
+if(WAYLAND_SCANNER_BIN)
+    set(SC_XML "${CMAKE_CURRENT_SOURCE_DIR}/protocols/wlr-screencopy-unstable-v1.xml")
+    set(SC_GEN "${CMAKE_CURRENT_BINARY_DIR}/sc-proto")
+    file(MAKE_DIRECTORY "${SC_GEN}")
+    add_custom_command(
+        OUTPUT "${SC_GEN}/wlr-screencopy-unstable-v1-client-protocol.h" "${SC_GEN}/wlr-screencopy-unstable-v1-client.c"
+        COMMAND "${WAYLAND_SCANNER_BIN}" client-header "${SC_XML}" "${SC_GEN}/wlr-screencopy-unstable-v1-client-protocol.h"
+        COMMAND "${WAYLAND_SCANNER_BIN}" private-code "${SC_XML}" "${SC_GEN}/wlr-screencopy-unstable-v1-client.c"
+        DEPENDS "${SC_XML}")
+    add_executable(kafel-screencopy-test tools/screencopy-test.c "${SC_GEN}/wlr-screencopy-unstable-v1-client.c")
+    target_include_directories(kafel-screencopy-test PRIVATE "${SC_GEN}")
+    target_link_libraries(kafel-screencopy-test PRIVATE PkgConfig::WAYLAND_CLIENT)
 endif()

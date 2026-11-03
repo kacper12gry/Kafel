@@ -27,11 +27,19 @@ WaylandCompositor {
             compositor: compositor
             output: output
             xdgShell: xdg
+            screencast: screencast
         }
     }
 
     // gniazdo istnieje po utworzeniu kompozytora – dopiero wtedy uruchamiamy programy sesji
     Component.onCompleted: Launcher.startSession()
+
+    // Udostępnianie ekranu (wlr-screencopy) dla xdg-desktop-portal-wlr: OBS, przeglądarki, komunikatory
+    ScreenCast {
+        id: screencast
+        blocked: shell.locked
+        allowAny: SystemConfig.screencastAllowAny
+    }
 
     XdgShell {
         id: xdg

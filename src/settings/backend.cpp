@@ -473,3 +473,16 @@ void SettingsBackend::outputSetMode(const QString &head, int w, int h, double hz
 
 void SettingsBackend::outputConfirm() { if (outputIface()->isValid()) outputIface()->asyncCall(QStringLiteral("Confirm")); }
 void SettingsBackend::outputRevert() { if (outputIface()->isValid()) outputIface()->asyncCall(QStringLiteral("Revert")); }
+
+// ---------- udostępnianie ekranu ----------
+bool SettingsBackend::screencastPortalInstalled() const
+{
+    for (const char *f : { "/usr/share/xdg-desktop-portal/portals/wlr.portal", "/usr/local/share/xdg-desktop-portal/portals/wlr.portal" })
+        if (QFile::exists(QLatin1String(f))) return true;
+    return !QStandardPaths::findExecutable(QStringLiteral("xdg-desktop-portal-wlr"), { QStringLiteral("/usr/libexec"), QStringLiteral("/usr/lib/xdg-desktop-portal") }).isEmpty();
+}
+
+bool SettingsBackend::pipewireRunning() const
+{
+    return QFile::exists(qEnvironmentVariable("XDG_RUNTIME_DIR") + QStringLiteral("/pipewire-0"));
+}

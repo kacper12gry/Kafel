@@ -48,6 +48,10 @@ public:
     Q_INVOKABLE void outputConfirm();
     Q_INVOKABLE void outputRevert();
 
+    // --- udostępnianie ekranu ---
+    Q_INVOKABLE bool screencastPortalInstalled() const;     // xdg-desktop-portal-wlr
+    Q_INVOKABLE bool pipewireRunning() const;
+
     // --- gesty ---
     Q_INVOKABLE bool inputReadable() const;        // czy proces może czytać /dev/input (grupa „input”)
     Q_INVOKABLE bool inInputGroup() const;

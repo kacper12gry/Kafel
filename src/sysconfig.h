@@ -19,6 +19,7 @@ class SystemConfig : public QObject
     Q_PROPERTY(QString layoutToggle READ layoutToggle NOTIFY keyboardChanged)         // alt_shift | ctrl_shift | win_space | caps | none
     Q_PROPERTY(int lockMinutes READ lockMinutes NOTIFY powerChanged)                  // 0 = nigdy
     Q_PROPERTY(bool lockOnSleep READ lockOnSleep NOTIFY powerChanged)
+    Q_PROPERTY(bool screencastAllowAny READ screencastAllowAny NOTIFY screencastChanged)   // pozwól każdemu programowi przechwytywać ekran
     Q_PROPERTY(int workspaces READ workspaces NOTIFY workspacesChanged)           // liczba pulpitów wirtualnych 1..8
     Q_PROPERTY(QVariantMap displayMode READ displayMode NOTIFY displayChanged)     // zapisany tryb wyjścia {head,w,h,hz}
     Q_PROPERTY(bool gesturesTouch READ gesturesTouch NOTIFY gesturesChanged)
@@ -46,6 +47,8 @@ public:
     bool gesturesInvert() const { return m_gInvert; }
     Q_INVOKABLE void setGestures(bool touch, bool touchpad);
     Q_INVOKABLE void setGestureTuning(double sensitivity, bool invertWorkspace);
+    bool screencastAllowAny() const { return m_scAny; }
+    Q_INVOKABLE void setScreencastAllowAny(bool on);
     int workspaces() const { return m_workspaces; }
     Q_INVOKABLE void setWorkspaces(int n);
     QVariantMap displayMode() const { return m_mode; }
@@ -78,6 +81,7 @@ signals:
     void displayChanged();
     void gesturesChanged();
     void workspacesChanged();
+    void screencastChanged();
 
 private:
     void load();
@@ -90,6 +94,7 @@ private:
     QString m_scheme = QStringLiteral("light");
     bool m_haveAppearance = false;
     int m_workspaces = 4;
+    bool m_scAny = false;
     double m_scale = 1.0;
     QVariantMap m_mode;
     bool m_gTouch = true, m_gTouchpad = true;

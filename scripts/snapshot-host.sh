@@ -25,4 +25,4 @@ trap cleanup EXIT
     QT_QPA_PLATFORM=wayland $HOSTBIN -d -- ./build-host/kafel > "$RUN/kafel.log" 2>&1 &
     sleep $((DELAY + 2))
 )
-grep -E "zrzut|qrc:|TypeError|ReferenceError" "$RUN/kafel.log" | grep -v "^$"
+grep -E "zrzut|qrc:|TypeError|ReferenceError|screencast" "$RUN/kafel.log" | grep -v "^$"

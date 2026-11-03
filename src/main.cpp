@@ -36,6 +36,7 @@ Q_IMPORT_PLUGIN(KafelDmabufPlugin)
 #include "sessionevents.h"
 #include "gestures.h"
 #include "outputcontrol.h"
+#include "screencast.h"
 
 // SIGTERM/SIGHUP -> zapis do gniazda, obsługa w pętli zdarzeń (endSession w main).
 static int signalPipe[2];
@@ -176,6 +177,7 @@ int main(int argc, char *argv[])
         }
     }).detach();
 
+    qmlRegisterType<ScreenCast>("Kafel.Core", 1, 0, "ScreenCast");
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Apps", &apps);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Launcher", &launcher);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "StartLayout", &layout);
