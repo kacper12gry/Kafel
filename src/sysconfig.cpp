@@ -556,7 +556,8 @@ void SystemConfig::applyQtEnvironment(QProcessEnvironment &env)
             style = QJsonDocument::fromJson(f.readAll()).object().value(QStringLiteral("appearance")).toObject().value(QStringLiteral("qtStyle")).toString();
     }
     // lokalny katalog dokładamy do QT_PLUGIN_PATH tylko, gdy styl nie jest zainstalowany w systemie
-    const QString plugins = kafelStyleInstalled() ? QString() : kafelQtPluginDir();
+    // lokalny katalog (obok uruchomionych programów Kafla, np. build-host/) ma pierwszeństwo przed zainstalowaną wtyczką
+    const QString plugins = kafelQtPluginDir();
     const bool available = kafelStyleAvailable();
     if (style.isEmpty()) style = available ? QStringLiteral("kafel") : QStringLiteral("kde");
     if (style == QLatin1String("kafel") && !available) style = QStringLiteral("kde");   // wtyczki nie ma – zapas

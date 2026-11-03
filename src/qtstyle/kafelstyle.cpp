@@ -10,6 +10,8 @@
 #include <QStandardPaths>
 #include <QStyleFactory>
 #include <QStyleOption>
+#include <QPointer>
+#include <QTimer>
 
 namespace {
 QJsonObject readJson(const QString &name)
@@ -133,10 +135,18 @@ void KafelStyle::polish(QApplication *app)
         QFont f = app->font();
         if (!QFontInfo(f).fixedPitch()) {
             f.setFamily(QStringLiteral("Noto Sans"));
-            f.setPointSizeF(qMax(f.pointSizeF(), 10.5));
+            f.setPointSizeF(qMax(f.pointSizeF(), 10.0));
             app->setFont(f);
         }
     }
+    if (qEnvironmentVariableIntValue("KAFEL_STYLE_DEBUG") == 1)
+        QTimer::singleShot(4000, app, [] {
+            for (QWidget *w : QApplication::allWidgets())
+                if (w->isVisible() && w->width() > 200 && w->height() > 150)
+                    qInfo("kafel-style: widget %s obj=%s %dx%d base=%s window=%s bgrole=%d autofill=%d", w->metaObject()->className(),
+                          qPrintable(w->objectName()), w->width(), w->height(), qPrintable(w->palette().color(QPalette::Base).name()),
+                          qPrintable(w->palette().color(QPalette::Window).name()), int(w->backgroundRole()), int(w->autoFillBackground()));
+        });
     app->installEventFilter(this);     // programy (KDE) potrafią podmienić paletę po starcie
 }
 
@@ -146,6 +156,11 @@ bool KafelStyle::eventFilter(QObject *obj, QEvent *event)
         if (event->type() == QEvent::ApplicationPaletteChange && obj == qApp) c = fromPalette(qApp->palette());
         return QProxyStyle::eventFilter(obj, event);
     }
+    if ((event->type() == QEvent::PaletteChange || event->type() == QEvent::ApplicationPaletteChange) && obj->isWidgetType())
+        QMetaObject::invokeMethod(this, [this, w = QPointer<QWidget>(static_cast<QWidget *>(obj))] { fixWidgetPalette(w); }, Qt::QueuedConnection);
+    if (event->type() == QEvent::ApplicationPaletteChange && obj == qApp && qEnvironmentVariableIntValue("KAFEL_STYLE_DEBUG") == 1)
+        qInfo("kafel-style: zmiana palety aplikacji, Base=%s Window=%s fixing=%d", qPrintable(qApp->palette().color(QPalette::Base).name()),
+              qPrintable(qApp->palette().color(QPalette::Window).name()), int(m_fixingPalette));
     if (event->type() == QEvent::ApplicationPaletteChange && obj == qApp && !m_fixingPalette) {
         const QPalette want = standardPalette();
         if (qApp->palette() != want) {
@@ -157,11 +172,27 @@ bool KafelStyle::eventFilter(QObject *obj, QEvent *event)
     return QProxyStyle::eventFilter(obj, event);
 }
 
+void KafelStyle::fixWidgetPalette(QWidget *w)
+{
+    if (m_follow || m_fixingPalette || !w) return;
+    const QColor base = w->palette().color(QPalette::Base);
+    // paleta jasna w motywie ciemnym (i odwrotnie) = narzucona przez program (KDE podmienia paletę po starcie)
+    if ((base.lightness() < 128) != c.dark && w->testAttribute(Qt::WA_SetPalette)) {
+        m_fixingPalette = true;
+        w->setPalette(standardPalette());
+        m_fixingPalette = false;
+    }
+}
+
 void KafelStyle::polish(QWidget *w)
 {
     QProxyStyle::polish(w);
+    if (qEnvironmentVariableIntValue("KAFEL_STYLE_DEBUG") == 1 && w->palette().color(QPalette::Base).lightness() > 200)
+        qInfo("kafel-style: jasny Base w %s (okno=%d) base=%s window=%s", w->metaObject()->className(), int(w->isWindow()),
+              qPrintable(w->palette().color(QPalette::Base).name()), qPrintable(w->palette().color(QPalette::Window).name()));
     // Programy (np. KDE) potrafią narzucić własną paletę aplikacji – dla spójnego wyglądu okna najwyższego
     // poziomu zawsze dostają paletę Kafla (jasną/ciemną z ustawień); widżety dziedziczą ją po oknie.
+    fixWidgetPalette(w);
     if (!m_follow && w->isWindow() && !w->property("_kafel_palette").toBool()) {
         w->setProperty("_kafel_palette", true);
         w->setPalette(standardPalette());
@@ -178,29 +209,25 @@ int KafelStyle::pixelMetric(PixelMetric pm, const QStyleOption *opt, const QWidg
     case PM_SliderThickness: return 24;
     case PM_SliderLength: return 12;
     case PM_ProgressBarChunkWidth: return 8;
-    case PM_ButtonMargin: return 10;
+    case PM_ButtonMargin: return 8;
     case PM_MenuPanelWidth: return 1;
     case PM_MenuHMargin: return 2;
     case PM_MenuVMargin: return 4;
-    case PM_TabBarTabHSpace: return 32;
-    case PM_TabBarTabVSpace: return 20;
+    case PM_TabBarTabHSpace: return 24;
+    case PM_TabBarTabVSpace: return 12;
     case PM_TabBarBaseHeight: return 0;
     case PM_TabBarBaseOverlap: return 0;
     case PM_TabBarTabShiftVertical: case PM_TabBarTabShiftHorizontal: return 0;
     // układ: większe marginesy i odstępy, żeby okna nie były „ściśnięte”
-    case PM_LayoutLeftMargin: case PM_LayoutRightMargin: case PM_LayoutTopMargin: case PM_LayoutBottomMargin: return 16;
-    case PM_LayoutHorizontalSpacing: case PM_LayoutVerticalSpacing: return 12;
-    case PM_ToolBarItemSpacing: return 6;
-    case PM_ToolBarItemMargin: return 4;
+    case PM_ToolBarItemSpacing: return 2;
+    case PM_ToolBarItemMargin: return 2;
     case PM_ToolBarFrameWidth: return 0;
     case PM_ToolBarHandleExtent: return 0;
-    case PM_ToolBarIconSize: return 22;
-    case PM_SmallIconSize: return 18;
-    case PM_IndicatorWidth: case PM_IndicatorHeight: case PM_ExclusiveIndicatorWidth: case PM_ExclusiveIndicatorHeight: return 20;
-    case PM_CheckBoxLabelSpacing: case PM_RadioButtonLabelSpacing: return 10;
-    case PM_HeaderMargin: return 10;
+    case PM_IndicatorWidth: case PM_IndicatorHeight: case PM_ExclusiveIndicatorWidth: case PM_ExclusiveIndicatorHeight: return 18;
+    case PM_CheckBoxLabelSpacing: case PM_RadioButtonLabelSpacing: return 8;
+    case PM_HeaderMargin: return 6;
     case PM_SplitterWidth: return 6;
-    case PM_DockWidgetTitleMargin: return 8;
+    case PM_DockWidgetTitleMargin: return 4;
     case PM_DockWidgetFrameWidth: return 1;
     case PM_FocusFrameHMargin: case PM_FocusFrameVMargin: return 0;
     default: return QProxyStyle::pixelMetric(pm, opt, w);
@@ -213,41 +240,37 @@ QSize KafelStyle::sizeFromContents(ContentsType ct, const QStyleOption *opt, con
     switch (ct) {
     case CT_PushButton: {
         const auto *btn = qstyleoption_cast<const QStyleOptionButton *>(opt);
-        const bool hasText = btn && !btn->text.isEmpty();
-        sz.setHeight(qMax(34, sz.height() + 8));
-        if (hasText) sz.setWidth(qMax(96, sz.width() + 14));
+        sz.setHeight(qMax(30, sz.height() + 4));
+        if (btn && !btn->text.isEmpty()) sz.setWidth(qMax(80, sz.width() + 6));
         break;
     }
     case CT_LineEdit: case CT_ComboBox: case CT_SpinBox:
-        sz.setHeight(qMax(34, sz.height() + 6));
+        sz.setHeight(qMax(30, sz.height() + 2));
         break;
     case CT_ToolButton:
-        sz += QSize(10, 10);
+        sz += QSize(4, 4);
         break;
     case CT_TabBarTab:
-        sz.setHeight(qMax(42, sz.height()));
+        sz.setHeight(qMax(34, sz.height()));
         break;
     case CT_MenuItem: {
         const auto *mi = qstyleoption_cast<const QStyleOptionMenuItem *>(opt);
         if (mi && mi->menuItemType == QStyleOptionMenuItem::Separator) { sz.setHeight(9); break; }
-        sz.setHeight(qMax(34, sz.height() + 8));
-        sz.setWidth(sz.width() + 24);
+        sz.setHeight(qMax(30, sz.height() + 4));
+        sz.setWidth(sz.width() + 16);
         break;
     }
     case CT_MenuBarItem:
-        sz += QSize(14, 10);
+        sz += QSize(8, 4);
         break;
     case CT_ItemViewItem:
-        sz.setHeight(qMax(32, sz.height() + 8));
+        sz.setHeight(qMax(26, sz.height() + 2));
         break;
     case CT_HeaderSection:
-        sz.setHeight(qMax(38, sz.height() + 8));
+        sz.setHeight(qMax(30, sz.height() + 4));
         break;
     case CT_CheckBox: case CT_RadioButton:
-        sz.setHeight(qMax(30, sz.height()));
-        break;
-    case CT_ProgressBar:
-        sz.setHeight(qMax(26, sz.height()));
+        sz.setHeight(qMax(24, sz.height()));
         break;
     default: break;
     }
@@ -267,6 +290,10 @@ int KafelStyle::styleHint(StyleHint sh, const QStyleOption *opt, const QWidget *
 // ---------- prymitywy ----------
 void KafelStyle::drawPrimitive(PrimitiveElement pe, const QStyleOption *opt, QPainter *p, const QWidget *w) const
 {
+    static const bool dbg = qEnvironmentVariableIntValue("KAFEL_STYLE_DEBUG") == 1;
+    if (dbg && opt->rect.width() > 300 && opt->rect.height() > 200)
+        qInfo("kafel-style: PE %d widget=%s rect=%dx%d base=%s", int(pe), w ? w->metaObject()->className() : "-", opt->rect.width(), opt->rect.height(),
+              qPrintable(opt->palette.color(QPalette::Base).name()));
     const bool enabled = opt->state & State_Enabled;
     const bool hover = enabled && (opt->state & State_MouseOver);
     const bool down = enabled && (opt->state & State_Sunken);
