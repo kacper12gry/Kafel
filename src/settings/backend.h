@@ -48,6 +48,13 @@ public:
     Q_INVOKABLE void outputConfirm();
     Q_INVOKABLE void outputRevert();
 
+    // --- motywy aplikacji (Qt, GTK) ---
+    Q_INVOKABLE QVariantList qtStyles() const;                 // [{id, label, desc}]
+    Q_INVOKABLE QString effectiveQtStyle() const;              // z uwzględnieniem „automatycznie”
+    Q_INVOKABLE QVariantList gtkThemes() const;                // [{id, label, desc}]
+    Q_INVOKABLE QString effectiveGtkTheme() const;
+    Q_INVOKABLE void applyGtkTheme(const QString &id);         // zapis + zastosowanie (gsettings, settings.ini, gtk-4.0/gtk.css)
+
     // --- udostępnianie ekranu ---
     Q_INVOKABLE bool screencastPortalInstalled() const;     // xdg-desktop-portal-wlr
     Q_INVOKABLE bool pipewireRunning() const;

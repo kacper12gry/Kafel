@@ -94,8 +94,10 @@ Window {
         var s = Object.assign({}, settings)
         s[key] = value
         settings = s
-        if (key === "accent")
+        if (key === "accent") {
             KTheme.accent = value
+            SystemConfig.refreshGtkTheme()        // motyw GTK „Kafel” ma kolor akcentu
+        }
         saveState()
     }
     function setGroups(g) {

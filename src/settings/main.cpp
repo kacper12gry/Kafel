@@ -18,7 +18,8 @@ int main(int argc, char *argv[])
     QGuiApplication::setApplicationName(QStringLiteral("kafel-settings"));
     QGuiApplication::setDesktopFileName(QStringLiteral("kafel-settings"));
     QGuiApplication::setApplicationDisplayName(QStringLiteral("Ustawienia"));
-    QQuickStyle::setStyle(QStringLiteral("Basic"));   // własny wygląd, niezależny od stylu KDE
+    QQuickStyle::setStyle(QStringLiteral("Basic"));
+    if (const QString pd = SystemConfig::kafelQtPluginDir(); !pd.isEmpty()) QCoreApplication::addLibraryPath(pd);   // własny wygląd, niezależny od stylu KDE
     if (QIcon::themeName().isEmpty() || QIcon::themeName() == QLatin1String("hicolor"))
         QIcon::setThemeName(QStringLiteral("breeze"));
 
@@ -26,10 +27,16 @@ int main(int argc, char *argv[])
     parser.addHelpOption();
     QCommandLineOption page(QStringLiteral("page"), QStringLiteral("Strona do otwarcia (keyboard, appearance, language, sound, network, about)"), QStringLiteral("nazwa"));
     parser.addOption(page);
+    QCommandLineOption setGtk(QStringLiteral("set-gtk-theme"), QStringLiteral("Ustaw motyw GTK i zakończ"), QStringLiteral("nazwa"));
+    parser.addOption(setGtk);
     QCommandLineOption setScheme(QStringLiteral("set-scheme"), QStringLiteral("Ustaw motyw (light lub dark) i zakończ"), QStringLiteral("motyw"));
     parser.addOption(setScheme);
     parser.process(app);
 
+    if (parser.isSet(setGtk)) {
+        SettingsBackend(QString()).applyGtkTheme(parser.value(setGtk));
+        return 0;
+    }
     if (parser.isSet(setScheme)) {      // tryb bez okna – do skryptów i testów
         const QString scheme = parser.value(setScheme);
         if (scheme != QLatin1String("light") && scheme != QLatin1String("dark")) {

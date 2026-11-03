@@ -47,6 +47,7 @@ public:
     QString qtStyle() const { return m_qtStyle; }
     QString gtkTheme() const { return m_gtkTheme; }
     Q_INVOKABLE void setQtStyle(const QString &style);
+    Q_INVOKABLE void refreshGtkTheme();      // po zmianie akcentu: przegeneruj motyw GTK „Kafel”, gdy jest używany
     Q_INVOKABLE void setGtkTheme(const QString &theme);
     bool gesturesTouch() const { return m_gTouch; }
     bool gesturesTouchpad() const { return m_gTouchpad; }

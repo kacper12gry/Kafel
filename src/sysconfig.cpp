@@ -238,6 +238,11 @@ void SystemConfig::setPower(int lockMinutes, bool lockOnSleep)
     emit powerChanged();
 }
 
+void SystemConfig::refreshGtkTheme()
+{
+    if (m_gtkTheme.isEmpty() || m_gtkTheme == QLatin1String("Kafel")) applyGtkTheme(m_gtkTheme, m_scheme);
+}
+
 void SystemConfig::setQtStyle(const QString &style)
 {
     m_qtStyle = style;
@@ -358,36 +363,90 @@ QString gtkOverrides(bool dark, const QString &accent, bool gtk4)
     def("sidebar_bg_color", p.panel); def("sidebar_fg_color", p.text); def("sidebar_backdrop_color", p.bg);
     def("secondary_sidebar_bg_color", p.bg); def("secondary_sidebar_fg_color", p.text);
 
+    // Wbudowany Adwaita (GTK 3) używa gotowych kolorów, nie nazw – dlatego jawne reguły; prefiks „window” podnosi
+    // specyficzność ponad regułami Adwaity.
     css += QStringLiteral(R"CSS(
-/* Wygląd Kafla: płasko i kwadratowo */
-* { border-radius: 0; }
-radio, radio:checked, radio:indeterminate { border-radius: 9999px; }
-spinner, levelbar block { border-radius: 0; }
-window.csd, window.csd decoration, window.csd.popup decoration { border-radius: 0; }
-button, button.flat:hover, button.text-button {
-  box-shadow: none; background-image: none; }
-button:not(.flat):not(.titlebutton):not(.image-button) { background-color: @theme_base_color; border: 1px solid @borders; }
-button:hover:not(:disabled) { background-color: %HOVER%; }
-button:checked, button:active, button.suggested-action, button.default, button.suggested-action:hover {
-  background-image: none; background-color: %ACCENT%; color: #ffffff; border-color: %ACCENT%; }
-button:disabled { background-color: @theme_bg_color; color: %SUB%; }
-entry, spinbutton, textview text, .view {
-  box-shadow: none; background-image: none; }
-entry, spinbutton { border: 1px solid @borders; background-color: @theme_base_color; }
-entry:focus, spinbutton:focus-within { border-color: %ACCENT%; box-shadow: inset 0 0 0 1px %ACCENT%; }
-headerbar, .titlebar, headerbar.default-decoration {
-  box-shadow: none; background-image: none; background-color: @theme_base_color; border-bottom: 1px solid @borders; }
-switch { border-radius: 0; box-shadow: none; background-image: none; }
-switch slider { border-radius: 0; box-shadow: none; }
-switch:checked { background-color: %ACCENT%; border-color: %ACCENT%; }
-scale highlight, progressbar progress, levelbar block.filled { background-color: %ACCENT%; background-image: none; }
-scale slider { border-radius: 0; box-shadow: none; }
-scrollbar slider { border-radius: 0; }
-tab:checked, notebook tab:checked { box-shadow: inset 0 -3px %ACCENT%; }
-menuitem:hover, row:selected, .view:selected, list row:selected, selection { background-color: %ACCENT%; color: #ffffff; }
-popover, menu, .menu { border-radius: 0; box-shadow: 0 2px 6px rgba(0,0,0,0.35); }
+/* Wygląd Kafla: płasko, kwadratowo, akcent z ustawień */
+window.background, window.background.csd { background-color: %BG%; color: %TEXT%; }
+window.csd, window.csd decoration, window decoration, window.csd.popup decoration { border-radius: 0; }
+window label { text-shadow: none; }
+
+window button { background-image: none; background-color: %PANEL%; color: %TEXT%; border: 1px solid %LINE%;
+                border-radius: 0; box-shadow: none; text-shadow: none; -gtk-icon-shadow: none; }
+window button:hover { background-color: %HOVER%; }
+window button:active, window button:checked { background-color: %ACCENT%; color: #ffffff; border-color: %ACCENT%; }
+window button:disabled { background-color: %BG%; color: %SUB%; }
+window button.flat { background-color: transparent; border-color: transparent; }
+window button.flat:hover { background-color: %HOVER%; }
+window button.flat:active, window button.flat:checked { background-color: %ACCENT%; color: #ffffff; }
+window button.suggested-action, window button.default { background-color: %ACCENT%; color: #ffffff; border-color: %ACCENT%; }
+window button.suggested-action:hover { background-color: %ACCENT_HI%; }
+window button.destructive-action { background-color: #c0392b; color: #ffffff; border-color: #c0392b; }
+window button.titlebutton { background-color: transparent; border-color: transparent; }
+window button.titlebutton:hover { background-color: %HOVER%; }
+window .linked > button, window .linked > entry { border-radius: 0; }
+
+window entry, window spinbutton { background-image: none; background-color: %PANEL%; color: %TEXT%; border: 1px solid %LINE%;
+                                  border-radius: 0; box-shadow: none; }
+window entry:focus, window entry:focus-within, window spinbutton:focus, window spinbutton:focus-within {
+  border-color: %ACCENT%; box-shadow: inset 0 0 0 1px %ACCENT%; }
+window spinbutton button { border-radius: 0; background-color: %PANEL%; border-color: %LINE%; }
+window selection, window entry selection, window textview text selection, window label selection {
+  background-color: %ACCENT%; color: #ffffff; }
+
+window check, window radio { background-image: none; background-color: %PANEL%; color: #ffffff; border: 2px solid %SUB%;
+                             border-radius: 0; box-shadow: none; -gtk-icon-shadow: none; }
+window radio { border-radius: 9999px; }
+window check:hover, window radio:hover { border-color: %TEXT%; }
+window check:checked, window check:indeterminate, window radio:checked, window radio:indeterminate {
+  background-color: %ACCENT%; border-color: %ACCENT%; color: #ffffff; }
+window check:disabled, window radio:disabled { border-color: %LINE%; }
+
+window switch { background-image: none; background-color: %LINE%; border: 1px solid %LINE%; border-radius: 0; box-shadow: none; color: %TEXT%; }
+window switch:checked { background-color: %ACCENT%; border-color: %ACCENT%; }
+window switch slider { background-image: none; background-color: %TEXT%; border: none; border-radius: 0; box-shadow: none; }
+window switch:checked slider { background-color: #ffffff; }
+
+window scale trough, window progressbar trough, window levelbar trough {
+  background-image: none; background-color: %LINE%; border: none; border-radius: 0; box-shadow: none; }
+window scale highlight, window progressbar progress, window levelbar block.filled, window levelbar block.low, window levelbar block.high, window levelbar block.full {
+  background-image: none; background-color: %ACCENT%; border: none; border-radius: 0; box-shadow: none; }
+window levelbar block.empty { background-color: %LINE%; border-radius: 0; }
+window scale slider { background-image: none; background-color: %TEXT%; border: none; border-radius: 0; box-shadow: none; }
+window scale.horizontal slider { min-width: 10px; min-height: 22px; margin: -11px -5px; }
+window scale.vertical slider { min-width: 22px; min-height: 10px; margin: -5px -11px; }
+window scale slider:hover, window scale slider:active { background-color: %ACCENT%; }
+
+window notebook > header { background-color: %BG%; border-color: %LINE%; }
+window notebook > header > tabs > tab { background-image: none; background-color: %BG%; color: %SUB%; border-radius: 0; border-color: transparent; box-shadow: none; }
+window notebook > header > tabs > tab:hover { background-color: %HOVER%; }
+window notebook > header > tabs > tab:checked { background-color: %PANEL%; color: %TEXT%; box-shadow: inset 0 -3px %ACCENT%; }
+
+window headerbar, window .titlebar { background-image: none; background-color: %PANEL%; color: %TEXT%; border-color: %LINE%;
+                                     border-radius: 0; box-shadow: none; }
+window headerbar:backdrop, window .titlebar:backdrop { background-color: %BG%; }
+
+window treeview.view, window list, window .view, window iconview, window textview text { background-color: %PANEL%; color: %TEXT%; }
+window treeview.view:selected, window treeview.view:selected:focus, window row:selected, window .view:selected, window list row:selected,
+window iconview:selected { background-color: %ACCENT%; color: #ffffff; }
+window row:hover:not(:selected) { background-color: %HOVER%; }
+
+window menu, window .menu, window popover.background, window popover > contents { background-color: %PANEL%; color: %TEXT%;
+  border: 1px solid %LINE%; border-radius: 0; box-shadow: 0 2px 6px rgba(0,0,0,0.35); }
+window menuitem:hover, window modelbutton:hover { background-color: %ACCENT%; color: #ffffff; }
+window tooltip.background { background-color: %PANEL%; color: %TEXT%; border: 1px solid %LINE%; border-radius: 0; }
+
+window scrollbar slider { background-color: %SUB%; border-radius: 0; min-width: 6px; min-height: 6px; }
+window scrollbar slider:hover { background-color: %TEXT%; }
+window scrollbar trough { background-color: transparent; border: none; }
+window frame > border, window frame { border-color: %LINE%; border-radius: 0; }
 )CSS");
-    css.replace(QStringLiteral("%ACCENT%"), accent).replace(QStringLiteral("%HOVER%"), p.hover).replace(QStringLiteral("%SUB%"), p.sub);
+    // wyższa specyficzność niż reguły Adwaity (stany :hover, :backdrop mają dodatkowe pseudo-klasy)
+    css.replace(QStringLiteral("window "), QStringLiteral("window.background "));
+    QColor hi = acc.lighter(115);
+    css.replace(QStringLiteral("%ACCENT_HI%"), hi.name()).replace(QStringLiteral("%ACCENT%"), accent)
+       .replace(QStringLiteral("%HOVER%"), p.hover).replace(QStringLiteral("%SUB%"), p.sub).replace(QStringLiteral("%BG%"), p.bg)
+       .replace(QStringLiteral("%PANEL%"), p.panel).replace(QStringLiteral("%TEXT%"), p.text).replace(QStringLiteral("%LINE%"), p.line);
     Q_UNUSED(gtk4)
     return css;
 }
@@ -486,6 +545,12 @@ void SystemConfig::applyQtEnvironment(QProcessEnvironment &env)
         return;
     }
     env.remove(QStringLiteral("QT_QPA_PLATFORMTHEME"));       // paletę daje sam styl (jasna/ciemna z ustawień Kafla)
+    // natywne okna plików przez portal (xdg-desktop-portal: kde/gtk), jeśli Qt ma ten motyw platformy
+    for (const char *d : { "/usr/lib64/qt6/plugins", "/usr/lib/x86_64-linux-gnu/qt6/plugins", "/usr/lib/qt6/plugins" })
+        if (QFileInfo::exists(QLatin1String(d) + QStringLiteral("/platformthemes/libqxdgdesktopportal.so"))) {
+            env.insert(QStringLiteral("QT_QPA_PLATFORMTHEME"), QStringLiteral("xdgdesktopportal"));
+            break;
+        }
     env.insert(QStringLiteral("QT_STYLE_OVERRIDE"), style);
     if (style == QLatin1String("kafel")) {
         const QString cur = env.value(QStringLiteral("QT_PLUGIN_PATH"));

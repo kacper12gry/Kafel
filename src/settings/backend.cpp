@@ -7,7 +7,9 @@
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 #include <QDBusReply>
+#include <QCoreApplication>
 #include <QDir>
+#include <QStyleFactory>
 #include <algorithm>
 #include <QSet>
 #include <QDirIterator>
@@ -485,4 +487,68 @@ bool SettingsBackend::screencastPortalInstalled() const
 bool SettingsBackend::pipewireRunning() const
 {
     return QFile::exists(qEnvironmentVariable("XDG_RUNTIME_DIR") + QStringLiteral("/pipewire-0"));
+}
+
+// ---------- motywy aplikacji ----------
+QString SettingsBackend::effectiveQtStyle() const
+{
+    SystemConfig cfg;
+    const QString s = cfg.qtStyle();
+    if (s.isEmpty()) return SystemConfig::kafelQtPluginDir().isEmpty() ? QStringLiteral("kde") : QStringLiteral("kafel");
+    return s;
+}
+
+QVariantList SettingsBackend::qtStyles() const
+{
+    QVariantList out;
+    if (!SystemConfig::kafelQtPluginDir().isEmpty())
+        out << QVariantMap{ { "id", "kafel" }, { "label", "Kafel" },
+                            { "desc", "Płaski, kwadratowy, z akcentem Kafla i jasnym/ciemnym motywem z ustawień – jak aplikacja Ustawienia. Zalecany." } };
+    for (const char *f : { "/usr/lib64/qt6/plugins/platformthemes/KDEPlasmaPlatformTheme6.so", "/usr/lib/x86_64-linux-gnu/qt6/plugins/platformthemes/KDEPlasmaPlatformTheme6.so" })
+        if (QFile::exists(QLatin1String(f))) {
+            out << QVariantMap{ { "id", "kde" }, { "label", "KDE (Breeze, kolory z kdeglobals)" },
+                                { "desc", "Wygląd Plasmy: styl i kolory jak w KDE (zmieniaj kolory w Wygląd lub w ustawieniach KDE)." } };
+            break;
+        }
+    QCoreApplication::addLibraryPath(SystemConfig::kafelQtPluginDir());
+    for (const QString &k : QStyleFactory::keys()) {
+        if (k.compare(QLatin1String("kafel"), Qt::CaseInsensitive) == 0) continue;
+        out << QVariantMap{ { "id", k }, { "label", k },
+                            { "desc", k.compare(QLatin1String("Fusion"), Qt::CaseInsensitive) == 0 ? QStringLiteral("Standardowy styl Qt z domyślnymi, jasnymi kolorami.")
+                                       : k.compare(QLatin1String("Windows"), Qt::CaseInsensitive) == 0 ? QStringLiteral("Klasyczny, płaski styl Windows.")
+                                       : QStringLiteral("Styl Qt zainstalowany w systemie.") } };
+    }
+    return out;
+}
+
+QString SettingsBackend::effectiveGtkTheme() const
+{
+    SystemConfig cfg;
+    return cfg.gtkTheme().isEmpty() ? QStringLiteral("Kafel") : cfg.gtkTheme();
+}
+
+QVariantList SettingsBackend::gtkThemes() const
+{
+    QVariantList out;
+    out << QVariantMap{ { "id", "Kafel" }, { "label", "Kafel" },
+                        { "desc", "Płaski, kwadratowy motyw z akcentem Kafla (jasny/ciemny wg ustawień). Dotyczy GTK 3 oraz – przez nakładkę – programów libadwaita (GTK 4). Zalecany." } };
+    QStringList seen { QStringLiteral("Kafel") };
+    const QStringList roots { QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/themes"),
+                              QDir::homePath() + QStringLiteral("/.themes"), QStringLiteral("/usr/local/share/themes"), QStringLiteral("/usr/share/themes") };
+    for (const QString &root : roots)
+        for (const QString &name : QDir(root).entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name)) {
+            if (seen.contains(name)) continue;
+            const QDir d(root + QLatin1Char('/') + name);
+            if (!d.exists(QStringLiteral("gtk-3.0")) && !d.exists(QStringLiteral("gtk-4.0"))) continue;
+            seen << name;
+            out << QVariantMap{ { "id", name }, { "label", name }, { "desc", QStringLiteral("Motyw zainstalowany w systemie.") } };
+        }
+    return out;
+}
+
+void SettingsBackend::applyGtkTheme(const QString &id)
+{
+    SystemConfig cfg;
+    cfg.setGtkTheme(id);
+    SystemConfig::applyGtkTheme(id, cfg.scheme());
 }

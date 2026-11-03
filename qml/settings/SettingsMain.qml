@@ -15,6 +15,7 @@ Window {
         { id: "keyboard",   label: "Klawiatura",       glyph: "⌨", comp: "KeyboardPage.qml" },
         { id: "appearance", label: "Wygląd",           glyph: "◐", comp: "AppearancePage.qml" },
         { id: "language",   label: "Język i region",   glyph: "A", comp: "LanguagePage.qml" },
+        { id: "themes",     label: "Motywy aplikacji", glyph: "◧", comp: "ThemesPage.qml" },
         { id: "display",    label: "Wyświetlacz",      glyph: "▭", comp: "DisplayPage.qml" },
         { id: "gestures",   label: "Gesty",            glyph: "✋", comp: "GesturesPage.qml" },
         { id: "screenshare", label: "Udostępnianie ekranu", glyph: "●", comp: "ScreenSharePage.qml" },

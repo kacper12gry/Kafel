@@ -31,6 +31,7 @@ if ldconfig -p 2>/dev/null | grep -q "libpam.so.0" && ls /etc/pam.d/kscreensaver
 if [ -x build-host/kafel-host ]; then ok "gesty gładzika: przez kafel-host (grupa input niepotrzebna)"; elif id -nG | tr ' ' '\n' | grep -qx input; then ok "grupa input (gesty gładzika przez libinput)"; else warn "gesty gładzika wymagają kafel-host albo grupy input; patrz Ustawienia → Gesty"; fi
 [ -f protocols/wlr-output-management-unstable-v1.xml ] && ok "protokół zarządzania wyjściami (zmiana rozdzielczości)" || warn "brak protocols/wlr-output-management-unstable-v1.xml – bez zmiany rozdzielczości"
 if [ -e /usr/share/xdg-desktop-portal/portals/wlr.portal ] || [ -x /usr/libexec/xdg-desktop-portal-wlr ]; then ok "xdg-desktop-portal-wlr (udostępnianie ekranu: OBS, Meet…)"; else warn "brak xdg-desktop-portal-wlr – bez udostępniania ekranu w OBS/przeglądarkach (sudo dnf install xdg-desktop-portal-wlr)"; fi
+[ -f build-host/qt-plugins/styles/libkafel.so ] && ok "styl Qt „Kafel” zbudowany (motywy aplikacji)" || warn "brak stylu Qt „Kafel” (build-host/qt-plugins/styles/libkafel.so) – programy Qt użyją motywu KDE"
 have pactl && ok "pactl (urządzenia dźwięku w Ustawieniach)" || warn "brak pactl – strona Dźwięk będzie pusta"
 have localectl && ok "localectl (język systemu)" || warn "brak localectl – bez zmiany języka"
 have gsettings && ok "gsettings (motyw GTK)" || warn "brak gsettings – motyw ciemny nie obejmie GTK (sudo dnf install glib2)"

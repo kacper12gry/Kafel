@@ -184,11 +184,16 @@ qt_add_qml_module(kafel-settings
         qml/settings/DisplayPage.qml
         qml/settings/GesturesPage.qml
         qml/settings/ScreenSharePage.qml
+        qml/settings/ThemesPage.qml
         qml/settings/NetworkPage.qml
         qml/settings/AboutPage.qml
 )
 target_compile_definitions(kafel-settings PRIVATE KAFEL_VERSION="${PROJECT_VERSION}")
 target_link_libraries(kafel-settings PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::DBus)
+find_package(Qt6 QUIET OPTIONAL_COMPONENTS Widgets)
+if(TARGET Qt6::Widgets)
+    target_link_libraries(kafel-settings PRIVATE Qt6::Widgets)    # QStyleFactory – lista stylów Qt
+endif()
 install(TARGETS kafel-settings RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 configure_file(data/kafel-settings.desktop.in kafel-settings.desktop @ONLY)
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/kafel-settings.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
