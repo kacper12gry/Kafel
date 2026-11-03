@@ -92,8 +92,11 @@ int main(int argc, char *argv[])
     QGuiApplication::setApplicationVersion(QStringLiteral(KAFEL_VERSION));
     QGuiApplication::setFont(QFont(QStringLiteral("Noto Sans"), 10));
 
-    if (QIcon::themeName().isEmpty() || QIcon::themeName() == QLatin1String("hicolor"))
-        QIcon::setThemeName(QStringLiteral("breeze"));
+    {
+        const QString cfgIcons = SystemConfig().iconTheme();
+        const QString ic = SystemConfig::resolveIconTheme(cfgIcons.isEmpty() && !QIcon::themeName().isEmpty() && QIcon::themeName() != QLatin1String("hicolor") ? QIcon::themeName() : cfgIcons);
+        if (!ic.isEmpty()) QIcon::setThemeName(ic);
+    }
     QIcon::setFallbackThemeName(QStringLiteral("Adwaita"));
 
     AppModel apps;

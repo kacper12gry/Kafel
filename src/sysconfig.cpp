@@ -130,6 +130,7 @@ void SystemConfig::load()
     const QVariantMap ap = root.value(QStringLiteral("appearance")).toMap();
     m_qtStyle = ap.value(QStringLiteral("qtStyle")).toString();
     m_gtkTheme = ap.value(QStringLiteral("gtkTheme")).toString();
+    m_iconTheme = ap.value(QStringLiteral("iconTheme")).toString();
     m_haveAppearance = ap.contains(QStringLiteral("scheme"));
     m_scheme = m_haveAppearance ? ap.value(QStringLiteral("scheme")).toString() : (detectDark() ? QStringLiteral("dark") : QStringLiteral("light"));
 }
@@ -137,7 +138,7 @@ void SystemConfig::load()
 void SystemConfig::save() const
 {
     QJsonObject kb{ { "layouts", QJsonArray::fromVariantList(m_layouts) }, { "toggle", m_toggle } };
-    QJsonObject root{ { "keyboard", kb }, { "workspaces", m_workspaces }, { "screencast", QJsonObject{ { "allowAny", m_scAny } } }, { "appearance", QJsonObject{ { "scheme", m_scheme }, { "qtStyle", m_qtStyle }, { "gtkTheme", m_gtkTheme } } },
+    QJsonObject root{ { "keyboard", kb }, { "workspaces", m_workspaces }, { "screencast", QJsonObject{ { "allowAny", m_scAny } } }, { "appearance", QJsonObject{ { "scheme", m_scheme }, { "qtStyle", m_qtStyle }, { "gtkTheme", m_gtkTheme }, { "iconTheme", m_iconTheme } } },
                       { "display", QJsonObject{ { "scale", m_scale }, { "mode", QJsonObject::fromVariantMap(m_mode) } } },
                       { "gestures", QJsonObject{ { "touch", m_gTouch }, { "touchpad", m_gTouchpad }, { "sensitivity", m_gSens }, { "invertWorkspace", m_gInvert } } },
                       { "power", QJsonObject{ { "lockMinutes", m_lockMinutes }, { "lockOnSleep", m_lockOnSleep } } } };
@@ -256,6 +257,13 @@ void SystemConfig::refreshGtkTheme()
 void SystemConfig::setQtStyle(const QString &style)
 {
     m_qtStyle = style;
+    save();
+    emit appearanceChanged();
+}
+
+void SystemConfig::setIconTheme(const QString &theme)
+{
+    m_iconTheme = theme;
     save();
     emit appearanceChanged();
 }
@@ -500,6 +508,7 @@ void SystemConfig::applyGtkTheme(const QString &requested, const QString &scheme
     const bool dark = scheme == QLatin1String("dark");
     const QString cfg = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
     QString theme = requested;
+    if (!theme.isEmpty() && !gtkThemeInstalled(theme)) theme.clear();      // zapisanego motywu już nie ma – wróć do domyślnego
     if (theme.isEmpty() || theme == QLatin1String("Kafel")) {
         if (writeGtkTheme()) theme = QStringLiteral("Kafel");
         else theme.clear();
@@ -656,4 +665,73 @@ QString SystemConfig::kdeColorSchemeName(const QString &scheme)
     if (style == QLatin1String("kde"))      // wybrano wygląd KDE – zostają schematy Breeze
         return dark ? QStringLiteral("BreezeDark") : QStringLiteral("BreezeLight");
     return dark ? QStringLiteral("KafelDark") : QStringLiteral("Kafel");
+}
+
+
+// ---------- sprawdzanie dostępności motywów ----------
+bool SystemConfig::gtkAvailable()
+{
+    for (const char *f : { "/usr/lib64/libgtk-3.so.0", "/usr/lib/x86_64-linux-gnu/libgtk-3.so.0", "/usr/lib/libgtk-3.so.0",
+                           "/usr/lib64/libgtk-4.so.1", "/usr/lib/x86_64-linux-gnu/libgtk-4.so.1", "/usr/lib/libgtk-4.so.1" })
+        if (QFile::exists(QLatin1String(f))) return true;
+    return false;
+}
+
+bool SystemConfig::gtkThemeInstalled(const QString &name)
+{
+    if (name.isEmpty()) return false;
+    if (name == QLatin1String("Kafel")) return gtkAvailable();
+    const QStringList roots { QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/themes"),
+                              QDir::homePath() + QStringLiteral("/.themes"), QStringLiteral("/usr/local/share/themes"), QStringLiteral("/usr/share/themes") };
+    for (const QString &r : roots) {
+        const QString d = r + QLatin1Char('/') + name;
+        if (QFile::exists(d + QStringLiteral("/gtk-3.0/gtk.css")) || QFile::exists(d + QStringLiteral("/gtk-4.0/gtk.css"))) return true;
+    }
+    return false;
+}
+
+QStringList SystemConfig::installedIconThemes()
+{
+    const QStringList roots { QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/icons"),
+                              QDir::homePath() + QStringLiteral("/.icons"), QStringLiteral("/usr/local/share/icons"), QStringLiteral("/usr/share/icons") };
+    QStringList out;
+    for (const QString &r : roots)
+        for (const QString &n : QDir(r).entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name | QDir::IgnoreCase)) {
+            if (out.contains(n) || n == QLatin1String("hicolor") || n == QLatin1String("default") || n == QLatin1String("locolor")) continue;
+            QSettings ini(r + QLatin1Char('/') + n + QStringLiteral("/index.theme"), QSettings::IniFormat);
+            if (!QFile::exists(r + QLatin1Char('/') + n + QStringLiteral("/index.theme"))) continue;
+            const QString dirs = ini.value(QStringLiteral("Icon Theme/Directories")).toStringList().join(QLatin1Char(','));
+            if (dirs.trimmed().isEmpty()) continue;                                   // sam kursor / motyw bez ikon
+            if (ini.value(QStringLiteral("Icon Theme/Hidden")).toBool()) continue;
+            out << n;
+        }
+    return out;
+}
+
+QString SystemConfig::resolveIconTheme(const QString &configured)
+{
+    const QStringList have = installedIconThemes();
+    if (!configured.isEmpty() && have.contains(configured)) return configured;
+    for (const char *n : { "breeze", "Adwaita" })
+        if (have.contains(QLatin1String(n))) return QLatin1String(n);
+    return have.value(0);
+}
+
+void SystemConfig::applyIconTheme(const QString &requested)
+{
+    const QString theme = resolveIconTheme(requested);
+    if (theme.isEmpty()) return;
+    const QString cfg = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
+    runQuiet(QStringLiteral("gsettings"), { QStringLiteral("set"), QStringLiteral("org.gnome.desktop.interface"), QStringLiteral("icon-theme"), theme });
+    for (const QString &ver : { QStringLiteral("gtk-3.0"), QStringLiteral("gtk-4.0") }) {
+        QDir().mkpath(cfg + QLatin1Char('/') + ver);
+        QSettings ini(cfg + QLatin1Char('/') + ver + QStringLiteral("/settings.ini"), QSettings::IniFormat);
+        ini.setValue(QStringLiteral("Settings/gtk-icon-theme-name"), theme);
+        ini.sync();
+    }
+    // Qt/KDE: kdeglobals [Icons] Theme
+    const QString kw = QStandardPaths::findExecutable(QStringLiteral("kwriteconfig6"));
+    if (!kw.isEmpty())
+        runQuiet(kw, { QStringLiteral("--file"), cfg + QStringLiteral("/kdeglobals"), QStringLiteral("--group"), QStringLiteral("Icons"),
+                       QStringLiteral("--key"), QStringLiteral("Theme"), theme });
 }

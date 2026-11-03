@@ -30,6 +30,7 @@ class SystemConfig : public QObject
     Q_PROPERTY(double displayScale READ displayScale NOTIFY displayChanged)        // 1.0 .. 2.0 (po ponownym zalogowaniu)
     Q_PROPERTY(QString scheme READ scheme NOTIFY appearanceChanged)
     Q_PROPERTY(QString qtStyle READ qtStyle NOTIFY appearanceChanged)                  // "" = automatycznie | kafel | kde | nazwa stylu Qt
+    Q_PROPERTY(QString iconTheme READ iconTheme NOTIFY appearanceChanged)              // "" = automatycznie | nazwa motywu ikon
     Q_PROPERTY(QString gtkTheme READ gtkTheme NOTIFY appearanceChanged)                // "" = automatycznie (Kafel) | nazwa motywu GTK                   // dark | light
 
 public:
@@ -46,6 +47,8 @@ public:
     QString scheme() const { return m_scheme; }
     QString qtStyle() const { return m_qtStyle; }
     QString gtkTheme() const { return m_gtkTheme; }
+    QString iconTheme() const { return m_iconTheme; }
+    Q_INVOKABLE void setIconTheme(const QString &theme);
     Q_INVOKABLE void setQtStyle(const QString &style);
     Q_INVOKABLE void refreshGtkTheme();      // po zmianie akcentu: przegeneruj motyw GTK „Kafel”, gdy jest używany
     Q_INVOKABLE void setGtkTheme(const QString &theme);
@@ -87,6 +90,11 @@ public:
     static bool kafelStyleAvailable();         // lokalnie lub w systemie
     // Motyw GTK „Kafel” (generowany z akcentem Kafla do ~/.local/share/themes/Kafel); true gdy zapisano
     static bool writeGtkTheme();
+    static bool gtkAvailable();                        // czy w systemie jest GTK 3/4 (motyw „Kafel” ma sens)
+    static bool gtkThemeInstalled(const QString &name); // motyw z prawdziwym gtk.css (albo „Kafel”, gdy gtkAvailable)
+    static QStringList installedIconThemes();          // motywy ikon z index.theme (bez kursorów i hicolor)
+    static QString resolveIconTheme(const QString &configured);   // zapisany, a gdy go nie ma – dostępny zapas
+    static void applyIconTheme(const QString &theme);
     // Schematy kolorów KDE/Qt „Kafel” i „Kafel Dark” (.colors) z paletą i akcentem Kafla; dir pusty = ~/.local/share/color-schemes
     static bool writeKdeColorSchemes(const QString &dir = QString());
     // Nazwa schematu do zastosowania w KDE dla trybu jasny/ciemny („Kafel”/„KafelDark” albo Breeze, gdy wybrano styl KDE)
@@ -116,6 +124,7 @@ private:
     QString m_scheme = QStringLiteral("light");
     QString m_qtStyle;
     QString m_gtkTheme;
+    QString m_iconTheme;
     bool m_haveAppearance = false;
     int m_workspaces = 4;
     bool m_scAny = false;

@@ -1,6 +1,8 @@
 #include "backend.h"
 
 #include "../sysconfig.h"
+#include <QIcon>
+#include <QSettings>
 
 #include <QDBusConnection>
 #include <QDBusInterface>
@@ -494,8 +496,11 @@ QString SettingsBackend::effectiveQtStyle() const
 {
     SystemConfig cfg;
     const QString s = cfg.qtStyle();
-    if (s.isEmpty()) return SystemConfig::kafelStyleAvailable() ? QStringLiteral("kafel") : QStringLiteral("kde");
-    return s;
+    QStringList ids;
+    for (const QVariant &v : qtStyles()) ids << v.toMap().value(QStringLiteral("id")).toString();
+    if (!s.isEmpty() && ids.contains(s)) return s;                  // zapisany styl wciąż istnieje
+    if (ids.contains(QStringLiteral("kafel"))) return QStringLiteral("kafel");
+    return ids.contains(QStringLiteral("kde")) ? QStringLiteral("kde") : ids.value(0);
 }
 
 QVariantList SettingsBackend::qtStyles() const
@@ -525,14 +530,19 @@ QVariantList SettingsBackend::qtStyles() const
 QString SettingsBackend::effectiveGtkTheme() const
 {
     SystemConfig cfg;
-    return cfg.gtkTheme().isEmpty() ? QStringLiteral("Kafel") : cfg.gtkTheme();
+    const QString t = cfg.gtkTheme();
+    if (!t.isEmpty() && SystemConfig::gtkThemeInstalled(t)) return t;
+    if (SystemConfig::gtkThemeInstalled(QStringLiteral("Kafel"))) return QStringLiteral("Kafel");
+    const QVariantList l = gtkThemes();
+    return l.isEmpty() ? QString() : l.first().toMap().value(QStringLiteral("id")).toString();
 }
 
 QVariantList SettingsBackend::gtkThemes() const
 {
     QVariantList out;
-    out << QVariantMap{ { "id", "Kafel" }, { "label", "Kafel" },
-                        { "desc", "Płaski, kwadratowy motyw z akcentem Kafla (jasny/ciemny wg ustawień). Dotyczy GTK 3 oraz – przez nakładkę – programów libadwaita (GTK 4). Zalecany." } };
+    if (SystemConfig::gtkAvailable())
+        out << QVariantMap{ { "id", "Kafel" }, { "label", "Kafel" },
+                            { "desc", "Płaski, kwadratowy motyw z akcentem Kafla (jasny/ciemny wg ustawień). Dotyczy GTK 3 oraz – przez nakładkę – programów libadwaita (GTK 4). Zalecany." } };
     QStringList seen { QStringLiteral("Kafel") };
     const QStringList roots { QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/themes"),
                               QDir::homePath() + QStringLiteral("/.themes"), QStringLiteral("/usr/local/share/themes"), QStringLiteral("/usr/share/themes") };
@@ -540,11 +550,40 @@ QVariantList SettingsBackend::gtkThemes() const
         for (const QString &name : QDir(root).entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name)) {
             if (seen.contains(name)) continue;
             const QDir d(root + QLatin1Char('/') + name);
-            if (!d.exists(QStringLiteral("gtk-3.0")) && !d.exists(QStringLiteral("gtk-4.0"))) continue;
+            if (!d.exists(QStringLiteral("gtk-3.0/gtk.css")) && !d.exists(QStringLiteral("gtk-4.0/gtk.css"))) continue;
             seen << name;
             out << QVariantMap{ { "id", name }, { "label", name }, { "desc", QStringLiteral("Motyw zainstalowany w systemie.") } };
         }
     return out;
+}
+
+QVariantList SettingsBackend::iconThemes() const
+{
+    QVariantList out;
+    for (const QString &n : SystemConfig::installedIconThemes()) {
+        QString name = n;
+        const QString f = QStandardPaths::locate(QStandardPaths::GenericDataLocation, QStringLiteral("icons/") + n + QStringLiteral("/index.theme"));
+        if (!f.isEmpty()) {
+            const QString nm = QSettings(f, QSettings::IniFormat).value(QStringLiteral("Icon Theme/Name")).toString();
+            if (!nm.isEmpty()) name = nm;
+        }
+        out << QVariantMap{ { "id", n }, { "label", name }, { "desc", QStringLiteral("Motyw ikon zainstalowany w systemie.") } };
+    }
+    return out;
+}
+
+QString SettingsBackend::effectiveIconTheme() const
+{
+    SystemConfig cfg;
+    return SystemConfig::resolveIconTheme(cfg.iconTheme());
+}
+
+void SettingsBackend::applyIconTheme(const QString &id)
+{
+    SystemConfig cfg;
+    cfg.setIconTheme(id);
+    SystemConfig::applyIconTheme(id);
+    QIcon::setThemeName(SystemConfig::resolveIconTheme(id));
 }
 
 void SettingsBackend::applyGtkTheme(const QString &id)

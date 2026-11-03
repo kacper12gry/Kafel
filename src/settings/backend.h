@@ -53,6 +53,9 @@ public:
     Q_INVOKABLE QString effectiveQtStyle() const;              // z uwzględnieniem „automatycznie”
     Q_INVOKABLE QVariantList gtkThemes() const;                // [{id, label, desc}]
     Q_INVOKABLE QString effectiveGtkTheme() const;
+    Q_INVOKABLE QVariantList iconThemes() const;               // tylko zainstalowane
+    Q_INVOKABLE QString effectiveIconTheme() const;
+    Q_INVOKABLE void applyIconTheme(const QString &id);
     Q_INVOKABLE void applyGtkTheme(const QString &id);         // zapis + zastosowanie (gsettings, settings.ini, gtk-4.0/gtk.css)
 
     // --- udostępnianie ekranu ---

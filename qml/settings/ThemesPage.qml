@@ -10,9 +10,11 @@ Page {
     property var gtkList: Backend.gtkThemes()
     property string qtCurrent: Backend.effectiveQtStyle()
     property string gtkCurrent: Backend.effectiveGtkTheme()
+    property var iconList: Backend.iconThemes()
+    property string iconCurrent: Backend.effectiveIconTheme()
     Connections {
         target: SystemConfig
-        function onAppearanceChanged() { page.qtCurrent = Backend.effectiveQtStyle(); page.gtkCurrent = Backend.effectiveGtkTheme() }
+        function onAppearanceChanged() { page.qtCurrent = Backend.effectiveQtStyle(); page.gtkCurrent = Backend.effectiveGtkTheme(); page.iconCurrent = Backend.effectiveIconTheme() }
     }
 
     component ThemeList: Column {
@@ -53,8 +55,9 @@ Page {
         color: Theme.subtext; font.family: Theme.font; font.pixelSize: 14
     }
 
-    Text { text: "Programy Qt (Widgets)"; color: Theme.text; font.family: Theme.font; font.pixelSize: 18 }
+    Text { visible: page.qtList.length > 0; text: "Programy Qt (Widgets)"; color: Theme.text; font.family: Theme.font; font.pixelSize: 18 }
     ThemeList {
+        visible: page.qtList.length > 0
         items: page.qtList; current: page.qtCurrent
         onChosen: (id) => { SystemConfig.setQtStyle(id); page.qtCurrent = id }
     }
@@ -64,14 +67,27 @@ Page {
         color: Theme.subtext; font.family: Theme.font; font.pixelSize: 12
     }
 
-    Text { text: "Programy GTK"; color: Theme.text; font.family: Theme.font; font.pixelSize: 18 }
+    Text { visible: page.gtkList.length > 0; text: "Programy GTK"; color: Theme.text; font.family: Theme.font; font.pixelSize: 18 }
     ThemeList {
+        visible: page.gtkList.length > 0
         items: page.gtkList; current: page.gtkCurrent
         onChosen: (id) => { Backend.applyGtkTheme(id); page.gtkCurrent = id }
     }
     Text {
         width: parent.width; wrapMode: Text.WordWrap
         text: "Motyw Kafel obejmuje GTK 3 oraz programy libadwaita (GTK 4) przez nakładkę w ~/.config/gtk-4.0/gtk.css; inne motywy działają w programach GTK 3."
+        color: Theme.subtext; font.family: Theme.font; font.pixelSize: 12
+    }
+
+    Text { visible: page.iconList.length > 0; text: "Ikony"; color: Theme.text; font.family: Theme.font; font.pixelSize: 18 }
+    ThemeList {
+        visible: page.iconList.length > 0
+        items: page.iconList; current: page.iconCurrent
+        onChosen: (id) => { Backend.applyIconTheme(id); page.iconCurrent = id }
+    }
+    Text {
+        width: parent.width; wrapMode: Text.WordWrap
+        text: "Na liście są tylko motywy ikon faktycznie zainstalowane w systemie. Zmiana obejmuje ten pulpit, programy GTK i Qt (przez kdeglobals) uruchomione od teraz."
         color: Theme.subtext; font.family: Theme.font; font.pixelSize: 12
     }
 }
