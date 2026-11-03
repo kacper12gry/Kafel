@@ -231,3 +231,20 @@ if(WAYLAND_SCANNER_BIN)
     target_include_directories(kafel-screencopy-test PRIVATE "${SC_GEN}")
     target_link_libraries(kafel-screencopy-test PRIVATE PkgConfig::WAYLAND_CLIENT)
 endif()
+
+
+# --- styl Qt Widgets „Kafel” (wtyczka) + demonstracja ---
+find_package(Qt6 QUIET OPTIONAL_COMPONENTS Widgets)
+if(TARGET Qt6::Widgets)
+    set(KAFEL_QT_PLUGIN_DIR "${CMAKE_CURRENT_BINARY_DIR}/qt-plugins/styles")
+    qt_add_plugin(kafelstyle CLASS_NAME KafelStylePlugin PLUGIN_TYPE styles
+        src/qtstyle/kafelstyle.h src/qtstyle/kafelstyle.cpp src/qtstyle/plugin.cpp)
+    set_target_properties(kafelstyle PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${KAFEL_QT_PLUGIN_DIR}" OUTPUT_NAME kafel)
+    target_link_libraries(kafelstyle PRIVATE Qt6::Widgets)
+    qt_add_executable(kafel-style-demo tools/style-demo.cpp)
+    target_link_libraries(kafel-style-demo PRIVATE Qt6::Widgets)
+    install(TARGETS kafelstyle LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}/kafel/qt-plugins/styles)
+    message(STATUS "Styl Qt „Kafel”: budowany")
+else()
+    message(STATUS "Styl Qt „Kafel”: brak Qt6 Widgets")
+endif()

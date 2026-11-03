@@ -2,6 +2,8 @@
 
 #include <QDir>
 #include <QFile>
+#include <QColor>
+#include <QCoreApplication>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -123,6 +125,8 @@ void SystemConfig::load()
     m_lockMinutes = qBound(0, pw.value(QStringLiteral("lockMinutes"), 10).toInt(), 24 * 60);
     m_lockOnSleep = pw.value(QStringLiteral("lockOnSleep"), true).toBool();
     const QVariantMap ap = root.value(QStringLiteral("appearance")).toMap();
+    m_qtStyle = ap.value(QStringLiteral("qtStyle")).toString();
+    m_gtkTheme = ap.value(QStringLiteral("gtkTheme")).toString();
     m_haveAppearance = ap.contains(QStringLiteral("scheme"));
     m_scheme = m_haveAppearance ? ap.value(QStringLiteral("scheme")).toString() : (detectDark() ? QStringLiteral("dark") : QStringLiteral("light"));
 }
@@ -130,7 +134,7 @@ void SystemConfig::load()
 void SystemConfig::save() const
 {
     QJsonObject kb{ { "layouts", QJsonArray::fromVariantList(m_layouts) }, { "toggle", m_toggle } };
-    QJsonObject root{ { "keyboard", kb }, { "workspaces", m_workspaces }, { "screencast", QJsonObject{ { "allowAny", m_scAny } } }, { "appearance", QJsonObject{ { "scheme", m_scheme } } },
+    QJsonObject root{ { "keyboard", kb }, { "workspaces", m_workspaces }, { "screencast", QJsonObject{ { "allowAny", m_scAny } } }, { "appearance", QJsonObject{ { "scheme", m_scheme }, { "qtStyle", m_qtStyle }, { "gtkTheme", m_gtkTheme } } },
                       { "display", QJsonObject{ { "scale", m_scale }, { "mode", QJsonObject::fromVariantMap(m_mode) } } },
                       { "gestures", QJsonObject{ { "touch", m_gTouch }, { "touchpad", m_gTouchpad }, { "sensitivity", m_gSens }, { "invertWorkspace", m_gInvert } } },
                       { "power", QJsonObject{ { "lockMinutes", m_lockMinutes }, { "lockOnSleep", m_lockOnSleep } } } };
@@ -234,6 +238,20 @@ void SystemConfig::setPower(int lockMinutes, bool lockOnSleep)
     emit powerChanged();
 }
 
+void SystemConfig::setQtStyle(const QString &style)
+{
+    m_qtStyle = style;
+    save();
+    emit appearanceChanged();
+}
+
+void SystemConfig::setGtkTheme(const QString &theme)
+{
+    m_gtkTheme = theme;
+    save();
+    emit appearanceChanged();
+}
+
 void SystemConfig::setScheme(const QString &scheme)
 {
     m_scheme = scheme; m_haveAppearance = true;
@@ -272,10 +290,13 @@ void SystemConfig::applyScheme(const QString &scheme, bool plasma)
     // GTK 4 / libadwaita i portal: color-scheme; GTK 3: nazwa motywu + preferencja ciemnego
     runQuiet(QStringLiteral("gsettings"), { QStringLiteral("set"), QStringLiteral("org.gnome.desktop.interface"),
                                             QStringLiteral("color-scheme"), dark ? QStringLiteral("prefer-dark") : QStringLiteral("default") });
-    auto themeExists = [](const QString &n) { return QFileInfo::exists(QStringLiteral("/usr/share/themes/") + n); };
-    const QString gtkTheme = dark ? (themeExists(QStringLiteral("Breeze-Dark")) ? QStringLiteral("Breeze-Dark") : QStringLiteral("Adwaita-dark"))
-                                  : (themeExists(QStringLiteral("Breeze")) ? QStringLiteral("Breeze") : QStringLiteral("Adwaita"));
-    runQuiet(QStringLiteral("gsettings"), { QStringLiteral("set"), QStringLiteral("org.gnome.desktop.interface"), QStringLiteral("gtk-theme"), gtkTheme });
+    QString configured;
+    {
+        QFile f(path());
+        if (f.open(QIODevice::ReadOnly))
+            configured = QJsonDocument::fromJson(f.readAll()).object().value(QStringLiteral("appearance")).toObject().value(QStringLiteral("gtkTheme")).toString();
+    }
+    applyGtkTheme(configured, scheme);
     for (const QString &ver : { QStringLiteral("gtk-3.0"), QStringLiteral("gtk-4.0") }) {
         QDir().mkpath(cfg + QLatin1Char('/') + ver);
         QSettings ini(cfg + QLatin1Char('/') + ver + QStringLiteral("/settings.ini"), QSettings::IniFormat);
@@ -285,4 +306,189 @@ void SystemConfig::applyScheme(const QString &scheme, bool plasma)
     // KDE / Qt (platformtheme „kde” czyta kdeglobals)
     if (plasma && !QStandardPaths::findExecutable(QStringLiteral("plasma-apply-colorscheme")).isEmpty())
         runQuiet(QStringLiteral("plasma-apply-colorscheme"), { dark ? QStringLiteral("BreezeDark") : QStringLiteral("BreezeLight") });
+}
+
+
+// ---------- motyw GTK „Kafel” ----------
+namespace {
+struct Pal { QString bg, panel, hover, text, sub, line; };
+Pal palette(bool dark)
+{
+    return dark ? Pal { "#1c1c20", "#27272c", "#34343b", "#f2f2f4", "#a9a9b2", "#3b3b44" }
+                : Pal { "#f3f3f6", "#ffffff", "#e9e9ee", "#1a1a1d", "#62626c", "#d9d9e0" };
+}
+
+QString accentColor()
+{
+    QFile f(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/kafel/start.json"));
+    QString a;
+    if (f.open(QIODevice::ReadOnly))
+        a = QJsonDocument::fromJson(f.readAll()).object().value(QStringLiteral("settings")).toObject().value(QStringLiteral("accent")).toString();
+    return QColor(a).isValid() ? QColor(a).name() : QStringLiteral("#4b2c8c");
+}
+
+// Wspólne nadpisania (kolory + płaski, kwadratowy wygląd) dla GTK 3 i GTK 4
+QString gtkOverrides(bool dark, const QString &accent, bool gtk4)
+{
+    const Pal p = palette(dark);
+    const QColor acc(accent);
+    const QString link = dark ? QColor::fromRgbF(acc.redF() * 0.55 + 0.45, acc.greenF() * 0.55 + 0.45, acc.blueF() * 0.55 + 0.45).name() : accent;
+    QString css;
+    auto def = [&](const char *name, const QString &val) { css += QStringLiteral("@define-color %1 %2;\n").arg(QLatin1String(name), val); };
+    // Nazwy kolorów GTK 3 / Adwaita
+    def("theme_selected_bg_color", accent); def("theme_selected_fg_color", QStringLiteral("#ffffff"));
+    def("theme_unfocused_selected_bg_color", accent); def("theme_unfocused_selected_fg_color", QStringLiteral("#ffffff"));
+    def("link_color", link); def("link_visited_color", p.sub);
+    def("theme_bg_color", p.bg); def("theme_base_color", p.panel);
+    def("theme_fg_color", p.text); def("theme_text_color", p.text);
+    def("theme_unfocused_bg_color", p.bg); def("theme_unfocused_base_color", p.panel);
+    def("theme_unfocused_fg_color", p.sub); def("theme_unfocused_text_color", p.sub);
+    def("borders", p.line); def("unfocused_borders", p.line);
+    def("insensitive_bg_color", p.bg); def("insensitive_fg_color", p.sub);
+    def("theme_hover_bg_color", p.hover);
+    // Nazwy kolorów libadwaita / GTK 4
+    def("accent_color", link); def("accent_bg_color", accent); def("accent_fg_color", QStringLiteral("#ffffff"));
+    def("window_bg_color", p.bg); def("window_fg_color", p.text);
+    def("view_bg_color", p.panel); def("view_fg_color", p.text);
+    def("headerbar_bg_color", p.panel); def("headerbar_fg_color", p.text); def("headerbar_border_color", p.line);
+    def("headerbar_backdrop_color", p.bg);
+    def("card_bg_color", p.panel); def("card_fg_color", p.text);
+    def("popover_bg_color", p.panel); def("popover_fg_color", p.text);
+    def("dialog_bg_color", p.bg); def("dialog_fg_color", p.text);
+    def("sidebar_bg_color", p.panel); def("sidebar_fg_color", p.text); def("sidebar_backdrop_color", p.bg);
+    def("secondary_sidebar_bg_color", p.bg); def("secondary_sidebar_fg_color", p.text);
+
+    css += QStringLiteral(R"CSS(
+/* Wygląd Kafla: płasko i kwadratowo */
+* { border-radius: 0; }
+radio, radio:checked, radio:indeterminate { border-radius: 9999px; }
+spinner, levelbar block { border-radius: 0; }
+window.csd, window.csd decoration, window.csd.popup decoration { border-radius: 0; }
+button, button.flat:hover, button.text-button {
+  box-shadow: none; background-image: none; }
+button:not(.flat):not(.titlebutton):not(.image-button) { background-color: @theme_base_color; border: 1px solid @borders; }
+button:hover:not(:disabled) { background-color: %HOVER%; }
+button:checked, button:active, button.suggested-action, button.default, button.suggested-action:hover {
+  background-image: none; background-color: %ACCENT%; color: #ffffff; border-color: %ACCENT%; }
+button:disabled { background-color: @theme_bg_color; color: %SUB%; }
+entry, spinbutton, textview text, .view {
+  box-shadow: none; background-image: none; }
+entry, spinbutton { border: 1px solid @borders; background-color: @theme_base_color; }
+entry:focus, spinbutton:focus-within { border-color: %ACCENT%; box-shadow: inset 0 0 0 1px %ACCENT%; }
+headerbar, .titlebar, headerbar.default-decoration {
+  box-shadow: none; background-image: none; background-color: @theme_base_color; border-bottom: 1px solid @borders; }
+switch { border-radius: 0; box-shadow: none; background-image: none; }
+switch slider { border-radius: 0; box-shadow: none; }
+switch:checked { background-color: %ACCENT%; border-color: %ACCENT%; }
+scale highlight, progressbar progress, levelbar block.filled { background-color: %ACCENT%; background-image: none; }
+scale slider { border-radius: 0; box-shadow: none; }
+scrollbar slider { border-radius: 0; }
+tab:checked, notebook tab:checked { box-shadow: inset 0 -3px %ACCENT%; }
+menuitem:hover, row:selected, .view:selected, list row:selected, selection { background-color: %ACCENT%; color: #ffffff; }
+popover, menu, .menu { border-radius: 0; box-shadow: 0 2px 6px rgba(0,0,0,0.35); }
+)CSS");
+    css.replace(QStringLiteral("%ACCENT%"), accent).replace(QStringLiteral("%HOVER%"), p.hover).replace(QStringLiteral("%SUB%"), p.sub);
+    Q_UNUSED(gtk4)
+    return css;
+}
+
+bool writeFile(const QString &path, const QString &text)
+{
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QSaveFile f(path);
+    if (!f.open(QIODevice::WriteOnly)) return false;
+    f.write(text.toUtf8());
+    return f.commit();
+}
+}
+
+bool SystemConfig::writeGtkTheme()
+{
+    const QString base = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/themes/Kafel");
+    const QString accent = accentColor();
+    bool ok = writeFile(base + QStringLiteral("/index.theme"),
+        QStringLiteral("[Desktop Entry]\nType=X-GNOME-Metatheme\nName=Kafel\nComment=Płaski, kwadratowy motyw Kafla (akcent z ustawień)\n"
+                       "[X-GNOME-Metatheme]\nGtkTheme=Kafel\nIconTheme=breeze\n"));
+    for (bool dark : { false, true }) {
+        const QString suffix = dark ? QStringLiteral("gtk-dark.css") : QStringLiteral("gtk.css");
+        const QString adw = dark ? QStringLiteral("gtk-dark.css") : QStringLiteral("gtk.css");
+        // GTK 3: podstawą jest wbudowany Adwaita (zasób libgtk), a nasze nadpisania idą po nim
+        ok &= writeFile(base + QStringLiteral("/gtk-3.0/") + suffix,
+                        QStringLiteral("@import url(\"resource:///org/gtk/libgtk/theme/Adwaita/%1\");\n").arg(adw) + gtkOverrides(dark, accent, false));
+        // GTK 4 (programy bez libadwaita): ten sam układ
+        ok &= writeFile(base + QStringLiteral("/gtk-4.0/") + suffix,
+                        QStringLiteral("@import url(\"resource:///org/gtk/libgtk/theme/Adwaita/%1\");\n").arg(adw) + gtkOverrides(dark, accent, true));
+    }
+    return ok;
+}
+
+void SystemConfig::applyGtkTheme(const QString &requested, const QString &scheme)
+{
+    const bool dark = scheme == QLatin1String("dark");
+    const QString cfg = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
+    QString theme = requested;
+    if (theme.isEmpty() || theme == QLatin1String("Kafel")) {
+        if (writeGtkTheme()) theme = QStringLiteral("Kafel");
+        else theme.clear();
+    }
+    if (theme.isEmpty()) {       // zapas: Breeze/Adwaita jak dawniej
+        auto exists = [](const QString &n) { return QFileInfo::exists(QStringLiteral("/usr/share/themes/") + n); };
+        theme = dark ? (exists(QStringLiteral("Breeze-Dark")) ? QStringLiteral("Breeze-Dark") : QStringLiteral("Adwaita-dark"))
+                     : (exists(QStringLiteral("Breeze")) ? QStringLiteral("Breeze") : QStringLiteral("Adwaita"));
+    }
+    runQuiet(QStringLiteral("gsettings"), { QStringLiteral("set"), QStringLiteral("org.gnome.desktop.interface"), QStringLiteral("gtk-theme"), theme });
+    for (const QString &ver : { QStringLiteral("gtk-3.0"), QStringLiteral("gtk-4.0") }) {
+        QDir().mkpath(cfg + QLatin1Char('/') + ver);
+        QSettings ini(cfg + QLatin1Char('/') + ver + QStringLiteral("/settings.ini"), QSettings::IniFormat);
+        ini.setValue(QStringLiteral("Settings/gtk-theme-name"), theme);
+        ini.setValue(QStringLiteral("Settings/gtk-application-prefer-dark-theme"), dark ? 1 : 0);
+        ini.sync();
+    }
+    // libadwaita (GTK 4) ignoruje nazwę motywu – nasze kolory i kształt dokładamy przez ~/.config/gtk-4.0/gtk.css
+    const QString g4 = cfg + QStringLiteral("/gtk-4.0/gtk.css");
+    const QString marker = QStringLiteral("/* kafel-theme */");
+    QString existing;
+    { QFile f(g4); if (f.open(QIODevice::ReadOnly)) existing = QString::fromUtf8(f.readAll()); }
+    const bool ours = existing.isEmpty() || existing.contains(marker);
+    if (theme == QLatin1String("Kafel")) {
+        if (ours) writeFile(g4, marker + QStringLiteral("\n") + gtkOverrides(dark, accentColor(), true));
+    } else if (ours && QFile::exists(g4)) {
+        QFile::remove(g4);
+    }
+}
+
+// ---------- środowisko Qt ----------
+QString SystemConfig::kafelQtPluginDir()
+{
+    const QString app = QCoreApplication::applicationDirPath();
+    for (const QString &d : { app + QStringLiteral("/qt-plugins"), app + QStringLiteral("/../lib64/kafel/qt-plugins"),
+                              app + QStringLiteral("/../lib/kafel/qt-plugins") })
+        if (QFileInfo::exists(d + QStringLiteral("/styles/libkafel.so"))) return QDir::cleanPath(d);
+    return {};
+}
+
+void SystemConfig::applyQtEnvironment(QProcessEnvironment &env)
+{
+    QString style;
+    {
+        QFile f(path());
+        if (f.open(QIODevice::ReadOnly))
+            style = QJsonDocument::fromJson(f.readAll()).object().value(QStringLiteral("appearance")).toObject().value(QStringLiteral("qtStyle")).toString();
+    }
+    const QString plugins = kafelQtPluginDir();
+    if (style.isEmpty()) style = plugins.isEmpty() ? QStringLiteral("kde") : QStringLiteral("kafel");
+    if (style == QLatin1String("kafel") && plugins.isEmpty()) style = QStringLiteral("kde");   // wtyczki nie ma – zapas
+
+    const QString kdeTheme = env.value(QStringLiteral("KAFEL_APP_QT_PLATFORMTHEME"));
+    if (style == QLatin1String("kde")) {
+        env.remove(QStringLiteral("QT_STYLE_OVERRIDE"));
+        if (!kdeTheme.isEmpty()) env.insert(QStringLiteral("QT_QPA_PLATFORMTHEME"), kdeTheme);
+        return;
+    }
+    env.remove(QStringLiteral("QT_QPA_PLATFORMTHEME"));       // paletę daje sam styl (jasna/ciemna z ustawień Kafla)
+    env.insert(QStringLiteral("QT_STYLE_OVERRIDE"), style);
+    if (style == QLatin1String("kafel")) {
+        const QString cur = env.value(QStringLiteral("QT_PLUGIN_PATH"));
+        env.insert(QStringLiteral("QT_PLUGIN_PATH"), cur.isEmpty() ? plugins : plugins + QLatin1Char(':') + cur);
+    }
 }

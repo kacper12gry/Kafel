@@ -3,6 +3,7 @@
 #include <unistd.h>
 #include <csignal>
 #include "appmodel.h"
+#include "sysconfig.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -184,8 +185,7 @@ bool Launcher::start(const QString &program, const QStringList &args)
     env.insert("SDL_VIDEODRIVER", "wayland");
     env.insert("ELECTRON_OZONE_PLATFORM_HINT", "wayland");
     // motyw Qt aplikacji (np. „kde” – kolory z kdeglobals); sam Kafel go nie ładuje
-    if (env.contains("KAFEL_APP_QT_PLATFORMTHEME"))
-        env.insert("QT_QPA_PLATFORMTHEME", env.value("KAFEL_APP_QT_PLATFORMTHEME"));
+    SystemConfig::applyQtEnvironment(env);
     // zmienne dotyczące samego Kafla nie mogą trafić do aplikacji
     for (const QString &k : env.keys())
         if (k.startsWith("KAFEL_") || k.startsWith("QT_QPA_EGLFS") || k == "QT_WAYLAND_CLIENT_BUFFER_INTEGRATION"

@@ -2,6 +2,7 @@
 
 #include <QFileSystemWatcher>
 #include <QObject>
+#include <QProcessEnvironment>
 #include <QStringList>
 #include <QVariantMap>
 
@@ -27,7 +28,9 @@ class SystemConfig : public QObject
     Q_PROPERTY(double gesturesSensitivity READ gesturesSensitivity NOTIFY gesturesChanged)
     Q_PROPERTY(bool gesturesInvert READ gesturesInvert NOTIFY gesturesChanged)
     Q_PROPERTY(double displayScale READ displayScale NOTIFY displayChanged)        // 1.0 .. 2.0 (po ponownym zalogowaniu)
-    Q_PROPERTY(QString scheme READ scheme NOTIFY appearanceChanged)                   // dark | light
+    Q_PROPERTY(QString scheme READ scheme NOTIFY appearanceChanged)
+    Q_PROPERTY(QString qtStyle READ qtStyle NOTIFY appearanceChanged)                  // "" = automatycznie | kafel | kde | nazwa stylu Qt
+    Q_PROPERTY(QString gtkTheme READ gtkTheme NOTIFY appearanceChanged)                // "" = automatycznie (Kafel) | nazwa motywu GTK                   // dark | light
 
 public:
     explicit SystemConfig(QObject *parent = nullptr);
@@ -41,6 +44,10 @@ public:
     QStringList layoutCodes() const;
     QString layoutToggle() const { return m_toggle; }
     QString scheme() const { return m_scheme; }
+    QString qtStyle() const { return m_qtStyle; }
+    QString gtkTheme() const { return m_gtkTheme; }
+    Q_INVOKABLE void setQtStyle(const QString &style);
+    Q_INVOKABLE void setGtkTheme(const QString &theme);
     bool gesturesTouch() const { return m_gTouch; }
     bool gesturesTouchpad() const { return m_gTouchpad; }
     double gesturesSensitivity() const { return m_gSens; }
@@ -72,6 +79,14 @@ public:
     static void applyScheme(const QString &scheme, bool plasma);
     static bool detectDark();
 
+    // Środowisko Qt dla uruchamianych programów wg wybranego stylu (Launcher): QT_STYLE_OVERRIDE, QT_PLUGIN_PATH, platformtheme
+    static void applyQtEnvironment(QProcessEnvironment &env);
+    static QString kafelQtPluginDir();         // katalog z styles/libkafel.so albo ""
+    // Motyw GTK „Kafel” (generowany z akcentem Kafla do ~/.local/share/themes/Kafel); true gdy zapisano
+    static bool writeGtkTheme();
+    // Stosuje wybrany motyw GTK (gsettings, settings.ini, gtk-4.0/gtk.css); pusty = automatycznie
+    static void applyGtkTheme(const QString &theme, const QString &scheme);
+
     static QString toggleOption(const QString &toggle);
 
 signals:
@@ -92,6 +107,8 @@ private:
     QVariantList m_layouts;
     QString m_toggle = QStringLiteral("alt_shift");
     QString m_scheme = QStringLiteral("light");
+    QString m_qtStyle;
+    QString m_gtkTheme;
     bool m_haveAppearance = false;
     int m_workspaces = 4;
     bool m_scAny = false;
