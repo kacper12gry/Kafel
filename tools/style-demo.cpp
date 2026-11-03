@@ -1,12 +1,19 @@
-// Demonstracja stylu Qt: typowe kontrolki Widgets (do porównań wyglądu). Użycie: kafel-style-demo [--dark]
+// Demonstracja stylu Qt: typowe kontrolki Widgets (do porównań wyglądu).
+// KAFEL_DEMO_PAGE=1|2|3 wybiera stronę (podstawowe / widoki / różne); KAFEL_DEMO_GRAB=/ścieżka.png zapisuje zrzut i kończy.
 #include <QApplication>
+#include <QCalendarWidget>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDialogButtonBox>
+#include <QDockWidget>
 #include <QGridLayout>
 #include <QGroupBox>
+#include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMainWindow>
+#include <QMenu>
 #include <QMenuBar>
 #include <QProgressBar>
 #include <QPushButton>
@@ -14,24 +21,18 @@
 #include <QScrollBar>
 #include <QSlider>
 #include <QSpinBox>
+#include <QSplitter>
+#include <QStatusBar>
+#include <QTableWidget>
 #include <QTabWidget>
 #include <QTextEdit>
-#include <QMainWindow>
 #include <QTimer>
+#include <QToolBar>
+#include <QToolButton>
+#include <QTreeWidget>
 
-int main(int argc, char **argv)
+static QWidget *basics()
 {
-    QApplication app(argc, argv);
-    QMainWindow win;
-    win.setWindowTitle("Demo stylu Qt");
-    auto *mb = win.menuBar();
-    auto *file = mb->addMenu("Plik");
-    file->addAction("Otwórz…");
-    file->addAction("Zapisz");
-    file->addSeparator();
-    file->addAction("Zakończ");
-    mb->addMenu("Edycja")->addAction("Kopiuj");
-
     auto *central = new QWidget;
     auto *g = new QGridLayout(central);
     auto *b1 = new QPushButton("Zwykły przycisk");
@@ -50,7 +51,7 @@ int main(int argc, char **argv)
     auto *sl = new QSlider(Qt::Horizontal); sl->setValue(60); g->addWidget(sl, 3, 0, 1, 2);
     auto *pb = new QProgressBar; pb->setValue(65); g->addWidget(pb, 3, 2, 1, 2);
     auto *tabs = new QTabWidget;
-    auto *list = new QListWidget; for (int i = 1; i <= 12; ++i) list->addItem(QString("Pozycja listy %1").arg(i));
+    auto *list = new QListWidget; for (int i = 1; i <= 30; ++i) list->addItem(QString("Pozycja listy %1").arg(i));
     list->setCurrentRow(2);
     tabs->addTab(list, "Lista");
     tabs->addTab(new QTextEdit("Edytor tekstu\nz wieloma liniami"), "Tekst");
@@ -58,10 +59,64 @@ int main(int argc, char **argv)
     g->addWidget(tabs, 4, 0, 1, 4);
     auto *box = new QGroupBox("Grupa"); auto *bl = new QGridLayout(box); bl->addWidget(new QLabel("Zawartość grupy"));
     g->addWidget(box, 5, 0, 1, 4);
-    win.setCentralWidget(central);
-    win.resize(640, 560);
+    return central;
+}
+
+static QWidget *views()
+{
+    auto *split = new QSplitter;
+    auto *tree = new QTreeWidget; tree->setHeaderLabels({"Nazwa", "Rozmiar", "Typ"});
+    for (int i = 0; i < 4; ++i) {
+        auto *top = new QTreeWidgetItem({QString("Katalog %1").arg(i + 1), "—", "Folder"});
+        for (int j = 0; j < 3; ++j) top->addChild(new QTreeWidgetItem({QString("plik_%1_%2.txt").arg(i).arg(j), "12 KB", "Tekst"}));
+        tree->addTopLevelItem(top);
+    }
+    tree->expandAll(); tree->setCurrentItem(tree->topLevelItem(1)->child(1));
+    auto *table = new QTableWidget(8, 3);
+    table->setHorizontalHeaderLabels({"Kolumna A", "Kolumna B", "Kolumna C"});
+    for (int r = 0; r < 8; ++r) for (int c = 0; c < 3; ++c) table->setItem(r, c, new QTableWidgetItem(QString("%1,%2").arg(r).arg(c)));
+    table->setAlternatingRowColors(true); table->selectRow(2);
+    split->addWidget(tree); split->addWidget(table);
+    return split;
+}
+
+static QWidget *misc()
+{
+    auto *w = new QWidget;
+    auto *g = new QGridLayout(w);
+    auto *cal = new QCalendarWidget; g->addWidget(cal, 0, 0, 3, 1);
+    auto *tb = new QToolButton; tb->setText("Przycisk narzędziowy"); tb->setPopupMode(QToolButton::MenuButtonPopup);
+    auto *m = new QMenu(tb); m->addAction("Akcja 1"); m->addAction("Akcja 2"); tb->setMenu(m);
+    g->addWidget(tb, 0, 1);
+    auto *bb = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel | QDialogButtonBox::Apply); g->addWidget(bb, 1, 1);
+    auto *vs = new QSlider(Qt::Vertical); vs->setValue(40); vs->setMinimumHeight(120); g->addWidget(vs, 2, 1);
+    auto *ed = new QComboBox; ed->setEditable(true); ed->addItems({"Edytowalna lista", "Druga"}); g->addWidget(ed, 3, 0, 1, 2);
+    auto *busy = new QProgressBar; busy->setRange(0, 0); g->addWidget(busy, 4, 0, 1, 2);
+    auto *dis = new QLineEdit("Wyłączone pole"); dis->setEnabled(false); g->addWidget(dis, 5, 0, 1, 2);
+    return w;
+}
+
+int main(int argc, char **argv)
+{
+    QApplication app(argc, argv);
+    const int page = qEnvironmentVariableIntValue("KAFEL_DEMO_PAGE") ? qEnvironmentVariableIntValue("KAFEL_DEMO_PAGE") : 1;
+    QMainWindow win;
+    win.setWindowTitle("Demo stylu Qt");
+    auto *mb = win.menuBar();
+    auto *file = mb->addMenu("Plik");
+    file->addAction("Otwórz…"); file->addAction("Zapisz"); file->addSeparator(); file->addAction("Zakończ");
+    mb->addMenu("Edycja")->addAction("Kopiuj");
+    auto *bar = win.addToolBar("Narzędzia");
+    bar->addAction("Nowy"); bar->addAction("Otwórz"); bar->addSeparator(); bar->addAction("Zapisz");
+    win.statusBar()->showMessage("Gotowe");
+    win.setCentralWidget(page == 2 ? views() : page == 3 ? misc() : basics());
+    if (page == 2) {
+        auto *dock = new QDockWidget("Panel boczny");
+        dock->setWidget(new QLabel("Zawartość panelu"));
+        win.addDockWidget(Qt::LeftDockWidgetArea, dock);
+    }
+    win.resize(700, 620);
     win.show();
-    // KAFEL_DEMO_GRAB=/ścieżka.png – zapisz zrzut okna i zakończ (testy bez ekranu)
     const QString grab = qEnvironmentVariable("KAFEL_DEMO_GRAB");
     if (!grab.isEmpty())
         QTimer::singleShot(900, &app, [&] { win.grab().save(grab); app.quit(); });

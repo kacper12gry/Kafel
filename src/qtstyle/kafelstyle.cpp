@@ -43,10 +43,34 @@ KafelStyle::Colors KafelStyle::loadColors()
     return k;
 }
 
-KafelStyle::KafelStyle() : QProxyStyle(QStyleFactory::create(QStringLiteral("Fusion"))), c(loadColors()) {}
+KafelStyle::Colors KafelStyle::fromPalette(const QPalette &pal)
+{
+    Colors k;
+    k.bg = pal.color(QPalette::Window);
+    k.panel = pal.color(QPalette::Base);
+    k.text = pal.color(QPalette::WindowText);
+    k.dark = k.bg.lightness() < 128;
+    k.accent = pal.color(QPalette::Highlight);
+    k.accentText = pal.color(QPalette::HighlightedText);
+    k.subtext = mix(k.text, k.bg, 0.4);
+    k.line = mix(k.bg, k.text, 0.2);
+    k.hover = mix(k.panel, k.text, 0.09);
+    return k;
+}
+
+KafelStyle::KafelStyle() : QProxyStyle(QStyleFactory::create(QStringLiteral("Fusion")))
+{
+    // Pod KDE (platformtheme „kde”) albo bez konfiguracji Kafla styl korzysta z palety aplikacji – wtedy wybór „Kafel”
+    // w ustawieniach KDE zmienia tylko kształt kontrolek, a kolory zostają ze schematu KDE.
+    const QByteArray theme = qgetenv("QT_QPA_PLATFORMTHEME");
+    const bool haveConfig = QFile::exists(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QLatin1String("/kafel/system.json"));
+    m_follow = qEnvironmentVariableIntValue("KAFEL_STYLE_FORCE") != 1 && (theme == "kde" || !haveConfig);
+    c = m_follow ? fromPalette(QPalette()) : loadColors();
+}
 
 QPalette KafelStyle::standardPalette() const
 {
+    if (m_follow) return QProxyStyle::standardPalette();
     QPalette p;
     const auto set = [&](QPalette::ColorRole r, const QColor &col) { p.setColor(r, col); };
     set(QPalette::Window, c.bg);
@@ -75,16 +99,21 @@ QPalette KafelStyle::standardPalette() const
     return p;
 }
 
-void KafelStyle::polish(QPalette &pal) { pal = standardPalette(); }
+void KafelStyle::polish(QPalette &pal) { if (m_follow) QProxyStyle::polish(pal); else pal = standardPalette(); }
 void KafelStyle::polish(QApplication *app)
 {
     QProxyStyle::polish(app);
-    app->setPalette(standardPalette());
-    app->installEventFilter(this);     // programy (KDE) potrafią podmienić paletę po starcie – przywracamy naszą
+    if (m_follow) c = fromPalette(app->palette());
+    else app->setPalette(standardPalette());
+    app->installEventFilter(this);     // programy (KDE) potrafią podmienić paletę po starcie
 }
 
 bool KafelStyle::eventFilter(QObject *obj, QEvent *event)
 {
+    if (m_follow) {
+        if (event->type() == QEvent::ApplicationPaletteChange && obj == qApp) c = fromPalette(qApp->palette());
+        return QProxyStyle::eventFilter(obj, event);
+    }
     if (event->type() == QEvent::ApplicationPaletteChange && obj == qApp && !m_fixingPalette) {
         const QPalette want = standardPalette();
         if (qApp->palette() != want) {
@@ -101,7 +130,7 @@ void KafelStyle::polish(QWidget *w)
     QProxyStyle::polish(w);
     // Programy (np. KDE) potrafią narzucić własną paletę aplikacji – dla spójnego wyglądu okna najwyższego
     // poziomu zawsze dostają paletę Kafla (jasną/ciemną z ustawień); widżety dziedziczą ją po oknie.
-    if (w->isWindow() && !w->property("_kafel_palette").toBool()) {
+    if (!m_follow && w->isWindow() && !w->property("_kafel_palette").toBool()) {
         w->setProperty("_kafel_palette", true);
         w->setPalette(standardPalette());
     }

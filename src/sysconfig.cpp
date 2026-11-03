@@ -5,6 +5,7 @@
 #include <QColor>
 #include <QCoreApplication>
 #include <QFileInfo>
+#include <QLibraryInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -526,6 +527,13 @@ QString SystemConfig::kafelQtPluginDir()
     return {};
 }
 
+bool SystemConfig::kafelStyleInstalled()
+{
+    return QFileInfo::exists(QLibraryInfo::path(QLibraryInfo::PluginsPath) + QStringLiteral("/styles/libkafel.so"));
+}
+
+bool SystemConfig::kafelStyleAvailable() { return kafelStyleInstalled() || !kafelQtPluginDir().isEmpty(); }
+
 void SystemConfig::applyQtEnvironment(QProcessEnvironment &env)
 {
     QString style;
@@ -534,9 +542,11 @@ void SystemConfig::applyQtEnvironment(QProcessEnvironment &env)
         if (f.open(QIODevice::ReadOnly))
             style = QJsonDocument::fromJson(f.readAll()).object().value(QStringLiteral("appearance")).toObject().value(QStringLiteral("qtStyle")).toString();
     }
-    const QString plugins = kafelQtPluginDir();
-    if (style.isEmpty()) style = plugins.isEmpty() ? QStringLiteral("kde") : QStringLiteral("kafel");
-    if (style == QLatin1String("kafel") && plugins.isEmpty()) style = QStringLiteral("kde");   // wtyczki nie ma – zapas
+    // lokalny katalog dokładamy do QT_PLUGIN_PATH tylko, gdy styl nie jest zainstalowany w systemie
+    const QString plugins = kafelStyleInstalled() ? QString() : kafelQtPluginDir();
+    const bool available = kafelStyleAvailable();
+    if (style.isEmpty()) style = available ? QStringLiteral("kafel") : QStringLiteral("kde");
+    if (style == QLatin1String("kafel") && !available) style = QStringLiteral("kde");   // wtyczki nie ma – zapas
 
     const QString kdeTheme = env.value(QStringLiteral("KAFEL_APP_QT_PLATFORMTHEME"));
     if (style == QLatin1String("kde")) {
@@ -552,7 +562,7 @@ void SystemConfig::applyQtEnvironment(QProcessEnvironment &env)
             break;
         }
     env.insert(QStringLiteral("QT_STYLE_OVERRIDE"), style);
-    if (style == QLatin1String("kafel")) {
+    if (style == QLatin1String("kafel") && !plugins.isEmpty()) {
         const QString cur = env.value(QStringLiteral("QT_PLUGIN_PATH"));
         env.insert(QStringLiteral("QT_PLUGIN_PATH"), cur.isEmpty() ? plugins : plugins + QLatin1Char(':') + cur);
     }

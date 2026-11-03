@@ -1,0 +1,7 @@
+[Misc]
+Name=Kafel
+Name[pl]=Kafel
+Comment=Flat, square widget style with the Kafel accent colour
+Comment[pl]=Płaski, kwadratowy styl kontrolek z akcentem Kafla
+[KDE]
+WidgetStyle=kafel

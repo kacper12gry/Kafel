@@ -494,14 +494,14 @@ QString SettingsBackend::effectiveQtStyle() const
 {
     SystemConfig cfg;
     const QString s = cfg.qtStyle();
-    if (s.isEmpty()) return SystemConfig::kafelQtPluginDir().isEmpty() ? QStringLiteral("kde") : QStringLiteral("kafel");
+    if (s.isEmpty()) return SystemConfig::kafelStyleAvailable() ? QStringLiteral("kafel") : QStringLiteral("kde");
     return s;
 }
 
 QVariantList SettingsBackend::qtStyles() const
 {
     QVariantList out;
-    if (!SystemConfig::kafelQtPluginDir().isEmpty())
+    if (SystemConfig::kafelStyleAvailable())
         out << QVariantMap{ { "id", "kafel" }, { "label", "Kafel" },
                             { "desc", "Płaski, kwadratowy, z akcentem Kafla i jasnym/ciemnym motywem z ustawień – jak aplikacja Ustawienia. Zalecany." } };
     for (const char *f : { "/usr/lib64/qt6/plugins/platformthemes/KDEPlasmaPlatformTheme6.so", "/usr/lib/x86_64-linux-gnu/qt6/plugins/platformthemes/KDEPlasmaPlatformTheme6.so" })
@@ -510,7 +510,8 @@ QVariantList SettingsBackend::qtStyles() const
                                 { "desc", "Wygląd Plasmy: styl i kolory jak w KDE (zmieniaj kolory w Wygląd lub w ustawieniach KDE)." } };
             break;
         }
-    QCoreApplication::addLibraryPath(SystemConfig::kafelQtPluginDir());
+    if (!SystemConfig::kafelStyleInstalled() && !SystemConfig::kafelQtPluginDir().isEmpty())
+        QCoreApplication::addLibraryPath(SystemConfig::kafelQtPluginDir());
     for (const QString &k : QStyleFactory::keys()) {
         if (k.compare(QLatin1String("kafel"), Qt::CaseInsensitive) == 0) continue;
         out << QVariantMap{ { "id", k }, { "label", k },

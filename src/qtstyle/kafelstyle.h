@@ -30,7 +30,11 @@ private:
         bool dark = false;
         QColor accent, bg, panel, hover, text, subtext, line, accentText;
     };
-    static Colors loadColors();
+    static Colors loadColors();                       // z ustawień Kafla (system.json, start.json)
+    static Colors fromPalette(const QPalette &pal);   // z palety aplikacji (np. schemat kolorów KDE)
     Colors c;
+    // m_follow = styl pod KDE (albo bez konfiguracji Kafla): kształty Kafla, ale kolory z palety aplikacji (schemat KDE);
+    // inaczej styl sam ustawia paletę (jasna/ciemna + akcent z Kafla)
+    bool m_follow = false;
     bool m_fixingPalette = false;
 };

@@ -11,7 +11,10 @@ for f in /usr/local/bin/kafel /usr/local/bin/kafel-session /usr/local/share/wayl
 done
 cat <<MSG
 
-Zainstalowano. Jak uruchomić:
+Zainstalowano. Styl Qt „Kafel” jest w katalogu wtyczek Qt systemu, więc wybierzesz go także w ustawieniach KDE
+(Wygląd → Styl aplikacji → Kafel); pod KDE styl bierze kolory ze schematu KDE. Po aktualizacji Qt do nowszej wersji
+uruchom scripts/build-host.sh i scripts/install.sh ponownie (wtyczka musi pasować do wersji Qt).
+Jak uruchomić:
   * menedżer logowania: wyloguj się i wybierz sesję „Kafel”,
   * albo z konsoli tekstowej (Ctrl+Alt+F3, zaloguj się):  kafel-session
 Wyjście z Kafla: Ustawienia → Wyloguj (wraca do ekranu logowania).

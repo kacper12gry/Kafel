@@ -82,7 +82,9 @@ public:
 
     // Środowisko Qt dla uruchamianych programów wg wybranego stylu (Launcher): QT_STYLE_OVERRIDE, QT_PLUGIN_PATH, platformtheme
     static void applyQtEnvironment(QProcessEnvironment &env);
-    static QString kafelQtPluginDir();         // katalog z styles/libkafel.so albo ""
+    static QString kafelQtPluginDir();         // lokalny katalog z styles/libkafel.so (obok programów Kafla) albo ""
+    static bool kafelStyleInstalled();         // styl w katalogu wtyczek Qt systemu (widoczny też w KDE)
+    static bool kafelStyleAvailable();         // lokalnie lub w systemie
     // Motyw GTK „Kafel” (generowany z akcentem Kafla do ~/.local/share/themes/Kafel); true gdy zapisano
     static bool writeGtkTheme();
     // Stosuje wybrany motyw GTK (gsettings, settings.ini, gtk-4.0/gtk.css); pusty = automatycznie
