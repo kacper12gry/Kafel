@@ -16,6 +16,8 @@
 #include <QSettings>
 #include <QStandardPaths>
 
+static void runQuiet(const QString &program, const QStringList &args);
+
 QString SystemConfig::path()
 {
     return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/kafel/system.json");
@@ -241,6 +243,13 @@ void SystemConfig::setPower(int lockMinutes, bool lockOnSleep)
 
 void SystemConfig::refreshGtkTheme()
 {
+    // schemat kolorów KDE też ma akcent; jeśli właśnie jest stosowany, zastosuj go ponownie
+    if (writeKdeColorSchemes()) {
+        QSettings kg(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/kdeglobals"), QSettings::IniFormat);
+        const QString cur = kg.value(QStringLiteral("General/ColorScheme")).toString();
+        if (cur == QLatin1String("Kafel") || cur == QLatin1String("KafelDark"))
+            runQuiet(QStringLiteral("plasma-apply-colorscheme"), { cur });
+    }
     if (m_gtkTheme.isEmpty() || m_gtkTheme == QLatin1String("Kafel")) applyGtkTheme(m_gtkTheme, m_scheme);
 }
 
@@ -310,8 +319,10 @@ void SystemConfig::applyScheme(const QString &scheme, bool plasma)
         ini.sync();
     }
     // KDE / Qt (platformtheme „kde” czyta kdeglobals)
-    if (plasma && !QStandardPaths::findExecutable(QStringLiteral("plasma-apply-colorscheme")).isEmpty())
-        runQuiet(QStringLiteral("plasma-apply-colorscheme"), { dark ? QStringLiteral("BreezeDark") : QStringLiteral("BreezeLight") });
+    if (plasma && !QStandardPaths::findExecutable(QStringLiteral("plasma-apply-colorscheme")).isEmpty()) {
+        writeKdeColorSchemes();
+        runQuiet(QStringLiteral("plasma-apply-colorscheme"), { kdeColorSchemeName(scheme) });
+    }
 }
 
 
@@ -568,4 +579,80 @@ void SystemConfig::applyQtEnvironment(QProcessEnvironment &env)
         const QString cur = env.value(QStringLiteral("QT_PLUGIN_PATH"));
         env.insert(QStringLiteral("QT_PLUGIN_PATH"), cur.isEmpty() ? plugins : plugins + QLatin1Char(':') + cur);
     }
+}
+
+
+// ---------- schematy kolorów KDE „Kafel” ----------
+namespace {
+QString rgbText(const QColor &c) { return QStringLiteral("%1,%2,%3").arg(c.red()).arg(c.green()).arg(c.blue()); }
+QColor mixc(const QColor &a, const QColor &b, qreal t)
+{
+    return QColor::fromRgbF(a.redF() * (1 - t) + b.redF() * t, a.greenF() * (1 - t) + b.greenF() * t, a.blueF() * (1 - t) + b.blueF() * t);
+}
+
+QString colorGroup(const QString &name, const QColor &bg, const QColor &alt, const QColor &fg, const QColor &inactive,
+                   const QColor &active, const QColor &link, const QColor &visited)
+{
+    return QStringLiteral("[Colors:%1]\nBackgroundAlternate=%2\nBackgroundNormal=%3\nDecorationFocus=%4\nDecorationHover=%4\n"
+                          "ForegroundActive=%5\nForegroundInactive=%6\nForegroundLink=%7\nForegroundNegative=218,68,83\n"
+                          "ForegroundNeutral=246,116,0\nForegroundNormal=%8\nForegroundPositive=39,174,96\nForegroundVisited=%9\n\n")
+        .arg(name, rgbText(alt), rgbText(bg), rgbText(active), rgbText(active), rgbText(inactive), rgbText(link), rgbText(fg), rgbText(visited));
+}
+
+QString schemeText(bool dark, const QColor &accent)
+{
+    const Pal p = palette(dark);
+    const Pal d = palette(true);
+    const QColor bg(p.bg), panel(p.panel), hover(p.hover), text(p.text), sub(p.sub), line(p.line);
+    const QColor activeFg = dark ? mixc(accent, Qt::white, 0.45) : accent;       // czytelny akcent na tle
+    const QColor link = dark ? mixc(accent, Qt::white, 0.5) : accent;
+    const QColor visited = mixc(sub, accent, 0.4);
+    const QString nm = dark ? QStringLiteral("KafelDark") : QStringLiteral("Kafel");
+    const QString title = dark ? QStringLiteral("Kafel Dark") : QStringLiteral("Kafel");
+    QString t;
+    t += QStringLiteral("# Schemat kolorów Kafla (generowany z ustawień Kafla; akcent zależy od ustawienia kolor akcentu).\n"
+                        "# SPDX-License-Identifier: MIT\n\n");
+    t += QStringLiteral("[ColorEffects:Disabled]\nColor=56,56,56\nColorAmount=0\nColorEffect=0\nContrastAmount=0.65\nContrastEffect=1\nIntensityAmount=0.1\nIntensityEffect=2\n\n");
+    t += QStringLiteral("[ColorEffects:Inactive]\nChangeSelectionColor=true\nColor=112,111,110\nColorAmount=0.025\nColorEffect=2\nContrastAmount=0.1\nContrastEffect=2\nEnable=false\nIntensityAmount=0\nIntensityEffect=0\n\n");
+    t += colorGroup(QStringLiteral("Button"), panel, hover, text, sub, activeFg, link, visited);
+    // „Complementary”: ciemna powierzchnia także w jasnym schemacie (paski, panele)
+    t += colorGroup(QStringLiteral("Complementary"), QColor(d.panel), QColor(d.hover), QColor(d.text), QColor(d.sub), mixc(accent, Qt::white, 0.45), mixc(accent, Qt::white, 0.5), visited);
+    t += colorGroup(QStringLiteral("Header"), panel, bg, text, sub, activeFg, link, visited);
+    t += colorGroup(QStringLiteral("Header][Inactive"), bg, panel, sub, sub, activeFg, link, visited);
+    // zaznaczenie: tło = akcent, tekst biały
+    t += QStringLiteral("[Colors:Selection]\nBackgroundAlternate=%1\nBackgroundNormal=%2\nDecorationFocus=%2\nDecorationHover=%3\n"
+                        "ForegroundActive=255,255,255\nForegroundInactive=225,225,230\nForegroundLink=255,255,255\nForegroundNegative=255,200,205\n"
+                        "ForegroundNeutral=255,220,170\nForegroundNormal=255,255,255\nForegroundPositive=190,255,210\nForegroundVisited=230,220,245\n\n")
+             .arg(rgbText(accent.darker(125)), rgbText(accent), rgbText(accent.lighter(130)));
+    t += colorGroup(QStringLiteral("Tooltip"), dark ? hover : QColor(QStringLiteral("#f2f2f2")), panel, text, sub, activeFg, link, visited);
+    t += colorGroup(QStringLiteral("View"), panel, dark ? hover : mixc(panel, bg, 0.5), text, sub, activeFg, link, visited);
+    t += colorGroup(QStringLiteral("Window"), bg, panel, text, sub, activeFg, link, visited);
+    t += QStringLiteral("[General]\nColorScheme=%1\nName=%2\nName[pl]=%2\nshadeSortColumn=true\nAccentColor=%3\n\n").arg(nm, title, rgbText(accent));
+    t += QStringLiteral("[KDE]\ncontrast=4\n\n");
+    t += QStringLiteral("[WM]\nactiveBackground=%1\nactiveBlend=255,255,255\nactiveForeground=255,255,255\ninactiveBackground=%2\ninactiveBlend=%3\ninactiveForeground=%3\n")
+             .arg(rgbText(accent), rgbText(dark ? panel : bg), rgbText(sub));
+    Q_UNUSED(line)
+    return t;
+}
+}
+
+bool SystemConfig::writeKdeColorSchemes(const QString &dir)
+{
+    const QString base = dir.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/color-schemes") : dir;
+    const QColor accent(accentColor());
+    bool ok = writeFile(base + QStringLiteral("/Kafel.colors"), schemeText(false, accent));
+    ok &= writeFile(base + QStringLiteral("/KafelDark.colors"), schemeText(true, accent));
+    return ok;
+}
+
+QString SystemConfig::kdeColorSchemeName(const QString &scheme)
+{
+    const bool dark = scheme == QLatin1String("dark");
+    QString style;
+    QFile f(path());
+    if (f.open(QIODevice::ReadOnly))
+        style = QJsonDocument::fromJson(f.readAll()).object().value(QStringLiteral("appearance")).toObject().value(QStringLiteral("qtStyle")).toString();
+    if (style == QLatin1String("kde"))      // wybrano wygląd KDE – zostają schematy Breeze
+        return dark ? QStringLiteral("BreezeDark") : QStringLiteral("BreezeLight");
+    return dark ? QStringLiteral("KafelDark") : QStringLiteral("Kafel");
 }

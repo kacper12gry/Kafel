@@ -60,7 +60,7 @@ Page {
     }
     Text {
         width: parent.width; wrapMode: Text.WordWrap
-        text: "Dotyczy programów Qt 6 z klasycznymi kontrolkami (np. Kate, Dolphin, OBS). Programy w QML (Qt Quick) i Qt 5 używają własnych stylów."
+        text: "Dotyczy programów Qt 6 z klasycznymi kontrolkami (np. Kate, Dolphin, OBS). Programy w QML (Qt Quick) i Qt 5 używają własnych stylów. Do stylu należą schematy kolorów KDE „Kafel” i „Kafel Dark” (ustawienia KDE → Kolory); Kafel ustawia je razem z jasnym/ciemnym motywem i odświeża po zmianie akcentu."
         color: Theme.subtext; font.family: Theme.font; font.pixelSize: 12
     }
 

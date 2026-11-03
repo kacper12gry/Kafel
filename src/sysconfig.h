@@ -87,6 +87,10 @@ public:
     static bool kafelStyleAvailable();         // lokalnie lub w systemie
     // Motyw GTK „Kafel” (generowany z akcentem Kafla do ~/.local/share/themes/Kafel); true gdy zapisano
     static bool writeGtkTheme();
+    // Schematy kolorów KDE/Qt „Kafel” i „Kafel Dark” (.colors) z paletą i akcentem Kafla; dir pusty = ~/.local/share/color-schemes
+    static bool writeKdeColorSchemes(const QString &dir = QString());
+    // Nazwa schematu do zastosowania w KDE dla trybu jasny/ciemny („Kafel”/„KafelDark” albo Breeze, gdy wybrano styl KDE)
+    static QString kdeColorSchemeName(const QString &scheme);
     // Stosuje wybrany motyw GTK (gsettings, settings.ini, gtk-4.0/gtk.css); pusty = automatycznie
     static void applyGtkTheme(const QString &theme, const QString &scheme);
 

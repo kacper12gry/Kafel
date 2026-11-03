@@ -29,10 +29,14 @@ int main(int argc, char *argv[])
     parser.addOption(page);
     QCommandLineOption setGtk(QStringLiteral("set-gtk-theme"), QStringLiteral("Ustaw motyw GTK i zakończ"), QStringLiteral("nazwa"));
     parser.addOption(setGtk);
+    QCommandLineOption writeSchemes(QStringLiteral("write-color-schemes"), QStringLiteral("Zapisz schematy kolorów KDE „Kafel” do katalogu i zakończ"), QStringLiteral("katalog"));
+    parser.addOption(writeSchemes);
     QCommandLineOption setScheme(QStringLiteral("set-scheme"), QStringLiteral("Ustaw motyw (light lub dark) i zakończ"), QStringLiteral("motyw"));
     parser.addOption(setScheme);
     parser.process(app);
 
+    if (parser.isSet(writeSchemes))
+        return SystemConfig::writeKdeColorSchemes(parser.value(writeSchemes)) ? 0 : 1;
     if (parser.isSet(setGtk)) {
         SettingsBackend(QString()).applyGtkTheme(parser.value(setGtk));
         return 0;
