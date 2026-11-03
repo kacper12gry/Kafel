@@ -94,6 +94,10 @@ bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
             emit shortcut(QStringLiteral("Ctrl+Alt+") + QKeySequence(ke->key()).toString());
             return true;
         }
+        if (ke->key() == Qt::Key_Escape && (ke->modifiers() & Qt::ControlModifier) && (ke->modifiers() & Qt::ShiftModifier)) {
+            emit shortcut(QStringLiteral("TaskManager"));
+            return true;
+        }
         if (ke->key() == Qt::Key_F2 && (ke->modifiers() & Qt::AltModifier)) {
             emit shortcut(QStringLiteral("Alt+F2"));
             return true;

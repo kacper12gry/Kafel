@@ -26,6 +26,7 @@ WaylandCompositor {
             id: shell
             compositor: compositor
             output: output
+            xdgShell: xdg
         }
     }
 
@@ -33,6 +34,7 @@ WaylandCompositor {
     Component.onCompleted: Launcher.startSession()
 
     XdgShell {
+        id: xdg
         onToplevelCreated: (toplevel, xdgSurface) => shell.addWindow(toplevel, xdgSurface)
     }
 

@@ -11,6 +11,14 @@ Item {
     property XdgToplevel toplevel
     property XdgSurface xdgSurface
 
+    // „nie odpowiada”: ping xdg-shell bez pong w ciągu kilku sekund (ustawia ShellWindow.pingWindows)
+    property bool unresponsive: false
+    property bool hungDismissed: false
+    property int pingSerial: 0
+    property double pingSent: 0
+    readonly property var client: (xdgSurface && xdgSurface.surface) ? xdgSurface.surface.client : null
+    readonly property real pid: client ? client.processId : 0
+
     property bool minimized: false
     readonly property bool maximized: toplevel ? toplevel.maximized : false
     readonly property bool fullscreen: toplevel ? toplevel.fullscreen : false
@@ -256,8 +264,8 @@ Item {
                 width: parent.width - 2 * captionButtons.width - 40
                 horizontalAlignment: Text.AlignHCenter
                 elide: Text.ElideRight
-                text: chrome.title
-                color: chrome.active ? "white" : "#bbbbbb"
+                text: chrome.title + (chrome.unresponsive ? "  (nie odpowiada)" : "")
+                color: chrome.unresponsive ? "#ffb3a8" : chrome.active ? "white" : "#bbbbbb"
                 font.family: KTheme.font
                 font.pixelSize: 13
             }

@@ -1,5 +1,7 @@
 #include "launcher.h"
 #include <QDateTime>
+#include <unistd.h>
+#include <csignal>
 #include "appmodel.h"
 
 #include <QCoreApplication>
@@ -250,6 +252,31 @@ bool Launcher::run(const QString &commandLine)
             program = local;       // programy Kafla: ta sama wersja co uruchomiony Kafel (także z build-host/)
     }
     return start(program, parts);
+}
+
+static bool ownProcess(qint64 pid)
+{
+    if (pid <= 1 || pid == QCoreApplication::applicationPid()) return false;
+    QFile f(QStringLiteral("/proc/%1/status").arg(pid));
+    if (!f.open(QIODevice::ReadOnly)) return false;
+    for (const QByteArray &l : f.readAll().split('\n'))
+        if (l.startsWith("Uid:")) return l.split('\t').value(1).toUInt() == ::getuid();
+    return false;
+}
+
+bool Launcher::killPid(qint64 pid)
+{
+    if (!ownProcess(pid)) return false;
+    qInfo("kafel: kończę program PID %lld", pid);
+    return ::kill(pid_t(pid), SIGKILL) == 0;
+}
+
+qint64 Launcher::processMemory(qint64 pid) const
+{
+    QFile f(QStringLiteral("/proc/%1/statm").arg(pid));
+    if (!f.open(QIODevice::ReadOnly)) return 0;
+    const QList<QByteArray> parts = f.readAll().split(' ');
+    return parts.size() > 1 ? parts[1].trimmed().toLongLong() * ::sysconf(_SC_PAGESIZE) : 0;
 }
 
 QString Launcher::screenshotPath() const

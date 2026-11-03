@@ -43,6 +43,7 @@ qt_add_qml_module(kafel
         qml/Taskbar.qml
         qml/LockScreen.qml
         qml/RunDialog.qml
+        qml/TaskManager.qml
         qml/Tray.qml
         qml/StartScreen.qml
         qml/Tile.qml

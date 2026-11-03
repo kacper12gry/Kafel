@@ -29,6 +29,10 @@ public:
     Q_INVOKABLE bool run(const QString &commandLine);
     // Ścieżka nowego zrzutu ekranu: ~/Obrazy/Zrzuty ekranu/Zrzut ekranu RRRR-MM-DD GG-MM-SS.png (tworzy katalog)
     Q_INVOKABLE QString screenshotPath() const;
+    // Zakończenie programu klienta (SIGKILL) – tylko własne procesy użytkownika, nigdy Kafel ani PID 1
+    Q_INVOKABLE bool killPid(qint64 pid);
+    // Pamięć rezydentna procesu w bajtach (0, gdy nieznana)
+    Q_INVOKABLE qint64 processMemory(qint64 pid) const;
     Q_INVOKABLE QString environment(const QString &name) const { return qEnvironmentVariable(qPrintable(name)); }
     // "logout" | "suspend" | "reboot" | "poweroff"
     Q_INVOKABLE void power(const QString &action);

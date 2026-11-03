@@ -42,6 +42,7 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
     auto reload = [this] {
         const auto oldLayouts = m_layouts; const auto oldToggle = m_toggle; const auto oldScheme = m_scheme;
         const int oldLock = m_lockMinutes; const bool oldSleep = m_lockOnSleep;
+        const int oldWs = m_workspaces;
         const bool oldGT = m_gTouch, oldGP = m_gTouchpad, oldInv = m_gInvert; const double oldSens = m_gSens;
         load();
         if (!QFile::exists(path())) return;
@@ -49,6 +50,7 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
         if (oldLayouts != m_layouts || oldToggle != m_toggle) emit keyboardChanged();
         if (oldScheme != m_scheme) emit appearanceChanged();
         if (oldLock != m_lockMinutes || oldSleep != m_lockOnSleep) emit powerChanged();
+        if (oldWs != m_workspaces) emit workspacesChanged();
         if (oldGT != m_gTouch || oldGP != m_gTouchpad || oldInv != m_gInvert || !qFuzzyCompare(oldSens, m_gSens)) emit gesturesChanged();
     };
     connect(&m_watcher, &QFileSystemWatcher::fileChanged, this, reload);
@@ -104,6 +106,7 @@ void SystemConfig::load()
     }
     if (m_layouts.isEmpty()) m_layouts = detectLayouts();
     m_toggle = kb.value(QStringLiteral("toggle"), QStringLiteral("alt_shift")).toString();
+    m_workspaces = qBound(1, root.value(QStringLiteral("workspaces"), 4).toInt(), 8);
     const QVariantMap gs = root.value(QStringLiteral("gestures")).toMap();
     m_gTouch = gs.value(QStringLiteral("touch"), true).toBool();
     m_gTouchpad = gs.value(QStringLiteral("touchpad"), true).toBool();
@@ -125,7 +128,7 @@ void SystemConfig::load()
 void SystemConfig::save() const
 {
     QJsonObject kb{ { "layouts", QJsonArray::fromVariantList(m_layouts) }, { "toggle", m_toggle } };
-    QJsonObject root{ { "keyboard", kb }, { "appearance", QJsonObject{ { "scheme", m_scheme } } },
+    QJsonObject root{ { "keyboard", kb }, { "workspaces", m_workspaces }, { "appearance", QJsonObject{ { "scheme", m_scheme } } },
                       { "display", QJsonObject{ { "scale", m_scale }, { "mode", QJsonObject::fromVariantMap(m_mode) } } },
                       { "gestures", QJsonObject{ { "touch", m_gTouch }, { "touchpad", m_gTouchpad }, { "sensitivity", m_gSens }, { "invertWorkspace", m_gInvert } } },
                       { "power", QJsonObject{ { "lockMinutes", m_lockMinutes }, { "lockOnSleep", m_lockOnSleep } } } };
@@ -184,6 +187,13 @@ void SystemConfig::setGestureTuning(double sensitivity, bool invertWorkspace)
     m_gSens = qBound(0.5, sensitivity, 1.5); m_gInvert = invertWorkspace;
     save();
     emit gesturesChanged();
+}
+
+void SystemConfig::setWorkspaces(int n)
+{
+    m_workspaces = qBound(1, n, 8);
+    save();
+    emit workspacesChanged();
 }
 
 void SystemConfig::setGestures(bool touch, bool touchpad)

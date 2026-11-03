@@ -14,6 +14,7 @@ Window {
     title: "Kafel"
     color: "black"
 
+    property var xdgShell
     property WaylandCompositor compositor
     property WaylandOutput output
 
@@ -41,7 +42,16 @@ Window {
     readonly property bool desktopCovered: locked || (startOpen && startScreen.opacity >= 1 && startScreen.scale <= 1)
     // pulpity wirtualne: każde okno należy do jednego; widoczne i aktywne są tylko okna bieżącego
     property int currentWorkspace: 0
-    readonly property int workspaceCount: 4
+    readonly property int workspaceCount: SystemConfig.workspaces
+    Connections {
+        target: SystemConfig
+        function onWorkspacesChanged() {
+            // okna z usuniętych pulpitów trafiają na ostatni
+            for (var i = 0; i < shell.windows.length; ++i)
+                if (shell.windows[i].workspace >= shell.workspaceCount) shell.windows[i].workspace = shell.workspaceCount - 1
+            if (shell.currentWorkspace >= shell.workspaceCount) shell.currentWorkspace = shell.workspaceCount - 1
+        }
+    }
     function lastOnWorkspace(h, ws) {
         for (var i = h.length - 1; i >= 0; --i)
             if (h[i].workspace === ws) return h[i]
@@ -453,6 +463,7 @@ Window {
         charms.close(); charms.pane = ""
         switcherFinish(false)
         runDialog.close()
+        taskManager.close()
         locked = true
         // żadne okno nie dostaje klawiszy, dopóki ekran jest zablokowany
         compositor.defaultSeat.keyboardFocus = null
@@ -579,6 +590,44 @@ Window {
         }
     }
 
+    // --- „program nie odpowiada” (xdg-shell ping/pong) ---
+    property double pingLast: Date.now()
+    function pingWindows() {
+        if (!xdgShell) return
+        var now = Date.now()
+        var resumed = now - pingLast > 12000          // po uśpieniu komputera nie oznaczamy programów jako zawieszonych
+        pingLast = now
+        for (var i = 0; i < windows.length; ++i) {
+            var w = windows[i]
+            if (!w.client) continue
+            if (resumed) { w.pingSerial = 0; continue }
+            if (w.pingSerial !== 0) {
+                if (now - w.pingSent > 6000 && !w.unresponsive) { w.unresponsive = true; w.hungDismissed = false }
+                continue
+            }
+            w.pingSerial = xdgShell.ping(w.client)
+            w.pingSent = now
+        }
+    }
+    Connections {
+        target: shell.xdgShell
+        function onPong(serial) {
+            for (var i = 0; i < shell.windows.length; ++i)
+                if (shell.windows[i].pingSerial === serial) {
+                    shell.windows[i].pingSerial = 0
+                    shell.windows[i].unresponsive = false
+                    shell.windows[i].hungDismissed = false
+                }
+        }
+    }
+    Timer { interval: 3000; running: shell.xdgShell !== null && shell.windows.length > 0; repeat: true; onTriggered: shell.pingWindows() }
+    function firstHung() {
+        for (var i = 0; i < windows.length; ++i)
+            if (windows[i].unresponsive && !windows[i].hungDismissed) return windows[i]
+        return null
+    }
+    readonly property var hungWindow: firstHung()
+
     // --- animacja przełączania pulpitu (okna wsuwają się z kierunku zmiany) ---
     property int lastWorkspace: 0
     onCurrentWorkspaceChanged: {
@@ -702,6 +751,7 @@ Window {
             switch (name) {
             case "L": shell.lock(); break
             case "R": case "Alt+F2": runDialog.open(); break
+            case "TaskManager": taskManager.opened ? taskManager.close() : taskManager.open(); break
             case "Ctrl+Left": case "Ctrl+Alt+Left": shell.switchWorkspace(shell.currentWorkspace - 1); break
             case "Ctrl+Right": case "Ctrl+Alt+Right": shell.switchWorkspace(shell.currentWorkspace + 1); break
             case "Ctrl+Alt+1": case "Ctrl+Alt+2": case "Ctrl+Alt+3": case "Ctrl+Alt+4":
@@ -939,6 +989,48 @@ Window {
                         }
                     }
                 }
+            }
+
+            // okno „program nie odpowiada”
+            Rectangle {
+                id: hungDialog
+                z: 275000
+                visible: shell.hungWindow !== null && !shell.locked
+                readonly property var w: shell.hungWindow
+                width: 440; height: hcol.implicitHeight + 36
+                x: (parent.width - width) / 2
+                y: parent.height * 0.3
+                color: Qt.rgba(0.12, 0.12, 0.13, 0.98)
+                border.color: "#c0392b"; border.width: 2
+                Column {
+                    id: hcol
+                    x: 18; y: 16; width: parent.width - 36; spacing: 12
+                    Text { text: "Program nie odpowiada"; color: "white"; font.family: KTheme.font; font.pixelSize: 18; font.bold: true }
+                    Text { width: parent.width; wrapMode: Text.Wrap
+                           text: hungDialog.w ? "„" + hungDialog.w.title + "” przestał reagować. Możesz poczekać albo zakończyć program (niezapisane dane zostaną utracone)." : ""
+                           color: Qt.rgba(1, 1, 1, 0.8); font.family: KTheme.font; font.pixelSize: 14 }
+                    Row {
+                        spacing: 10
+                        Rectangle {
+                            width: 150; height: 34; color: ka.containsMouse ? "#d9534f" : "#c0392b"
+                            Text { anchors.centerIn: parent; text: "Zakończ program"; color: "white"; font.family: KTheme.font; font.pixelSize: 14 }
+                            MouseArea { id: ka; anchors.fill: parent; hoverEnabled: true
+                                        onClicked: { var w = hungDialog.w; if (w) Launcher.killPid(w.pid) } }
+                        }
+                        Rectangle {
+                            width: 100; height: 34; color: wa.containsMouse ? Qt.rgba(1, 1, 1, 0.25) : Qt.rgba(1, 1, 1, 0.14)
+                            Text { anchors.centerIn: parent; text: "Czekaj"; color: "white"; font.family: KTheme.font; font.pixelSize: 14 }
+                            MouseArea { id: wa; anchors.fill: parent; hoverEnabled: true
+                                        onClicked: { var w = hungDialog.w; if (w) w.hungDismissed = true } }
+                        }
+                    }
+                }
+            }
+
+            TaskManager {
+                id: taskManager
+                shell: shell
+                z: 272000
             }
 
             RunDialog {

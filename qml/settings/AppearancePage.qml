@@ -41,6 +41,20 @@ Page {
         }
     }
 
+    Text { text: "Pulpity wirtualne"; color: Theme.text; font.family: Theme.font; font.pixelSize: 18 }
+    Flow {
+        width: parent.width; spacing: 8
+        Repeater {
+            model: [1, 2, 3, 4, 5, 6, 8]
+            SButton {
+                required property int modelData
+                text: modelData + (modelData === 1 ? " pulpit" : modelData < 5 ? " pulpity" : " pulpitów")
+                checked: SystemConfig.workspaces === modelData
+                onClicked: SystemConfig.setWorkspaces(modelData)
+            }
+        }
+    }
+
     Text {
         width: parent.width; wrapMode: Text.WordWrap
         text: "Kolor akcentu, tło ekranu Start i tapetę zmienisz na ekranie Start: prawy przycisk myszy na pustym miejscu → Personalizuj."
