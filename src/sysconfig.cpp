@@ -437,6 +437,8 @@ window menu, window .menu, window popover.background, window popover > contents 
 window menuitem:hover, window modelbutton:hover { background-color: %ACCENT%; color: #ffffff; }
 window tooltip.background { background-color: %PANEL%; color: %TEXT%; border: 1px solid %LINE%; border-radius: 0; }
 
+window calendar:selected, window calendar > grid > label.day-number:selected, window label.day-number:selected {
+  border-radius: 0; background-color: %ACCENT%; color: #ffffff; }
 window scrollbar slider { background-color: %SUB%; border-radius: 0; min-width: 6px; min-height: 6px; }
 window scrollbar slider:hover { background-color: %TEXT%; }
 window scrollbar trough { background-color: transparent; border: none; }
@@ -477,7 +479,7 @@ bool SystemConfig::writeGtkTheme()
                         QStringLiteral("@import url(\"resource:///org/gtk/libgtk/theme/Adwaita/%1\");\n").arg(adw) + gtkOverrides(dark, accent, false));
         // GTK 4 (programy bez libadwaita): ten sam układ
         ok &= writeFile(base + QStringLiteral("/gtk-4.0/") + suffix,
-                        QStringLiteral("@import url(\"resource:///org/gtk/libgtk/theme/Adwaita/%1\");\n").arg(adw) + gtkOverrides(dark, accent, true));
+                        QStringLiteral("@import url(\"resource:///org/gtk/libgtk/theme/Default/%1\");\n").arg(adw) + gtkOverrides(dark, accent, true));
     }
     return ok;
 }
