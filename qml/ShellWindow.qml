@@ -531,13 +531,18 @@ Window {
             if (fingers === 3) {
                 if (dir === "up") shell.startOpen = true
                 else if (dir === "down") { if (shell.startOpen) shell.startOpen = false; else shell.showDesktop() }
-                else if (dir === "left") shell.switchWorkspace(shell.currentWorkspace + 1)
-                else if (dir === "right") shell.switchWorkspace(shell.currentWorkspace - 1)
+                else if (dir === "left") shell.switchWorkspace(shell.currentWorkspace + (SystemConfig.gesturesInvert ? -1 : 1))
+                else if (dir === "right") shell.switchWorkspace(shell.currentWorkspace - (SystemConfig.gesturesInvert ? -1 : 1))
             } else if (fingers >= 4) {
                 if (dir === "left" || dir === "right") { shell.startOpen = false; shell.switchToPrevious() }
                 else if (dir === "up") shell.openSearch()
             }
         }
+        function onEdgeProgress(edge, inward, threshold, longThreshold) {
+            if (shell.locked || !SystemConfig.gesturesTouch) return
+            edgeHint.show(edge, inward, threshold, longThreshold)
+        }
+        function onEdgeEnded(fired) { edgeHint.hide() }
         function onPinch(scale, source) {
             if (shell.locked || !shell.startOpen) return
             if (source === "touchpad" && !SystemConfig.gesturesTouchpad) return
@@ -563,10 +568,32 @@ Window {
         case "edge-bottom": seq([1], [[w / 2, h - 3]], [[w / 2, h - 160]], 8); break
         case "edge-top": seq([1], [[w / 2, 3]], [[w / 2, 140]], 8); break
         case "edge-top-long": seq([1], [[w / 2, 3]], [[w / 2, h * 0.6]], 12); break
+        case "hold-left": g.feedTouch(1, 3, h / 2, 0); for (var a = 1; a <= 4; ++a) g.feedTouch(1, 3 + a * 18, h / 2, 1); break       // bez puszczenia (podgląd)
+        case "hold-top": g.feedTouch(1, w / 2, 3, 0); for (var b = 1; b <= 10; ++b) g.feedTouch(1, w / 2, 3 + b * 28, 1); break
+        case "hold-top-far": g.feedTouch(1, w / 2, 3, 0); for (var c2 = 1; c2 <= 14; ++c2) g.feedTouch(1, w / 2, 3 + c2 * 30, 1); break
+        case "release": g.feedTouch(1, w / 2, h / 2, 2); break
         case "swipe3-up": seq([1, 2, 3], c, moved(0, -260), 8); break
         case "swipe3-down": seq([1, 2, 3], c, moved(0, 260), 8); break
         case "swipe3-left": seq([1, 2, 3], c, moved(-260, 0), 8); break
         case "swipe3-right": seq([1, 2, 3], c, moved(260, 0), 8); break
+        }
+    }
+
+    // --- animacja przełączania pulpitu (okna wsuwają się z kierunku zmiany) ---
+    property int lastWorkspace: 0
+    onCurrentWorkspaceChanged: {
+        var dir = currentWorkspace > lastWorkspace ? 1 : -1
+        lastWorkspace = currentWorkspace
+        wsSlide.dir = dir
+        wsSlide.restart()
+    }
+    SequentialAnimation {
+        id: wsSlide
+        property int dir: 1
+        ScriptAction { script: { wsShift.x = wsSlide.dir * 160; windowLayer.opacity = 0.2 } }
+        ParallelAnimation {
+            NumberAnimation { target: wsShift; property: "x"; to: 0; duration: 220; easing.type: Easing.OutCubic }
+            NumberAnimation { target: windowLayer; property: "opacity"; to: 1; duration: 220 }
         }
     }
 
@@ -774,6 +801,7 @@ Window {
 
             Item {
                 id: windowLayer
+                transform: Translate { id: wsShift }
                 visible: !shell.desktopCovered
                 x: shell.workArea.x
                 y: shell.workArea.y
@@ -1418,6 +1446,47 @@ Window {
                     elide: Text.ElideRight
                     text: shell.switcherList[shell.switcherIndex] ? shell.switcherList[shell.switcherIndex].title : ""
                     color: "white"; font.family: KTheme.font; font.pixelSize: 15
+                }
+            }
+
+            // podgląd przeciągnięcia od krawędzi (dotyk): pasek rośnie z krawędzi, na górze czerwienieje przy „zamknij”
+            Rectangle {
+                id: edgeHint
+                z: 380000
+                visible: false
+                property string edge: ""
+                property real size: 0
+                property bool closing: false
+                property string label: ""
+                function show(e, inward, thr, longThr) {
+                    edge = e
+                    size = Math.min(inward, e === "top" ? shell.height * 0.5 : 140)
+                    closing = e === "top" && inward >= longThr
+                    label = e === "right" ? "Pasek boczny"
+                          : e === "left" ? "Poprzednia aplikacja"
+                          : e === "bottom" ? (shell.startOpen ? "Pasek poleceń" : "Start")
+                          : closing ? "Puść, aby zamknąć okno" : "Menu okna  (niżej: zamknięcie)"
+                    visible = true
+                    fadeOut.stop(); opacity = Math.min(1, inward / thr)
+                }
+                function hide() { fadeOut.restart() }
+                opacity: 0
+                color: closing ? Qt.rgba(0.8, 0.1, 0.1, 0.75) : Qt.rgba(KTheme.accent.r, KTheme.accent.g, KTheme.accent.b, 0.8)
+                x: edge === "right" ? parent.width - size : 0
+                y: edge === "bottom" ? parent.height - size : 0
+                width: (edge === "left" || edge === "right") ? size : parent.width
+                height: (edge === "top" || edge === "bottom") ? size : parent.height
+                NumberAnimation { id: fadeOut; target: edgeHint; property: "opacity"; to: 0; duration: 160
+                                  onFinished: edgeHint.visible = false }
+                Text {
+                    anchors.centerIn: parent
+                    visible: edgeHint.size > 50
+                    text: edgeHint.label
+                    color: "white"; font.family: KTheme.font; font.pixelSize: 16
+                    rotation: (edgeHint.edge === "left" || edgeHint.edge === "right") ? -90 : 0
+                    width: (edgeHint.edge === "left" || edgeHint.edge === "right") ? edgeHint.height : edgeHint.width
+                    horizontalAlignment: Text.AlignHCenter
+                    elide: Text.ElideRight
                 }
             }
 

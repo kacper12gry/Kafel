@@ -109,7 +109,11 @@ int main(int argc, char *argv[])
     OutputControl outputControl;
     Gestures gestures;
     app.installEventFilter(&gestures);
-    QObject::connect(&sysconfig, &SystemConfig::gesturesChanged, &gestures, [&] { if (sysconfig.gesturesTouchpad()) gestures.startTouchpad(); });
+    gestures.setSensitivity(sysconfig.gesturesSensitivity());
+    QObject::connect(&sysconfig, &SystemConfig::gesturesChanged, &gestures, [&] {
+        gestures.setSensitivity(sysconfig.gesturesSensitivity());
+        if (sysconfig.gesturesTouchpad()) gestures.startTouchpad();
+    });
     if (sysconfig.gesturesTouchpad()) gestures.startTouchpad();
     if (qEnvironmentVariableIntValue("KAFEL_SESSION") == 1 && qEnvironmentVariableIntValue("KAFEL_SAFE_POWER") != 1)
         sysconfig.ensureDefaults();

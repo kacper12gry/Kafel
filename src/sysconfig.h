@@ -22,6 +22,8 @@ class SystemConfig : public QObject
     Q_PROPERTY(QVariantMap displayMode READ displayMode NOTIFY displayChanged)     // zapisany tryb wyjścia {head,w,h,hz}
     Q_PROPERTY(bool gesturesTouch READ gesturesTouch NOTIFY gesturesChanged)
     Q_PROPERTY(bool gesturesTouchpad READ gesturesTouchpad NOTIFY gesturesChanged)
+    Q_PROPERTY(double gesturesSensitivity READ gesturesSensitivity NOTIFY gesturesChanged)
+    Q_PROPERTY(bool gesturesInvert READ gesturesInvert NOTIFY gesturesChanged)
     Q_PROPERTY(double displayScale READ displayScale NOTIFY displayChanged)        // 1.0 .. 2.0 (po ponownym zalogowaniu)
     Q_PROPERTY(QString scheme READ scheme NOTIFY appearanceChanged)                   // dark | light
 
@@ -39,7 +41,10 @@ public:
     QString scheme() const { return m_scheme; }
     bool gesturesTouch() const { return m_gTouch; }
     bool gesturesTouchpad() const { return m_gTouchpad; }
+    double gesturesSensitivity() const { return m_gSens; }
+    bool gesturesInvert() const { return m_gInvert; }
     Q_INVOKABLE void setGestures(bool touch, bool touchpad);
+    Q_INVOKABLE void setGestureTuning(double sensitivity, bool invertWorkspace);
     QVariantMap displayMode() const { return m_mode; }
     Q_INVOKABLE void setDisplayMode(const QString &head, int w, int h, double hz);
     double displayScale() const { return m_scale; }
@@ -83,6 +88,8 @@ private:
     double m_scale = 1.0;
     QVariantMap m_mode;
     bool m_gTouch = true, m_gTouchpad = true;
+    double m_gSens = 1.0;
+    bool m_gInvert = false;
     int m_lockMinutes = 10;
     bool m_lockOnSleep = true;
     QFileSystemWatcher m_watcher;

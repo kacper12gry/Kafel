@@ -92,7 +92,7 @@ void Gestures::touchUpdate(int id, const QPointF &p, int phase)
 {
     const QSizeF sz = screenSize();
     const qreal zone = 16;                                         // szerokość strefy krawędzi
-    const qreal thr = qMax<qreal>(60, 0.05 * qMin(sz.width(), sz.height()));   // próg przeciągnięcia
+    const qreal thr = qMax<qreal>(60, 0.05 * qMin(sz.width(), sz.height())) / m_sensitivity;   // próg przeciągnięcia (czułość skraca)
 
     if (phase == 0) {
         if (!m_active) { touchReset(); m_active = true; }
@@ -122,10 +122,16 @@ void Gestures::touchUpdate(int id, const QPointF &p, int phase)
             qreal inward = m_edge == QLatin1String("left") ? d.x() : m_edge == QLatin1String("right") ? -d.x()
                          : m_edge == QLatin1String("top") ? d.y() : -d.y();
             const qreal lateral = (m_edge == QLatin1String("left") || m_edge == QLatin1String("right")) ? qAbs(d.y()) : qAbs(d.x());
+            const qreal longThr = 0.45 * sz.height();
+            if (inward > 4 && lateral < qMax<qreal>(30, inward * 1.2)) {
+                m_edgeShown = true;
+                emit edgeProgress(m_edge, inward, thr, longThr);       // podgląd na żywo
+            }
             if (m_edge == QLatin1String("top")) {
                 m_topDistance = qMax(m_topDistance, inward);      // decyzja przy puszczeniu: krótko = menu, daleko = zamknij
             } else if (inward >= thr && lateral < inward * 1.2) {
                 m_fired = true;
+                if (m_edgeShown) { m_edgeShown = false; emit edgeEnded(true); }
                 emit edgeSwipe(m_edge);
             }
         } else if (m_maxPoints >= 3) {
@@ -140,10 +146,12 @@ void Gestures::touchUpdate(int id, const QPointF &p, int phase)
     // phase == 2: puszczenie
     m_pos.remove(id);
     if (m_pos.isEmpty()) {
+        bool firedTop = false;
         if (!m_fired && m_maxPoints == 1 && m_edge == QLatin1String("top")) {
-            if (m_topDistance >= 0.45 * sz.height()) emit edgeSwipe(QStringLiteral("top-long"));
-            else if (m_topDistance >= thr) emit edgeSwipe(QStringLiteral("top"));
+            if (m_topDistance >= 0.45 * sz.height()) { firedTop = true; emit edgeSwipe(QStringLiteral("top-long")); }
+            else if (m_topDistance >= thr) { firedTop = true; emit edgeSwipe(QStringLiteral("top")); }
         }
+        if (m_edgeShown) { m_edgeShown = false; emit edgeEnded(firedTop); }
         touchReset();
     }
 }
@@ -227,7 +235,7 @@ void Gestures::padSwipeUpdate(double dx, double dy)
 {
     m_padSum += QPointF(dx, dy);
     // reagujemy od razu po przekroczeniu progu (suma jednostek „pikseli” libinput)
-    if (!m_padFired && m_padFingers >= 3 && QPointF::dotProduct(m_padSum, m_padSum) > 70.0 * 70.0) {
+    if (!m_padFired && m_padFingers >= 3 && QPointF::dotProduct(m_padSum, m_padSum) > (70.0 / m_sensitivity) * (70.0 / m_sensitivity)) {
         m_padFired = true;
         emit swipe(m_padFingers, directionOf(m_padSum), QStringLiteral("touchpad"));
     }

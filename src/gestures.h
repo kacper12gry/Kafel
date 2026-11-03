@@ -30,11 +30,14 @@ struct zwp_pointer_gesture_pinch_v1;
 class Gestures : public QObject
 {
     Q_OBJECT
+    Q_PROPERTY(double sensitivity READ sensitivity WRITE setSensitivity NOTIFY sensitivityChanged)   // 0.5 .. 1.5
     Q_PROPERTY(QString touchpadStatus READ touchpadStatus NOTIFY touchpadStatusChanged)   // ok | no-access | no-touchpad | no-libinput
 public:
     explicit Gestures(QObject *parent = nullptr);
     ~Gestures() override;
 
+    double sensitivity() const { return m_sensitivity; }
+    void setSensitivity(double s) { s = qBound(0.5, s, 1.5); if (!qFuzzyCompare(s, m_sensitivity)) { m_sensitivity = s; emit sensitivityChanged(); } }
     QString touchpadStatus() const { return m_touchpadStatus; }
 
     // Zdarzenia dotyku „z zewnątrz” (testy, symulacja): phase 0 = dotknięcie, 1 = ruch, 2 = puszczenie
@@ -48,6 +51,10 @@ signals:
     void swipe(int fingers, const QString &direction, const QString &source);   // left | right | up | down; source: touch | touchpad
     void pinch(double scale, const QString &source);                  // scale < 1 = palce się schodzą
     void touchpadStatusChanged();
+    void sensitivityChanged();
+    // przeciągnięcie od krawędzi w toku: inward = przebyta odległość, threshold = próg działania, longThreshold = próg „daleko” (góra)
+    void edgeProgress(const QString &edge, qreal inward, qreal threshold, qreal longThreshold);
+    void edgeEnded(bool fired);
 
 protected:
     bool eventFilter(QObject *obj, QEvent *event) override;
@@ -67,6 +74,8 @@ private:
     bool m_fired = false;
     qreal m_topDistance = 0;
     bool m_active = false;
+    double m_sensitivity = 1.0;
+    bool m_edgeShown = false;
 
     // wspólna logika swipe/pinch dla obu źródeł gładzika
     void padSwipeBegin(int fingers);

@@ -30,6 +30,22 @@ Page {
     Toggle { text: "Gesty gładzika (wielopalcowe)"; checked: SystemConfig.gesturesTouchpad
              onToggled: (v) => SystemConfig.setGestures(SystemConfig.gesturesTouch, v) }
 
+    Text { text: "Czułość gestów"; color: Theme.text; font.family: Theme.font; font.pixelSize: 17 }
+    Flow {
+        width: parent.width; spacing: 8
+        Repeater {
+            model: [ { v: 0.7, label: "Niska" }, { v: 1.0, label: "Średnia" }, { v: 1.4, label: "Wysoka" } ]
+            SButton {
+                required property var modelData
+                text: modelData.label
+                checked: Math.abs(SystemConfig.gesturesSensitivity - modelData.v) < 0.05
+                onClicked: SystemConfig.setGestureTuning(modelData.v, SystemConfig.gesturesInvert)
+            }
+        }
+    }
+    Toggle { text: "Odwróć kierunek przełączania pulpitów"; checked: SystemConfig.gesturesInvert
+             onToggled: (v) => SystemConfig.setGestureTuning(SystemConfig.gesturesSensitivity, v) }
+
     Rectangle {
         width: parent.width; height: ci.implicitHeight + 28
         color: Theme.panel; border.color: Theme.line

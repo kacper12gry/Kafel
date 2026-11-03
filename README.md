@@ -131,6 +131,7 @@ scripts/snapshot-host.sh OUT.png [s]   # zrzut sesji na hoście (cage headless, 
 | Powiadomienia | dymki w prawym górnym rogu (klik zamyka) |
 | Kafelek Pulpit | pierwszy kafelek na ekranie Start (podgląd tapety i okien): powrót do pulpitu bez zmiany okien |
 | Gesty dotyku | od prawej krawędzi = pasek boczny, od lewej = poprzednia aplikacja, od dołu = Start / pasek poleceń, od góry = menu okna (krótko) / zamknięcie okna (daleko); 3 palce: góra = Start, dół = pulpit, lewo/prawo = pulpit wirtualny; 4 palce: poprzednia aplikacja; szczypanie na Start = widok grup; przytrzymanie = menu kontekstowe |
+| Dopracowanie gestów | podgląd przeciągnięcia od krawędzi na żywo (pasek z podpisem, czerwony przy „zamknij”), animacja przełączania pulpitu, Ustawienia → Gesty: czułość (niska/średnia/wysoka) i odwrócenie kierunku pulpitów |
 | Gesty gładzika | te same 3/4-palcowe gesty i szczypanie na Start; działają w sesji `kafel-host` (host przekazuje gesty protokołem, bez grupy `input`); w sesji cage zastępczo przez libinput z grupą `input`; Ustawienia → Gesty |
 | Pulpity wirtualne | 4 pulpity: **Ctrl+Alt+←/→** (albo Super+Ctrl+←/→) przełącza, **Ctrl+Alt+1…4** wybiera, **Super+Ctrl+Shift+←/→** przenosi aktywne okno; wskaźnik z panelem w zasobniku, „Przenieś na pulpit” w menu okna |
 | Powiadomienia | dzwonek w zasobniku: historia (50), odznaka z liczbą, „Nie przeszkadzaj” |
