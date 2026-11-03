@@ -42,9 +42,12 @@ FocusScope {
             screen.enterAnimation()
         } else {
             allAppsView.clearSearch()
+            allAppsView.releaseFocus()
             powerMenu.visible = false
         }
     }
+    // powrót z widoku „Aplikacje”/wyników: fokus wraca na ekran Start (pisanie znów otwiera wyszukiwanie)
+    onAllAppsChanged: if (!allApps) { allAppsView.releaseFocus(); screen.forceActiveFocus() }
 
     // --- akcje ---
     function activateTile(t, item) {

@@ -25,6 +25,13 @@ Rectangle {
     color: Qt.darker(KTheme.accent, 1.18)
 
     function clearSearch() { searchInput.text = "" }
+    // Po zamknięciu widoku fokus nie może zostać w ukrytym polu/siatce – inaczej kolejne litery z klawiatury
+    // wpadają do niewidocznego pola wyszukiwania, a ekran Start nie przełącza się na wyniki.
+    function releaseFocus() {
+        searchInput.focus = false
+        grid.focus = false
+    }
+    onVisibleChanged: if (!visible) releaseFocus()
     function focusSearch(initial) {
         searchInput.text = initial
         searchInput.forceActiveFocus()
