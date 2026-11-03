@@ -23,6 +23,27 @@ QColor mix(const QColor &a, const QColor &b, qreal t)
 }
 }
 
+// pełny trójkąt (Fusion rysuje strzałki bardzo drobno)
+static void drawTri(QPainter *p, const QRect &r, Qt::ArrowType dir, const QColor &color)
+{
+    const int sz = qMin(qMin(r.width(), r.height()), 10);
+    const QPoint c = r.center();
+    const int h = sz / 2, w = sz / 2 + 1;
+    QPolygon poly;
+    switch (dir) {
+    case Qt::UpArrow: poly << QPoint(c.x() - w, c.y() + h / 2) << QPoint(c.x() + w, c.y() + h / 2) << QPoint(c.x(), c.y() - h / 2); break;
+    case Qt::DownArrow: poly << QPoint(c.x() - w, c.y() - h / 2) << QPoint(c.x() + w, c.y() - h / 2) << QPoint(c.x(), c.y() + h / 2); break;
+    case Qt::LeftArrow: poly << QPoint(c.x() + h / 2, c.y() - w) << QPoint(c.x() + h / 2, c.y() + w) << QPoint(c.x() - h / 2, c.y()); break;
+    default: poly << QPoint(c.x() - h / 2, c.y() - w) << QPoint(c.x() - h / 2, c.y() + w) << QPoint(c.x() + h / 2, c.y()); break;
+    }
+    p->save();
+    p->setRenderHint(QPainter::Antialiasing, true);
+    p->setPen(Qt::NoPen);
+    p->setBrush(color);
+    p->drawPolygon(poly);
+    p->restore();
+}
+
 KafelStyle::Colors KafelStyle::loadColors()
 {
     Colors k;
@@ -32,6 +53,7 @@ KafelStyle::Colors KafelStyle::loadColors()
     k.accent = QColor(accent.isEmpty() ? QStringLiteral("#4b2c8c") : accent);
     if (!k.accent.isValid()) k.accent = QColor(QStringLiteral("#4b2c8c"));
     k.accentText = Qt::white;
+    k.accentStroke = k.dark ? mix(k.accent, Qt::white, 0.4) : k.accent;
     // wartości jak w Theme.qml aplikacji Ustawienia
     if (k.dark) {
         k.bg = QColor("#1c1c20"); k.panel = QColor("#27272c"); k.hover = QColor("#34343b");
@@ -52,6 +74,7 @@ KafelStyle::Colors KafelStyle::fromPalette(const QPalette &pal)
     k.dark = k.bg.lightness() < 128;
     k.accent = pal.color(QPalette::Highlight);
     k.accentText = pal.color(QPalette::HighlightedText);
+    k.accentStroke = k.dark ? mix(k.accent, Qt::white, 0.4) : k.accent;
     k.subtext = mix(k.text, k.bg, 0.4);
     k.line = mix(k.bg, k.text, 0.2);
     k.hover = mix(k.panel, k.text, 0.09);
@@ -104,7 +127,16 @@ void KafelStyle::polish(QApplication *app)
 {
     QProxyStyle::polish(app);
     if (m_follow) c = fromPalette(app->palette());
-    else app->setPalette(standardPalette());
+    else {
+        app->setPalette(standardPalette());
+        // jak w Ustawieniach: Noto Sans, trochę większa (programy bez własnej czcionki; nie nadpisujemy większych)
+        QFont f = app->font();
+        if (!QFontInfo(f).fixedPitch()) {
+            f.setFamily(QStringLiteral("Noto Sans"));
+            f.setPointSizeF(qMax(f.pointSizeF(), 10.5));
+            app->setFont(f);
+        }
+    }
     app->installEventFilter(this);     // programy (KDE) potrafią podmienić paletę po starcie
 }
 
@@ -141,16 +173,85 @@ int KafelStyle::pixelMetric(PixelMetric pm, const QStyleOption *opt, const QWidg
 {
     switch (pm) {
     case PM_DefaultFrameWidth: return 1;
-    case PM_ScrollBarExtent: return 14;
-    case PM_ScrollBarSliderMin: return 28;
-    case PM_SliderThickness: return 22;
-    case PM_SliderLength: return 10;
+    case PM_ScrollBarExtent: return 12;
+    case PM_ScrollBarSliderMin: return 32;
+    case PM_SliderThickness: return 24;
+    case PM_SliderLength: return 12;
     case PM_ProgressBarChunkWidth: return 8;
-    case PM_ButtonMargin: return 8;
+    case PM_ButtonMargin: return 10;
     case PM_MenuPanelWidth: return 1;
-    case PM_TabBarTabVSpace: return 12;
+    case PM_MenuHMargin: return 2;
+    case PM_MenuVMargin: return 4;
+    case PM_TabBarTabHSpace: return 32;
+    case PM_TabBarTabVSpace: return 20;
+    case PM_TabBarBaseHeight: return 0;
+    case PM_TabBarBaseOverlap: return 0;
+    case PM_TabBarTabShiftVertical: case PM_TabBarTabShiftHorizontal: return 0;
+    // układ: większe marginesy i odstępy, żeby okna nie były „ściśnięte”
+    case PM_LayoutLeftMargin: case PM_LayoutRightMargin: case PM_LayoutTopMargin: case PM_LayoutBottomMargin: return 16;
+    case PM_LayoutHorizontalSpacing: case PM_LayoutVerticalSpacing: return 12;
+    case PM_ToolBarItemSpacing: return 6;
+    case PM_ToolBarItemMargin: return 4;
+    case PM_ToolBarFrameWidth: return 0;
+    case PM_ToolBarHandleExtent: return 0;
+    case PM_ToolBarIconSize: return 22;
+    case PM_SmallIconSize: return 18;
+    case PM_IndicatorWidth: case PM_IndicatorHeight: case PM_ExclusiveIndicatorWidth: case PM_ExclusiveIndicatorHeight: return 20;
+    case PM_CheckBoxLabelSpacing: case PM_RadioButtonLabelSpacing: return 10;
+    case PM_HeaderMargin: return 10;
+    case PM_SplitterWidth: return 6;
+    case PM_DockWidgetTitleMargin: return 8;
+    case PM_DockWidgetFrameWidth: return 1;
+    case PM_FocusFrameHMargin: case PM_FocusFrameVMargin: return 0;
     default: return QProxyStyle::pixelMetric(pm, opt, w);
     }
+}
+
+QSize KafelStyle::sizeFromContents(ContentsType ct, const QStyleOption *opt, const QSize &contentsSize, const QWidget *w) const
+{
+    QSize sz = QProxyStyle::sizeFromContents(ct, opt, contentsSize, w);
+    switch (ct) {
+    case CT_PushButton: {
+        const auto *btn = qstyleoption_cast<const QStyleOptionButton *>(opt);
+        const bool hasText = btn && !btn->text.isEmpty();
+        sz.setHeight(qMax(34, sz.height() + 8));
+        if (hasText) sz.setWidth(qMax(96, sz.width() + 14));
+        break;
+    }
+    case CT_LineEdit: case CT_ComboBox: case CT_SpinBox:
+        sz.setHeight(qMax(34, sz.height() + 6));
+        break;
+    case CT_ToolButton:
+        sz += QSize(10, 10);
+        break;
+    case CT_TabBarTab:
+        sz.setHeight(qMax(42, sz.height()));
+        break;
+    case CT_MenuItem: {
+        const auto *mi = qstyleoption_cast<const QStyleOptionMenuItem *>(opt);
+        if (mi && mi->menuItemType == QStyleOptionMenuItem::Separator) { sz.setHeight(9); break; }
+        sz.setHeight(qMax(34, sz.height() + 8));
+        sz.setWidth(sz.width() + 24);
+        break;
+    }
+    case CT_MenuBarItem:
+        sz += QSize(14, 10);
+        break;
+    case CT_ItemViewItem:
+        sz.setHeight(qMax(32, sz.height() + 8));
+        break;
+    case CT_HeaderSection:
+        sz.setHeight(qMax(38, sz.height() + 8));
+        break;
+    case CT_CheckBox: case CT_RadioButton:
+        sz.setHeight(qMax(30, sz.height()));
+        break;
+    case CT_ProgressBar:
+        sz.setHeight(qMax(26, sz.height()));
+        break;
+    default: break;
+    }
+    return sz;
 }
 
 int KafelStyle::styleHint(StyleHint sh, const QStyleOption *opt, const QWidget *w, QStyleHintReturn *ret) const
@@ -179,16 +280,24 @@ void KafelStyle::drawPrimitive(PrimitiveElement pe, const QStyleOption *opt, QPa
     case PE_PanelButtonCommand: {
         const auto *btn = qstyleoption_cast<const QStyleOptionButton *>(opt);
         const bool isDefault = btn && (btn->features & QStyleOptionButton::DefaultButton);
-        QColor fill = c.panel, border = c.line;
-        if (isDefault || on) { fill = c.accent; border = c.accent; }
-        else if (down) fill = c.dark ? c.hover.lighter(115) : c.hover.darker(108);
-        else if (hover) fill = c.hover;
-        if (focus && !isDefault) border = c.accent;
-        if (!enabled) { fill = c.bg; border = c.line; }
-        if ((isDefault || on) && hover && !down) fill = fill.lighter(112);
-        p->setPen(border);
+        const bool checkable = btn && (btn->features & QStyleOptionButton::Flat) == 0 && (opt->state & State_On);
+        QColor fill = Qt::transparent, border = c.line;
+        int bw = 1;
+        if (isDefault) { fill = c.accent; border = c.accent; if (hover && !down) fill = fill.lighter(112); if (down) fill = fill.darker(112); }
+        else {
+            if (down) fill = c.dark ? c.hover.lighter(120) : c.hover.darker(108);
+            else if (hover) fill = c.hover;
+            if (hover) border = c.subtext;
+            if (checkable) { border = c.accentStroke; bw = 2; if (fill.alpha() == 0) fill = c.hover; }
+            if (focus) { border = c.accentStroke; bw = 2; }
+        }
+        if (!enabled) { fill = Qt::transparent; border = c.line; }
+        p->setPen(Qt::NoPen);
         p->setBrush(fill);
-        p->drawRect(r.adjusted(0, 0, -1, -1));
+        p->drawRect(r);
+        p->setPen(QPen(border, bw));
+        p->setBrush(Qt::NoBrush);
+        p->drawRect(r.adjusted(bw / 2, bw / 2, -1 - bw / 2 + (bw == 1 ? 0 : 0), -1 - bw / 2 + (bw == 1 ? 0 : 0)));
         break;
     }
     case PE_PanelButtonTool: {
@@ -210,7 +319,7 @@ void KafelStyle::drawPrimitive(PrimitiveElement pe, const QStyleOption *opt, QPa
         }
         // pole w polu kombinowanym/spin boxie ma własną ramkę rodzica
         if (w && qobject_cast<QComboBox *>(w->parentWidget())) break;
-        p->setPen(QPen(focus ? c.accent : c.line, focus ? 2 : 1));
+        p->setPen(QPen(focus ? c.accentStroke : (hover ? c.subtext : c.line), focus ? 2 : 1));
         p->setBrush(Qt::NoBrush);
         const int a = focus ? 1 : 0;
         p->drawRect(r.adjusted(a, a, -1 - a, -1 - a));
@@ -223,7 +332,7 @@ void KafelStyle::drawPrimitive(PrimitiveElement pe, const QStyleOption *opt, QPa
     case PE_FrameStatusBarItem: {
         if (pe == PE_Frame && w && w->inherits("QLabel")) { QProxyStyle::drawPrimitive(pe, opt, p, w); break; }
         p->setPen(c.line);
-        p->setBrush(Qt::NoBrush);
+        p->setBrush(pe == PE_FrameGroupBox ? QBrush(c.panel) : Qt::NoBrush);
         p->drawRect(r.adjusted(0, 0, -1, -1));
         break;
     }
@@ -254,13 +363,41 @@ void KafelStyle::drawPrimitive(PrimitiveElement pe, const QStyleOption *opt, QPa
         const int sz = qMin(16, qMin(r.width(), r.height()));
         const QRect b = QRect(r.center().x() - sz / 2, r.center().y() - sz / 2, sz, sz);
         p->setRenderHint(QPainter::Antialiasing, true);
-        p->setPen(QPen(on ? c.accent : (hover ? c.text : c.subtext), 2));
+        p->setPen(QPen(on ? c.accentStroke : (hover ? c.text : c.subtext), 2));
         p->setBrush(enabled ? c.panel : c.bg);
         p->drawEllipse(b.adjusted(1, 1, -1, -1));
-        if (on) { p->setPen(Qt::NoPen); p->setBrush(c.accent); p->drawEllipse(b.adjusted(4, 4, -4, -4)); }
+        if (on) { p->setPen(Qt::NoPen); p->setBrush(c.accentStroke); p->drawEllipse(b.adjusted(4, 4, -4, -4)); }
+        break;
+    }
+    case PE_PanelItemViewItem: {
+        const auto *vi = qstyleoption_cast<const QStyleOptionViewItem *>(opt);
+        const bool sel = opt->state & State_Selected;
+        p->setPen(Qt::NoPen);
+        if (sel) {
+            const bool active = opt->state & State_Active;
+            p->setBrush(active || !(opt->state & State_Enabled) ? c.accent : mix(c.accent, c.bg, 0.45));
+            p->drawRect(r);
+        } else if (hover) {
+            p->setBrush(c.hover);
+            p->drawRect(r);
+        } else if (vi && vi->backgroundBrush.style() != Qt::NoBrush) {
+            p->fillRect(r, vi->backgroundBrush);
+        }
+        break;
+    }
+    case PE_PanelTipLabel: {
+        p->setPen(QPen(c.accent, 1));
+        p->setBrush(c.dark ? c.hover : c.panel);
+        p->drawRect(r.adjusted(0, 0, -1, -1));
         break;
     }
     case PE_FrameFocusRect: break;       // fokus zaznaczamy kolorem ramki
+    case PE_IndicatorToolBarHandle: break;
+    case PE_IndicatorToolBarSeparator: {
+        p->setPen(c.line);
+        p->drawLine(r.center().x(), r.top() + 6, r.center().x(), r.bottom() - 6);
+        break;
+    }
     default:
         p->restore();
         QProxyStyle::drawPrimitive(pe, opt, p, w);
@@ -290,6 +427,16 @@ void KafelStyle::drawControl(ControlElement ce, const QStyleOption *opt, QPainte
             return;
         }
         break;
+    }
+    case CE_HeaderSection: {
+        const auto *hs = qstyleoption_cast<const QStyleOptionHeader *>(opt);
+        p->save();
+        p->fillRect(opt->rect, (opt->state & State_MouseOver) && enabled ? c.hover : c.panel);
+        p->setPen(c.line);
+        p->drawLine(opt->rect.bottomLeft(), opt->rect.bottomRight());
+        if (!hs || hs->position != QStyleOptionHeader::End) p->drawLine(opt->rect.topRight() + QPoint(0, 8), opt->rect.bottomRight() - QPoint(0, 8));
+        p->restore();
+        return;
     }
     case CE_ProgressBarGroove: {
         p->fillRect(opt->rect, c.line);
@@ -368,15 +515,10 @@ void KafelStyle::drawComplexControl(ComplexControl cc, const QStyleOptionComplex
         for (auto sub : { SC_ScrollBarSubLine, SC_ScrollBarAddLine }) {
             const QRect ar = subControlRect(cc, opt, sub, w);
             if (ar.isEmpty()) continue;
-            QStyleOption ao = *opt;
-            ao.rect = ar;
             const bool horiz = sb->orientation == Qt::Horizontal;
-            const auto arrow = horiz ? (sub == SC_ScrollBarSubLine ? PE_IndicatorArrowLeft : PE_IndicatorArrowRight)
-                                     : (sub == SC_ScrollBarSubLine ? PE_IndicatorArrowUp : PE_IndicatorArrowDown);
             p->fillRect(ar, c.dark ? c.bg : c.hover.lighter(103));
-            ao.rect = ar.adjusted(3, 3, -3, -3);
-            ao.palette.setColor(QPalette::ButtonText, c.subtext);
-            QProxyStyle::drawPrimitive(arrow, &ao, p, w);
+            drawTri(p, ar, horiz ? (sub == SC_ScrollBarSubLine ? Qt::LeftArrow : Qt::RightArrow)
+                                 : (sub == SC_ScrollBarSubLine ? Qt::UpArrow : Qt::DownArrow), c.subtext);
         }
         p->restore();
         return;
@@ -406,17 +548,12 @@ void KafelStyle::drawComplexControl(ComplexControl cc, const QStyleOptionComplex
         if (!cb || cb->editable) break;                      // edytowalne – baza (rysuje pole tekstowe)
         p->save();
         const bool open = opt->state & State_On;
-        p->setPen(QPen((opt->state & State_HasFocus) || open ? c.accent : c.line, 1));
+        p->setPen(QPen((opt->state & State_HasFocus) || open ? c.accentStroke : (hover ? c.subtext : c.line), 1));
         p->setBrush(hover ? c.hover : (enabled ? c.panel : c.bg));
         p->drawRect(opt->rect.adjusted(0, 0, -1, -1));
         // strzałka
         const QRect ar = subControlRect(cc, opt, SC_ComboBoxArrow, w);
-        QStyleOption ao = *opt;
-        ao.rect = QRect(ar.center().x() - 4, ar.center().y() - 3, 8, 6);
-        ao.palette.setColor(QPalette::ButtonText, c.subtext);
-        ao.palette.setColor(QPalette::Text, c.subtext);
-        ao.state &= ~State_MouseOver;
-        QProxyStyle::drawPrimitive(PE_IndicatorArrowDown, &ao, p, w);
+        drawTri(p, ar, Qt::DownArrow, hover || open ? c.text : c.subtext);
         p->restore();
         return;
     }
@@ -425,7 +562,7 @@ void KafelStyle::drawComplexControl(ComplexControl cc, const QStyleOptionComplex
         if (!sp) break;
         p->save();
         const bool focus = opt->state & State_HasFocus;
-        p->setPen(QPen(focus ? c.accent : c.line, focus ? 2 : 1));
+        p->setPen(QPen(focus ? c.accentStroke : (hover ? c.subtext : c.line), focus ? 2 : 1));
         p->setBrush(enabled ? c.panel : c.bg);
         const int a = focus ? 1 : 0;
         p->drawRect(opt->rect.adjusted(a, a, -1 - a, -1 - a));
@@ -433,11 +570,7 @@ void KafelStyle::drawComplexControl(ComplexControl cc, const QStyleOptionComplex
             const QRect ar = subControlRect(cc, opt, sub, w);
             const bool act = sp->activeSubControls & sub;
             if (act && (opt->state & State_Sunken)) p->fillRect(ar.adjusted(1, 1, -1, -1), c.hover);
-            QStyleOption ao = *opt;
-            ao.rect = QRect(ar.center().x() - 4, ar.center().y() - 2, 8, 5);
-            ao.palette.setColor(QPalette::ButtonText, c.subtext);
-            ao.palette.setColor(QPalette::Text, c.subtext);
-            QProxyStyle::drawPrimitive(sub == SC_SpinBoxUp ? PE_IndicatorArrowUp : PE_IndicatorArrowDown, &ao, p, w);
+            drawTri(p, ar, sub == SC_SpinBoxUp ? Qt::UpArrow : Qt::DownArrow, hover ? c.text : c.subtext);
         }
         p->restore();
         return;
