@@ -42,6 +42,12 @@ public:
     Q_INVOKABLE void setAudioVolume(const QString &kind, const QString &name, double v);
     Q_INVOKABLE void setAudioMute(const QString &kind, const QString &name, bool mute);
 
+    // --- rozdzielczość (D-Bus org.kafel.Output, usługa w Kaflu) ---
+    Q_INVOKABLE QVariantList outputs() const;                  // [{name, description, enabled, current:{w,h,hz}, modes:[{w,h,hz,preferred}]}]
+    Q_INVOKABLE void outputSetMode(const QString &head, int w, int h, double hz);   // wynik: outputModeApplied
+    Q_INVOKABLE void outputConfirm();
+    Q_INVOKABLE void outputRevert();
+
     // --- gesty ---
     Q_INVOKABLE bool inputReadable() const;        // czy proces może czytać /dev/input (grupa „input”)
     Q_INVOKABLE bool inInputGroup() const;
@@ -76,6 +82,7 @@ public:
 
 signals:
     void wifiChanged();
+    void outputModeApplied(bool ok);
     void btChanged();
     void btDevices(const QVariantList &devices);   // [{mac, name, paired, connected, trusted}]
     void btScanning(bool on);

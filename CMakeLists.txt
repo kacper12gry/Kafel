@@ -23,6 +23,7 @@ qt_add_executable(kafel
     src/sysconfig.h src/sysconfig.cpp
     src/authenticator.h src/authenticator.cpp
     src/gestures.h src/gestures.cpp
+    src/outputcontrol.h src/outputcontrol.cpp
     src/sessionevents.h src/sessionevents.cpp
     src/keyfilter.h src/keyfilter.cpp
     src/iconprovider.h
@@ -76,6 +77,22 @@ if(WAYLAND_SCANNER_BIN AND EXISTS "${GESTURES_XML}")
     target_compile_definitions(kafel PRIVATE KAFEL_HAVE_WLGESTURES)
     target_link_libraries(kafel PRIVATE PkgConfig::WAYLAND_CLIENT)
     message(STATUS "Gesty gładzika: klient zwp_pointer_gestures_v1 włączony")
+endif()
+# Zmiana rozdzielczości: zwlr_output_manager_v1 (XML w protocols/, brak w systemie)
+set(OUTMGMT_XML "${CMAKE_CURRENT_SOURCE_DIR}/protocols/wlr-output-management-unstable-v1.xml")
+if(WAYLAND_SCANNER_BIN AND EXISTS "${OUTMGMT_XML}")
+    set(OUT_GEN "${CMAKE_CURRENT_BINARY_DIR}/outmgmt-proto")
+    file(MAKE_DIRECTORY "${OUT_GEN}")
+    add_custom_command(
+        OUTPUT "${OUT_GEN}/wlr-output-management-unstable-v1-client-protocol.h" "${OUT_GEN}/wlr-output-management-unstable-v1-protocol.c"
+        COMMAND "${WAYLAND_SCANNER_BIN}" client-header "${OUTMGMT_XML}" "${OUT_GEN}/wlr-output-management-unstable-v1-client-protocol.h"
+        COMMAND "${WAYLAND_SCANNER_BIN}" private-code "${OUTMGMT_XML}" "${OUT_GEN}/wlr-output-management-unstable-v1-protocol.c"
+        DEPENDS "${OUTMGMT_XML}")
+    target_sources(kafel PRIVATE "${OUT_GEN}/wlr-output-management-unstable-v1-protocol.c")
+    target_include_directories(kafel PRIVATE "${OUT_GEN}")
+    target_compile_definitions(kafel PRIVATE KAFEL_HAVE_WLOUTPUT)
+    target_link_libraries(kafel PRIVATE PkgConfig::WAYLAND_CLIENT)
+    message(STATUS "Zmiana rozdzielczości: klient zwlr_output_manager_v1 włączony")
 endif()
 if(LIBINPUT_FOUND)
     target_compile_definitions(kafel PRIVATE KAFEL_HAVE_LIBINPUT)

@@ -35,6 +35,7 @@ Q_IMPORT_PLUGIN(KafelDmabufPlugin)
 #include "authenticator.h"
 #include "sessionevents.h"
 #include "gestures.h"
+#include "outputcontrol.h"
 
 // SIGTERM/SIGHUP -> zapis do gniazda, obsługa w pętli zdarzeń (endSession w main).
 static int signalPipe[2];
@@ -105,6 +106,7 @@ int main(int argc, char *argv[])
     SystemConfig sysconfig;
     Authenticator authenticator;
     SessionEvents sessionEvents;
+    OutputControl outputControl;
     Gestures gestures;
     app.installEventFilter(&gestures);
     QObject::connect(&sysconfig, &SystemConfig::gesturesChanged, &gestures, [&] { if (sysconfig.gesturesTouchpad()) gestures.startTouchpad(); });
@@ -181,7 +183,15 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Authenticator", &authenticator);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "SessionEvents", &sessionEvents);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Gestures", &gestures);
+    qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "OutputControl", &outputControl);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "ShellKeys", &keys);
+
+    // Zmiana rozdzielczości przez host sesji; zapisany tryb stosujemy zaraz po starcie
+    outputControl.setSavedMode(sysconfig.displayMode());
+    QObject::connect(&outputControl, &OutputControl::modeConfirmed, &sysconfig,
+                     [&](const QString &head, int w, int h, double hz) { sysconfig.setDisplayMode(head, w, h, hz); });
+    if (outputControl.start())
+        qInfo("kafel: zarządzanie wyjściami hosta dostępne (zmiana rozdzielczości)");
 
     QQmlApplicationEngine engine;
     engine.addImageProvider(QStringLiteral("icon"), new IconProvider);

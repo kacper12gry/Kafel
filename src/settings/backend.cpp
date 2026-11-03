@@ -2,6 +2,11 @@
 
 #include "../sysconfig.h"
 
+#include <QDBusConnection>
+#include <QDBusInterface>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
+#include <QDBusReply>
 #include <QDir>
 #include <algorithm>
 #include <QSet>
@@ -434,3 +439,37 @@ QString SettingsBackend::gestureStatus() const
     QFile f(qEnvironmentVariable("XDG_RUNTIME_DIR") + QStringLiteral("/kafel-gestures.status"));
     return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()).trimmed() : QString();
 }
+
+// ---------- rozdzielczość ----------
+static QDBusInterface *outputIface()
+{
+    static QDBusInterface iface(QStringLiteral("org.kafel.Shell"), QStringLiteral("/org/kafel/Output"),
+                                QStringLiteral("org.kafel.Output"), QDBusConnection::sessionBus());
+    return &iface;
+}
+
+QVariantList SettingsBackend::outputs() const
+{
+    QDBusInterface *i = outputIface();
+    if (!i->isValid()) return {};
+    QDBusReply<QString> r = i->call(QStringLiteral("Describe"));
+    if (!r.isValid()) return {};
+    return QJsonDocument::fromJson(r.value().toUtf8()).array().toVariantList();
+}
+
+void SettingsBackend::outputSetMode(const QString &head, int w, int h, double hz)
+{
+    QDBusInterface *i = outputIface();
+    if (!i->isValid()) { emit outputModeApplied(false); return; }
+    // odpowiedź przychodzi po zastosowaniu trybu (opóźniona); długi limit czasu
+    i->setTimeout(8000);
+    auto *w2 = new QDBusPendingCallWatcher(i->asyncCall(QStringLiteral("SetMode"), head, w, h, hz, false), this);
+    connect(w2, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *cw) {
+        QDBusPendingReply<bool> r = *cw;
+        emit outputModeApplied(!r.isError() && r.value());
+        cw->deleteLater();
+    });
+}
+
+void SettingsBackend::outputConfirm() { if (outputIface()->isValid()) outputIface()->asyncCall(QStringLiteral("Confirm")); }
+void SettingsBackend::outputRevert() { if (outputIface()->isValid()) outputIface()->asyncCall(QStringLiteral("Revert")); }

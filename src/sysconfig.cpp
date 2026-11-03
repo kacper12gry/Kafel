@@ -109,6 +109,7 @@ void SystemConfig::load()
     m_gTouchpad = gs.value(QStringLiteral("touchpad"), true).toBool();
     const QVariantMap dp = root.value(QStringLiteral("display")).toMap();
     m_scale = qBound(1.0, dp.value(QStringLiteral("scale"), 1.0).toDouble(), 2.0);
+    m_mode = dp.value(QStringLiteral("mode")).toMap();
     // KAFEL_SCALE (zmienna środowiska) ma pierwszeństwo – tak Kafel faktycznie wystartował
     if (!qEnvironmentVariableIsEmpty("KAFEL_SCALE")) m_scale = qBound(1.0, qEnvironmentVariable("KAFEL_SCALE").toDouble(), 2.0);
     const QVariantMap pw = root.value(QStringLiteral("power")).toMap();
@@ -123,7 +124,7 @@ void SystemConfig::save() const
 {
     QJsonObject kb{ { "layouts", QJsonArray::fromVariantList(m_layouts) }, { "toggle", m_toggle } };
     QJsonObject root{ { "keyboard", kb }, { "appearance", QJsonObject{ { "scheme", m_scheme } } },
-                      { "display", QJsonObject{ { "scale", m_scale } } },
+                      { "display", QJsonObject{ { "scale", m_scale }, { "mode", QJsonObject::fromVariantMap(m_mode) } } },
                       { "gestures", QJsonObject{ { "touch", m_gTouch }, { "touchpad", m_gTouchpad } } },
                       { "power", QJsonObject{ { "lockMinutes", m_lockMinutes }, { "lockOnSleep", m_lockOnSleep } } } };
     QDir().mkpath(QFileInfo(path()).absolutePath());
@@ -181,6 +182,13 @@ void SystemConfig::setGestures(bool touch, bool touchpad)
     m_gTouch = touch; m_gTouchpad = touchpad;
     save();
     emit gesturesChanged();
+}
+
+void SystemConfig::setDisplayMode(const QString &head, int w, int h, double hz)
+{
+    m_mode = { { "head", head }, { "w", w }, { "h", h }, { "hz", hz } };
+    save();
+    emit displayChanged();
 }
 
 void SystemConfig::setDisplayScale(double scale)

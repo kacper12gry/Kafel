@@ -19,6 +19,7 @@ class SystemConfig : public QObject
     Q_PROPERTY(QString layoutToggle READ layoutToggle NOTIFY keyboardChanged)         // alt_shift | ctrl_shift | win_space | caps | none
     Q_PROPERTY(int lockMinutes READ lockMinutes NOTIFY powerChanged)                  // 0 = nigdy
     Q_PROPERTY(bool lockOnSleep READ lockOnSleep NOTIFY powerChanged)
+    Q_PROPERTY(QVariantMap displayMode READ displayMode NOTIFY displayChanged)     // zapisany tryb wyjścia {head,w,h,hz}
     Q_PROPERTY(bool gesturesTouch READ gesturesTouch NOTIFY gesturesChanged)
     Q_PROPERTY(bool gesturesTouchpad READ gesturesTouchpad NOTIFY gesturesChanged)
     Q_PROPERTY(double displayScale READ displayScale NOTIFY displayChanged)        // 1.0 .. 2.0 (po ponownym zalogowaniu)
@@ -39,6 +40,8 @@ public:
     bool gesturesTouch() const { return m_gTouch; }
     bool gesturesTouchpad() const { return m_gTouchpad; }
     Q_INVOKABLE void setGestures(bool touch, bool touchpad);
+    QVariantMap displayMode() const { return m_mode; }
+    Q_INVOKABLE void setDisplayMode(const QString &head, int w, int h, double hz);
     double displayScale() const { return m_scale; }
     Q_INVOKABLE void setDisplayScale(double scale);
     int lockMinutes() const { return m_lockMinutes; }
@@ -78,6 +81,7 @@ private:
     QString m_scheme = QStringLiteral("light");
     bool m_haveAppearance = false;
     double m_scale = 1.0;
+    QVariantMap m_mode;
     bool m_gTouch = true, m_gTouchpad = true;
     int m_lockMinutes = 10;
     bool m_lockOnSleep = true;

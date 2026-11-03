@@ -244,10 +244,10 @@ bool Launcher::run(const QString &commandLine)
         return false;
     QString program = parts.takeFirst();
     // programy Kafla (kafel-settings) leżą obok kafel także przed instalacją (build-host/)
-    if (!program.contains('/') && QStandardPaths::findExecutable(program).isEmpty()) {
+    if (!program.contains('/')) {
         const QString local = QCoreApplication::applicationDirPath() + QLatin1Char('/') + program;
-        if (QFileInfo(local).isExecutable())
-            program = local;
+        if (program.startsWith(QLatin1String("kafel")) && QFileInfo(local).isExecutable())
+            program = local;       // programy Kafla: ta sama wersja co uruchomiony Kafel (także z build-host/)
     }
     return start(program, parts);
 }

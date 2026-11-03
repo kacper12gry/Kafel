@@ -134,6 +134,7 @@ scripts/snapshot-host.sh OUT.png [s]   # zrzut sesji na hoście (cage headless, 
 | Gesty gładzika | te same 3/4-palcowe gesty i szczypanie na Start; działają w sesji `kafel-host` (host przekazuje gesty protokołem, bez grupy `input`); w sesji cage zastępczo przez libinput z grupą `input`; Ustawienia → Gesty |
 | Pulpity wirtualne | 4 pulpity: **Ctrl+Alt+←/→** (albo Super+Ctrl+←/→) przełącza, **Ctrl+Alt+1…4** wybiera, **Super+Ctrl+Shift+←/→** przenosi aktywne okno; wskaźnik z panelem w zasobniku, „Przenieś na pulpit” w menu okna |
 | Powiadomienia | dzwonek w zasobniku: historia (50), odznaka z liczbą, „Nie przeszkadzaj” |
+| Rozdzielczość | Ustawienia → Wyświetlacz: lista trybów wyjścia z hosta (`zwlr_output_manager_v1`), „Zastosuj”, potwierdzenie w 15 s (Kafel cofa zmianę po 20 s bez potwierdzenia), zapamiętanie trybu; test: `scripts/test-output.sh` |
 | Domyślne aplikacje, Bluetooth, Wyświetlacz | Ustawienia → odpowiednie strony (`xdg-mime`, `bluetoothctl`, skala interfejsu 100–200% po ponownym zalogowaniu) |
 | Blokada ekranu | **Super+L**, menu zasilania, `loginctl lock-session`, automatycznie po bezczynności i przy uśpieniu (Ustawienia → Blokada i zasilanie); hasło sprawdza PAM (usługa `kscreensaver`/`login`) |
 | Uruchom | **Super+R** albo **Alt+F2**: nazwa aplikacji (podpowiedzi) lub polecenie |
