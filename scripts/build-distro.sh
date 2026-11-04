@@ -14,25 +14,26 @@ ENGINE="$(command -v docker || command -v podman || true)"
 case "$DISTRO" in
 arch) BASE=archlinux:latest
   SETUP='pacman -Syu --noconfirm --needed base-devel cmake pkgconf qt6-base qt6-declarative qt6-wayland qt6-tools \
-         wayland wayland-protocols libdrm libinput libxkbcommon mesa wlroots0.20 xorg-server-xvfb imagemagick ttf-dejavu' ;;
+         wayland wayland-protocols libdrm libinput libxkbcommon mesa wlroots0.20 seatd systemd-libs xorg-server-xvfb imagemagick ttf-dejavu' ;;
 suse) BASE=opensuse/tumbleweed:latest
   SETUP='zypper -n refresh && zypper -n install --no-recommends cmake gcc-c++ make pkgconf \
          qt6-base-devel qt6-base-private-devel qt6-core-devel qt6-gui-devel qt6-gui-private-devel qt6-widgets-devel qt6-dbus-devel \
          qt6-opengl-devel qt6-qml-devel qt6-quick-devel qt6-quickcontrols2-devel qt6-waylandcompositor-devel \
          qt6-waylandcompositor-private-devel qt6-waylandclient-devel qt6-wayland \
-         wayland-devel wayland-protocols-devel libdrm-devel libinput-devel libxkbcommon-devel Mesa-libEGL-devel wlroots-devel \
+         wayland-devel wayland-protocols-devel libdrm-devel libinput-devel libxkbcommon-devel Mesa-libEGL-devel wlroots-devel seatd-devel systemd-devel libgbm-devel \
          xvfb-run xorg-x11-server-Xvfb ImageMagick dejavu-fonts qt6-declarative-imports qt6-wayland-imports qt6-wayland-private-devel' ;;
 ubuntu|debian) BASE=$([ "$DISTRO" = ubuntu ] && echo ubuntu:latest || echo debian:13)
   SETUP='export DEBIAN_FRONTEND=noninteractive; apt-get update && apt-get install -y --no-install-recommends cmake g++ make pkg-config \
          qt6-base-dev qt6-base-private-dev qt6-declarative-dev qt6-declarative-private-dev qt6-wayland-dev qt6-wayland-private-dev \
          qt6-base-dev-tools qml6-module-qtwayland-compositor qml6-module-qtquick-shapes qml6-module-qtquick-controls \
          qml6-module-qtquick-templates qml6-module-qtquick-window qml6-module-qtqml-workerscript qml6-module-qtquick-layouts \
-         libdrm-dev libegl-dev wayland-protocols libwayland-dev libinput-dev libxkbcommon-dev \
+         libdrm-dev libegl-dev wayland-protocols libwayland-dev libinput-dev libxkbcommon-dev libseat-dev libudev-dev libgbm-dev \
          xvfb imagemagick fonts-dejavu-core ca-certificates && \
          for p in qt6-wayland-dev-tools libwlroots-0.20-dev libwlroots-0.19-dev; do apt-get install -y --no-install-recommends $p || true; done' ;;
 fedora) BASE=fedora:latest
   SETUP='dnf -y install cmake gcc-c++ pkgconf qt6-qtbase-devel qt6-qtbase-private-devel qt6-qtdeclarative-devel qt6-qtwayland-devel \
          libdrm-devel wayland-devel wayland-protocols-devel libinput-devel libxkbcommon-devel mesa-libEGL-devel wlroots-devel \
+         libseat-devel systemd-devel mesa-libgbm-devel \
          xorg-x11-server-Xvfb ImageMagick dejavu-sans-fonts' ;;
 *) echo "Użycie: $0 arch|suse|ubuntu|debian|fedora [--no-run]"; exit 2 ;;
 esac
@@ -49,7 +50,7 @@ echo "== budowanie w $IMAGE -> $OUT/"
     set -e
     . /etc/os-release; echo \"\$PRETTY_NAME, Qt \$(qtpaths6 --qt-version 2>/dev/null || qmake6 -query QT_VERSION 2>/dev/null || echo ?)\"
     cmake -S . -B '$OUT' -DCMAKE_BUILD_TYPE=RelWithDebInfo -Wno-dev > '$OUT/cmake.log' 2>&1 || { tail -30 '$OUT/cmake.log'; exit 1; }
-    grep -E 'kafel-host|Gesty|Zmiana rozdz|dmabuf|kafel-dmabuf' '$OUT/cmake.log' | sed 's/^-- /   /'
+    grep -E 'kafel-host|Gesty|Zmiana rozdz|dmabuf|kafel-dmabuf|tryb KMS' '$OUT/cmake.log' | sed 's/^-- /   /'
     cmake --build '$OUT' -j\$(nproc) > '$OUT/build.log' 2>&1 || { grep -E 'error|Error' '$OUT/build.log' | head -30; exit 1; }
     echo \"   zbudowano: \$(cd '$OUT' && ls kafel kafel-settings kafel-host 2>/dev/null | tr '\n' ' ')\"
 "

@@ -137,6 +137,44 @@ else()
         endif()
     endforeach()
 endif()
+# Tryb KMS: Kafel jako jedyny kompozytor, rysuje prosto na karcie (eglfs_kms/GBM z otwieraniem karty przez libseat),
+# wejście przez libinput – bez kafel-host/cage. Wymaga prywatnych modułów eglfs Qt, libseat, libinput, xkbcommon.
+find_package(Qt6 QUIET OPTIONAL_COMPONENTS GuiPrivate)
+pkg_check_modules(LIBSEAT IMPORTED_TARGET libseat)
+pkg_check_modules(LIBUDEV IMPORTED_TARGET libudev)
+pkg_check_modules(XKBCOMMON_KMS IMPORTED_TARGET xkbcommon)
+pkg_check_modules(GBM_KMS IMPORTED_TARGET gbm)
+# Biblioteki eglfs Qt podpinamy bezpośrednio (pliki .so + prywatne nagłówki): ich konfiguracja CMake bywa
+# niekompletna w dystrybucjach (np. Fedora: brak Qt6DeviceDiscoverySupportPrivate), choć same moduły są.
+set(QT_HDR "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_HEADERS}")
+set(QT_LIBDIR "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_LIBS}")
+set(KAFEL_EGLFS_OK TRUE)
+set(KAFEL_EGLFS_INCLUDES "")
+foreach(_m EglFSDeviceIntegration EglFsKmsSupport EglFsKmsGbmSupport KmsSupport)
+    list(APPEND KAFEL_EGLFS_INCLUDES "${QT_HDR}/Qt${_m}" "${QT_HDR}/Qt${_m}/${Qt6_VERSION}" "${QT_HDR}/Qt${_m}/${Qt6_VERSION}/Qt${_m}")
+    if(NOT EXISTS "${QT_HDR}/Qt${_m}/${Qt6_VERSION}")
+        set(KAFEL_EGLFS_OK FALSE)
+    endif()
+endforeach()
+find_library(QT_EGLFS_LIB Qt6EglFSDeviceIntegration HINTS "${QT_LIBDIR}")
+find_library(QT_EGLFSKMS_LIB Qt6EglFsKmsSupport HINTS "${QT_LIBDIR}")
+find_library(QT_EGLFSKMSGBM_LIB Qt6EglFsKmsGbmSupport HINTS "${QT_LIBDIR}")
+if(TARGET Qt6::GuiPrivate AND KAFEL_EGLFS_OK AND QT_EGLFS_LIB AND QT_EGLFSKMS_LIB AND QT_EGLFSKMSGBM_LIB
+   AND LIBSEAT_FOUND AND LIBINPUT_FOUND AND LIBUDEV_FOUND AND XKBCOMMON_KMS_FOUND AND GBM_KMS_FOUND AND LIBDRM_FOUND AND EGL_FOUND)
+    target_sources(kafel PRIVATE src/kms/seat.h src/kms/seat.cpp src/kms/kmsinput.h src/kms/kmsinput.cpp
+                                 src/kms/kms.h src/kms/kms.cpp src/kms/kmsintegration.cpp
+                                 src/kms/kmsoutputs.h src/kms/kmsoutputs.cpp)
+    set_source_files_properties(src/kms/kmsintegration.cpp PROPERTIES
+        INCLUDE_DIRECTORIES "${KAFEL_EGLFS_INCLUDES}"
+        COMPILE_DEFINITIONS "EGL_NO_X11;MESA_EGL_NO_X11_HEADERS;QT_EGL_NO_X11")
+    target_link_libraries(kafel PRIVATE ${QT_EGLFSKMS_LIB} ${QT_EGLFS_LIB} Qt6::GuiPrivate PkgConfig::LIBSEAT PkgConfig::LIBINPUT
+                                        PkgConfig::LIBUDEV PkgConfig::XKBCOMMON_KMS PkgConfig::GBM_KMS PkgConfig::LIBDRM PkgConfig::EGL)
+    target_compile_definitions(kafel PRIVATE KAFEL_HAVE_KMS)
+    message(STATUS "Kafel: tryb KMS (bez hosta sesji) włączony")
+else()
+    message(STATUS "Kafel: tryb KMS wyłączony (potrzebne: libseat, libinput, libudev, xkbcommon, prywatne moduły eglfs Qt) – sesja przez kafel-host/cage")
+endif()
+
 target_link_libraries(kafel PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::WaylandCompositor Qt6::DBus
                                     PkgConfig::WAYLAND_CLIENT ${CMAKE_DL_LIBS})
 

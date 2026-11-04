@@ -1,0 +1,66 @@
+#pragma once
+
+#include <QEvent>
+#include <QHash>
+#include <QObject>
+#include <QPointF>
+#include <QTimer>
+
+struct libinput;
+struct libinput_event;
+struct udev;
+struct xkb_context;
+struct xkb_keymap;
+struct xkb_state;
+class QPointingDevice;
+class QSocketNotifier;
+class QWindow;
+class Gestures;
+
+// Wejście w trybie KMS: libinput (urządzenia otwierane przez libseat, bez grupy input) → zdarzenia Qt.
+// Klawiatura przez xkbcommon z układem z Ustawień, mysz/gładzik (ruch względny i bezwzględny, przyciski,
+// kółko i przewijanie dwoma palcami), ekran dotykowy, gesty gładzika (do Gestures), Ctrl+Alt+F1…F12 = konsola.
+class KmsInput : public QObject
+{
+    Q_OBJECT
+public:
+    explicit KmsInput(Gestures *gestures, QObject *parent = nullptr);
+    ~KmsInput() override;
+
+    bool start();
+    void suspend();     // przełączenie na inną konsolę: urządzenia zamykane
+    void resume();
+    void setKeymap(const QString &layout, const QString &variant, const QString &options);
+
+private:
+    void dispatch();
+    void handle(libinput_event *ev);
+    void handleKey(libinput_event *ev);
+    void sendKey(uint32_t code, bool pressed, bool autoRepeat);
+    void handlePointerMotion(double dx, double dy);
+    void handlePointerAbsolute(libinput_event *ev);
+    void handleButton(libinput_event *ev);
+    void handleScroll(libinput_event *ev);
+    void handleTouch(libinput_event *ev);
+    void sendMouse(Qt::MouseButton button, QEvent::Type type);
+    QWindow *targetWindow(const QPointF &global) const;
+    QRectF screenGeometry() const;
+    Qt::KeyboardModifiers modifiers() const;
+
+    Gestures *m_gestures;
+    udev *m_udev = nullptr;
+    libinput *m_li = nullptr;
+    QSocketNotifier *m_notifier = nullptr;
+    xkb_context *m_xkb = nullptr;
+    xkb_keymap *m_keymap = nullptr;
+    xkb_state *m_state = nullptr;
+
+    QPointF m_pos;
+    Qt::MouseButtons m_buttons;
+    QTimer m_repeat;
+    uint32_t m_repeatCode = 0;
+
+    QPointingDevice *m_touchDevice = nullptr;
+    struct TouchSlot { QPointF pos; int state; };
+    QHash<int, TouchSlot> m_touch;
+};

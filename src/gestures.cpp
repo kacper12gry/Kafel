@@ -157,8 +157,18 @@ void Gestures::touchUpdate(int id, const QPointF &p, int phase)
 }
 
 // ---------- gładzik (libinput) ----------
+void Gestures::setExternalTouchpad()
+{
+    m_external = true;
+    m_touchpadStatus = QStringLiteral("ok");
+    qInfo("kafel: gesty gładzika: przez wejście KMS (libinput przez libseat)");
+    emit touchpadStatusChanged();
+    writeStatusFile();
+}
+
 void Gestures::startTouchpad()
 {
+    if (m_external) return;
 #ifdef KAFEL_HAVE_WLGESTURES
     if (m_wlRun) return;
     if (startWaylandGestures()) {

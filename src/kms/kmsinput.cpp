@@ -1,0 +1,331 @@
+#include "kmsinput.h"
+#include "seat.h"
+#include "../gestures.h"
+
+#include <QGuiApplication>
+#include <QPointingDevice>
+#include <QScreen>
+#include <QSocketNotifier>
+#include <QWindow>
+#include <QtGui/private/qxkbcommon_p.h>
+#include <qpa/qwindowsysteminterface.h>
+
+#include <cerrno>
+#include <libinput.h>
+#include <libudev.h>
+#include <linux/input-event-codes.h>
+#include <xkbcommon/xkbcommon.h>
+
+namespace {
+int openRestricted(const char *path, int, void *)
+{
+    const int fd = Seat::instance()->openDevice(QString::fromLocal8Bit(path));
+    return fd >= 0 ? fd : -EACCES;
+}
+void closeRestricted(int fd, void *) { Seat::instance()->closeDevice(fd); }
+const libinput_interface kInterface { openRestricted, closeRestricted };
+}
+
+KmsInput::KmsInput(Gestures *gestures, QObject *parent) : QObject(parent), m_gestures(gestures)
+{
+    m_xkb = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
+    m_repeat.setSingleShot(false);
+    connect(&m_repeat, &QTimer::timeout, this, [this] {
+        m_repeat.setInterval(40);                      // 25 znaków/s po opóźnieniu 400 ms
+        if (m_repeatCode) sendKey(m_repeatCode, true, true);
+    });
+}
+
+KmsInput::~KmsInput()
+{
+    if (m_li) libinput_unref(m_li);
+    if (m_udev) udev_unref(m_udev);
+    if (m_state) xkb_state_unref(m_state);
+    if (m_keymap) xkb_keymap_unref(m_keymap);
+    if (m_xkb) xkb_context_unref(m_xkb);
+}
+
+void KmsInput::setKeymap(const QString &layout, const QString &variant, const QString &options)
+{
+    const QByteArray l = (layout.isEmpty() ? QStringLiteral("us") : layout).toUtf8(), v = variant.toUtf8(), o = options.toUtf8();
+    const xkb_rule_names names { "evdev", "pc105", l.constData(), v.constData(), o.constData() };
+    xkb_keymap *km = xkb_keymap_new_from_names(m_xkb, &names, XKB_KEYMAP_COMPILE_NO_FLAGS);
+    if (!km) {
+        qWarning("kafel: KMS: nieprawidłowy układ klawiatury %s(%s) – zostaje poprzedni", l.constData(), v.constData());
+        return;
+    }
+    if (m_state) xkb_state_unref(m_state);
+    if (m_keymap) xkb_keymap_unref(m_keymap);
+    m_keymap = km;
+    m_state = xkb_state_new(km);
+}
+
+bool KmsInput::start()
+{
+    if (!m_keymap) setKeymap(QString(), QString(), QString());
+    m_udev = udev_new();
+    m_li = libinput_udev_create_context(&kInterface, this, m_udev);
+    if (!m_li || libinput_udev_assign_seat(m_li, Seat::instance()->name().toUtf8().constData()) != 0) {
+        qWarning("kafel: KMS: libinput nie wystartował – brak wejścia");
+        return false;
+    }
+    if (const QScreen *s = QGuiApplication::primaryScreen()) m_pos = s->geometry().center();
+    m_notifier = new QSocketNotifier(libinput_get_fd(m_li), QSocketNotifier::Read, this);
+    connect(m_notifier, &QSocketNotifier::activated, this, &KmsInput::dispatch);
+    dispatch();
+
+    if (!m_touchDevice) {
+        m_touchDevice = new QPointingDevice(QStringLiteral("kafel-touch"), 1, QInputDevice::DeviceType::TouchScreen,
+                                            QPointingDevice::PointerType::Finger,
+                                            QInputDevice::Capability::Position | QInputDevice::Capability::Area, 10, 0,
+                                            Seat::instance()->name(), QPointingDeviceUniqueId(), this);
+        QWindowSystemInterface::registerInputDevice(m_touchDevice);
+    }
+    return true;
+}
+
+void KmsInput::suspend()
+{
+    m_repeat.stop();
+    m_repeatCode = 0;
+    m_buttons = Qt::NoButton;
+    if (m_li) libinput_suspend(m_li);
+    // stan klawiszy po powrocie zaczyna się od zera (puszczone Ctrl/Alt z kombinacji przełączania)
+    if (m_keymap) { xkb_state_unref(m_state); m_state = xkb_state_new(m_keymap); }
+}
+
+void KmsInput::resume()
+{
+    if (m_li) libinput_resume(m_li);
+    dispatch();
+}
+
+void KmsInput::dispatch()
+{
+    if (!m_li) return;
+    libinput_dispatch(m_li);
+    while (libinput_event *ev = libinput_get_event(m_li)) {
+        handle(ev);
+        libinput_event_destroy(ev);
+    }
+}
+
+void KmsInput::handle(libinput_event *ev)
+{
+    switch (libinput_event_get_type(ev)) {
+    case LIBINPUT_EVENT_DEVICE_ADDED: {
+        libinput_device *dev = libinput_event_get_device(ev);
+        // gładzik: stuknięcie = kliknięcie (jak w Plasmie/GNOME), wyłączanie podczas pisania
+        if (libinput_device_config_tap_get_finger_count(dev) > 0) {
+            libinput_device_config_tap_set_enabled(dev, LIBINPUT_CONFIG_TAP_ENABLED);
+            libinput_device_config_dwt_set_enabled(dev, LIBINPUT_CONFIG_DWT_ENABLED);
+        }
+        qInfo("kafel: KMS: urządzenie wejścia %s", libinput_device_get_name(dev));
+        break;
+    }
+    case LIBINPUT_EVENT_KEYBOARD_KEY: handleKey(ev); break;
+    case LIBINPUT_EVENT_POINTER_MOTION: {
+        auto *p = libinput_event_get_pointer_event(ev);
+        handlePointerMotion(libinput_event_pointer_get_dx(p), libinput_event_pointer_get_dy(p));
+        break;
+    }
+    case LIBINPUT_EVENT_POINTER_MOTION_ABSOLUTE: handlePointerAbsolute(ev); break;
+    case LIBINPUT_EVENT_POINTER_BUTTON: handleButton(ev); break;
+    case LIBINPUT_EVENT_POINTER_SCROLL_WHEEL:
+    case LIBINPUT_EVENT_POINTER_SCROLL_FINGER:
+    case LIBINPUT_EVENT_POINTER_SCROLL_CONTINUOUS: handleScroll(ev); break;
+    case LIBINPUT_EVENT_TOUCH_DOWN:
+    case LIBINPUT_EVENT_TOUCH_MOTION:
+    case LIBINPUT_EVENT_TOUCH_UP:
+    case LIBINPUT_EVENT_TOUCH_FRAME:
+    case LIBINPUT_EVENT_TOUCH_CANCEL: handleTouch(ev); break;
+    case LIBINPUT_EVENT_GESTURE_SWIPE_BEGIN:
+        if (m_gestures) m_gestures->padSwipeBegin(libinput_event_gesture_get_finger_count(libinput_event_get_gesture_event(ev)));
+        break;
+    case LIBINPUT_EVENT_GESTURE_SWIPE_UPDATE: {
+        auto *g = libinput_event_get_gesture_event(ev);
+        if (m_gestures) m_gestures->padSwipeUpdate(libinput_event_gesture_get_dx(g), libinput_event_gesture_get_dy(g));
+        break;
+    }
+    case LIBINPUT_EVENT_GESTURE_PINCH_END: {
+        auto *g = libinput_event_get_gesture_event(ev);
+        if (m_gestures) m_gestures->padPinchEnd(libinput_event_gesture_get_scale(g), libinput_event_gesture_get_cancelled(g));
+        break;
+    }
+    default: break;
+    }
+}
+
+QRectF KmsInput::screenGeometry() const
+{
+    QRect r;
+    for (const QScreen *s : QGuiApplication::screens()) r |= s->geometry();
+    return r.isEmpty() ? QRectF(0, 0, 1024, 768) : QRectF(r);
+}
+
+QWindow *KmsInput::targetWindow(const QPointF &global) const
+{
+    if (QWindow *w = QGuiApplication::topLevelAt(global.toPoint())) return w;
+    for (QWindow *w : QGuiApplication::topLevelWindows())
+        if (w->isVisible()) return w;
+    return nullptr;
+}
+
+Qt::KeyboardModifiers KmsInput::modifiers() const
+{
+    return m_state ? QXkbCommon::modifiers(m_state) : Qt::NoModifier;
+}
+
+// ---------- klawiatura ----------
+void KmsInput::handleKey(libinput_event *ev)
+{
+    auto *k = libinput_event_get_keyboard_event(ev);
+    const uint32_t code = libinput_event_keyboard_get_key(k);
+    const bool pressed = libinput_event_keyboard_get_key_state(k) == LIBINPUT_KEY_STATE_PRESSED;
+    const uint32_t count = libinput_event_keyboard_get_seat_key_count(k);
+    if ((pressed && count != 1) || (!pressed && count != 0)) return;     // ten sam klawisz na dwóch klawiaturach
+    sendKey(code, pressed, false);
+}
+
+void KmsInput::sendKey(uint32_t code, bool pressed, bool autoRepeat)
+{
+    if (!m_state) return;
+    const xkb_keycode_t kc = code + 8;
+    const xkb_keysym_t sym = xkb_state_key_get_one_sym(m_state, kc);
+
+    // Ctrl+Alt+F1…F12 (XF86Switch_VT_n w układzie evdev): przełączenie konsoli, nie trafia do programów
+    if (pressed && !autoRepeat && sym >= XKB_KEY_XF86Switch_VT_1 && sym <= XKB_KEY_XF86Switch_VT_12) {
+        Seat::instance()->switchSession(int(sym - XKB_KEY_XF86Switch_VT_1 + 1));
+        return;
+    }
+
+    const Qt::KeyboardModifiers mods = QXkbCommon::modifiers(m_state, sym);
+    const QString text = QXkbCommon::lookupString(m_state, kc);
+    const int qtKey = QXkbCommon::keysymToQtKey(sym, mods, m_state, kc);
+    if (QWindow *w = QGuiApplication::focusWindow() ? QGuiApplication::focusWindow() : targetWindow(m_pos))
+        QWindowSystemInterface::handleExtendedKeyEvent(w, pressed ? QEvent::KeyPress : QEvent::KeyRelease, qtKey, mods,
+                                                       kc, sym, 0, text, autoRepeat);
+    if (autoRepeat) return;
+    xkb_state_update_key(m_state, kc, pressed ? XKB_KEY_DOWN : XKB_KEY_UP);
+
+    if (pressed && xkb_keymap_key_repeats(m_keymap, kc)) {
+        m_repeatCode = code;
+        m_repeat.start(400);
+    } else if (!pressed && code == m_repeatCode) {
+        m_repeat.stop();
+        m_repeatCode = 0;
+    }
+}
+
+// ---------- wskaźnik ----------
+void KmsInput::sendMouse(Qt::MouseButton button, QEvent::Type type)
+{
+    QWindow *w = targetWindow(m_pos);
+    if (!w) return;
+    const QPointF local = m_pos - QPointF(w->geometry().topLeft());
+    QWindowSystemInterface::handleMouseEvent(w, local, m_pos, m_buttons, button, type, modifiers());
+}
+
+void KmsInput::handlePointerMotion(double dx, double dy)
+{
+    const QRectF g = screenGeometry();
+    m_pos.setX(qBound(g.left(), m_pos.x() + dx, g.right() - 1));
+    m_pos.setY(qBound(g.top(), m_pos.y() + dy, g.bottom() - 1));
+    sendMouse(Qt::NoButton, QEvent::MouseMove);
+}
+
+void KmsInput::handlePointerAbsolute(libinput_event *ev)
+{
+    auto *p = libinput_event_get_pointer_event(ev);
+    const QRectF g = screenGeometry();
+    m_pos = QPointF(g.left() + libinput_event_pointer_get_absolute_x_transformed(p, uint32_t(g.width())),
+                    g.top() + libinput_event_pointer_get_absolute_y_transformed(p, uint32_t(g.height())));
+    sendMouse(Qt::NoButton, QEvent::MouseMove);
+}
+
+void KmsInput::handleButton(libinput_event *ev)
+{
+    auto *p = libinput_event_get_pointer_event(ev);
+    Qt::MouseButton b = Qt::NoButton;
+    switch (libinput_event_pointer_get_button(p)) {
+    case BTN_LEFT: b = Qt::LeftButton; break;
+    case BTN_RIGHT: b = Qt::RightButton; break;
+    case BTN_MIDDLE: b = Qt::MiddleButton; break;
+    case BTN_SIDE: b = Qt::BackButton; break;
+    case BTN_EXTRA: b = Qt::ForwardButton; break;
+    default: return;
+    }
+    const bool pressed = libinput_event_pointer_get_button_state(p) == LIBINPUT_BUTTON_STATE_PRESSED;
+    m_buttons.setFlag(b, pressed);
+    sendMouse(b, pressed ? QEvent::MouseButtonPress : QEvent::MouseButtonRelease);
+}
+
+void KmsInput::handleScroll(libinput_event *ev)
+{
+    auto *p = libinput_event_get_pointer_event(ev);
+    const bool wheel = libinput_event_get_type(ev) == LIBINPUT_EVENT_POINTER_SCROLL_WHEEL;
+    QPoint angle, pixel;
+    for (auto axis : { LIBINPUT_POINTER_AXIS_SCROLL_VERTICAL, LIBINPUT_POINTER_AXIS_SCROLL_HORIZONTAL }) {
+        if (!libinput_event_pointer_has_axis(p, axis)) continue;
+        // libinput: dodatnie = w dół/w prawo; Qt: dodatnie = w górę/w lewo
+        int a, px;
+        if (wheel) {
+            a = -int(libinput_event_pointer_get_scroll_value_v120(p, axis));      // 120 = jeden ząbek
+            px = a / 8;
+        } else {
+            const double v = libinput_event_pointer_get_scroll_value(p, axis);
+            px = -int(qRound(v));
+            a = -int(qRound(v * 8));
+        }
+        if (axis == LIBINPUT_POINTER_AXIS_SCROLL_VERTICAL) { angle.setY(a); pixel.setY(px); }
+        else { angle.setX(a); pixel.setX(px); }
+    }
+    if (angle.isNull() && pixel.isNull()) return;
+    QWindow *w = targetWindow(m_pos);
+    if (!w) return;
+    QWindowSystemInterface::handleWheelEvent(w, m_pos - QPointF(w->geometry().topLeft()), m_pos,
+                                             wheel ? QPoint() : pixel, angle, modifiers());
+}
+
+// ---------- ekran dotykowy ----------
+void KmsInput::handleTouch(libinput_event *ev)
+{
+    const auto type = libinput_event_get_type(ev);
+    auto *t = libinput_event_get_touch_event(ev);
+    const QRectF g = screenGeometry();
+    if (type == LIBINPUT_EVENT_TOUCH_CANCEL) {
+        if (QWindow *w = targetWindow(m_pos)) QWindowSystemInterface::handleTouchCancelEvent(w, m_touchDevice, modifiers());
+        m_touch.clear();
+        return;
+    }
+    if (type != LIBINPUT_EVENT_TOUCH_FRAME) {
+        const int slot = libinput_event_touch_get_seat_slot(t);
+        TouchSlot &s = m_touch[slot];
+        if (type == LIBINPUT_EVENT_TOUCH_UP) {
+            s.state = int(QEventPoint::State::Released);
+        } else {
+            s.pos = QPointF(g.left() + libinput_event_touch_get_x_transformed(t, uint32_t(g.width())),
+                            g.top() + libinput_event_touch_get_y_transformed(t, uint32_t(g.height())));
+            s.state = int(type == LIBINPUT_EVENT_TOUCH_DOWN ? QEventPoint::State::Pressed : QEventPoint::State::Updated);
+        }
+        return;
+    }
+    // ramka: wszystkie punkty naraz
+    QList<QWindowSystemInterface::TouchPoint> points;
+    QWindow *w = nullptr;
+    for (auto it = m_touch.begin(); it != m_touch.end(); ++it) {
+        QWindowSystemInterface::TouchPoint tp;
+        tp.id = it.key();
+        tp.state = QEventPoint::State(it->state);
+        tp.area = QRectF(it->pos - QPointF(4, 4), QSizeF(8, 8));
+        tp.normalPosition = QPointF((it->pos.x() - g.left()) / g.width(), (it->pos.y() - g.top()) / g.height());
+        tp.pressure = tp.state == QEventPoint::State::Released ? 0 : 1;
+        points << tp;
+        if (!w) w = targetWindow(it->pos);
+    }
+    if (w && !points.isEmpty()) QWindowSystemInterface::handleTouchEvent(w, m_touchDevice, points, modifiers());
+    for (auto it = m_touch.begin(); it != m_touch.end();) {
+        if (it->state == int(QEventPoint::State::Released)) it = m_touch.erase(it);
+        else { it->state = int(QEventPoint::State::Stationary); ++it; }
+    }
+}

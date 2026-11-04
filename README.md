@@ -6,7 +6,8 @@ sam zarządza oknami, rysuje ich dekoracje i powłokę (ekran Start, pasek zada�
 
 ## Architektura
 
-Jeden proces: C++ (Qt 6) + QML, oparty o **Qt Wayland Compositor**.
+Jeden proces: C++ (Qt 6) + QML, oparty o **Qt Wayland Compositor**. Domyślnie Kafel sam steruje kartą graficzną
+i wejściem (tryb KMS, `src/kms/`), bez kompozytora pod spodem.
 
 | Plik | Rola |
 |---|---|
@@ -66,7 +67,17 @@ Potem: wyloguj się i wybierz sesję **Kafel** albo uruchom `kafel-session` z ko
 (Ctrl+Alt+F3). Wyjście: Ustawienia → Wyloguj. Log: `~/.local/state/kafel/session.log`.
 
 Jak działa sesja (`data/kafel-session.in`):
-- Kafel działa jako pełnoekranowy klient hosta sesji: **`kafel-host`** (własny kompozytor kioskowy na wlroots 0.20,
+- **Tryb KMS (domyślny): Kafel jest jedynym kompozytorem.** Sam rysuje na karcie graficznej (Qt `eglfs_kms`, GBM)
+  i sam czyta wejście (libinput) – bez drugiego kompozytora pod spodem. Sprzęt dostaje przez logind (libseat):
+  bez grup `video`/`input`, z przełączaniem konsol (Ctrl+Alt+F1…F12 – przy wyjściu Kafel przestaje rysować
+  i zamyka wejście, po powrocie ustawia tryb ekranu od nowa). Kod: `src/kms/` – `seat.*` (libseat; otwarcie
+  karty w Qt przekierowane do libseat), `kmsinput.*` (klawiatura z układem z Ustawień, mysz, przewijanie,
+  ekran dotykowy, gesty gładzika), `kmsoutputs.*` (Ustawienia → Wyświetlacz: tryb zapisywany i stosowany
+  przy następnym logowaniu), `kmsintegration.cpp` (wybór karty: `boot_vga`, potem pierwsza z ekranem).
+  Bezpieczniki: wewnątrz innego pulpitu (`WAYLAND_DISPLAY`/`DISPLAY`) tryb KMS się nie włącza; gdy Kafel w trybie
+  KMS padnie w ciągu 5 s, skrypt uruchamia go na kafel-host. Na stałe tryb hosta: `echo host > ~/.config/kafel/session-mode`
+  (albo `KAFEL_SESSION_MODE=host`). Test w maszynie wirtualnej (prawdziwa sesja logind na tty1): `scripts/test-vm.sh`.
+- Tryb zapasowy – Kafel jako pełnoekranowy klient hosta sesji: **`kafel-host`** (własny kompozytor kioskowy na wlroots 0.20,
   katalog `host/`, wywodzi się z cage 0.3.0, licencja MIT – `host/LICENSE-cage`) albo, gdy go brak lub przy awarii
   zaraz po starcie, **cage**. `kafel-host` dodaje to, czego cage nie ma: protokół gestów gładzika
   (`zwp_pointer_gestures_v1`, gesty z libinput trafiają do Kafla bez grupy `input`) i tryb testowy gestów
@@ -75,7 +86,6 @@ Jak działa sesja (`data/kafel-session.in`):
 - Kafel działa jako pełnoekranowy klient kompozytora kioskowego **cage** (wlroots). cage przez
   logind przejmuje GPU i urządzenia wejścia, więc nie trzeba należeć do grupy `input`;
   obsługuje też przełączanie konsol i wiele GPU. Kafel zarządza oknami aplikacji.
-- Bez cage: zapasowo Qt `eglfs_kms` (wymaga grup `video` i `input`).
 - Układ klawiatury z `/etc/default/keyboard` lub `localectl`, motyw kursora, bufory GPU
   klientów przez `linux-dmabuf`.
 - W trybie próbnym (`KAFEL_SAFE_POWER=1`, np. `run-cage-window.sh`) Kafel **nie** ruszy środowiska D-Bus/systemd
@@ -98,9 +108,9 @@ globalnie, więc działa przyciąganie do krawędzi i narożników także dla ni
 
 ### Inne dystrybucje
 
-Sprawdzone `scripts/build-distro.sh` (czysty kontener: budowanie, Kafel pod Xvfb, kafel-host headless z Kaflem):
+Sprawdzone `scripts/build-distro.sh` (czysty kontener: budowanie, Kafel pod Xvfb, kafel-host headless z Kaflem). Tryb KMS (Kafel bez hosta) buduje się wszędzie, gdzie są libseat, libinput i prywatne nagłówki eglfs Qt:
 
-| Dystrybucja | Qt | wlroots | Host sesji | Programy X11 |
+| Dystrybucja | Qt | wlroots | Zapasowy host | Programy X11 |
 |---|---|---|---|---|
 | Fedora 44/45 | 6.11 | 0.20 | kafel-host | `xwayland-satellite` z repozytorium |
 | Arch Linux | 6.12 | 0.20 | kafel-host | `xwayland-satellite` z repozytorium |
@@ -211,7 +221,7 @@ Ograniczenia:
 ## Pomysły na dalsze kroki
 
 1. Formaty YUV w `kafel-dmabuf` (sprzętowe dekodowanie wideo bez kopiowania).
-2. Własny backend DRM/libinput z logind (bez pośrednictwa cage).
+2. Wiele monitorów w trybie KMS i zmiana rozdzielczości bez ponownego logowania.
 3. Ekran blokady i logowania w tym samym stylu.
 4. Panel „Ustawienia komputera” (pełnoekranowa aplikacja ustawień).
 5. Przyciąganie okien do krawędzi (pół ekranu) i pełnoekranowe aplikacje „kafelkowe”.

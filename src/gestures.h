@@ -45,6 +45,13 @@ public:
 
     // Włączone źródła (ustawia powłoka z ustawień)
     Q_INVOKABLE void startTouchpad();
+    // Tryb KMS: zdarzenia gładzika dostarcza KmsInput (wspólny libinput przez libseat) – bez własnego źródła
+    void setExternalTouchpad();
+
+    // wspólna logika swipe/pinch dla wszystkich źródeł gładzika (host sesji, własny libinput, KmsInput)
+    void padSwipeBegin(int fingers);
+    void padSwipeUpdate(double dx, double dy);
+    void padPinchEnd(double scale, bool cancelled);
 
 signals:
     void edgeSwipe(const QString &edge);                              // left | right | top | top-long | bottom
@@ -77,16 +84,13 @@ private:
     double m_sensitivity = 1.0;
     bool m_edgeShown = false;
 
-    // wspólna logika swipe/pinch dla obu źródeł gładzika
-    void padSwipeBegin(int fingers);
-    void padSwipeUpdate(double dx, double dy);
-    void padPinchEnd(double scale, bool cancelled);
     void writeStatusFile() const;
     int m_padFingers = 0;
     QPointF m_padSum;
     bool m_padFired = false;
 
     QString m_touchpadStatus = QStringLiteral("no-libinput");
+    bool m_external = false;
 #ifdef KAFEL_HAVE_WLGESTURES
     bool startWaylandGestures();
     void waylandLoop();

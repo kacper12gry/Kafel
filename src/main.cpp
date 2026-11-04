@@ -39,6 +39,10 @@ Q_IMPORT_PLUGIN(KafelDmabufPlugin)
 #include "gestures.h"
 #include "outputcontrol.h"
 #include "screencast.h"
+#ifdef KAFEL_HAVE_KMS
+#include "kms/kms.h"
+#include "kms/kmsoutputs.h"
+#endif
 
 #include <QtWaylandCompositor/QWaylandViewporter>
 
@@ -81,6 +85,14 @@ int main(int argc, char *argv[])
             printf("%s\n", qPrintable(QLibraryInfo::path(QLibraryInfo::PluginsPath)));
             return 0;
         }
+        // kafel --has-kms: czy ta wersja potrafi rysować bez hosta sesji (skrypt kafel-session)
+        if (qstrcmp(argv[i], "--has-kms") == 0) {
+#ifdef KAFEL_HAVE_KMS
+            return 0;
+#else
+            return 1;
+#endif
+        }
         // kafel --restore-shared-appearance: koniec sesji (skrypt kafel-session, także po awarii Kafla) –
         // wspólne ustawienia wyglądu (gsettings, GTK, kdeglobals) wracają do stanu sprzed sesji
         if (qstrcmp(argv[i], "--restore-shared-appearance") == 0) {
@@ -93,6 +105,17 @@ int main(int argc, char *argv[])
     if (!qEnvironmentVariableIsSet("QT_SCALE_FACTOR") && !qEnvironmentVariableIsEmpty("KAFEL_SCALE")
         && qEnvironmentVariable("KAFEL_SCALE").toDouble() > 1.0)
         qputenv("QT_SCALE_FACTOR", qgetenv("KAFEL_SCALE"));
+#ifdef KAFEL_HAVE_KMS
+    // Tryb KMS (KAFEL_KMS=1 z kafel-session): Kafel jedynym kompozytorem, bez hosta sesji. Gdy miejsca (seat)
+    // nie da się otworzyć, kod 3 – skrypt sesji uruchomi wtedy kafel-host.
+    if (Kms::requested() && !Kms::prepare())
+        return 3;
+#else
+    if (qEnvironmentVariableIntValue("KAFEL_KMS") == 1) {
+        fprintf(stderr, "kafel: ta wersja nie ma trybu KMS (zbudowana bez libseat/eglfs)\n");
+        return 3;
+    }
+#endif
     // Kompozytor sam rysuje dekoracje; nie chcemy, by Qt dekorował nasze okno w trybie zagnieżdżonym.
     qputenv("QT_WAYLAND_DISABLE_WINDOWDECORATION", "1");
 
@@ -134,6 +157,9 @@ int main(int argc, char *argv[])
         gestures.setSensitivity(sysconfig.gesturesSensitivity());
         if (sysconfig.gesturesTouchpad()) gestures.startTouchpad();
     });
+#ifdef KAFEL_HAVE_KMS
+    if (Kms::requested()) Kms::start(&gestures, &sysconfig);     // wejście KMS (też gesty gładzika)
+#endif
     if (sysconfig.gesturesTouchpad()) gestures.startTouchpad();
     // Sesja: migawka wspólnych ustawień wyglądu, potem wygląd Kafla (w tle – gsettings/plasma-apply-colorscheme trwają);
     // przy wyjściu przywracamy stan sprzed sesji, żeby wygląd Kafla nie został w Plasmie/GNOME.
@@ -226,6 +252,14 @@ int main(int argc, char *argv[])
                      [&](const QString &head, int w, int h, double hz) { sysconfig.setDisplayMode(head, w, h, hz); });
     if (outputControl.start())
         qInfo("kafel: zarządzanie wyjściami hosta dostępne (zmiana rozdzielczości)");
+#ifdef KAFEL_HAVE_KMS
+    else if (Kms::requested()) {
+        auto *kmsOutputs = new KmsOutputs(&app);     // zmiana rozdzielczości: zapis, stosowana przy logowaniu
+        QObject::connect(kmsOutputs, &KmsOutputs::modeConfirmed, &sysconfig,
+                         [&](const QString &head, int w, int h, double hz) { sysconfig.setDisplayMode(head, w, h, hz); });
+        kmsOutputs->start();
+    }
+#endif
 
     QQmlApplicationEngine engine;
     engine.addImageProvider(QStringLiteral("icon"), new IconProvider);

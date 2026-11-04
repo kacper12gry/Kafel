@@ -9,6 +9,7 @@
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <qpa/qplatformnativeinterface.h>
 #include <wayland-server-core.h>
 #include <wayland-server-protocol.h>
 
@@ -216,12 +217,16 @@ bool KafelDmabufIntegration::initEgl(wl_display *serverDisplay)
 {
     Q_UNUSED(serverDisplay);
     // Kafel jako klient (np. w cage): ten sam wyświetlacz EGL, którego używa Qt Quick.
+    // Tryb KMS (eglfs): wyświetlacz EGL na GBM karty, którym rysuje Qt Quick.
     auto *wl = qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>();
-    if (!wl || !wl->display()) {
+    if (QGuiApplication::platformName() == QLatin1String("eglfs")) {
+        m_egl = static_cast<EGLDisplay>(QGuiApplication::platformNativeInterface()->nativeResourceForIntegration("egldisplay"));
+    } else if (wl && wl->display()) {
+        m_egl = eglGetPlatformDisplay(EGL_PLATFORM_WAYLAND_KHR, wl->display(), nullptr);
+    } else {
         qInfo("kafel-dmabuf: platforma %s nieobsługiwana – wyłączone", qPrintable(QGuiApplication::platformName()));
         return false;
     }
-    m_egl = eglGetPlatformDisplay(EGL_PLATFORM_WAYLAND_KHR, wl->display(), nullptr);
     if (m_egl == EGL_NO_DISPLAY || !eglInitialize(m_egl, nullptr, nullptr)) {
         qWarning("kafel-dmabuf: brak wyświetlacza EGL");
         return false;

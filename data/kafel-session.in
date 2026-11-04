@@ -1,8 +1,8 @@
 #!/bin/sh
 # Sesja Kafel na sprzęcie – uruchamiana przez menedżer logowania (SDDM/GDM).
 #
-# Kafel działa jako pełnoekranowy klient hosta sesji (kafel-host albo kompozytor kioskowy „cage”, wlroots).
-# Host przez logind przejmuje GPU i urządzenia wejścia (bez grupy „input”),
+# Domyślnie Kafel sam rysuje na karcie graficznej (tryb KMS). Zapasowo: Kafel jako pełnoekranowy klient
+# hosta sesji (kafel-host albo kompozytor kioskowy „cage”, wlroots). Host przez logind przejmuje GPU i urządzenia wejścia (bez grupy „input”),
 # obsługuje przełączanie konsol (Ctrl+Alt+F*) i wiele GPU. Kafel zarządza oknami aplikacji.
 # Bez cage: zapasowo Qt eglfs/KMS (wymaga członkostwa w grupach video i input).
 
@@ -76,6 +76,22 @@ end_session() {
 }
 trap end_session EXIT
 trap 'exit 143' TERM HUP INT
+
+# Tryb KMS (domyślny): Kafel jest jedynym kompozytorem – sam rysuje na karcie graficznej (KMS/GBM) i czyta
+# wejście (libinput), sprzęt dostaje przez logind (libseat). Bez hosta sesji pod spodem.
+# KAFEL_SESSION_MODE=host wymusza stary układ (kafel-host/cage). Gdy tryb KMS padnie zaraz po starcie
+# (np. nietypowy sterownik), skrypt przechodzi do kafel-host.
+# Wybór na stałe: plik ~/.config/kafel/session-mode z treścią „host” (np. gdy sterownik źle znosi tryb KMS).
+MODE_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/kafel/session-mode"
+[ -z "$KAFEL_SESSION_MODE" ] && [ -r "$MODE_FILE" ] && KAFEL_SESSION_MODE=$(tr -dc 'a-z' < "$MODE_FILE")
+if [ "${KAFEL_SESSION_MODE:-kms}" = kms ] && "$KAFEL_BIN" --has-kms; then
+    echo "kafel-session: tryb KMS (Kafel bez hosta sesji)"
+    started=$(date +%s)
+    KAFEL_KMS=1 "$KAFEL_BIN" "$@"
+    rc=$?
+    if [ "$rc" -eq 0 ] || [ $(( $(date +%s) - started )) -ge 5 ]; then exit "$rc"; fi
+    echo "kafel-session: tryb KMS zakończył się kodem $rc po <5 s – próbuję kafel-host"
+fi
 
 # Host sesji: kafel-host (własny kompozytor kioskowy na wlroots, z gestami gładzika) albo cage.
 # Host przejmuje GPU i wejście przez logind (bez grup input/video), Kafel jest jego pełnoekranowym klientem.

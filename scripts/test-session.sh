@@ -22,6 +22,7 @@ rm -f "$OUT"
     export WLR_BACKENDS=headless WLR_RENDERER=gles2 WLR_HEADLESS_OUTPUTS=1
     export WLR_RENDER_DRM_DEVICE="$(ls /dev/dri/renderD* | head -1)"
     export KAFEL_SKIP_AGENT=1 KAFEL_GRAB="$OUT:$DELAY"
+    export KAFEL_SESSION_MODE=host     # nigdy KMS w teście: nie przejmujemy karty działającego pulpitu
     unset WAYLAND_DISPLAY DISPLAY DBUS_SESSION_BUS_ADDRESS XDG_SESSION_ID XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP
     "$RUN/kafel-session" >/dev/null 2>&1 &
     sleep $((DELAY + 3))

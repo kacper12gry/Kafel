@@ -17,6 +17,7 @@ sed -e "s|^KAFEL_BIN=.*|KAFEL_BIN=\"$PWD/build-host/kafel\"|" -e "s|^KAFEL_HOST_
 export XDG_RUNTIME_DIR="$RUN" HOME="$RUN/home" XDG_CONFIG_DIRS=/nonexistent XDG_CONFIG_HOME="$RUN/home/.config"
 export WLR_BACKENDS=headless WLR_RENDERER=gles2 WLR_HEADLESS_OUTPUTS=1 WLR_RENDER_DRM_DEVICE="$(ls /dev/dri/renderD* | head -1)"
 export KAFEL_SKIP_AGENT=1 KAFEL_XWAYLAND=0
+export KAFEL_SESSION_MODE=host     # nigdy KMS w teście: nie przejmujemy karty działającego pulpitu
 unset WAYLAND_DISPLAY DISPLAY DBUS_SESSION_BUS_ADDRESS XDG_SESSION_ID XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP
 C="$HOME/.config"
 gs() { gsettings get org.gnome.desktop.interface "$1" 2>/dev/null; }

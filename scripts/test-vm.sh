@@ -1,0 +1,134 @@
+#!/bin/bash
+# Test prawdziwej sesji Kafla w maszynie wirtualnej (QEMU/KVM w kontenerze): Fedora z autologowaniem na tty1,
+# sesja logind, karta virtio-gpu z KMS, wejście virtio. Sprawdza tryb KMS (Kafel bez hosta) tak, jak na sprzęcie –
+# bez ryzyka dla działającego pulpitu. Wymaga: docker/podman, /dev/kvm, ok. 4 GB miejsca w ~/.cache/kafel-vm.
+#
+#   scripts/test-vm.sh smoke        całość: przygotowanie (raz), start VM, build-host -> VM, test, zrzuty
+#   scripts/test-vm.sh setup|start|push|session|stop
+#   scripts/test-vm.sh shot PLIK.png | key COMBO (np. ctrl-alt-f2, meta_l-r, ret) | type "TEKST" | click X Y | rclick X Y
+#   scripts/test-vm.sh ssh POLECENIE | log
+set -uo pipefail
+cd "$(dirname "$(readlink -f "$0")")/.."
+REPO="$PWD"
+V="${KAFEL_VM_DIR:-$HOME/.cache/kafel-vm}"
+ENGINE="$(command -v docker || command -v podman || true)"
+IMG_URL="${KAFEL_VM_IMAGE:-https://ftp.icm.edu.pl/pub/Linux/fedora/linux/releases/44/Cloud/x86_64/images/Fedora-Cloud-Base-Generic-44-1.7.x86_64.qcow2}"
+W=1280; H=800
+mkdir -p "$V"
+
+qmp() { "$ENGINE" exec -i kafel-vm socat - "UNIX-CONNECT:$V/qmp.sock" <<< "{\"execute\":\"qmp_capabilities\"}
+$1" | tail -n +3; }
+hmp() { qmp "{\"execute\":\"human-monitor-command\",\"arguments\":{\"command-line\":\"$1\"}}" >/dev/null; }
+abs() { echo "{\"type\":\"abs\",\"data\":{\"axis\":\"x\",\"value\":$(( $1 * 32767 / W ))}},{\"type\":\"abs\",\"data\":{\"axis\":\"y\",\"value\":$(( $2 * 32767 / H ))}}"; }
+vssh() { ssh -q -i "$V/id_kafel" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 -p 2222 tester@127.0.0.1 "$@"; }
+crun() { "$ENGINE" run --rm --security-opt label=disable -v "$V:$V" -w "$V" kafel-qemu "$@"; }
+
+setup() {
+    [ -n "$ENGINE" ] || { echo "potrzebny docker albo podman"; exit 1; }
+    [ -r /dev/kvm ] || { echo "brak dostępu do /dev/kvm"; exit 1; }
+    "$ENGINE" image inspect kafel-qemu >/dev/null 2>&1 || \
+        printf 'FROM fedora:44\nRUN dnf -y install qemu-system-x86 qemu-img genisoimage socat && dnf clean all\n' | "$ENGINE" build -q -t kafel-qemu -
+    [ -s "$V/fedora44.qcow2" ] || { echo "== pobieranie obrazu Fedora Cloud"; curl -fL -o "$V/fedora44.qcow2" "$IMG_URL" || exit 1; }
+    [ -f "$V/id_kafel" ] || ssh-keygen -q -t ed25519 -N "" -f "$V/id_kafel"
+    cat > "$V/user-data" <<EOF
+#cloud-config
+users:
+  - name: tester
+    plain_text_passwd: kafel
+    lock_passwd: false
+    groups: [wheel]
+    shell: /bin/bash
+    ssh_authorized_keys: ["$(cat "$V/id_kafel.pub")"]
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+packages: [qt6-qtbase, qt6-qtbase-gui, qt6-qtdeclarative, qt6-qtwayland, qt6-qtsvg, libseat, libinput, mesa-dri-drivers,
+           mesa-libgbm, mesa-libEGL, google-noto-sans-fonts, xkeyboard-config, wlroots, glib2, dbus-daemon, libxkbcommon]
+write_files:
+  - path: /etc/systemd/system/getty@tty1.service.d/autologin.conf
+    content: |
+      [Service]
+      ExecStart=
+      ExecStart=-/sbin/agetty --autologin tester --noclear %I \$TERM
+  - path: /etc/profile.d/kafel.sh
+    content: |
+      if [ "\$(tty)" = /dev/tty1 ] && [ -x /opt/kafel/kafel-session ] && [ ! -e /tmp/kafel-stop ]; then
+          /opt/kafel/kafel-session
+      fi
+runcmd:
+  - [mkdir, -p, /opt/kafel]
+  - [chown, tester, /opt/kafel]
+  - [touch, /var/tmp/cloud-ready]
+EOF
+    printf 'instance-id: kafel-vm-1\nlocal-hostname: kafelvm\n' > "$V/meta-data"
+    if [ ! -f "$V/disk.qcow2" ]; then
+        crun bash -c 'genisoimage -quiet -output seed.iso -volid cidata -joliet -rock user-data meta-data &&
+                      qemu-img create -q -f qcow2 -F qcow2 -b fedora44.qcow2 disk.qcow2 20G'
+    fi
+}
+
+start() {
+    "$ENGINE" ps --format '{{.Names}}' | grep -qx kafel-vm && return 0
+    "$ENGINE" rm -f kafel-vm >/dev/null 2>&1
+    "$ENGINE" run -d --name kafel-vm --net=host --device /dev/kvm --security-opt label=disable -v "$V:$V" -w "$V" kafel-qemu \
+        qemu-system-x86_64 -enable-kvm -m 3072 -smp 4 -cpu host -drive file=disk.qcow2,if=virtio -cdrom seed.iso \
+        -device virtio-vga -display none -device virtio-keyboard-pci -device virtio-tablet-pci \
+        -netdev user,id=n,hostfwd=tcp:127.0.0.1:2222-:22 -device virtio-net-pci,netdev=n \
+        -qmp "unix:$V/qmp.sock,server,nowait" -serial "file:$V/serial.log" >/dev/null
+    echo "== czekam na maszynę (pierwszy start: instalacja pakietów, kilka minut)"
+    for _ in $(seq 1 90); do vssh "test -e /var/tmp/cloud-ready" 2>/dev/null && return 0; sleep 10; done
+    echo "maszyna nie wstała – $V/serial.log"; exit 1
+}
+
+push() {
+    [ -x build-host/kafel ] || scripts/build-host.sh >/dev/null
+    sed -e 's|^KAFEL_BIN=.*|KAFEL_BIN="/opt/kafel/kafel"|' -e 's|^KAFEL_HOST_BIN=.*|KAFEL_HOST_BIN="/opt/kafel/kafel-host"|' \
+        build-host/kafel-session > "$V/kafel-session.vm"
+    tar -C build-host -cf - kafel kafel-settings $( [ -x build-host/kafel-host ] && echo kafel-host ) qt-plugins | vssh "tar -C /opt/kafel -xf -"
+    vssh "cat > /opt/kafel/kafel-session && chmod +x /opt/kafel/kafel-session" < "$V/kafel-session.vm"
+}
+
+session() {   # (ponowny) start sesji na tty1
+    vssh "pkill -x kafel; rm -f /tmp/kafel-stop; rm -rf ~/.config/kafel ~/.local/state/kafel; sudo systemctl restart getty@tty1"
+    sleep 12
+}
+
+shot() { qmp "{\"execute\":\"screendump\",\"arguments\":{\"filename\":\"$V/shot.png\",\"format\":\"png\"}}" >/dev/null; sleep 0.5; cp "$V/shot.png" "$1"; }
+key() { hmp "sendkey $1"; }
+typetext() { local t="$1" c k i; for ((i = 0; i < ${#t}; i++)); do c="${t:$i:1}"
+    case "$c" in " ") k=spc ;; ".") k=dot ;; "-") k=minus ;; "/") k=slash ;; *) k="$c" ;; esac; hmp "sendkey $k"; sleep 0.05; done; }
+click() { local b=${3:-left}
+    qmp "{\"execute\":\"input-send-event\",\"arguments\":{\"events\":[$(abs "$1" "$2")]}}" >/dev/null; sleep 0.1
+    qmp "{\"execute\":\"input-send-event\",\"arguments\":{\"events\":[{\"type\":\"btn\",\"data\":{\"down\":true,\"button\":\"$b\"}}]}}" >/dev/null; sleep 0.08
+    qmp "{\"execute\":\"input-send-event\",\"arguments\":{\"events\":[{\"type\":\"btn\",\"data\":{\"down\":false,\"button\":\"$b\"}}]}}" >/dev/null; }
+
+smoke() {
+    setup; start; push; session
+    local out="$V/smoke"; mkdir -p "$out"; rm -f "$out"/*.png
+    local fail=0
+    ok() { echo "OK    $1"; }
+    bad() { echo "BŁĄD  $1"; fail=1; }
+    log() { vssh "cat ~/.local/state/kafel/session.log" 2>/dev/null; }
+    log | grep -q "tryb KMS (Kafel bez hosta" && ok "sesja w trybie KMS (Kafel bez hosta sesji)" || bad "nie wystartował tryb KMS"
+    log | grep -q "miejsce .* otwarte (libseat)" && ok "miejsce (seat) z logind przez libseat" || bad "brak libseat"
+    log | grep -q "KMS: urządzenie wejścia .*Keyboard" && ok "wejście: klawiatura przez libinput" || bad "brak klawiatury"
+    log | grep -q "gniazdo Wayland .*platforma eglfs" && ok "Kafel działa na eglfs (KMS)" || bad "Kafel nie wystartował na eglfs"
+    shot "$out/1-start.png"
+    typetext ustaw; sleep 1.5; shot "$out/2-szukaj.png"; key esc; sleep 1
+    key meta_l-r; sleep 1.5; typetext /opt/kafel/kafel-settings; key ret; sleep 6; shot "$out/3-program.png"
+    log | grep -q "okno zmapowane: kafel-settings" && ok "program Wayland uruchomiony i zmapowany" || bad "okno programu się nie pojawiło"
+    click 190 268; sleep 1.5; shot "$out/4-klik.png"
+    key ctrl-alt-f2; sleep 3; shot "$out/5-tty2.png"; key ctrl-alt-f1; sleep 3; shot "$out/6-powrot.png"
+    log | grep -q "konsola nieaktywna" && [ "$(log | grep "kafel: konsola" | tail -1)" = "kafel: konsola aktywna" ] && ok "przełączenie VT tam i z powrotem" || bad "przełączanie VT"
+    vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel"; sleep 4; shot "$out/7-wylogowanie.png"
+    log | grep -q "kafel-session: koniec" && ok "wylogowanie: sesja zakończona, konsola tekstowa wraca" || bad "sesja nie zakończyła się"
+    vssh "test ! -e ~/.local/state/kafel/shared-appearance.json" && ok "wspólny wygląd przywrócony" || bad "migawka wyglądu została"
+    echo "zrzuty (wyjście karty graficznej VM): $out/"
+    return $fail
+}
+
+case "${1:-}" in
+    setup) setup ;;  start) setup; start ;;  push) push ;;  session) session ;;  smoke) smoke ;;
+    stop) "$ENGINE" rm -f kafel-vm >/dev/null ;;
+    shot) shot "$2" ;;  key) key "$2" ;;  type) typetext "$2" ;;  click) click "$2" "$3" ;;  rclick) click "$2" "$3" right ;;
+    ssh) shift; vssh "$@" ;;  log) vssh "cat ~/.local/state/kafel/session.log" ;;
+    *) sed -n '2,10p' "$0"; exit 2 ;;
+esac

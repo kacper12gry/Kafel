@@ -16,6 +16,7 @@ Page {
     property double selHz: 0
     property bool applying: false
     property bool confirming: false
+    property string savedForLogin: ""      // tryb KMS: rozdzielczość zapisana, zmieni się po zalogowaniu
     property int countdown: 15
     property var prevMode: null
     readonly property var head: outs.length > outIndex ? outs[outIndex] : null
@@ -54,7 +55,8 @@ Page {
         target: Backend
         function onOutputModeApplied(ok) {
             page.applying = false
-            if (ok) { page.confirming = true; page.countdown = 15; confirmTimer.restart() }
+            if (ok && page.head && page.head.applyOnLogin) page.savedForLogin = page.selW + " × " + page.selH
+            else if (ok) { page.confirming = true; page.countdown = 15; confirmTimer.restart() }
             page.refreshOutputs()
         }
     }
@@ -80,6 +82,12 @@ Page {
         width: parent.width; wrapMode: Text.WordWrap
         text: "Zmiana rozdzielczości jest niedostępna w tej sesji (host sesji nie udostępnia zarządzania wyjściami albo Kafel działa w oknie)."
         color: Theme.subtext; font.family: Theme.font; font.pixelSize: 14
+    }
+    Text {
+        visible: page.savedForLogin !== ""
+        width: parent.width; wrapMode: Text.WordWrap
+        text: "Zapisano rozdzielczość " + page.savedForLogin + ". Kafel rysuje bezpośrednio na karcie graficznej, więc nowa rozdzielczość zacznie obowiązywać po ponownym zalogowaniu."
+        color: Theme.accent; font.family: Theme.font; font.pixelSize: 14
     }
     Column {
         visible: !!page.head && !page.confirming
