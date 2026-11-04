@@ -32,6 +32,8 @@ Jeden proces: C++ (Qt 6) + QML, oparty o **Qt Wayland Compositor**.
 | `src/settings/*`, `qml/settings/*` | aplikacja **Ustawienia** (`kafel-settings`): klawiatura, wygląd, język, dźwięk, sieć, o systemie |
 | `src/xwayland.*` | programy X11: rezerwacja ekranu `:N`, uruchamianie `xwayland-satellite` na żądanie (`-listenfd`) |
 | `src/globalversion.cpp` | podniesienie wersji globali Qt (`xdg_wm_base` 2, `wl_output` 4 z nazwą) – wymagane przez satellite |
+| `src/sharedconfig.*` | wygląd tylko na czas sesji: migawka wspólnych ustawień (gsettings, `gtk-3.0/4.0`, kdeglobals) przy starcie, przywrócenie przy wylogowaniu (także po awarii – robi to `kafel-session`) |
+| `src/distro.*` | różnice dystrybucji: programy pomocnicze (libexec/multiarch/`/usr/lib`), PAM (`/etc/pam.d`, `/usr/lib/pam.d`), polecenia instalacji (dnf/apt/pacman/zypper) |
 | `src/notifications.*` | demon powiadomień `org.freedesktop.Notifications` (dymki w prawym górnym rogu) |
 | `qml/KTheme.qml` | kolory, siatka kafelków, czcionki |
 
@@ -54,6 +56,8 @@ scripts/check-session.sh     # czy host jest gotowy (cage, agent polkit, portale
 scripts/run-cage-window.sh   # próba generalna: cała sesja w oknie, bez wylogowania
 scripts/test-session.sh      # test prawdziwego kafel-session w izolacji (headless, prywatny D-Bus) + zrzut
 scripts/test-xwayland.sh     # test programów X11 (xwayland-satellite) w izolacji + zrzut
+scripts/test-shared-appearance.sh   # wygląd Kafla w sesji, a po wylogowaniu/awarii z powrotem ustawienia Plasmy
+scripts/build-distro.sh arch # budowanie + próba uruchomienia w kontenerze: arch | suse | ubuntu | debian | fedora
 scripts/install.sh           # /usr/local + sesja „Kafel” w SDDM/GDM
 scripts/uninstall.sh
 ```
@@ -91,6 +95,23 @@ a przyciągnięte okno, które nie chce się zmniejszyć do strefy (minimalny ro
 krawędzi. Test na prawdziwych aplikacjach: `KAFEL_SELFTEST="run:gtk3-icon-browser@1500;snap:tr@4000" scripts/snapshot-host.sh out.png 8`.
 Okna z własną dekoracją (GTK, Firefox) same proszą o przesunięcie/zmianę rozmiaru; Kafel śledzi wtedy wskaźnik
 globalnie, więc działa przyciąganie do krawędzi i narożników także dla nich.
+
+### Inne dystrybucje
+
+Sprawdzone `scripts/build-distro.sh` (czysty kontener: budowanie, Kafel pod Xvfb, kafel-host headless z Kaflem):
+
+| Dystrybucja | Qt | wlroots | Host sesji | Programy X11 |
+|---|---|---|---|---|
+| Fedora 44/45 | 6.11 | 0.20 | kafel-host | `xwayland-satellite` z repozytorium |
+| Arch Linux | 6.12 | 0.20 | kafel-host | `xwayland-satellite` z repozytorium |
+| openSUSE Tumbleweed | 6.12 | 0.20 | kafel-host | `xwayland-satellite` z repozytorium |
+| Ubuntu 26.04 LTS | 6.10 | 0.19 | kafel-host | satellite ze źródeł (`cargo install`) |
+| Debian 13 | 6.8 | 0.18 | cage (kafel-host wymaga wlroots 0.19+) | satellite ze źródeł |
+
+Lista pakietów do zbudowania na każdej z nich jest w `scripts/build-distro.sh` (zmienna `SETUP`), a
+`scripts/check-session.sh` podpowiada polecenie instalacji brakujących programów dla wykrytej dystrybucji.
+Wymagane minimum: Qt 6.5+ z Qt Wayland Compositor, CMake 3.21+; opcjonalnie prywatne nagłówki Qt (GPU aplikacji),
+wlroots 0.19/0.20 (kafel-host), libinput.
 
 ### Rozwój (kontener)
 
@@ -138,7 +159,7 @@ scripts/snapshot-host.sh OUT.png [s]   # zrzut sesji na hoście (cage headless, 
 | Dopracowanie gestów | podgląd przeciągnięcia od krawędzi na żywo (pasek z podpisem, czerwony przy „zamknij”), animacja przełączania pulpitu, Ustawienia → Gesty: czułość (niska/średnia/wysoka) i odwrócenie kierunku pulpitów |
 | Gesty gładzika | te same 3/4-palcowe gesty i szczypanie na Start; działają w sesji `kafel-host` (host przekazuje gesty protokołem, bez grupy `input`); w sesji cage zastępczo przez libinput z grupą `input`; Ustawienia → Gesty |
 | Pulpity wirtualne | 4 pulpity: **Ctrl+Alt+←/→** (albo Super+Ctrl+←/→) przełącza, **Ctrl+Alt+1…4** wybiera, **Super+Ctrl+Shift+←/→** przenosi aktywne okno; wskaźnik z panelem w zasobniku, „Przenieś na pulpit” w menu okna |
-| Motywy aplikacji | Ustawienia → Motywy aplikacji: styl **Qt** (własny styl „Kafel” – płaski, kwadratowy, z akcentem i jasnym/ciemnym motywem z Ustawień; albo KDE/Breeze, Fusion, Windows…) i motyw **GTK** (generowany „Kafel” na bazie Adwaity z akcentem Kafla albo dowolny zainstalowany). Styl „Kafel” jest instalowany w katalogu wtyczek Qt systemu, więc widać go też w ustawieniach KDE (Wygląd → Styl aplikacji, razem z Breeze/Fusion/Windows; pod KDE korzysta z kolorów schematu KDE, w sesji Kafla z jasnego/ciemnego motywu Kafla). Do stylu należą też schematy kolorów KDE „Kafel” i „Kafel Dark” (`data/color-schemes`, instalowane do `/usr/local/share/color-schemes`; Kafel generuje własne z Twoim akcentem do `~/.local/share/color-schemes` i stosuje je razem z motywem jasnym/ciemnym przez `plasma-apply-colorscheme`). Stosowane od razu do nowo uruchamianych programów (`QT_STYLE_OVERRIDE`, `QT_PLUGIN_PATH`, gsettings, `~/.config/gtk-3.0|4.0`). Kod: `src/qtstyle/` (wtyczka stylu, podgląd: `kafel-style-demo`), `SystemConfig::writeGtkTheme()` |
+| Motywy aplikacji | Wygląd obowiązuje **tylko w sesji Kafla**: przy logowaniu Kafel zapamiętuje wspólne ustawienia (gsettings, `~/.config/gtk-3.0|4.0`, kdeglobals), stosuje własne, a przy wylogowaniu przywraca poprzednie – Plasma/GNOME nie dziedziczą wyglądu Kafla (`~/.local/state/kafel/shared-appearance.json`, test: `scripts/test-shared-appearance.sh`). Ustawienia → Motywy aplikacji: styl **Qt** (własny styl „Kafel” – płaski, kwadratowy, z akcentem i jasnym/ciemnym motywem z Ustawień; albo KDE/Breeze, Fusion, Windows…) i motyw **GTK** (generowany „Kafel” na bazie Adwaity z akcentem Kafla albo dowolny zainstalowany). Styl „Kafel” jest instalowany w katalogu wtyczek Qt systemu, więc widać go też w ustawieniach KDE (Wygląd → Styl aplikacji, razem z Breeze/Fusion/Windows; pod KDE korzysta z kolorów schematu KDE, w sesji Kafla z jasnego/ciemnego motywu Kafla). Do stylu należą też schematy kolorów KDE „Kafel” i „Kafel Dark” (`data/color-schemes`, instalowane do `/usr/local/share/color-schemes`; Kafel generuje własne z Twoim akcentem do `~/.local/share/color-schemes` i stosuje je razem z motywem jasnym/ciemnym przez `plasma-apply-colorscheme`). Stosowane od razu do nowo uruchamianych programów (`QT_STYLE_OVERRIDE`, `QT_PLUGIN_PATH`, gsettings, `~/.config/gtk-3.0|4.0`). Kod: `src/qtstyle/` (wtyczka stylu, podgląd: `kafel-style-demo`), `SystemConfig::writeGtkTheme()` |
 | Udostępnianie ekranu | Kafel udostępnia protokół `wlr-screencopy`, z którego korzysta `xdg-desktop-portal-wlr` (`sudo dnf install xdg-desktop-portal-wlr`) – dzięki temu działa ScreenCast w OBS, przeglądarkach i komunikatorach. Zabezpieczenia: domyślnie tylko portal, okno zgody przy każdej nowej sesji, czerwona kropka w zasobniku, blokada przy zablokowanym ekranie; Ustawienia → Udostępnianie ekranu. Test bez portalu: `kafel-screencopy-test` + `KAFEL_SCREENCAST_ALLOW_ANY=1` |
 | Programy X11 | przez **xwayland-satellite** (`sudo dnf install xwayland-satellite`): Kafel rezerwuje ekran X (`:N`, zwykle `:1`) i ustawia `DISPLAY` programom; satellite i Xwayland startują dopiero, gdy pierwszy program X11 się połączy (bez programów X11 nic nie działa w tle). Okna X11 to zwykłe okna Kafla (ramka, pasek zadań, Alt+Tab, pulpity), działają menu, schowek w obie strony i OpenGL na GPU. `_JAVA_AWT_WM_NONREPARENTING=1` dla programów Java. `KAFEL_XWAYLAND=0` wyłącza, `=1` włącza poza sesją (np. w oknie); test: `scripts/test-xwayland.sh` |
 | Menedżer zadań | **Ctrl+Shift+Esc**: okna wszystkich pulpitów z PID i pamięcią; Przełącz / Zamknij / Zakończ (SIGKILL, tylko własne procesy) |

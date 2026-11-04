@@ -90,7 +90,8 @@ public:
     static bool kafelStyleAvailable();         // lokalnie lub w systemie
     // Motyw GTK „Kafel” (generowany z akcentem Kafla do ~/.local/share/themes/Kafel); true gdy zapisano
     static bool writeGtkTheme();
-    static bool gtkAvailable();                        // czy w systemie jest GTK 3/4 (motyw „Kafel” ma sens)
+    static bool gtkAvailable();
+    static QString systemLibrary(const QString &soname);   // pełna ścieżka biblioteki systemowej albo ""                        // czy w systemie jest GTK 3/4 (motyw „Kafel” ma sens)
     static bool gtkThemeInstalled(const QString &name); // motyw z prawdziwym gtk.css (albo „Kafel”, gdy gtkAvailable)
     static QStringList installedIconThemes();          // motywy ikon z index.theme (bez kursorów i hicolor)
     static QString resolveIconTheme(const QString &configured);   // zapisany, a gdy go nie ma – dostępny zapas
@@ -101,6 +102,9 @@ public:
     static QString kdeColorSchemeName(const QString &scheme);
     // Stosuje wybrany motyw GTK (gsettings, settings.ini, gtk-4.0/gtk.css); pusty = automatycznie
     static void applyGtkTheme(const QString &theme, const QString &scheme);
+    // Początek sesji Kafla: wygląd z system.json (jasny/ciemny, GTK, ikony, schemat KDE) we wspólnych ustawieniach
+    // (po SharedConfig::begin() – przy wylogowaniu wracają ustawienia sprzed sesji)
+    static void applySessionAppearance();
 
     static QString toggleOption(const QString &toggle);
 

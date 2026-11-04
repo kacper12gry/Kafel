@@ -1,4 +1,6 @@
 #include "backend.h"
+#include "../distro.h"
+#include <QLibraryInfo>
 
 #include "../sysconfig.h"
 #include <QIcon>
@@ -481,9 +483,14 @@ void SettingsBackend::outputRevert() { if (outputIface()->isValid()) outputIface
 // ---------- udostępnianie ekranu ----------
 bool SettingsBackend::screencastPortalInstalled() const
 {
-    for (const char *f : { "/usr/share/xdg-desktop-portal/portals/wlr.portal", "/usr/local/share/xdg-desktop-portal/portals/wlr.portal" })
-        if (QFile::exists(QLatin1String(f))) return true;
-    return !QStandardPaths::findExecutable(QStringLiteral("xdg-desktop-portal-wlr"), { QStringLiteral("/usr/libexec"), QStringLiteral("/usr/lib/xdg-desktop-portal") }).isEmpty();
+    for (const QString &d : QStandardPaths::standardLocations(QStandardPaths::GenericDataLocation) << QStringLiteral("/usr/local/share"))
+        if (QFile::exists(d + QStringLiteral("/xdg-desktop-portal/portals/wlr.portal"))) return true;
+    return !Distro::findHelper(QStringLiteral("xdg-desktop-portal-wlr"), { QStringLiteral("xdg-desktop-portal") }).isEmpty();
+}
+
+QString SettingsBackend::installCommand(const QStringList &packages) const
+{
+    return Distro::installCommand(packages);
 }
 
 bool SettingsBackend::pipewireRunning() const
@@ -509,12 +516,9 @@ QVariantList SettingsBackend::qtStyles() const
     if (SystemConfig::kafelStyleAvailable())
         out << QVariantMap{ { "id", "kafel" }, { "label", "Kafel" },
                             { "desc", "Płaski, kwadratowy, z akcentem Kafla i jasnym/ciemnym motywem z ustawień – jak aplikacja Ustawienia. Zalecany." } };
-    for (const char *f : { "/usr/lib64/qt6/plugins/platformthemes/KDEPlasmaPlatformTheme6.so", "/usr/lib/x86_64-linux-gnu/qt6/plugins/platformthemes/KDEPlasmaPlatformTheme6.so" })
-        if (QFile::exists(QLatin1String(f))) {
-            out << QVariantMap{ { "id", "kde" }, { "label", "KDE (Breeze, kolory z kdeglobals)" },
-                                { "desc", "Wygląd Plasmy: styl i kolory jak w KDE (zmieniaj kolory w Wygląd lub w ustawieniach KDE)." } };
-            break;
-        }
+    if (QFile::exists(QLibraryInfo::path(QLibraryInfo::PluginsPath) + QStringLiteral("/platformthemes/KDEPlasmaPlatformTheme6.so")))
+        out << QVariantMap{ { "id", "kde" }, { "label", "KDE (Breeze, kolory z kdeglobals)" },
+                            { "desc", "Wygląd Plasmy: styl i kolory jak w KDE (zmieniaj kolory w Wygląd lub w ustawieniach KDE)." } };
     if (!SystemConfig::kafelStyleInstalled() && !SystemConfig::kafelQtPluginDir().isEmpty())
         QCoreApplication::addLibraryPath(SystemConfig::kafelQtPluginDir());
     for (const QString &k : QStyleFactory::keys()) {

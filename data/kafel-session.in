@@ -1,8 +1,8 @@
 #!/bin/sh
 # Sesja Kafel na sprzęcie – uruchamiana przez menedżer logowania (SDDM/GDM).
 #
-# Kafel działa jako pełnoekranowy klient kompozytora kioskowego „cage” (wlroots).
-# cage przez logind przejmuje GPU i urządzenia wejścia (bez grupy „input”),
+# Kafel działa jako pełnoekranowy klient hosta sesji (kafel-host albo kompozytor kioskowy „cage”, wlroots).
+# Host przez logind przejmuje GPU i urządzenia wejścia (bez grupy „input”),
 # obsługuje przełączanie konsol (Ctrl+Alt+F*) i wiele GPU. Kafel zarządza oknami aplikacji.
 # Bez cage: zapasowo Qt eglfs/KMS (wymaga członkostwa w grupach video i input).
 
@@ -53,10 +53,12 @@ echo "kafel-session: klawiatura ${XKB_DEFAULT_LAYOUT:-?} ${XKB_DEFAULT_VARIANT}"
 
 # Motyw Qt aplikacji: platformtheme „kde” czyta kolory/ikony z kdeglobals (ciemny motyw, ikony Breeze).
 # Sam Kafel go nie ładuje – Launcher przekazuje to tylko uruchamianym aplikacjom.
+# Katalog wtyczek podaje sam Kafel (ten sam Qt) – działa na każdej dystrybucji (lib64, multiarch, /usr/lib).
 if [ -z "$KAFEL_APP_QT_PLATFORMTHEME" ]; then
-    for d in /usr/lib64/qt6/plugins /usr/lib/x86_64-linux-gnu/qt6/plugins /usr/lib/qt6/plugins; do
-        if [ -e "$d/platformthemes/KDEPlasmaPlatformTheme6.so" ]; then export KAFEL_APP_QT_PLATFORMTHEME=kde; break; fi
-    done
+    QT_PLUGINS_DIR=$("$KAFEL_BIN" --qt-plugin-dir 2>/dev/null)
+    if [ -n "$QT_PLUGINS_DIR" ] && [ -e "$QT_PLUGINS_DIR/platformthemes/KDEPlasmaPlatformTheme6.so" ]; then
+        export KAFEL_APP_QT_PLATFORMTHEME=kde
+    fi
 fi
 
 # Motyw kursora (cage i aplikacje)
@@ -65,6 +67,15 @@ if [ -z "$XCURSOR_THEME" ]; then
         if [ -d "/usr/share/icons/$t/cursors" ]; then export XCURSOR_THEME=$t; break; fi
     done
 fi
+
+# Koniec sesji (także awaria Kafla albo SIGTERM od menedżera logowania): wspólne ustawienia wyglądu
+# (gsettings, GTK, kdeglobals) wracają do stanu sprzed sesji – wygląd Kafla nie zostaje w Plasmie/GNOME.
+end_session() {
+    "$KAFEL_BIN" --restore-shared-appearance
+    echo "kafel-session: koniec $(date)"
+}
+trap end_session EXIT
+trap 'exit 143' TERM HUP INT
 
 # Host sesji: kafel-host (własny kompozytor kioskowy na wlroots, z gestami gładzika) albo cage.
 # Host przejmuje GPU i wejście przez logind (bez grup input/video), Kafel jest jego pełnoekranowym klientem.
@@ -81,7 +92,8 @@ fi
 if command -v cage >/dev/null; then
     echo "kafel-session: tryb cage"
     # -s: przełączanie konsol, -d: bez dekoracji po stronie klienta
-    QT_QPA_PLATFORM=wayland exec cage -s -d -- "$KAFEL_BIN" "$@"
+    QT_QPA_PLATFORM=wayland cage -s -d -- "$KAFEL_BIN" "$@"
+    exit $?
 fi
 
 echo "kafel-session: brak cage – tryb eglfs/KMS (wymaga grup video i input)"
@@ -89,4 +101,5 @@ export QT_QPA_PLATFORM=eglfs
 export QT_QPA_EGLFS_INTEGRATION=eglfs_kms
 export QT_QPA_EGLFS_ALWAYS_SET_MODE=1
 export QT_QPA_EGLFS_HIDECURSOR=0
-exec "$KAFEL_BIN" "$@"
+"$KAFEL_BIN" "$@"
+exit $?

@@ -1,4 +1,5 @@
 #include "xwayland.h"
+#include "distro.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -123,11 +124,12 @@ bool XWayland::start(const QString &waylandSocket)
     if (available())
         return true;
     if (satelliteBinary().isEmpty()) {
-        qInfo("kafel: brak xwayland-satellite – programy X11 nie będą działać (sudo dnf install xwayland-satellite)");
+        qInfo("kafel: brak xwayland-satellite – programy X11 nie będą działać (%s)",
+              qPrintable(Distro::installCommand({ QStringLiteral("xwayland-satellite") })));
         return false;
     }
     if (QStandardPaths::findExecutable(QStringLiteral("Xwayland")).isEmpty()) {
-        qInfo("kafel: brak Xwayland – programy X11 nie będą działać");
+        qInfo("kafel: brak Xwayland – programy X11 nie będą działać (%s)", qPrintable(Distro::installCommand({ QStringLiteral("xwayland") })));
         return false;
     }
     m_waylandSocket = waylandSocket;

@@ -5,6 +5,7 @@
 #include "appmodel.h"
 #include "sysconfig.h"
 #include "xwayland.h"
+#include "distro.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -138,20 +139,36 @@ void Launcher::startSession()
 
     // Agent polkit (okna z prośbą o hasło administratora); KAFEL_SKIP_AGENT=1 – testy sesji na działającym pulpicie
     if (qEnvironmentVariableIntValue("KAFEL_SKIP_AGENT") != 1) {
-        for (const QString &agent : { QStringLiteral("/usr/libexec/kf6/polkit-kde-authentication-agent-1"),
-                                      QStringLiteral("/usr/lib/x86_64-linux-gnu/libexec/polkit-kde-authentication-agent-1"),
-                                      QStringLiteral("/usr/libexec/polkit-gnome-authentication-agent-1"),
-                                      QStringLiteral("/usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1"),
-                                      QStringLiteral("/usr/libexec/lxqt-policykit-agent"),
-                                      QStringLiteral("/usr/bin/lxqt-policykit-agent") }) {
-            if (QFile::exists(agent)) {
-                start(agent, {});
-                break;
-            }
+        const QString agent = findPolkitAgent();
+        if (!agent.isEmpty()) {
+            qInfo("kafel: agent polkit %s", qPrintable(agent));
+            start(agent, {});
+        } else {
+            qWarning("kafel: brak agenta polkit – okna z hasłem administratora się nie pojawią (%s)",
+                     qPrintable(Distro::installCommand({ QStringLiteral("polkit-agent") })));
         }
     }
 
     runAutostart();
+}
+
+// Agent polkit (KDE, GNOME, LXQt, MATE, Xfce) – ścieżki różnią się między dystrybucjami (libexec Fedory/openSUSE,
+// /usr/lib Archa, multiarch Debiana), więc szukamy po nazwach w katalogach pomocniczych.
+QString Launcher::findPolkitAgent()
+{
+    struct Candidate { const char *name; QStringList subdirs; };
+    const Candidate candidates[] = {
+        { "polkit-kde-authentication-agent-1", { QStringLiteral("kf6"), QStringLiteral("kf5") } },
+        { "polkit-gnome-authentication-agent-1", { QStringLiteral("polkit-gnome"), QStringLiteral("policykit-1-gnome") } },
+        { "lxqt-policykit-agent", {} },
+        { "polkit-mate-authentication-agent-1", { QStringLiteral("mate-polkit") } },
+        { "xfce-polkit", { QStringLiteral("xfce-polkit") } },
+    };
+    for (const Candidate &c : candidates) {
+        const QString p = Distro::findHelper(QLatin1String(c.name), c.subdirs);
+        if (!p.isEmpty()) return p;
+    }
+    return {};
 }
 
 // XDG Autostart: ~/.config/autostart nadpisuje /etc/xdg/autostart. Pomijamy wpisy tylko dla innych środowisk.

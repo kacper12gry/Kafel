@@ -7,8 +7,54 @@ warn() { echo "UWAGA   $1"; }
 fail() { echo "BRAK    $1"; bad=1; }
 have() { command -v "$1" >/dev/null 2>&1; }
 
-[ -x build-host/kafel-host ] && ok "kafel-host (host sesji z gestami gładzika)" || warn "kafel-host niezbudowany (potrzebny wlroots-devel: sudo dnf install wlroots-devel, potem scripts/build-host.sh) – sesja użyje cage"
-have cage && ok "cage (zapasowy host sesji)" || { [ -x build-host/kafel-host ] && warn "brak cage (zapasowy host)" || fail "cage – sudo dnf install cage"; }
+# --- dystrybucja: nazwy pakietów i polecenie instalacji (fedora | debian | arch | suse) ---
+fam=""
+if [ -r /etc/os-release ]; then
+    for id in $(. /etc/os-release; echo "$ID $ID_LIKE"); do
+        case "$id" in
+            fedora|rhel|centos) fam=fedora; break ;;  debian|ubuntu) fam=debian; break ;;
+            arch|archlinux) fam=arch; break ;;        opensuse*|suse|sles) fam=suse; break ;;
+        esac
+    done
+fi
+pkg() {   # nazwa logiczna -> nazwa pakietu w tej dystrybucji ("" = brak pakietu)
+    case "$1:$fam" in
+        polkit-agent:fedora) echo polkit-kde ;; polkit-agent:debian) echo polkit-kde-agent-1 ;;
+        polkit-agent:arch) echo polkit-kde-agent ;; polkit-agent:suse) echo polkit-kde-agent-6 ;;
+        xwayland:fedora) echo xorg-x11-server-Xwayland ;; xwayland:arch) echo xorg-xwayland ;; xwayland:*) echo xwayland ;;
+        xwayland-satellite:debian) echo "" ;;
+        gsettings:debian) echo libglib2.0-bin ;; gsettings:suse) echo glib2-tools ;; gsettings:*) echo glib2 ;;
+        pactl:arch) echo libpulse ;; pactl:*) echo pulseaudio-utils ;;
+        nmcli:debian) echo network-manager ;; nmcli:arch) echo networkmanager ;; nmcli:*) echo NetworkManager ;;
+        wlroots-dev:fedora|wlroots-dev:suse) echo wlroots-devel ;; wlroots-dev:arch) echo wlroots0.20 ;;
+        wlroots-dev:debian) echo libwlroots-0.19-dev ;;
+        qt-private:fedora) echo "qt6-qtbase-private-devel" ;; qt-private:debian) echo "qt6-base-private-dev qt6-wayland-private-dev" ;;
+        qt-private:arch) echo "qt6-base" ;; qt-private:suse) echo "qt6-base-private-devel qt6-waylandcompositor-private-devel" ;;
+        *) echo "$1" ;;
+    esac
+}
+inst() {  # polecenie instalacji dla nazw logicznych
+    local list="" p n
+    for p in "$@"; do n=$(pkg "$p"); [ -n "$n" ] && list="$list $n"; done
+    [ -z "$list" ] && { echo "brak pakietu w tej dystrybucji"; return; }
+    case "$fam" in
+        fedora) echo "sudo dnf install$list" ;; debian) echo "sudo apt install$list" ;;
+        arch) echo "sudo pacman -S$list" ;; suse) echo "sudo zypper install$list" ;; *) echo "zainstaluj:$list" ;;
+    esac
+}
+helperdirs="/usr/libexec /usr/local/libexec /usr/lib64/libexec /usr/lib/libexec $(ls -d /usr/lib/*-linux-gnu*/libexec /usr/lib/*-linux-gnu* 2>/dev/null) /usr/lib /usr/lib64"
+findhelper() {   # program pomocniczy w PATH albo w libexec/lib (także w podkatalogach $2…)
+    local name=$1 d s; shift
+    command -v "$name" 2>/dev/null && return
+    for d in $helperdirs; do for s in "" "$@"; do
+        [ -x "$d/${s:+$s/}$name" ] && [ -f "$d/${s:+$s/}$name" ] && { echo "$d/${s:+$s/}$name"; return; }
+    done; done
+}
+pamfile() { local d; for d in /etc/pam.d /usr/lib/pam.d /usr/etc/pam.d; do [ -f "$d/$1" ] && { echo "$d/$1"; return; }; done; }
+echo "Dystrybucja: $(. /etc/os-release 2>/dev/null; echo "${PRETTY_NAME:-nieznana}") (${fam:-nieznana rodzina – podpowiedzi ogólne})"
+
+[ -x build-host/kafel-host ] && ok "kafel-host (host sesji z gestami gładzika)" || warn "kafel-host niezbudowany (wlroots 0.19/0.20: $(inst wlroots-dev), potem scripts/build-host.sh) – sesja użyje cage"
+have cage && ok "cage (zapasowy host sesji)" || { [ -x build-host/kafel-host ] && warn "brak cage (zapasowy host)" || fail "cage – $(inst cage)"; }
 [ -x build-host/kafel ] && ok "build-host/kafel zbudowany" || fail "build-host/kafel – uruchom scripts/build-host.sh"
 [ -x build-host/kafel-settings ] && ok "build-host/kafel-settings (aplikacja Ustawienia)" || fail "build-host/kafel-settings – uruchom scripts/build-host.sh"
 if [ -x /usr/local/bin/kafel ] && [ -x /usr/local/bin/kafel-session ]; then ok "zainstalowano w /usr/local/bin"; else warn "jeszcze nie zainstalowano – scripts/install.sh"; fi
@@ -21,27 +67,28 @@ dm=$(systemctl status display-manager 2>/dev/null | sed -n 's/.*Main PID.*(\(.*\
 
 have dbus-run-session && ok "dbus-run-session" || warn "brak dbus-run-session (potrzebne tylko bez magistrali sesji)"
 have dbus-update-activation-environment && ok "dbus-update-activation-environment" || warn "brak dbus-update-activation-environment – portale mogą nie widzieć Kafla"
-for a in /usr/libexec/kf6/polkit-kde-authentication-agent-1 /usr/libexec/polkit-gnome-authentication-agent-1 /usr/libexec/lxqt-policykit-agent; do
-    [ -x "$a" ] && { ok "agent polkit: $a"; pa=1; break; }
-done
-[ -z "$pa" ] && warn "brak agenta polkit – okna z hasłem administratora się nie pojawią (sudo dnf install polkit-kde)"
-[ -n "$(ls /usr/share/xdg-desktop-portal/portals/*.portal 2>/dev/null)" ] && ok "portale XDG (okna plików itp.)" || warn "brak portali XDG"
+pa=$(findhelper polkit-kde-authentication-agent-1 kf6 kf5); [ -z "$pa" ] && pa=$(findhelper polkit-gnome-authentication-agent-1 polkit-gnome policykit-1-gnome)
+[ -z "$pa" ] && pa=$(findhelper lxqt-policykit-agent); [ -z "$pa" ] && pa=$(findhelper polkit-mate-authentication-agent-1 mate-polkit)
+[ -n "$pa" ] && ok "agent polkit: $pa" || warn "brak agenta polkit – okna z hasłem administratora się nie pojawią ($(inst polkit-agent))"
+[ -n "$(ls /usr/share/xdg-desktop-portal/portals/*.portal /usr/local/share/xdg-desktop-portal/portals/*.portal 2>/dev/null)" ] && ok "portale XDG (okna plików itp.)" || warn "brak portali XDG"
 have wpctl && ok "wpctl (głośność w zasobniku i klawisze)" || warn "brak wpctl (PipeWire) – bez wskaźnika głośności"
-if ldconfig -p 2>/dev/null | grep -q "libpam.so.0" && ls /etc/pam.d/kscreensaver /etc/pam.d/login >/dev/null 2>&1; then ok "PAM (blokada ekranu: libpam + usługa kscreensaver/login)"; else warn "brak libpam lub usługi PAM – blokada ekranu będzie wyłączona"; fi
+if { ldconfig -p 2>/dev/null || /sbin/ldconfig -p 2>/dev/null; } | grep -q "libpam.so.0" && [ -n "$(pamfile kscreensaver)$(pamfile login)" ]; then ok "PAM (blokada ekranu: $(pamfile kscreensaver || true)$( [ -z "$(pamfile kscreensaver)" ] && pamfile login))"; else warn "brak libpam lub usługi PAM – blokada ekranu będzie wyłączona"; fi
 if [ -x build-host/kafel-host ]; then ok "gesty gładzika: przez kafel-host (grupa input niepotrzebna)"; elif id -nG | tr ' ' '\n' | grep -qx input; then ok "grupa input (gesty gładzika przez libinput)"; else warn "gesty gładzika wymagają kafel-host albo grupy input; patrz Ustawienia → Gesty"; fi
 [ -f protocols/wlr-output-management-unstable-v1.xml ] && ok "protokół zarządzania wyjściami (zmiana rozdzielczości)" || warn "brak protocols/wlr-output-management-unstable-v1.xml – bez zmiany rozdzielczości"
-if [ -e /usr/share/xdg-desktop-portal/portals/wlr.portal ] || [ -x /usr/libexec/xdg-desktop-portal-wlr ]; then ok "xdg-desktop-portal-wlr (udostępnianie ekranu: OBS, Meet…)"; else warn "brak xdg-desktop-portal-wlr – bez udostępniania ekranu w OBS/przeglądarkach (sudo dnf install xdg-desktop-portal-wlr)"; fi
+if [ -e /usr/share/xdg-desktop-portal/portals/wlr.portal ] || [ -n "$(findhelper xdg-desktop-portal-wlr xdg-desktop-portal)" ]; then ok "xdg-desktop-portal-wlr (udostępnianie ekranu: OBS, Meet…)"; else warn "brak xdg-desktop-portal-wlr – bez udostępniania ekranu w OBS/przeglądarkach ($(inst xdg-desktop-portal-wlr))"; fi
 [ -f build-host/qt-plugins/styles/libkafel.so ] && ok "styl Qt „Kafel” zbudowany (motywy aplikacji)" || warn "brak stylu Qt „Kafel” (build-host/qt-plugins/styles/libkafel.so) – programy Qt użyją motywu KDE"
 if have xwayland-satellite && have Xwayland; then ok "xwayland-satellite + Xwayland (programy X11: Steam, Java, starsze aplikacje)"
-else warn "brak xwayland-satellite lub Xwayland – działają tylko programy Wayland (sudo dnf install xwayland-satellite xorg-x11-server-Xwayland)"; fi
-have pactl && ok "pactl (urządzenia dźwięku w Ustawieniach)" || warn "brak pactl – strona Dźwięk będzie pusta"
+else
+    sat=""; [ -z "$(pkg xwayland-satellite)" ] && sat="; xwayland-satellite ze źródeł: cargo install --git https://github.com/Supreeeme/xwayland-satellite"
+    warn "brak xwayland-satellite lub Xwayland – działają tylko programy Wayland ($(inst xwayland-satellite xwayland)$sat)"
+fi
+have pactl && ok "pactl (urządzenia dźwięku w Ustawieniach)" || warn "brak pactl – strona Dźwięk będzie pusta ($(inst pactl))"
 have localectl && ok "localectl (język systemu)" || warn "brak localectl – bez zmiany języka"
-have gsettings && ok "gsettings (motyw GTK)" || warn "brak gsettings – motyw ciemny nie obejmie GTK (sudo dnf install glib2)"
-have nmcli && ok "nmcli (sieć w zasobniku)" || warn "brak nmcli – bez wskaźnika sieci"
+have gsettings && ok "gsettings (motyw GTK)" || warn "brak gsettings – motyw ciemny nie obejmie GTK ($(inst gsettings))"
+have nmcli && ok "nmcli (sieć w zasobniku)" || warn "brak nmcli – bez wskaźnika sieci ($(inst nmcli))"
 [ -n "$(ls /sys/class/backlight 2>/dev/null)" ] && ok "podświetlenie ekranu (klawisze jasności przez logind)"
-rpm -q qt6-qtbase-private-devel >/dev/null 2>&1 && ok "qt6-qtbase-private-devel (wtyczka GPU kafel-dmabuf)" \
-    || warn "brak qt6-qtbase-private-devel – aplikacje OpenGL będą liczone procesorem (sudo dnf install qt6-qtbase-private-devel, potem scripts/build-host.sh)"
-if grep -q "kafel-dmabuf" build-host/kafel 2>/dev/null; then ok "wtyczka kafel-dmabuf wbudowana (GPU aplikacji)"; else warn "wtyczka kafel-dmabuf niezbudowana"; fi
+if grep -q "kafel-dmabuf" build-host/kafel 2>/dev/null; then ok "wtyczka kafel-dmabuf wbudowana (GPU aplikacji)"
+else warn "wtyczka kafel-dmabuf niezbudowana – aplikacje OpenGL będą liczone procesorem (prywatne nagłówki Qt: $(inst qt-private), potem scripts/build-host.sh)"; fi
 if busctl --user list 2>/dev/null | grep -q "org.kde.StatusNotifierWatcher"; then
     warn "w bieżącej sesji działa inny StatusNotifierWatcher (Plasma) – to normalne tutaj; w sesji Kafla jego rolę przejmie Kafel"
 fi

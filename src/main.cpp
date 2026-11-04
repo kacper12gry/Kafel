@@ -1,6 +1,7 @@
 #include <QFont>
 #include <QGuiApplication>
 #include <QIcon>
+#include <QLibraryInfo>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QSocketNotifier>
@@ -32,6 +33,7 @@ Q_IMPORT_PLUGIN(KafelDmabufPlugin)
 #include "trayhost.h"
 #include "notifications.h"
 #include "sysconfig.h"
+#include "sharedconfig.h"
 #include "authenticator.h"
 #include "sessionevents.h"
 #include "gestures.h"
@@ -72,6 +74,18 @@ int main(int argc, char *argv[])
             SystemConfig cfg;
             if (cfg.ensureDefaults())
                 fprintf(stderr, "kafel: zapisano domyślne ustawienia systemowe (%s)\n", qPrintable(SystemConfig::path()));
+            return 0;
+        }
+        // kafel --qt-plugin-dir: katalog wtyczek Qt, z którym działa Kafel (skrypt sesji – bez zgadywania ścieżek dystrybucji)
+        if (qstrcmp(argv[i], "--qt-plugin-dir") == 0) {
+            printf("%s\n", qPrintable(QLibraryInfo::path(QLibraryInfo::PluginsPath)));
+            return 0;
+        }
+        // kafel --restore-shared-appearance: koniec sesji (skrypt kafel-session, także po awarii Kafla) –
+        // wspólne ustawienia wyglądu (gsettings, GTK, kdeglobals) wracają do stanu sprzed sesji
+        if (qstrcmp(argv[i], "--restore-shared-appearance") == 0) {
+            QCoreApplication core(argc, argv);
+            SharedConfig::restore();
             return 0;
         }
     }
@@ -121,8 +135,15 @@ int main(int argc, char *argv[])
         if (sysconfig.gesturesTouchpad()) gestures.startTouchpad();
     });
     if (sysconfig.gesturesTouchpad()) gestures.startTouchpad();
-    if (qEnvironmentVariableIntValue("KAFEL_SESSION") == 1 && qEnvironmentVariableIntValue("KAFEL_SAFE_POWER") != 1)
+    // Sesja: migawka wspólnych ustawień wyglądu, potem wygląd Kafla (w tle – gsettings/plasma-apply-colorscheme trwają);
+    // przy wyjściu przywracamy stan sprzed sesji, żeby wygląd Kafla nie został w Plasmie/GNOME.
+    const bool realSession = qEnvironmentVariableIntValue("KAFEL_SESSION") == 1 && qEnvironmentVariableIntValue("KAFEL_SAFE_POWER") != 1;
+    if (realSession) {
+        SharedConfig::begin();
         sysconfig.ensureDefaults();
+        std::thread([] { SystemConfig::applySessionAppearance(); }).detach();
+        QObject::connect(&app, &QCoreApplication::aboutToQuit, [] { SharedConfig::restore(); });
+    }
     KeyFilter keys;
     app.installEventFilter(&keys);
 

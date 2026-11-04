@@ -23,6 +23,8 @@ qt_add_executable(kafel
     src/trayhost.h src/trayhost.cpp
     src/notifications.h src/notifications.cpp
     src/sysconfig.h src/sysconfig.cpp
+    src/sharedconfig.h src/sharedconfig.cpp
+    src/distro.h src/distro.cpp
     src/authenticator.h src/authenticator.cpp
     src/gestures.h src/gestures.cpp
     src/outputcontrol.h src/outputcontrol.cpp
@@ -163,6 +165,8 @@ qt_add_executable(kafel-settings
     src/settings/main.cpp
     src/settings/backend.h src/settings/backend.cpp
     src/sysconfig.h src/sysconfig.cpp
+    src/sharedconfig.h src/sharedconfig.cpp
+    src/distro.h src/distro.cpp
     src/sysinfo.h src/sysinfo.cpp
 )
 qt_add_qml_module(kafel-settings
@@ -203,7 +207,13 @@ install(FILES ${CMAKE_CURRENT_BINARY_DIR}/kafel-settings.desktop DESTINATION ${C
 
 # --- kafel-host: własny host sesji (kompozytor kioskowy na wlroots, wywodzi się z cage, licencja MIT) ---
 # Zastępuje cage: dodaje protokół gestów gładzika (zwp_pointer_gestures_v1) i tryb testowy gestów.
+# wlroots 0.20 (Fedora, Arch, openSUSE) albo 0.19 (Ubuntu 26.04) – różnice API w #if KAFEL_WLR_MINOR
+set(KAFEL_WLR_MINOR 20)
 pkg_check_modules(WLROOTS IMPORTED_TARGET wlroots-0.20)
+if(NOT WLROOTS_FOUND)
+    pkg_check_modules(WLROOTS IMPORTED_TARGET wlroots-0.19)
+    set(KAFEL_WLR_MINOR 19)
+endif()
 pkg_check_modules(WAYLAND_SERVER_HOST IMPORTED_TARGET wayland-server)
 pkg_check_modules(XKBCOMMON IMPORTED_TARGET xkbcommon)
 if(WLROOTS_FOUND AND WAYLAND_SERVER_HOST_FOUND AND XKBCOMMON_FOUND)
@@ -214,13 +224,21 @@ if(WLROOTS_FOUND AND WAYLAND_SERVER_HOST_FOUND AND XKBCOMMON_FOUND)
         host/cage.c host/idle_inhibit_v1.c host/output.c host/seat.c host/view.c host/xdg_shell.c host/selftest.c)
     set_target_properties(kafel-host PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
     target_include_directories(kafel-host PRIVATE host ${CMAKE_CURRENT_BINARY_DIR}/host-config)
-    target_compile_definitions(kafel-host PRIVATE WLR_USE_UNSTABLE)
+    # nagłówki wlroots (0.19) dołączają wygenerowany xdg-shell-protocol.h – generujemy go jak cage
+    set(HOST_GEN "${CMAKE_CURRENT_BINARY_DIR}/host-proto")
+    file(MAKE_DIRECTORY "${HOST_GEN}")
+    add_custom_command(OUTPUT "${HOST_GEN}/xdg-shell-protocol.h"
+        COMMAND "${WAYLAND_SCANNER_BIN}" server-header "${WAYLAND_PROTOCOLS_DIR}/stable/xdg-shell/xdg-shell.xml" "${HOST_GEN}/xdg-shell-protocol.h"
+        DEPENDS "${WAYLAND_PROTOCOLS_DIR}/stable/xdg-shell/xdg-shell.xml")
+    target_sources(kafel-host PRIVATE "${HOST_GEN}/xdg-shell-protocol.h")
+    target_include_directories(kafel-host PRIVATE "${HOST_GEN}")
+    target_compile_definitions(kafel-host PRIVATE WLR_USE_UNSTABLE KAFEL_WLR_MINOR=${KAFEL_WLR_MINOR})
     target_compile_options(kafel-host PRIVATE -Wall -Wno-unused-parameter)
     target_link_libraries(kafel-host PRIVATE PkgConfig::WLROOTS PkgConfig::WAYLAND_SERVER_HOST PkgConfig::XKBCOMMON m)
     install(TARGETS kafel-host RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-    message(STATUS "kafel-host: wlroots-0.20 znaleziony – budowanie hosta sesji")
+    message(STATUS "kafel-host: wlroots-0.${KAFEL_WLR_MINOR} znaleziony – budowanie hosta sesji")
 else()
-    message(STATUS "kafel-host: brak wlroots-0.20-devel – sesja użyje cage")
+    message(STATUS "kafel-host: brak wlroots 0.19/0.20 (pakiet deweloperski) – sesja użyje cage")
 endif()
 
 

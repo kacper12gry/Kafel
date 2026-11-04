@@ -1,4 +1,5 @@
 #include "sysconfig.h"
+#include "sharedconfig.h"
 
 #include <QDir>
 #include <QFile>
@@ -246,8 +247,8 @@ void SystemConfig::refreshGtkTheme()
 {
     // schemat kolorów KDE też ma akcent; jeśli właśnie jest stosowany, zastosuj go ponownie
     if (writeKdeColorSchemes()) {
-        QSettings kg(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/kdeglobals"), QSettings::IniFormat);
-        const QString cur = kg.value(QStringLiteral("General/ColorScheme")).toString();
+        const QString cur = SharedConfig::iniGet(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/kdeglobals"),
+                                                 QStringLiteral("General"), QStringLiteral("ColorScheme"));
         if (cur == QLatin1String("Kafel") || cur == QLatin1String("KafelDark"))
             runQuiet(QStringLiteral("plasma-apply-colorscheme"), { cur });
     }
@@ -296,11 +297,23 @@ bool SystemConfig::ensureDefaults()
     return true;
 }
 
+void SystemConfig::applySessionAppearance()
+{
+    SystemConfig cfg;
+    applyScheme(cfg.scheme(), true);          // też motyw GTK (applyGtkTheme) i schemat kolorów KDE
+    if (!cfg.iconTheme().isEmpty()) applyIconTheme(cfg.iconTheme());
+}
+
 // ---------- motyw ----------
 static void runQuiet(const QString &program, const QStringList &args)
 {
     if (QStandardPaths::findExecutable(program).isEmpty()) return;
     QProcess p;
+    // narzędzia (plasma-apply-colorscheme to program Qt) nie potrzebują ekranu – bez tego po końcu sesji
+    // (brak gniazda Wayland) kończą się błędem, a w sesji łączyłyby się z hostem zamiast z Kaflem
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
+    p.setProcessEnvironment(env);
     p.start(program, args);
     p.waitForFinished(5000);
 }
@@ -320,12 +333,9 @@ void SystemConfig::applyScheme(const QString &scheme, bool plasma)
             configured = QJsonDocument::fromJson(f.readAll()).object().value(QStringLiteral("appearance")).toObject().value(QStringLiteral("gtkTheme")).toString();
     }
     applyGtkTheme(configured, scheme);
-    for (const QString &ver : { QStringLiteral("gtk-3.0"), QStringLiteral("gtk-4.0") }) {
-        QDir().mkpath(cfg + QLatin1Char('/') + ver);
-        QSettings ini(cfg + QLatin1Char('/') + ver + QStringLiteral("/settings.ini"), QSettings::IniFormat);
-        ini.setValue(QStringLiteral("Settings/gtk-application-prefer-dark-theme"), dark ? 1 : 0);
-        ini.sync();
-    }
+    for (const QString &ver : { QStringLiteral("gtk-3.0"), QStringLiteral("gtk-4.0") })
+        SharedConfig::iniSet(cfg + QLatin1Char('/') + ver + QStringLiteral("/settings.ini"), QStringLiteral("Settings"),
+                             QStringLiteral("gtk-application-prefer-dark-theme"), dark ? QStringLiteral("1") : QStringLiteral("0"));
     // KDE / Qt (platformtheme „kde” czyta kdeglobals)
     if (plasma && !QStandardPaths::findExecutable(QStringLiteral("plasma-apply-colorscheme")).isEmpty()) {
         writeKdeColorSchemes();
@@ -386,90 +396,159 @@ QString gtkOverrides(bool dark, const QString &accent, bool gtk4)
     // Wbudowany Adwaita (GTK 3) używa gotowych kolorów, nie nazw – dlatego jawne reguły; prefiks „window” podnosi
     // specyficzność ponad regułami Adwaity.
     css += QStringLiteral(R"CSS(
-/* Wygląd Kafla: płasko, kwadratowo, akcent z ustawień */
+/* Wygląd Kafla: płasko, kwadratowo, akcent z ustawień.
+   Każda reguła stanu ustawia też background-image: none – Adwaita maluje stany gradientem/obrazem,
+   który inaczej przykrywa nasz kolor tła. */
 window.background, window.background.csd { background-color: %BG%; color: %TEXT%; }
 window.csd, window.csd decoration, window decoration, window.csd.popup decoration { border-radius: 0; }
 window label { text-shadow: none; }
 
+/* --- przyciski --- */
 window button { background-image: none; background-color: %PANEL%; color: %TEXT%; border: 1px solid %LINE%;
-                border-radius: 0; box-shadow: none; text-shadow: none; -gtk-icon-shadow: none; }
-window button:hover { background-color: %HOVER%; }
-window button:active, window button:checked { background-color: %ACCENT%; color: #ffffff; border-color: %ACCENT%; }
-window button:disabled { background-color: %BG%; color: %SUB%; }
-window button.flat { background-color: transparent; border-color: transparent; }
-window button.flat:hover { background-color: %HOVER%; }
-window button.flat:active, window button.flat:checked { background-color: %ACCENT%; color: #ffffff; }
-window button.suggested-action, window button.default { background-color: %ACCENT%; color: #ffffff; border-color: %ACCENT%; }
-window button.suggested-action:hover { background-color: %ACCENT_HI%; }
-window button.destructive-action { background-color: #c0392b; color: #ffffff; border-color: #c0392b; }
-window button.titlebutton { background-color: transparent; border-color: transparent; }
-window button.titlebutton:hover { background-color: %HOVER%; }
-window .linked > button, window .linked > entry { border-radius: 0; }
+                border-radius: 0; box-shadow: none; text-shadow: none; -gtk-icon-shadow: none; outline-color: %ACCENT%; }
+window button:hover { background-image: none; background-color: %HOVER%; }
+window button:active, window button:checked, window button:checked:hover {
+  background-image: none; background-color: %ACCENT%; color: #ffffff; border-color: %ACCENT%; }
+window button:checked:backdrop { background-image: none; background-color: %ACCENT%; color: rgba(255,255,255,0.8); }
+window button:disabled { background-image: none; background-color: %BG%; color: %SUB%; border-color: %LINE%; }
+window button:checked:disabled { background-color: %ACCENT_DIM%; color: rgba(255,255,255,0.7); }
+window button.flat, window button.image-button.flat, window button.circular.flat {
+  background-image: none; background-color: transparent; border-color: transparent; }
+window button.flat:hover { background-image: none; background-color: %HOVER%; }
+window button.flat:active, window button.flat:checked { background-image: none; background-color: %ACCENT%; color: #ffffff; }
+window button.suggested-action, window button.default { background-image: none; background-color: %ACCENT%; color: #ffffff; border-color: %ACCENT%; }
+window button.suggested-action:hover, window button.default:hover { background-color: %ACCENT_HI%; }
+window button.destructive-action { background-image: none; background-color: #c0392b; color: #ffffff; border-color: #c0392b; }
+window button.destructive-action:hover { background-color: #d24a3c; }
+window button.circular { border-radius: 0; }
+window .linked > button, window .linked > entry, window .linked > combobox > box > button { border-radius: 0; }
+window link, window button.link, window *:link { color: %LINK%; }
 
+/* --- pola tekstowe --- */
 window entry, window spinbutton { background-image: none; background-color: %PANEL%; color: %TEXT%; border: 1px solid %LINE%;
-                                  border-radius: 0; box-shadow: none; }
+                                  border-radius: 0; box-shadow: none; outline: none; }
 window entry:focus, window entry:focus-within, window spinbutton:focus, window spinbutton:focus-within {
   border-color: %ACCENT%; box-shadow: inset 0 0 0 1px %ACCENT%; }
+window entry:disabled, window spinbutton:disabled { background-color: %BG%; color: %SUB%; }
 window spinbutton button { border-radius: 0; background-color: %PANEL%; border-color: %LINE%; }
 window selection, window entry selection, window textview text selection, window label selection {
   background-color: %ACCENT%; color: #ffffff; }
 
+/* --- pola wyboru --- */
 window check, window radio { background-image: none; background-color: %PANEL%; color: #ffffff; border: 2px solid %SUB%;
                              border-radius: 0; box-shadow: none; -gtk-icon-shadow: none; }
 window radio { border-radius: 9999px; }
 window check:hover, window radio:hover { border-color: %TEXT%; }
 window check:checked, window check:indeterminate, window radio:checked, window radio:indeterminate {
-  background-color: %ACCENT%; border-color: %ACCENT%; color: #ffffff; }
-window check:disabled, window radio:disabled { border-color: %LINE%; }
+  background-image: none; background-color: %ACCENT%; border-color: %ACCENT%; color: #ffffff; }
+window check:disabled, window radio:disabled { border-color: %LINE%; background-color: %BG%; }
+window check:checked:disabled, window radio:checked:disabled { background-color: %ACCENT_DIM%; border-color: %ACCENT_DIM%; }
 
-window switch { background-image: none; background-color: %LINE%; border: 1px solid %LINE%; border-radius: 0; box-shadow: none; color: %TEXT%; }
-window switch:checked { background-color: %ACCENT%; border-color: %ACCENT%; }
+/* przełącznik: prostokąt z obramowaniem i blokiem, włączony = akcent (jak przełączniki w Ustawieniach Kafla) */
+window switch { background-image: none; background-color: %PANEL%; border: 2px solid %TEXT%; border-radius: 0;
+                box-shadow: none; color: transparent; outline-color: %ACCENT%; }
+window switch:checked { background-image: none; background-color: %ACCENT%; border-color: %ACCENT%; }
+window switch:disabled { border-color: %LINE%; background-color: %BG%; }
 window switch slider { background-image: none; background-color: %TEXT%; border: none; border-radius: 0; box-shadow: none; }
 window switch:checked slider { background-color: #ffffff; }
+window switch:disabled slider { background-color: %LINE%; }
+window switch image { color: transparent; -gtk-icon-source: none; }
 
+/* --- suwaki i paski postępu: tylko kolory i kształt, geometria jak w Adwaicie --- */
 window scale trough, window progressbar trough, window levelbar trough {
-  background-image: none; background-color: %LINE%; border: none; border-radius: 0; box-shadow: none; }
-window scale highlight, window progressbar progress, window levelbar block.filled, window levelbar block.low, window levelbar block.high, window levelbar block.full {
-  background-image: none; background-color: %ACCENT%; border: none; border-radius: 0; box-shadow: none; }
-window levelbar block.empty { background-color: %LINE%; border-radius: 0; }
-window scale slider { background-image: none; background-color: %TEXT%; border: none; border-radius: 0; box-shadow: none; }
-window scale.horizontal slider { min-width: 10px; min-height: 22px; margin: -11px -5px; }
-window scale.vertical slider { min-width: 22px; min-height: 10px; margin: -5px -11px; }
-window scale slider:hover, window scale slider:active { background-color: %ACCENT%; }
+  background-image: none; background-color: %LINE%; border-color: %LINE%; border-radius: 0; box-shadow: none; }
+window scale highlight, window scale fill, window progressbar progress {
+  background-image: none; background-color: %ACCENT%; border-color: %ACCENT%; border-radius: 0; box-shadow: none; }
+window levelbar block { border-radius: 0; }
+window levelbar block.filled, window levelbar block.low, window levelbar block.high, window levelbar block.full {
+  background-image: none; background-color: %ACCENT%; border-color: %ACCENT%; }
+window levelbar block.empty { background-color: %LINE%; border-color: %LINE%; }
+window scale slider { background-image: none; background-color: %TEXT%; border-color: %TEXT%; border-radius: 0; box-shadow: none; outline: none; }
+window scale slider:hover, window scale slider:active { background-color: %ACCENT%; border-color: %ACCENT%; }
+window scale:disabled slider { background-color: %LINE%; border-color: %LINE%; }
+window scale:disabled highlight { background-color: %ACCENT_DIM%; border-color: %ACCENT_DIM%; }
 
+/* --- karty --- */
 window notebook > header { background-color: %BG%; border-color: %LINE%; }
-window notebook > header > tabs > tab { background-image: none; background-color: %BG%; color: %SUB%; border-radius: 0; border-color: transparent; box-shadow: none; }
-window notebook > header > tabs > tab:hover { background-color: %HOVER%; }
+window notebook > header > tabs > tab { background-image: none; background-color: %BG%; color: %SUB%; border-radius: 0;
+                                        border-color: transparent; box-shadow: none; }
+window notebook > header > tabs > tab:hover { background-color: %HOVER%; color: %TEXT%; }
 window notebook > header > tabs > tab:checked { background-color: %PANEL%; color: %TEXT%; box-shadow: inset 0 -3px %ACCENT%; }
+window notebook > header.left > tabs > tab:checked { box-shadow: inset 3px 0 %ACCENT%; }
+window notebook > header.right > tabs > tab:checked { box-shadow: inset -3px 0 %ACCENT%; }
+window notebook > header.bottom > tabs > tab:checked { box-shadow: inset 0 3px %ACCENT%; }
+window notebook > stack:not(:only-child) { background-color: %PANEL%; }
 
+/* --- pasek tytułu (CSD): płaskie przyciski, czerwone „zamknij” --- */
 window headerbar, window .titlebar { background-image: none; background-color: %PANEL%; color: %TEXT%; border-color: %LINE%;
                                      border-radius: 0; box-shadow: none; }
 window headerbar:backdrop, window .titlebar:backdrop { background-color: %BG%; }
+window headerbar button:not(.suggested-action):not(.destructive-action):not(:checked):not(:active),
+window .titlebar button:not(.suggested-action):not(.destructive-action):not(:checked):not(:active) {
+  background-color: transparent; border-color: transparent; }
+window headerbar button:hover:not(.suggested-action):not(.destructive-action):not(:checked),
+window .titlebar button:hover:not(.suggested-action):not(.destructive-action):not(:checked) { background-color: %HOVER%; }
+window headerbar .linked > button:not(:checked) { border-color: %LINE%; }
+window button.titlebutton, window windowcontrols > button { background-image: none; background-color: transparent;
+                                                            border-color: transparent; border-radius: 0; min-width: 34px; }
+window button.titlebutton:hover, window windowcontrols > button:hover { background-color: %HOVER%; }
+window button.titlebutton.close:hover, window windowcontrols > button.close:hover { background-color: #e81123; color: #ffffff; }
+window windowcontrols > button > image { background-image: none; background-color: transparent; border-radius: 0; box-shadow: none; }
 
+/* --- listy i widoki --- */
 window treeview.view, window list, window .view, window iconview, window textview text { background-color: %PANEL%; color: %TEXT%; }
 window treeview.view:selected, window treeview.view:selected:focus, window row:selected, window .view:selected, window list row:selected,
-window iconview:selected { background-color: %ACCENT%; color: #ffffff; }
+window iconview:selected, window gridview > child:selected, window columnview row:selected {
+  background-image: none; background-color: %ACCENT%; color: #ffffff; }
 window row:hover:not(:selected) { background-color: %HOVER%; }
+window treeview.view header button { background-color: %BG%; border-color: %LINE%; color: %SUB%; }
 
-window menu, window .menu, window popover.background, window popover > contents { background-color: %PANEL%; color: %TEXT%;
-  border: 1px solid %LINE%; border-radius: 0; box-shadow: 0 2px 6px rgba(0,0,0,0.35); }
-window menuitem:hover, window modelbutton:hover { background-color: %ACCENT%; color: #ffffff; }
-window tooltip.background { background-color: %PANEL%; color: %TEXT%; border: 1px solid %LINE%; border-radius: 0; }
+/* --- menu, dymki, wyskakujące okna --- */
+window menu, window .menu, window popover.background, window popover > contents, window popover.menu > contents {
+  background-color: %PANEL%; color: %TEXT%; border: 1px solid %LINE%; border-radius: 0; box-shadow: 0 2px 6px rgba(0,0,0,0.35); }
+window popover > arrow { background-color: %PANEL%; border-color: %LINE%; }
+window menuitem:hover, window modelbutton:hover, window popover.menu modelbutton:hover, window popover.menu row:hover:not(:selected) {
+  background-image: none; background-color: %ACCENT%; color: #ffffff; border-radius: 0; }
+window popover.menu modelbutton, window popover.menu row { border-radius: 0; }
+window tooltip.background, tooltip.background { background-color: %PANEL%; color: %TEXT%; border: 1px solid %LINE%; border-radius: 0; }
+tooltip.background label { color: %TEXT%; }
 
+/* --- inne --- */
 window calendar:selected, window calendar > grid > label.day-number:selected, window label.day-number:selected {
   border-radius: 0; background-color: %ACCENT%; color: #ffffff; }
-window scrollbar slider { background-color: %SUB%; border-radius: 0; min-width: 6px; min-height: 6px; }
-window scrollbar slider:hover { background-color: %TEXT%; }
+window scrollbar slider { background-color: %SUB%; border-radius: 0; min-width: 6px; min-height: 6px; border: none; }
+window scrollbar slider:hover, window scrollbar slider:active { background-color: %TEXT%; }
 window scrollbar trough { background-color: transparent; border: none; }
+window scrollbar { background-color: transparent; border-color: transparent; }
 window frame > border, window frame { border-color: %LINE%; border-radius: 0; }
+window infobar, window infobar > revealer > box { border-radius: 0; }
+)CSS");
+    if (gtk4) css += QStringLiteral(R"CSS(
+/* --- libadwaita (GTK 4): karty, listy w ramkach, pasek boczny, okna dialogowe – kwadratowo --- */
+window .card, window list.boxed-list, window .boxed-list, window list.boxed-list > row, window .boxed-list > row,
+window list.boxed-list > row.expander list > row, window .navigation-sidebar > row, window list.navigation-sidebar > row,
+window row.entry, window row.spin, window row.combo, window row.expander, window .toolbar, window toast, window .toast,
+window dialog, window window.dialog, window floating-sheet > sheet, window sheet, window bottom-sheet > sheet,
+window banner > revealer > widget, window tabbar tab, window taboverview card, window .osd, window toggle-group,
+window toggle-group > toggle, window .linked > button, window splitbutton > button, window splitbutton > menubutton > button,
+window dropdown > button, window menubutton > button, window combobox > box > button, window searchbar > revealer > box entry {
+  border-radius: 0; }
+window list.boxed-list, window .boxed-list, window .card { box-shadow: 0 0 0 1px %LINE%; }
+window .navigation-sidebar > row:selected, window list.navigation-sidebar > row:selected {
+  background-color: %ACCENT%; color: #ffffff; }
+window toggle-group > toggle:checked { background-image: none; background-color: %ACCENT%; color: #ffffff; }
+window tabbar tab:selected { background-color: %PANEL%; box-shadow: inset 0 -3px %ACCENT%; }
+window viewswitcher button.toggle:checked { background-color: %HOVER%; color: %TEXT%; box-shadow: inset 0 -3px %ACCENT%; }
+window dialog.alert, window window.dialog.message, window .message-dialog { border-radius: 0; }
 )CSS");
     // wyższa specyficzność niż reguły Adwaity (stany :hover, :backdrop mają dodatkowe pseudo-klasy)
     css.replace(QStringLiteral("window "), QStringLiteral("window.background "));
-    QColor hi = acc.lighter(115);
-    css.replace(QStringLiteral("%ACCENT_HI%"), hi.name()).replace(QStringLiteral("%ACCENT%"), accent)
+    const QColor hi = acc.lighter(115);
+    const QColor dim = QColor::fromRgbF(acc.redF() * 0.5 + QColor(p.bg).redF() * 0.5, acc.greenF() * 0.5 + QColor(p.bg).greenF() * 0.5,
+                                        acc.blueF() * 0.5 + QColor(p.bg).blueF() * 0.5);   // akcent wyłączonych kontrolek
+    css.replace(QStringLiteral("%ACCENT_HI%"), hi.name()).replace(QStringLiteral("%ACCENT_DIM%"), dim.name()).replace(QStringLiteral("%LINK%"), link).replace(QStringLiteral("%ACCENT%"), accent)
        .replace(QStringLiteral("%HOVER%"), p.hover).replace(QStringLiteral("%SUB%"), p.sub).replace(QStringLiteral("%BG%"), p.bg)
        .replace(QStringLiteral("%PANEL%"), p.panel).replace(QStringLiteral("%TEXT%"), p.text).replace(QStringLiteral("%LINE%"), p.line);
-    Q_UNUSED(gtk4)
     return css;
 }
 
@@ -520,18 +599,17 @@ void SystemConfig::applyGtkTheme(const QString &requested, const QString &scheme
     }
     runQuiet(QStringLiteral("gsettings"), { QStringLiteral("set"), QStringLiteral("org.gnome.desktop.interface"), QStringLiteral("gtk-theme"), theme });
     for (const QString &ver : { QStringLiteral("gtk-3.0"), QStringLiteral("gtk-4.0") }) {
-        QDir().mkpath(cfg + QLatin1Char('/') + ver);
-        QSettings ini(cfg + QLatin1Char('/') + ver + QStringLiteral("/settings.ini"), QSettings::IniFormat);
-        ini.setValue(QStringLiteral("Settings/gtk-theme-name"), theme);
-        ini.setValue(QStringLiteral("Settings/gtk-application-prefer-dark-theme"), dark ? 1 : 0);
-        ini.sync();
+        const QString ini = cfg + QLatin1Char('/') + ver + QStringLiteral("/settings.ini");
+        SharedConfig::iniSet(ini, QStringLiteral("Settings"), QStringLiteral("gtk-theme-name"), theme);
+        SharedConfig::iniSet(ini, QStringLiteral("Settings"), QStringLiteral("gtk-application-prefer-dark-theme"), dark ? QStringLiteral("1") : QStringLiteral("0"));
     }
     // libadwaita (GTK 4) ignoruje nazwę motywu – nasze kolory i kształt dokładamy przez ~/.config/gtk-4.0/gtk.css
     const QString g4 = cfg + QStringLiteral("/gtk-4.0/gtk.css");
     const QString marker = QStringLiteral("/* kafel-theme */");
     QString existing;
     { QFile f(g4); if (f.open(QIODevice::ReadOnly)) existing = QString::fromUtf8(f.readAll()); }
-    const bool ours = existing.isEmpty() || existing.contains(marker);
+    // cudzy plik (np. kolory Plasmy) nadpisujemy tylko w sesji Kafla z migawką – przy wylogowaniu wraca
+    const bool ours = existing.isEmpty() || existing.contains(marker) || SharedConfig::active();
     if (theme == QLatin1String("Kafel")) {
         if (ours) writeFile(g4, marker + QStringLiteral("\n") + gtkOverrides(dark, accentColor(), true));
     } else if (ours && QFile::exists(g4)) {
@@ -579,11 +657,8 @@ void SystemConfig::applyQtEnvironment(QProcessEnvironment &env)
     }
     env.remove(QStringLiteral("QT_QPA_PLATFORMTHEME"));       // paletę daje sam styl (jasna/ciemna z ustawień Kafla)
     // natywne okna plików przez portal (xdg-desktop-portal: kde/gtk), jeśli Qt ma ten motyw platformy
-    for (const char *d : { "/usr/lib64/qt6/plugins", "/usr/lib/x86_64-linux-gnu/qt6/plugins", "/usr/lib/qt6/plugins" })
-        if (QFileInfo::exists(QLatin1String(d) + QStringLiteral("/platformthemes/libqxdgdesktopportal.so"))) {
-            env.insert(QStringLiteral("QT_QPA_PLATFORMTHEME"), QStringLiteral("xdgdesktopportal"));
-            break;
-        }
+    if (QFileInfo::exists(QLibraryInfo::path(QLibraryInfo::PluginsPath) + QStringLiteral("/platformthemes/libqxdgdesktopportal.so")))
+        env.insert(QStringLiteral("QT_QPA_PLATFORMTHEME"), QStringLiteral("xdgdesktopportal"));
     env.insert(QStringLiteral("QT_STYLE_OVERRIDE"), style);
     if (style == QLatin1String("kafel") && !plugins.isEmpty()) {
         const QString cur = env.value(QStringLiteral("QT_PLUGIN_PATH"));
@@ -671,10 +746,30 @@ QString SystemConfig::kdeColorSchemeName(const QString &scheme)
 // ---------- sprawdzanie dostępności motywów ----------
 bool SystemConfig::gtkAvailable()
 {
-    for (const char *f : { "/usr/lib64/libgtk-3.so.0", "/usr/lib/x86_64-linux-gnu/libgtk-3.so.0", "/usr/lib/libgtk-3.so.0",
-                           "/usr/lib64/libgtk-4.so.1", "/usr/lib/x86_64-linux-gnu/libgtk-4.so.1", "/usr/lib/libgtk-4.so.1" })
-        if (QFile::exists(QLatin1String(f))) return true;
-    return false;
+    static const bool have = !systemLibrary(QStringLiteral("libgtk-3.so.0")).isEmpty()
+                             || !systemLibrary(QStringLiteral("libgtk-4.so.1")).isEmpty();
+    return have;
+}
+
+// Biblioteka w katalogach systemu – niezależnie od układu dystrybucji (lib64 Fedory/openSUSE, multiarch Debiana/Ubuntu,
+// lib Archa) i od architektury; na końcu pamięć podręczna ldconfig (np. nietypowe prefiksy).
+QString SystemConfig::systemLibrary(const QString &soname)
+{
+    QStringList dirs { QStringLiteral("/usr/lib64"), QStringLiteral("/usr/lib"), QStringLiteral("/lib64"), QStringLiteral("/lib") };
+    for (const QString &base : { QStringLiteral("/usr/lib"), QStringLiteral("/lib") })
+        for (const QString &d : QDir(base).entryList({ QStringLiteral("*-linux-gnu*"), QStringLiteral("*-linux-musl*") }, QDir::Dirs))
+            dirs << base + QLatin1Char('/') + d;
+    for (const QString &d : dirs)
+        if (QFileInfo::exists(d + QLatin1Char('/') + soname)) return d + QLatin1Char('/') + soname;
+    for (const QString &ldconfig : { QStringLiteral("/sbin/ldconfig"), QStringLiteral("/usr/sbin/ldconfig"), QStringLiteral("ldconfig") }) {
+        QProcess p;
+        p.start(ldconfig, { QStringLiteral("-p") });
+        if (!p.waitForFinished(3000) || p.exitCode() != 0) continue;
+        for (const QString &line : QString::fromUtf8(p.readAllStandardOutput()).split(QLatin1Char('\n')))
+            if (line.trimmed().startsWith(soname + QLatin1Char(' '))) return line.section(QStringLiteral("=> "), 1).trimmed();
+        break;
+    }
+    return {};
 }
 
 bool SystemConfig::gtkThemeInstalled(const QString &name)
@@ -723,12 +818,9 @@ void SystemConfig::applyIconTheme(const QString &requested)
     if (theme.isEmpty()) return;
     const QString cfg = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
     runQuiet(QStringLiteral("gsettings"), { QStringLiteral("set"), QStringLiteral("org.gnome.desktop.interface"), QStringLiteral("icon-theme"), theme });
-    for (const QString &ver : { QStringLiteral("gtk-3.0"), QStringLiteral("gtk-4.0") }) {
-        QDir().mkpath(cfg + QLatin1Char('/') + ver);
-        QSettings ini(cfg + QLatin1Char('/') + ver + QStringLiteral("/settings.ini"), QSettings::IniFormat);
-        ini.setValue(QStringLiteral("Settings/gtk-icon-theme-name"), theme);
-        ini.sync();
-    }
+    for (const QString &ver : { QStringLiteral("gtk-3.0"), QStringLiteral("gtk-4.0") })
+        SharedConfig::iniSet(cfg + QLatin1Char('/') + ver + QStringLiteral("/settings.ini"), QStringLiteral("Settings"),
+                             QStringLiteral("gtk-icon-theme-name"), theme);
     // Qt/KDE: kdeglobals [Icons] Theme
     const QString kw = QStandardPaths::findExecutable(QStringLiteral("kwriteconfig6"));
     if (!kw.isEmpty())

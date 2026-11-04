@@ -1,0 +1,139 @@
+#include "distro.h"
+
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QHash>
+#include <QStandardPaths>
+
+namespace {
+
+QHash<QString, QString> osRelease()
+{
+    QHash<QString, QString> kv;
+    for (const char *path : { "/etc/os-release", "/usr/lib/os-release" }) {
+        QFile f { QString::fromLatin1(path) };
+        if (!f.open(QIODevice::ReadOnly)) continue;
+        for (const QString &line : QString::fromUtf8(f.readAll()).split(QLatin1Char('\n'))) {
+            const int eq = line.indexOf(QLatin1Char('='));
+            if (eq <= 0) continue;
+            QString v = line.mid(eq + 1).trimmed();
+            if (v.size() >= 2 && (v.startsWith(QLatin1Char('"')) || v.startsWith(QLatin1Char('\'')))) v = v.mid(1, v.size() - 2);
+            kv.insert(line.left(eq).trimmed(), v);
+        }
+        break;
+    }
+    return kv;
+}
+
+QStringList multiarchDirs(const QString &base)
+{
+    QStringList out;
+    for (const QString &d : QDir(base).entryList({ QStringLiteral("*-linux-gnu*"), QStringLiteral("*-linux-musl*") }, QDir::Dirs))
+        out << base + QLatin1Char('/') + d;
+    return out;
+}
+
+} // namespace
+
+namespace Distro {
+
+QString family()
+{
+    static const QString fam = [] {
+        const auto os = osRelease();
+        const QStringList ids = (os.value(QStringLiteral("ID")) + QLatin1Char(' ') + os.value(QStringLiteral("ID_LIKE"))).split(QLatin1Char(' '), Qt::SkipEmptyParts);
+        for (const QString &id : ids) {
+            if (id == QLatin1String("fedora") || id == QLatin1String("rhel") || id == QLatin1String("centos")) return QStringLiteral("fedora");
+            if (id == QLatin1String("debian") || id == QLatin1String("ubuntu")) return QStringLiteral("debian");
+            if (id == QLatin1String("arch") || id == QLatin1String("archlinux")) return QStringLiteral("arch");
+            if (id.startsWith(QLatin1String("opensuse")) || id == QLatin1String("suse") || id == QLatin1String("sles")) return QStringLiteral("suse");
+        }
+        return QString();
+    }();
+    return fam;
+}
+
+QString prettyName()
+{
+    const auto os = osRelease();
+    return os.value(QStringLiteral("PRETTY_NAME"), os.value(QStringLiteral("NAME"), QStringLiteral("Linux")));
+}
+
+QStringList helperDirs()
+{
+    static const QStringList dirs = [] {
+        QStringList d { QStringLiteral("/usr/libexec"), QStringLiteral("/usr/local/libexec"), QStringLiteral("/usr/lib64/libexec"),
+                        QStringLiteral("/usr/lib/libexec") };
+        for (const QString &m : multiarchDirs(QStringLiteral("/usr/lib"))) d << m + QStringLiteral("/libexec") << m;
+        d << QStringLiteral("/usr/lib") << QStringLiteral("/usr/lib64") << QStringLiteral("/usr/local/lib");
+        QStringList existing;
+        for (const QString &x : d) if (QFileInfo(x).isDir()) existing << x;
+        return existing;
+    }();
+    return dirs;
+}
+
+QString findHelper(const QString &name, const QStringList &subdirs)
+{
+    const QString inPath = QStandardPaths::findExecutable(name);
+    if (!inPath.isEmpty()) return inPath;
+    QStringList subs { QString() };
+    subs += subdirs;
+    for (const QString &dir : helperDirs())
+        for (const QString &sub : subs) {
+            const QString p = sub.isEmpty() ? dir + QLatin1Char('/') + name : dir + QLatin1Char('/') + sub + QLatin1Char('/') + name;
+            const QFileInfo fi(p);
+            if (fi.isFile() && fi.isExecutable()) return p;
+        }
+    return {};
+}
+
+QString pamServiceFile(const QString &service)
+{
+    for (const char *dir : { "/etc/pam.d", "/usr/lib/pam.d", "/usr/etc/pam.d", "/lib/pam.d" }) {
+        const QString p = QLatin1String(dir) + QLatin1Char('/') + service;
+        if (QFile::exists(p)) return p;
+    }
+    return {};
+}
+
+QString installCommand(const QStringList &packages)
+{
+    // nazwa logiczna -> { fedora, debian, arch, suse }; pusta = brak pakietu w tej dystrybucji
+    static const QHash<QString, QStringList> names {
+        { QStringLiteral("xwayland-satellite"), { "xwayland-satellite", "", "xwayland-satellite", "xwayland-satellite" } },
+        { QStringLiteral("xwayland"), { "xorg-x11-server-Xwayland", "xwayland", "xorg-xwayland", "xwayland" } },
+        { QStringLiteral("polkit-agent"), { "polkit-kde", "polkit-kde-agent-1", "polkit-kde-agent", "polkit-kde-agent-6" } },
+        { QStringLiteral("gsettings"), { "glib2", "libglib2.0-bin", "glib2", "glib2-tools" } },
+        { QStringLiteral("pactl"), { "pulseaudio-utils", "pulseaudio-utils", "libpulse", "pulseaudio-utils" } },
+        { QStringLiteral("nmcli"), { "NetworkManager", "network-manager", "networkmanager", "NetworkManager" } },
+        { QStringLiteral("bluetoothctl"), { "bluez", "bluez", "bluez-utils", "bluez" } },
+    };
+    const QString fam = family();
+    const int col = fam == QLatin1String("fedora") ? 0 : fam == QLatin1String("debian") ? 1 : fam == QLatin1String("arch") ? 2
+                  : fam == QLatin1String("suse") ? 3 : -1;
+    QStringList pkgs, missing;
+    for (const QString &p : packages) {
+        const QString n = (col >= 0 && names.contains(p)) ? names.value(p).value(col) : p;
+        if (n.isEmpty()) missing << p; else pkgs << n;
+    }
+    QString cmd;
+    if (!pkgs.isEmpty()) {
+        const QString list = pkgs.join(QLatin1Char(' '));
+        if (fam == QLatin1String("fedora")) cmd = QStringLiteral("sudo dnf install ") + list;
+        else if (fam == QLatin1String("debian")) cmd = QStringLiteral("sudo apt install ") + list;
+        else if (fam == QLatin1String("arch")) cmd = QStringLiteral("sudo pacman -S ") + list;
+        else if (fam == QLatin1String("suse")) cmd = QStringLiteral("sudo zypper install ") + list;
+        else cmd = QStringLiteral("zainstaluj pakiet: ") + list;
+    }
+    for (const QString &m : missing) {
+        if (!cmd.isEmpty()) cmd += QStringLiteral("; ");
+        cmd += m == QLatin1String("xwayland-satellite")
+            ? QStringLiteral("xwayland-satellite ze źródeł: cargo install --git https://github.com/Supreeeme/xwayland-satellite")
+            : QStringLiteral("%1 (brak pakietu w tej dystrybucji)").arg(m);
+    }
+    return cmd;
+}
+
+} // namespace Distro

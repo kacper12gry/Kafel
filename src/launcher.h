@@ -54,6 +54,7 @@ private:
     void runAutostart();
     bool start(const QString &program, const QStringList &args);
     static QString pickSocketName();
+    static QString findPolkitAgent();
 
     AppModel *m_apps;
     QString m_socketName;

@@ -75,7 +75,7 @@ Page {
     }
     Text {
         width: parent.width; wrapMode: Text.WordWrap
-        text: "Motyw Kafel obejmuje GTK 3 oraz programy libadwaita (GTK 4) przez nakładkę w ~/.config/gtk-4.0/gtk.css; inne motywy działają w programach GTK 3."
+        text: "Motyw Kafel obejmuje GTK 3, GTK 4 i programy libadwaita (kolory, akcent, kwadratowe kontrolki); inne motywy działają w programach GTK 3. Wybrany wygląd obowiązuje tylko w sesji Kafla – po wylogowaniu Plasma i GNOME wracają do własnych ustawień."
         color: Theme.subtext; font.family: Theme.font; font.pixelSize: 12
     }
 

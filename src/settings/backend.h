@@ -60,6 +60,7 @@ public:
 
     // --- udostępnianie ekranu ---
     Q_INVOKABLE bool screencastPortalInstalled() const;     // xdg-desktop-portal-wlr
+    Q_INVOKABLE QString installCommand(const QStringList &packages) const;   // polecenie instalacji dla tej dystrybucji
     Q_INVOKABLE bool pipewireRunning() const;
 
     // --- gesty ---

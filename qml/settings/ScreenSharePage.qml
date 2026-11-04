@@ -33,7 +33,7 @@ Page {
             Text {
                 visible: !page.portal
                 width: parent.width; wrapMode: Text.WordWrap
-                text: "sudo dnf install xdg-desktop-portal-wlr   (potem wyloguj się i zaloguj ponownie)"
+                text: Backend.installCommand(["xdg-desktop-portal-wlr"]) + "   (potem wyloguj się i zaloguj ponownie)"
                 color: Theme.accent; font.family: "monospace"; font.pixelSize: 14
             }
             Text {

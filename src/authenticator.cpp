@@ -1,4 +1,5 @@
 #include "authenticator.h"
+#include "distro.h"
 
 #include <QFile>
 #include <QLibrary>
@@ -51,9 +52,9 @@ Authenticator::Authenticator(QObject *parent) : QObject(parent)
     QLibrary lib(QStringLiteral("libpam.so.0"));
     const bool loaded = lib.load();
     lib.unload();
-    // usługa PAM: KDE, potem zwykłe logowanie (zawierają system-auth)
+    // usługa PAM: KDE, potem zwykłe logowanie (zawierają system-auth); /etc/pam.d albo /usr/lib/pam.d (openSUSE)
     for (const char *svc : { "kscreensaver", "swaylock", "gtklock", "login", "su" })
-        if (QFile::exists(QStringLiteral("/etc/pam.d/") + QLatin1String(svc))) { m_service = QLatin1String(svc); break; }
+        if (!Distro::pamServiceFile(QLatin1String(svc)).isEmpty()) { m_service = QLatin1String(svc); break; }
     m_available = loaded && !m_service.isEmpty() && !m_user.isEmpty();
     if (!m_available) qWarning("kafel: PAM niedostępny – blokada ekranu wyłączona");
 }
