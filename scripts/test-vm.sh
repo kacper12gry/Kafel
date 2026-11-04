@@ -70,7 +70,7 @@ start() {
     "$ENGINE" rm -f kafel-vm >/dev/null 2>&1
     "$ENGINE" run -d --name kafel-vm --net=host --device /dev/kvm --security-opt label=disable -v "$V:$V" -w "$V" kafel-qemu \
         qemu-system-x86_64 -enable-kvm -m 3072 -smp 4 -cpu host -drive file=disk.qcow2,if=virtio -cdrom seed.iso \
-        -device virtio-vga -display none -device virtio-keyboard-pci -device virtio-tablet-pci \
+        -device virtio-vga -display none -device virtio-keyboard-pci -device virtio-tablet-pci -device virtio-multitouch-pci \
         -netdev user,id=n,hostfwd=tcp:127.0.0.1:2222-:22 -device virtio-net-pci,netdev=n \
         -qmp "unix:$V/qmp.sock,server,nowait" -serial "file:$V/serial.log" >/dev/null
     echo "== czekam na maszynę (pierwszy start: instalacja pakietów, kilka minut)"

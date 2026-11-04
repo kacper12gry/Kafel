@@ -42,6 +42,9 @@ private:
     void handleButton(libinput_event *ev);
     void handleScroll(libinput_event *ev);
     void handleTouch(libinput_event *ev);
+    void handleTablet(libinput_event *ev);
+    void deviceChanged(libinput_event *ev, bool added);
+    QPointF panelToScreen(double nx, double ny) const;   // znormalizowana pozycja na panelu -> ekran (pasy przy innych proporcjach)
     void sendMouse(Qt::MouseButton button, QEvent::Type type);
     QWindow *targetWindow(const QPointF &global) const;
     QRectF screenGeometry() const;
@@ -61,6 +64,7 @@ private:
     uint32_t m_repeatCode = 0;
 
     QPointingDevice *m_touchDevice = nullptr;
+    QHash<void *, int> m_deviceKinds;      // urządzenie -> bity: 1 wskaźnik, 2 klawiatura, 4 dotyk
     struct TouchSlot { QPointF pos; int state; };
     QHash<int, TouchSlot> m_touch;
 };

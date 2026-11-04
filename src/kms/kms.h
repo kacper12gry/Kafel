@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QJsonArray>
+#include <QRectF>
 #include <QString>
 
 class Gestures;
@@ -21,6 +22,11 @@ void resetModes();
 QString pickCard();
 // Wyjścia dla Ustawień → Wyświetlacz: [{name, description, enabled, current, modes, applyOnLogin}]
 QJsonArray describeOutputs();
+// Część panelu (współrzędne 0..1) zajęta przez obraz: przy trybie o innych proporcjach niż panel wbudowany
+// sterownik dodaje pasy (zachowanie proporcji) albo wyśrodkowuje obraz – dotyk i rysik trzeba przeliczyć.
+QRectF panelImageArea();
+// Atlas kursorów eglfs z motywu kursorów systemu (np. Breeze) – przed QGuiApplication; ścieżka JSON albo ""
+QString writeCursorAtlas();
 QString writeEglfsConfig(const QString &card);
 
 }

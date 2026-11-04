@@ -31,6 +31,11 @@ bool prepare()
     if (!qEnvironmentVariableIsSet("QT_QPA_EGLFS_KMS_CONFIG"))
         qputenv("QT_QPA_EGLFS_KMS_CONFIG", writeEglfsConfig(card).toLocal8Bit());
     fprintf(stderr, "kafel: KMS: karta %s\n", qPrintable(card));
+    // kursor sprzętowy eglfs: obrazy z motywu kursorów systemu zamiast wbudowanych w Qt
+    if (!qEnvironmentVariableIsSet("QT_QPA_EGLFS_CURSOR"))
+        if (const QString atlas = writeCursorAtlas(); !atlas.isEmpty())
+            qputenv("QT_QPA_EGLFS_CURSOR", atlas.toLocal8Bit());
+    qunsetenv("QT_QPA_EGLFS_HIDECURSOR");
     qputenv("QT_QPA_PLATFORM", "eglfs");
     qputenv("QT_QPA_EGLFS_INTEGRATION", "eglfs_kms");
     qputenv("QT_QPA_EGLFS_DISABLE_INPUT", "1");        // wejście: KmsInput (libinput przez libseat)

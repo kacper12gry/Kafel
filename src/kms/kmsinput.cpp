@@ -7,7 +7,10 @@
 #include <QScreen>
 #include <QSocketNotifier>
 #include <QWindow>
+#include <QtGui/private/qguiapplication_p.h>
+#include <QtGui/private/qinputdevicemanager_p_p.h>
 #include <QtGui/private/qxkbcommon_p.h>
+#include "kms.h"
 #include <qpa/qwindowsysteminterface.h>
 
 #include <cerrno>
@@ -113,16 +116,12 @@ void KmsInput::dispatch()
 void KmsInput::handle(libinput_event *ev)
 {
     switch (libinput_event_get_type(ev)) {
-    case LIBINPUT_EVENT_DEVICE_ADDED: {
-        libinput_device *dev = libinput_event_get_device(ev);
-        // gładzik: stuknięcie = kliknięcie (jak w Plasmie/GNOME), wyłączanie podczas pisania
-        if (libinput_device_config_tap_get_finger_count(dev) > 0) {
-            libinput_device_config_tap_set_enabled(dev, LIBINPUT_CONFIG_TAP_ENABLED);
-            libinput_device_config_dwt_set_enabled(dev, LIBINPUT_CONFIG_DWT_ENABLED);
-        }
-        qInfo("kafel: KMS: urządzenie wejścia %s", libinput_device_get_name(dev));
-        break;
-    }
+    case LIBINPUT_EVENT_DEVICE_ADDED: deviceChanged(ev, true); break;
+    case LIBINPUT_EVENT_DEVICE_REMOVED: deviceChanged(ev, false); break;
+    case LIBINPUT_EVENT_TABLET_TOOL_PROXIMITY:
+    case LIBINPUT_EVENT_TABLET_TOOL_AXIS:
+    case LIBINPUT_EVENT_TABLET_TOOL_TIP:
+    case LIBINPUT_EVENT_TABLET_TOOL_BUTTON: handleTablet(ev); break;
     case LIBINPUT_EVENT_KEYBOARD_KEY: handleKey(ev); break;
     case LIBINPUT_EVENT_POINTER_MOTION: {
         auto *p = libinput_event_get_pointer_event(ev);
@@ -154,6 +153,50 @@ void KmsInput::handle(libinput_event *ev)
     }
     default: break;
     }
+}
+
+// Liczba urządzeń dla Qt: kursor sprzętowy eglfs pokazuje się tylko, gdy Qt „widzi” mysz (QInputDeviceManager);
+// wejście eglfs jest wyłączone (obsługuje je KmsInput), więc liczby podajemy sami.
+void KmsInput::deviceChanged(libinput_event *ev, bool added)
+{
+    libinput_device *dev = libinput_event_get_device(ev);
+    if (added) {
+        int kind = 0;
+        if (libinput_device_has_capability(dev, LIBINPUT_DEVICE_CAP_POINTER)
+            || libinput_device_has_capability(dev, LIBINPUT_DEVICE_CAP_TABLET_TOOL)) kind |= 1;
+        if (libinput_device_has_capability(dev, LIBINPUT_DEVICE_CAP_KEYBOARD)) kind |= 2;
+        if (libinput_device_has_capability(dev, LIBINPUT_DEVICE_CAP_TOUCH)) kind |= 4;
+        m_deviceKinds.insert(dev, kind);
+        // gładzik: stuknięcie = kliknięcie (jak w Plasmie/GNOME), wyłączanie podczas pisania
+        if (libinput_device_config_tap_get_finger_count(dev) > 0) {
+            libinput_device_config_tap_set_enabled(dev, LIBINPUT_CONFIG_TAP_ENABLED);
+            libinput_device_config_dwt_set_enabled(dev, LIBINPUT_CONFIG_DWT_ENABLED);
+        }
+        qInfo("kafel: KMS: urządzenie wejścia %s", libinput_device_get_name(dev));
+    } else {
+        m_deviceKinds.remove(dev);
+    }
+    int pointers = 0, keyboards = 0, touch = 0;
+    for (int k : std::as_const(m_deviceKinds)) {
+        if (k & 1) ++pointers;
+        if (k & 2) ++keyboards;
+        if (k & 4) ++touch;
+    }
+    auto *mgr = QInputDeviceManagerPrivate::get(QGuiApplicationPrivate::inputDeviceManager());
+    mgr->setDeviceCount(QInputDeviceManager::DeviceTypePointer, pointers);
+    mgr->setDeviceCount(QInputDeviceManager::DeviceTypeKeyboard, keyboards);
+    mgr->setDeviceCount(QInputDeviceManager::DeviceTypeTouch, touch);
+}
+
+// Ekran dotykowy i rysik pokrywają cały panel. Gdy tryb ma inne proporcje niż panel (np. 1920×1080 na 1920×1200),
+// obraz zajmuje tylko część panelu (pasy) – Kms::panelImageArea() mówi którą; tu przeliczamy na ekran.
+QPointF KmsInput::panelToScreen(double nx, double ny) const
+{
+    const QRectF g = screenGeometry();
+    const QRectF a = Kms::panelImageArea();
+    const double x = qBound(0.0, (nx - a.x()) / a.width(), 1.0);
+    const double y = qBound(0.0, (ny - a.y()) / a.height(), 1.0);
+    return QPointF(g.left() + x * (g.width() - 1), g.top() + y * (g.height() - 1));
 }
 
 QRectF KmsInput::screenGeometry() const
@@ -304,8 +347,8 @@ void KmsInput::handleTouch(libinput_event *ev)
         if (type == LIBINPUT_EVENT_TOUCH_UP) {
             s.state = int(QEventPoint::State::Released);
         } else {
-            s.pos = QPointF(g.left() + libinput_event_touch_get_x_transformed(t, uint32_t(g.width())),
-                            g.top() + libinput_event_touch_get_y_transformed(t, uint32_t(g.height())));
+            s.pos = panelToScreen(libinput_event_touch_get_x_transformed(t, 100000) / 100000.0,
+                                  libinput_event_touch_get_y_transformed(t, 100000) / 100000.0);
             s.state = int(type == LIBINPUT_EVENT_TOUCH_DOWN ? QEventPoint::State::Pressed : QEventPoint::State::Updated);
         }
         return;
@@ -328,4 +371,41 @@ void KmsInput::handleTouch(libinput_event *ev)
         if (it->state == int(QEventPoint::State::Released)) it = m_touch.erase(it);
         else { it->state = int(QEventPoint::State::Stationary); ++it; }
     }
+}
+
+// ---------- rysik (tablet) ----------
+// Rysik działa jak mysz: dotknięcie = lewy przycisk, przycisk rysika = prawy, drugi przycisk = środkowy.
+void KmsInput::handleTablet(libinput_event *ev)
+{
+    auto *t = libinput_event_get_tablet_tool_event(ev);
+    const auto type = libinput_event_get_type(ev);
+    if (type == LIBINPUT_EVENT_TABLET_TOOL_PROXIMITY
+        && libinput_event_tablet_tool_get_proximity_state(t) == LIBINPUT_TABLET_TOOL_PROXIMITY_STATE_OUT) {
+        if (m_buttons) {          // rysik odsunięty w trakcie – puszczamy przyciski
+            const Qt::MouseButtons held = m_buttons;
+            m_buttons = Qt::NoButton;
+            for (Qt::MouseButton b : { Qt::LeftButton, Qt::RightButton, Qt::MiddleButton })
+                if (held & b) sendMouse(b, QEvent::MouseButtonRelease);
+        }
+        return;
+    }
+    m_pos = panelToScreen(libinput_event_tablet_tool_get_x_transformed(t, 100000) / 100000.0,
+                          libinput_event_tablet_tool_get_y_transformed(t, 100000) / 100000.0);
+    if (type == LIBINPUT_EVENT_TABLET_TOOL_TIP) {
+        const bool down = libinput_event_tablet_tool_get_tip_state(t) == LIBINPUT_TABLET_TOOL_TIP_DOWN;
+        sendMouse(Qt::NoButton, QEvent::MouseMove);
+        m_buttons.setFlag(Qt::LeftButton, down);
+        sendMouse(Qt::LeftButton, down ? QEvent::MouseButtonPress : QEvent::MouseButtonRelease);
+        return;
+    }
+    if (type == LIBINPUT_EVENT_TABLET_TOOL_BUTTON) {
+        const uint32_t code = libinput_event_tablet_tool_get_button(t);
+        const Qt::MouseButton b = code == BTN_STYLUS ? Qt::RightButton : code == BTN_STYLUS2 ? Qt::MiddleButton : Qt::NoButton;
+        if (b == Qt::NoButton) return;
+        const bool pressed = libinput_event_tablet_tool_get_button_state(t) == LIBINPUT_BUTTON_STATE_PRESSED;
+        m_buttons.setFlag(b, pressed);
+        sendMouse(b, pressed ? QEvent::MouseButtonPress : QEvent::MouseButtonRelease);
+        return;
+    }
+    sendMouse(Qt::NoButton, QEvent::MouseMove);       // ruch nad ekranem / z dociśniętym rysikiem
 }
