@@ -1,9 +1,11 @@
 #pragma once
 
 #include <QMutex>
+#include <atomic>
 #include <QObject>
 
 class AppModel;
+class XWayland;
 
 // Uruchamianie aplikacji jako klientów kompozytora oraz akcje sesji.
 class Launcher : public QObject
@@ -13,6 +15,7 @@ class Launcher : public QObject
     Q_PROPERTY(QString keyboardLayout READ keyboardLayout CONSTANT)
     Q_PROPERTY(bool nested READ nested CONSTANT)
     Q_PROPERTY(bool session READ session CONSTANT)
+    Q_PROPERTY(QString x11Display READ x11Display NOTIFY x11DisplayChanged)
 
 public:
     explicit Launcher(AppModel *apps, QObject *parent = nullptr);
@@ -21,6 +24,10 @@ public:
     QString keyboardLayout() const;
     bool nested() const;
     bool session() const;
+    // ekran X dla programów X11 (":N", gdy działa XWayland Kafla)
+    QString x11Display() const;
+    // Włącza XWayland (xwayland-satellite na żądanie): w sesji domyślnie, poza nią z KAFEL_XWAYLAND=1
+    Q_INVOKABLE void startXWayland();
 
     // Tryb sesji: eksport zmiennych do D-Bus/systemd, agent polkit, autostart XDG.
     Q_INVOKABLE void startSession();
@@ -40,6 +47,9 @@ public:
     void terminateChildren();
     QList<qint64> childPids() const;   // bezpieczne wątkowo
 
+signals:
+    void x11DisplayChanged();
+
 private:
     void runAutostart();
     bool start(const QString &program, const QStringList &args);
@@ -48,5 +58,7 @@ private:
     AppModel *m_apps;
     QString m_socketName;
     mutable QMutex m_childrenMutex;
+    XWayland *m_xwayland = nullptr;
+    std::atomic<qint64> m_xwaylandPid { 0 };   // dla strażnika w osobnym wątku
     QList<qint64> m_children;   // procesy uruchomione przez Kafel – kończone przy wylogowaniu
 };

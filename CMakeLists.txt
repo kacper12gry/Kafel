@@ -15,6 +15,8 @@ qt_add_executable(kafel
     src/main.cpp
     src/appmodel.h src/appmodel.cpp
     src/launcher.h src/launcher.cpp
+    src/xwayland.h src/xwayland.cpp
+    src/globalversion.cpp
     src/startlayout.h src/startlayout.cpp
     src/sysinfo.h src/sysinfo.cpp
     src/sysstatus.h src/sysstatus.cpp
@@ -134,7 +136,7 @@ else()
     endforeach()
 endif()
 target_link_libraries(kafel PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::WaylandCompositor Qt6::DBus
-                                    PkgConfig::WAYLAND_CLIENT)
+                                    PkgConfig::WAYLAND_CLIENT ${CMAKE_DL_LIBS})
 
 # Udostępnianie ekranu: serwer wlr-screencopy w kompozytorze Kafla (korzysta z niego xdg-desktop-portal-wlr dla OBS itp.)
 qt6_generate_wayland_protocol_server_sources(kafel

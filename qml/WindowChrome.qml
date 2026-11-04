@@ -115,17 +115,29 @@ Item {
     }
     // pierwsze ułożenie okna: środek obszaru roboczego, kolejne okna kaskadowo
     onWidthChanged: { placeInitially(); if (snap) applySnapPosition() }
+    // Programy X11 (xwayland-satellite) najpierw pokazują małą powierzchnię i dopiero potem zmieniają rozmiar –
+    // przez krótką chwilę po zmapowaniu wyśrodkowujemy okno ponownie, dopóki użytkownik go nie ruszy.
+    property double placedAt: 0
     function placeInitially() {
-        if (!placed && surfaceItem.width > 1 && surfaceItem.height > 1 && !maximized && !fullscreen) {
-            placed = true
-            console.info("kafel: okno zmapowane:", appId || title)
-            var n = shell.windows.indexOf(chrome)
-            var off = (Math.max(0, n) % 6) * 26
-            // wiązania width/height ramki mogą być jeszcze nieprzeliczone – liczymy z rozmiaru powierzchni
-            var fw = contentWidth + 2 * border, fh = contentHeight + titleHeight + border
-            x = Math.max(0, Math.round((shell.workArea.width - fw) / 2) + off - 65)
-            y = Math.max(0, Math.round((shell.workArea.height - fh) / 2) + off - 65)
+        if (surfaceItem.width <= 1 || surfaceItem.height <= 1 || maximized || fullscreen)
+            return
+        if (placed) {
+            if (placedAt > 0 && Date.now() - placedAt < 2000 && !interactiveMove && resizeEdges === 0 && !snap)
+                centerWindow()
+            return
         }
+        placed = true
+        placedAt = Date.now()
+        console.info("kafel: okno zmapowane:", appId || title)
+        centerWindow()
+    }
+    function centerWindow() {
+        var n = shell.windows.indexOf(chrome)
+        var off = (Math.max(0, n) % 6) * 26
+        // wiązania width/height ramki mogą być jeszcze nieprzeliczone – liczymy z rozmiaru powierzchni
+        var fw = contentWidth + 2 * border, fh = contentHeight + titleHeight + border
+        x = Math.max(0, Math.round((shell.workArea.width - fw) / 2) + off - 65)
+        y = Math.max(0, Math.round((shell.workArea.height - fh) / 2) + off - 65)
     }
     function close() { toplevel.sendClose() }
     // app_id potrafi dojść po utworzeniu okna – odśwież grupowanie na pasku zadań
@@ -233,6 +245,7 @@ Item {
                             return
                         moving = true
                         chrome.interactiveMove = true
+                        chrome.placedAt = 0
                         if (chrome.maximized || chrome.snap) {
                             // okno wraca do poprzedniego rozmiaru, kursor zostaje w tym samym miejscu paska
                             var ratio = mouse.x / width
@@ -365,6 +378,7 @@ Item {
             chrome.anchorRight = chrome.x + chrome.width
             chrome.anchorBottom = chrome.y + chrome.height
             chrome.resizeEdges = edges
+            chrome.placedAt = 0
             chrome.snap = ""
             chrome.shell.activate(chrome)
         }

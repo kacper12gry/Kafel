@@ -38,6 +38,8 @@ Q_IMPORT_PLUGIN(KafelDmabufPlugin)
 #include "outputcontrol.h"
 #include "screencast.h"
 
+#include <QtWaylandCompositor/QWaylandViewporter>
+
 // SIGTERM/SIGHUP -> zapis do gniazda, obsługa w pętli zdarzeń (endSession w main).
 static int signalPipe[2];
 static std::atomic_bool gTermRequested { false };
@@ -181,6 +183,8 @@ int main(int argc, char *argv[])
     }).detach();
 
     qmlRegisterType<ScreenCast>("Kafel.Core", 1, 0, "ScreenCast");
+    // wp_viewporter (QtWayland nie eksportuje go do QML) – potrzebny xwayland-satellite
+    qmlRegisterType<QWaylandViewporter>("Kafel.Core", 1, 0, "Viewporter");
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Apps", &apps);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Launcher", &launcher);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "StartLayout", &layout);

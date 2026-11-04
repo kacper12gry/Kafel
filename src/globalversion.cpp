@@ -1,0 +1,77 @@
+// Podniesienie wersji globali ogłaszanych przez Qt Wayland Compositor (dla xwayland-satellite – programy X11).
+//
+//  - xdg_wm_base: Qt ogłasza wersję 1, satellite wymaga co najmniej 2. Wersja 2 dodaje tylko nowe wartości
+//    wyliczenia stanów okna (tiled_*) – bez nowych żądań i zdarzeń, więc kod Qt obsługuje ją bez zmian.
+//    Wersji 3+ (żądanie xdg_popup.reposition, którego Qt nie obsługuje) nie ogłaszamy.
+//  - wl_output: satellite zakłada, że każde wyjście przysyła nazwę (zdarzenie name z wersji 4) – bez niej
+//    kończy się błędem przy pierwszym oknie. Ogłaszamy wersję 4 i po obsłudze bind przez Qt sami wysyłamy
+//    name/description + done. Wersja 4 nie dodaje żądań (release jest od wersji 3).
+//
+// Qt tworzy globale przez wl_global_create z libwayland-server; definicja w pliku wykonywalnym przesłania
+// tę z biblioteki (zwykła interpozycja ELF), a oryginał wołamy przez dlsym(RTLD_NEXT).
+// KAFEL_QT_GLOBAL_VERSIONS=1 wyłącza zmiany (wersje jak w Qt).
+
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <dlfcn.h>
+#include <wayland-server-core.h>
+#include <wayland-server-protocol.h>
+
+namespace {
+
+struct OutputBind
+{
+    wl_global_bind_func_t qtBind;
+    void *qtData;
+    char name[32];
+};
+
+void outputBind(wl_client *client, void *data, uint32_t version, uint32_t id)
+{
+    auto *ob = static_cast<OutputBind *>(data);
+    ob->qtBind(client, ob->qtData, version, id);
+    if (version < WL_OUTPUT_NAME_SINCE_VERSION)
+        return;
+    wl_resource *res = wl_client_get_object(client, id);
+    if (!res || wl_resource_get_version(res) < int(WL_OUTPUT_NAME_SINCE_VERSION))
+        return;
+    wl_output_send_name(res, ob->name);
+    wl_output_send_description(res, "Kafel");
+    wl_output_send_done(res);
+}
+
+bool named(const wl_interface *interface, const char *name)
+{
+    return interface && interface->name && std::strcmp(interface->name, name) == 0;
+}
+
+} // namespace
+
+extern "C" {
+
+WL_EXPORT struct wl_global *wl_global_create(struct wl_display *display, const struct wl_interface *interface,
+                                             int version, void *data, wl_global_bind_func_t bind)
+{
+    using Fn = wl_global *(*)(wl_display *, const wl_interface *, int, void *, wl_global_bind_func_t);
+    static Fn real = reinterpret_cast<Fn>(dlsym(RTLD_NEXT, "wl_global_create"));
+    static const bool keep = std::getenv("KAFEL_QT_GLOBAL_VERSIONS") != nullptr;
+    if (!real)
+        abort();
+    if (keep)
+        return real(display, interface, version, data, bind);
+
+    if (version == 1 && named(interface, "xdg_wm_base") && interface->version >= 2)
+        return real(display, interface, 2, data, bind);
+
+    if (version < 4 && named(interface, "wl_output") && interface->version >= 4 && bind) {
+        static int counter = 0;
+        // żyje tyle co global wyjścia (Kafel ma jedno wyjście przez całą sesję)
+        auto *ob = new OutputBind { bind, data, {} };
+        std::snprintf(ob->name, sizeof ob->name, "KAFEL-%d", ++counter);
+        return real(display, interface, 4, ob, outputBind);
+    }
+    return real(display, interface, version, data, bind);
+}
+
+}

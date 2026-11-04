@@ -4,6 +4,7 @@
 #include <csignal>
 #include "appmodel.h"
 #include "sysconfig.h"
+#include "xwayland.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -31,12 +32,37 @@ void Launcher::terminateChildren()
     for (qint64 pid : std::as_const(m_children))
         ::kill(pid_t(pid), SIGTERM);
     m_children.clear();
+    lock.unlock();
+    if (m_xwayland)
+        m_xwayland->stop();   // po programach X11; usuwa też gniazdo i blokadę ekranu X
 }
 
 QList<qint64> Launcher::childPids() const
 {
     QMutexLocker lock(&m_childrenMutex);
-    return m_children;
+    QList<qint64> pids = m_children;
+    if (const qint64 x = m_xwaylandPid.load())
+        pids.append(x);
+    return pids;
+}
+
+QString Launcher::x11Display() const
+{
+    return m_xwayland ? m_xwayland->display() : QString();
+}
+
+void Launcher::startXWayland()
+{
+    if (m_xwayland)
+        return;
+    // w sesji domyślnie włączony; KAFEL_XWAYLAND=0 wyłącza, =1 włącza także poza sesją (testy, okno)
+    const QByteArray flag = qgetenv("KAFEL_XWAYLAND");
+    if (flag == "0" || (!session() && flag != "1"))
+        return;
+    m_xwayland = new XWayland(this);
+    connect(m_xwayland, &XWayland::runningChanged, this, [this] { m_xwaylandPid.store(m_xwayland->pid()); });
+    if (m_xwayland->start(m_socketName))
+        emit x11DisplayChanged();
 }
 
 // Nazwa gniazda Wayland: nie może kolidować z sesją, w której ewentualnie działamy (tryb zagnieżdżony).
@@ -82,6 +108,7 @@ bool Launcher::nested() const
 
 void Launcher::startSession()
 {
+    startXWayland();
     if (!session())
         return;
     // Próba generalna w oknie / testy na działającym pulpicie (KAFEL_SAFE_POWER): nie ruszamy środowiska
@@ -100,6 +127,8 @@ void Launcher::startSession()
         QStringLiteral("QT_QPA_PLATFORM=wayland"),
     };
     QStringList allVars = vars;
+    // programy X11 (także aktywowane przez D-Bus) trafiają do XWaylanda Kafla, nie do ekranu hosta
+    allVars << QStringLiteral("DISPLAY=") + x11Display();
     // motyw Qt także dla usług aktywowanych przez D-Bus/systemd (np. portal okien plików, Dolphin z D-Bus)
     const QString qtTheme = qEnvironmentVariable("KAFEL_APP_QT_PLATFORMTHEME");
     if (!qtTheme.isEmpty())
@@ -184,6 +213,15 @@ bool Launcher::start(const QString &program, const QStringList &args)
     env.insert("MOZ_ENABLE_WAYLAND", "1");
     env.insert("SDL_VIDEODRIVER", "wayland");
     env.insert("ELECTRON_OZONE_PLATFORM_HINT", "wayland");
+    // Programy X11: ekran XWaylanda Kafla. Bez niego w sesji usuwamy DISPLAY (np. Xwayland cage),
+    // żeby okna nie trafiały na niewidoczny ekran hosta.
+    const QString x11 = x11Display();
+    if (!x11.isEmpty()) {
+        env.insert("DISPLAY", x11);
+        env.insert("_JAVA_AWT_WM_NONREPARENTING", "1");   // Java (AWT/Swing) bez tego rysuje puste okna
+    } else if (session()) {
+        env.remove("DISPLAY");
+    }
     // motyw Qt aplikacji (np. „kde” – kolory z kdeglobals); sam Kafel go nie ładuje
     SystemConfig::applyQtEnvironment(env);
     // zmienne dotyczące samego Kafla nie mogą trafić do aplikacji

@@ -30,6 +30,8 @@ Jeden proces: C++ (Qt 6) + QML, oparty o **Qt Wayland Compositor**.
 | `src/trayhost.*` | StatusNotifierWatcher/Host + menu dbusmenu: ikony aplikacji w tle |
 | `src/sysconfig.*` | ustawienia systemowe `~/.config/kafel/system.json` (+ `session.env` dla skryptu sesji): układy klawiatury, motyw jasny/ciemny; Kafel obserwuje plik i stosuje zmiany na żywo |
 | `src/settings/*`, `qml/settings/*` | aplikacja **Ustawienia** (`kafel-settings`): klawiatura, wygląd, język, dźwięk, sieć, o systemie |
+| `src/xwayland.*` | programy X11: rezerwacja ekranu `:N`, uruchamianie `xwayland-satellite` na żądanie (`-listenfd`) |
+| `src/globalversion.cpp` | podniesienie wersji globali Qt (`xdg_wm_base` 2, `wl_output` 4 z nazwą) – wymagane przez satellite |
 | `src/notifications.*` | demon powiadomień `org.freedesktop.Notifications` (dymki w prawym górnym rogu) |
 | `qml/KTheme.qml` | kolory, siatka kafelków, czcionki |
 
@@ -40,16 +42,18 @@ Jeden proces: C++ (Qt 6) + QML, oparty o **Qt Wayland Compositor**.
 ```bash
 # Fedora:
 sudo dnf install qt6-qtbase-devel qt6-qtbase-private-devel qt6-qtdeclarative-devel qt6-qtwayland-devel \
-                 libdrm-devel wayland-protocols-devel cmake gcc-c++ cage
+                 libdrm-devel wayland-protocols-devel cmake gcc-c++ cage xwayland-satellite
 # Debian/IzzyOS:
 sudo apt install qt6-base-dev qt6-declarative-dev qt6-wayland-dev qml6-module-qtwayland-compositor \
                  qt6-wayland-private-dev qt6-base-private-dev qt6-declarative-private-dev qt6-wayland-dev-tools \
-                 libdrm-dev libegl-dev wayland-protocols qml6-module-qtquick-shapes cmake g++ cage
+                 libdrm-dev libegl-dev wayland-protocols qml6-module-qtquick-shapes cmake g++ cage xwayland
+# xwayland-satellite (programy X11) nie ma w Debianie 13 – zbuduj: cargo install --git https://github.com/Supreeeme/xwayland-satellite
 
 scripts/build-host.sh        # -> build-host/kafel
 scripts/check-session.sh     # czy host jest gotowy (cage, agent polkit, portale, wpctl, nmcli...)
 scripts/run-cage-window.sh   # próba generalna: cała sesja w oknie, bez wylogowania
 scripts/test-session.sh      # test prawdziwego kafel-session w izolacji (headless, prywatny D-Bus) + zrzut
+scripts/test-xwayland.sh     # test programów X11 (xwayland-satellite) w izolacji + zrzut
 scripts/install.sh           # /usr/local + sesja „Kafel” w SDDM/GDM
 scripts/uninstall.sh
 ```
@@ -136,6 +140,7 @@ scripts/snapshot-host.sh OUT.png [s]   # zrzut sesji na hoście (cage headless, 
 | Pulpity wirtualne | 4 pulpity: **Ctrl+Alt+←/→** (albo Super+Ctrl+←/→) przełącza, **Ctrl+Alt+1…4** wybiera, **Super+Ctrl+Shift+←/→** przenosi aktywne okno; wskaźnik z panelem w zasobniku, „Przenieś na pulpit” w menu okna |
 | Motywy aplikacji | Ustawienia → Motywy aplikacji: styl **Qt** (własny styl „Kafel” – płaski, kwadratowy, z akcentem i jasnym/ciemnym motywem z Ustawień; albo KDE/Breeze, Fusion, Windows…) i motyw **GTK** (generowany „Kafel” na bazie Adwaity z akcentem Kafla albo dowolny zainstalowany). Styl „Kafel” jest instalowany w katalogu wtyczek Qt systemu, więc widać go też w ustawieniach KDE (Wygląd → Styl aplikacji, razem z Breeze/Fusion/Windows; pod KDE korzysta z kolorów schematu KDE, w sesji Kafla z jasnego/ciemnego motywu Kafla). Do stylu należą też schematy kolorów KDE „Kafel” i „Kafel Dark” (`data/color-schemes`, instalowane do `/usr/local/share/color-schemes`; Kafel generuje własne z Twoim akcentem do `~/.local/share/color-schemes` i stosuje je razem z motywem jasnym/ciemnym przez `plasma-apply-colorscheme`). Stosowane od razu do nowo uruchamianych programów (`QT_STYLE_OVERRIDE`, `QT_PLUGIN_PATH`, gsettings, `~/.config/gtk-3.0|4.0`). Kod: `src/qtstyle/` (wtyczka stylu, podgląd: `kafel-style-demo`), `SystemConfig::writeGtkTheme()` |
 | Udostępnianie ekranu | Kafel udostępnia protokół `wlr-screencopy`, z którego korzysta `xdg-desktop-portal-wlr` (`sudo dnf install xdg-desktop-portal-wlr`) – dzięki temu działa ScreenCast w OBS, przeglądarkach i komunikatorach. Zabezpieczenia: domyślnie tylko portal, okno zgody przy każdej nowej sesji, czerwona kropka w zasobniku, blokada przy zablokowanym ekranie; Ustawienia → Udostępnianie ekranu. Test bez portalu: `kafel-screencopy-test` + `KAFEL_SCREENCAST_ALLOW_ANY=1` |
+| Programy X11 | przez **xwayland-satellite** (`sudo dnf install xwayland-satellite`): Kafel rezerwuje ekran X (`:N`, zwykle `:1`) i ustawia `DISPLAY` programom; satellite i Xwayland startują dopiero, gdy pierwszy program X11 się połączy (bez programów X11 nic nie działa w tle). Okna X11 to zwykłe okna Kafla (ramka, pasek zadań, Alt+Tab, pulpity), działają menu, schowek w obie strony i OpenGL na GPU. `_JAVA_AWT_WM_NONREPARENTING=1` dla programów Java. `KAFEL_XWAYLAND=0` wyłącza, `=1` włącza poza sesją (np. w oknie); test: `scripts/test-xwayland.sh` |
 | Menedżer zadań | **Ctrl+Shift+Esc**: okna wszystkich pulpitów z PID i pamięcią; Przełącz / Zamknij / Zakończ (SIGKILL, tylko własne procesy) |
 | Program nie odpowiada | Kafel co 3 s pinguje klientów (xdg-shell); brak odpowiedzi 6 s = okno „Program nie odpowiada” (Zakończ / Czekaj), tytuł oznaczony w ramce |
 | Liczba pulpitów | Ustawienia → Wygląd → Pulpity wirtualne (1–8); okna z usuniętych pulpitów trafiają na ostatni |
@@ -165,7 +170,9 @@ Ograniczenia:
 - **Wersje protokołów Qt 6.8**: `wl_seat` v4 i `wl_data_device_manager` v1. Część nowszych
   klientów odmawia działania (np. terminal **foot**, **weston-terminal**). Aplikacje Qt/KDE
   działają (np. Konsole jako terminal).
-- Brak **XWayland** – działają tylko aplikacje natywne Wayland.
+- **Programy X11** wymagają `xwayland-satellite` (bez niego działają tylko aplikacje Wayland). Kafel ogłasza
+  `xdg_wm_base` w wersji 2, więc satellite nie przestawia otwartych menu (`xdg_popup.reposition`); brak
+  `xdg-activation` i skali ułamkowej dla X11 (przy skali > 1 programy X11 mogą być rozmyte lub małe).
 - Sesja przetestowana na hoście (Fedora 44, Qt 6.11, GPU AMD) w cage headless: ekran Start,
   Konsole i aplikacje Qt działają. Jeszcze nie uruchamiana przez menedżer logowania na ekranie.
   Tryb zapasowy eglfs nie ma integracji z logind.
@@ -178,7 +185,7 @@ Ograniczenia:
 - XDG Autostart uruchamia wszystkie wpisy bez `OnlyShowIn` innych środowisk (zgodnie ze
   specyfikacją), bez warunków KDE/GNOME (`X-KDE-autostart-condition` itp.).
   Przy wylogowaniu Kafel wysyła SIGTERM do procesów, które sam uruchomił.
-- Jeden monitor, brak ekranu blokady, powiadomień, zasobnika systemowego, schowka między aplikacjami.
+- Jeden monitor.
 
 ## Pomysły na dalsze kroki
 

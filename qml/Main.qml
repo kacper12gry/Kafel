@@ -46,6 +46,9 @@ WaylandCompositor {
         onToplevelCreated: (toplevel, xdgSurface) => shell.addWindow(toplevel, xdgSurface)
     }
 
+    // wp_viewporter: skalowanie/przycinanie buforów – wymagane przez xwayland-satellite (programy X11)
+    Viewporter {}
+
     // Prosimy klientów o dekoracje rysowane po stronie serwera (pasek tytułu w stylu powłoki).
     XdgDecorationManagerV1 {
         preferredMode: XdgToplevel.ServerSideDecoration
