@@ -309,6 +309,18 @@ bool Launcher::run(const QString &commandLine)
     return start(program, parts);
 }
 
+void Launcher::writeWmState(const QString &json) const
+{
+    const QString path = qEnvironmentVariable("KAFEL_WM_STATE");
+    if (path.isEmpty()) return;
+    QFile f(path + QStringLiteral(".tmp"));
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return;
+    f.write(json.toUtf8());
+    f.close();
+    QFile::remove(path);
+    f.rename(path);          // czytelnik nigdy nie widzi połowy pliku
+}
+
 static bool ownProcess(qint64 pid)
 {
     if (pid <= 1 || pid == QCoreApplication::applicationPid()) return false;

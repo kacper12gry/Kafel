@@ -60,6 +60,8 @@ Window {
     }
     function windowsOn(ws) { return windows.filter(w => w.workspace === ws) }
     readonly property var activeWindow: lastOnWorkspace(focusHistory, currentWorkspace)
+    // aktywne okno na pełnym ekranie (film, gra): pasek zadań nie może go przykrywać
+    readonly property bool fullscreenActive: !!activeWindow && activeWindow.fullscreen && !activeWindow.minimized && !startOpen
 
     // --- trwałość ---
     function loadState() {
@@ -108,7 +110,7 @@ Window {
 
     // --- pasek zadań: przypięte aplikacje + grupy okien ---
     property var taskOrder: []          // kolejność kluczy na pasku (przypięte i uruchomione)
-    readonly property var taskItems: buildTaskItems(windows.filter(w => w.workspace === currentWorkspace), settings.taskbarPins || [], taskOrder)
+    readonly property var taskItems: buildTaskItems(windows.filter(w => w.workspace === currentWorkspace && !w.parentChrome && w.mapped), settings.taskbarPins || [], taskOrder)
     function appKey(w) { return w.desktopId || ("app:" + w.appId) }
     function buildTaskItems(ws, pins, order) {
         var items = [], byKey = {}
@@ -209,41 +211,100 @@ Window {
 
     // --- okna ---
     Component { id: chromeComponent; WindowChrome {} }
+    // menu z grab: klawiatura dla menu, zamykanie kliknięciem obok (Qt tego nie robi)
+    PopupGrab {
+        id: popupGrab
+        compositor: shell.compositor
+        xdgShell: shell.xdgShell
+        // po menu klawiatura wraca do okna tylko wtedy, gdy wciąż jest ono aktywne (nie odminimalizowujemy)
+        onRepositionRequested: (popup, anchorRect, anchorEdges, gravityEdges, offset, size, flip, slide, resize, token) => {
+            var item = shell.popupItems.find(p => p && p.popup === popup)
+            var d = { anchorRect: anchorRect, anchorEdges: anchorEdges, gravityEdges: gravityEdges, offset: offset,
+                      size: size, flip: flip, slide: slide, resize: resize }
+            if (item) item.repositionWith(d, token)
+            else { popupGrab.sendRepositioned(popup, token); popup.sendConfigure(Qt.rect(anchorRect.x, anchorRect.y, size.width, size.height)) }
+        }
+        onGrabEnded: (root) => {
+            var w = shell.activeWindow
+            if (w && !w.minimized && !shell.startOpen && w.xdgSurface && w.xdgSurface.surface === root) w.takeFocus()
+        }
+    }
 
     function addWindow(toplevel, xdgSurface) {
-        var n = windows.length
         var chrome = chromeComponent.createObject(windowLayer, {
-            shell: shell, toplevel: toplevel, xdgSurface: xdgSurface,
-            x: 80 + (n % 8) * 32, y: 40 + (n % 8) * 28, workspace: currentWorkspace
+            shell: shell, toplevel: toplevel, xdgSurface: xdgSurface, workspace: currentWorkspace
         })
+        // dialog dziedziczy pulpit rodzica
+        if (chrome.parentChrome) chrome.workspace = chrome.parentChrome.workspace
         windows = windows.concat([chrome])
         startOpen = false
         activate(chrome)
         splash.finish()
     }
+    function chromeFor(toplevel) {
+        for (var i = 0; i < windows.length; ++i)
+            if (windows[i].toplevel === toplevel) return windows[i]
+        return null
+    }
+    function childrenOf(chrome) { return windows.filter(w => w.parentChrome === chrome) }
+    function rootOf(chrome) {
+        var c = chrome
+        for (var i = 0; c && c.parentChrome && i < 16; ++i) c = c.parentChrome
+        return c
+    }
     function removeWindow(chrome) {
+        var wasActive = activeWindow === chrome
         windows = windows.filter(w => w !== chrome)
         focusHistory = focusHistory.filter(w => w !== chrome)
-        if (activeWindow)
-            activate(activeWindow)
+        if (wasActive) focusNext()
+    }
+    // Następne okno do aktywacji na bieżącym pulpicie – nigdy zminimalizowane (zamknięcie okna nie przywraca innych)
+    function focusNext() {
+        for (var i = focusHistory.length - 1; i >= 0; --i) {
+            var w = focusHistory[i]
+            if (w.workspace === currentWorkspace && !w.minimized) { activate(w); return }
+        }
+    }
+    // Kolejność: przodkowie (okno główne), okno, jego dialogi nad nim
+    function raise(chrome) {
+        var chain = []
+        for (var c = chrome.parentChrome, i = 0; c && i < 16; c = c.parentChrome, ++i) chain.unshift(c)
+        chain.forEach(w => w.z = ++topZ)
+        chrome.z = ++topZ
+        var stack = childrenOf(chrome)
+        while (stack.length) {
+            var ch = stack.shift()
+            ch.z = ++topZ
+            stack = stack.concat(childrenOf(ch))
+        }
     }
     function activate(chrome) {
         if (!chrome)
             return
+        // okno z otwartym dialogiem modalnym: aktywny jest dialog
+        for (var guard = 0; guard < 16; ++guard) {
+            var m = childrenOf(chrome).filter(w => w.modal)
+            if (!m.length) break
+            chrome = m[m.length - 1]
+        }
         if (chrome.workspace !== currentWorkspace)
             currentWorkspace = chrome.workspace
-        chrome.minimized = false
-        chrome.z = ++topZ
+        for (var c = chrome; c; c = c.parentChrome) c.minimized = false
+        childrenOf(chrome).forEach(w => w.minimized = false)
+        raise(chrome)
+        popupGrab.dismissUnlessClientOf(chrome.xdgSurface)
         chrome.takeFocus()
         focusHistory = focusHistory.filter(w => w !== chrome).concat([chrome])
     }
+    // Minimalizacja dotyczy okna głównego razem z dialogami (jak w Windows)
     function minimize(chrome) {
-        chrome.updateThumbnail()
-        chrome.minimized = true
-        focusHistory = [chrome].concat(focusHistory.filter(w => w !== chrome))
-        var next = focusHistory.filter(w => !w.minimized && w.workspace === currentWorkspace)
-        if (next.length)
-            activate(next[next.length - 1])
+        var root = rootOf(chrome)
+        var all = [root]
+        for (var i = 0; i < all.length; ++i) all = all.concat(childrenOf(all[i]))
+        popupGrab.dismissAll()
+        all.forEach(w => { w.updateThumbnail(); w.minimized = true })
+        focusHistory = all.concat(focusHistory.filter(w => all.indexOf(w) < 0))
+        focusNext()
     }
     function showDesktop() {
         startOpen = false
@@ -257,6 +318,7 @@ Window {
         startOpen = false
         hideTaskMenu(); hideTrayPanel(); hideWindowMenu()
         switcherFinish(false)
+        popupGrab.dismissAll()
         currentWorkspace = n
         var w = activeWindow
         if (w && !w.minimized) activate(w)
@@ -264,7 +326,10 @@ Window {
     function moveToWorkspace(chrome, n, follow) {
         if (!chrome) return
         n = Math.max(0, Math.min(workspaceCount - 1, n))
-        chrome.workspace = n
+        chrome = rootOf(chrome)
+        var all = [chrome]
+        for (var i = 0; i < all.length; ++i) all = all.concat(childrenOf(all[i]))
+        all.forEach(w => w.workspace = n)
         if (follow) {
             currentWorkspace = n
             activate(chrome)
@@ -281,35 +346,13 @@ Window {
     function toggleStart() {
         startOpen = !startOpen
     }
+    onLockedChanged: if (locked) popupGrab.dismissAll()
     function openSearch() {
         startScreen.openSearch()
     }
-    // --- przyciąganie okien ---
-    // Strefa pod kursorem (współrzędne obszaru roboczego): krawędzie boczne = połowy,
-    // narożniki = ćwiartki, górna krawędź = maksymalizacja.
-    function snapZoneAt(p) {
-        var a = workArea, edge = 3, corner = 80
-        if (p.x <= edge)
-            return p.y < corner ? "tl" : p.y > a.height - corner ? "bl" : "left"
-        if (p.x >= a.width - 1 - edge)
-            return p.y < corner ? "tr" : p.y > a.height - corner ? "br" : "right"
-        if (p.y <= edge)
-            return p.x < corner ? "tl" : p.x > a.width - corner ? "tr" : "max"
-        return ""
-    }
-    function zoneRect(zone) {
-        var a = workArea, hw = a.width / 2, hh = a.height / 2
-        switch (zone) {
-        case "left": return Qt.rect(0, 0, hw, a.height)
-        case "right": return Qt.rect(hw, 0, hw, a.height)
-        case "tl": return Qt.rect(0, 0, hw, hh)
-        case "tr": return Qt.rect(hw, 0, hw, hh)
-        case "bl": return Qt.rect(0, hh, hw, hh)
-        case "br": return Qt.rect(hw, hh, hw, hh)
-        case "max": return Qt.rect(0, 0, a.width, a.height)
-        }
-        return Qt.rect(0, 0, 0, 0)
-    }
+    // --- przyciąganie okien --- (ta sama logika co w oknach: WindowGeometry)
+    function snapZoneAt(p) { return WindowGeometry.zoneAt(p, Qt.rect(0, 0, workArea.width, workArea.height)) }
+    function zoneRect(zone) { return WindowGeometry.zoneRect(zone, Qt.rect(0, 0, workArea.width, workArea.height)) }
     property string snapPreviewZone: ""
     function showSnapPreview(zone) {
         if (zone === snapPreviewZone) return
@@ -335,36 +378,23 @@ Window {
 
     // --- przesuwanie i zmiana rozmiaru okien z dekoracją po stronie klienta ---
     // Klient (GTK, Firefox...) wysyła xdg_toplevel.move / resize po kliknięciu własnego paska lub krawędzi.
-    // Śledzimy wskaźnik globalnie (ShellKeys), bo mysz „trzyma” wtedy klient; dzięki temu działa przyciąganie.
+    // Wskaźnik „trzyma” wtedy klient, więc śledzimy go globalnie (ShellKeys); logika jest ta sama co dla
+    // paska tytułu Kafla (WindowChrome.moveBegin/resizeBegin).
     property var pointerOp: null
-    function beginClientMove(chrome) {
-        var p = ShellKeys.pointer
+    function layerPoint(px, py) { return windowLayer.mapFromItem(null, px, py) }
+    function beginPointerMove(chrome) {
         activate(chrome)
-        var off
-        if (chrome.maximized || chrome.snap) {
-            // okno wraca do poprzedniego rozmiaru, kursor zostaje w tym samym miejscu paska
-            var ratio = Math.max(0, Math.min(1, (p.x - chrome.x) / Math.max(1, chrome.width)))
-            var newW = chrome.restoreGeometry.width
-            if (chrome.maximized) chrome.toggleMaximize(); else chrome.restoreSize()
-            off = Qt.point(ratio * newW, Math.min(24, Math.max(0, p.y - chrome.y)))
-        } else {
-            off = Qt.point(p.x - chrome.x, p.y - chrome.y)
-        }
-        chrome.interactiveMove = true
-        pointerOp = { kind: "move", chrome: chrome, off: off }
+        var p = ShellKeys.pointer
+        chrome.moveBegin(layerPoint(p.x, p.y), true)
+        pointerOp = { kind: "move", chrome: chrome }
         ShellKeys.trackPointer = true
     }
-    function beginClientResize(chrome, qtEdges) {
-        if (chrome.maximized || chrome.fullscreen) return
-        // Qt::Edge: góra 1, lewo 2, prawo 4, dół 8  ->  nasze: lewo 1, prawo 2, góra 4, dół 8
-        var e = (qtEdges & 2 ? 1 : 0) | (qtEdges & 4 ? 2 : 0) | (qtEdges & 1 ? 4 : 0) | (qtEdges & 8 ? 8 : 0)
+    function beginPointerResize(chrome, edges) {
         activate(chrome)
-        chrome.snap = ""
-        chrome.anchorRight = chrome.x + chrome.width
-        chrome.anchorBottom = chrome.y + chrome.height
-        chrome.resizeEdges = e
-        pointerOp = { kind: "resize", chrome: chrome, edges: e, start: ShellKeys.pointer,
-                      w: chrome.contentWidth, h: chrome.contentHeight }
+        var p = ShellKeys.pointer
+        chrome.resizeBegin(edges, layerPoint(p.x, p.y))
+        if (!chrome.drag) return
+        pointerOp = { kind: "resize", chrome: chrome }
         ShellKeys.trackPointer = true
     }
     function endPointerOp() {
@@ -377,34 +407,52 @@ Window {
         function onPointerMoved(px, py) {
             var op = shell.pointerOp
             if (!op || !op.chrome) return
-            var c = op.chrome
-            if (op.kind === "move") {
-                c.x = px - op.off.x
-                c.y = Math.max(0, py - op.off.y)
-                shell.showSnapPreview(shell.snapZoneAt(Qt.point(px, py)))
-            } else {
-                var dx = px - op.start.x, dy = py - op.start.y
-                var w = op.w + ((op.edges & 2) ? dx : (op.edges & 1) ? -dx : 0)
-                var h = op.h + ((op.edges & 8) ? dy : (op.edges & 4) ? -dy : 0)
-                c.toplevel.sendResizing(Qt.size(Math.max(160, w), Math.max(80, h)))
-            }
+            var p = shell.layerPoint(px, py)
+            if (op.kind === "move") op.chrome.moveUpdate(p, false)
+            else op.chrome.resizeUpdate(p)
         }
         function onPointerReleased(px, py) {
             var op = shell.pointerOp
             shell.endPointerOp()
             if (!op || !op.chrome) return
-            var c = op.chrome
-            if (op.kind === "move") {
-                var zone = shell.snapZoneAt(Qt.point(px, py))
-                shell.showSnapPreview("")
-                c.interactiveMove = false
-                // po zakończeniu własnej pętli przesuwania w Qt
-                if (zone) Qt.callLater(() => c.snapTo(zone))
-            } else {
-                c.toplevel.sendUnmaximized(Qt.size(c.contentWidth, c.contentHeight))
-                Qt.callLater(() => c.resizeEdges = 0)
-            }
+            if (op.kind === "move") op.chrome.moveEnd(shell.layerPoint(px, py))
+            else op.chrome.resizeEnd()
         }
+    }
+
+    // --- stan okien dla testów (scripts/test-windows.sh; tylko z KAFEL_WM_STATE) ---
+    function wmState() {
+        function rect(it) { var p = it.mapToItem(null, 0, 0); return { x: Math.round(p.x), y: Math.round(p.y), w: Math.round(it.width), h: Math.round(it.height) } }
+        var ws = windows.map(w => ({ title: w.title, mode: w.mode, zone: w.zone, frame: rect(w), cw: Math.round(w.contentWidth),
+                                     ch: Math.round(w.contentHeight), normal: { x: w.normalGeometry.x, y: w.normalGeometry.y,
+                                     w: w.normalGeometry.width, h: w.normalGeometry.height }, minimized: w.minimized,
+                                     workspace: w.workspace, active: w === activeWindow, visible: w.visible, z: w.z,
+                                     parent: w.parentChrome ? w.parentChrome.title : "", modal: w.modal, resizable: w.isResizable,
+                                     decorated: w.decorated, alive: !!w.toplevel, mapped: w.mapped, min: w.toplevel ? [w.toplevel.minSize.width, w.toplevel.minSize.height] : [], max: w.toplevel ? [w.toplevel.maxSize.width, w.toplevel.maxSize.height] : [] }))
+        var pops = popupItems.filter(p => p && p.visible).map(p => rect(p))
+        return JSON.stringify({ screen: { w: width, h: height }, area: { w: workArea.width, h: workArea.height },
+                                taskbarVisible: taskbar.visible, fullscreenActive: fullscreenActive, grab: popupGrab.active,
+                                taskItems: taskItems.length, workspace: currentWorkspace, windows: ws, popups: pops })
+    }
+    Timer { interval: 150; repeat: true; running: Launcher.wmStateWanted(); onTriggered: Launcher.writeWmState(shell.wmState()) }
+
+    // --- menu i podpowiedzi klientów (xdg_popup) ---
+    function popupRepositioned(popup, token) { popupGrab.sendRepositioned(popup, token) }
+    Component { id: popupComponent; PopupItem {} }
+    property var popupItems: []
+    function addPopup(popup, xdgSurface) {
+        var parentItem = null
+        for (var i = 0; i < windows.length && !parentItem; ++i)
+            if (windows[i].xdgSurface === popup.parentXdgSurface) parentItem = windows[i].clientItem
+        for (var j = 0; j < popupItems.length && !parentItem; ++j)
+            if (popupItems[j] && popupItems[j].xdgSurface === popup.parentXdgSurface) parentItem = popupItems[j]
+        if (!parentItem) {
+            console.warn("kafel: menu bez znanego rodzica – odrzucone")
+            popup.sendPopupDone()
+            return
+        }
+        var item = popupComponent.createObject(parentItem, { shell: shell, popup: popup, xdgSurface: xdgSurface })
+        popupItems = popupItems.filter(p => p).concat([item])
     }
 
     // --- Alt+Tab ---
@@ -412,8 +460,8 @@ Window {
     property int switcherIndex: 0
     function switcherStep(delta) {
         if (!switcher.visible) {
-            var recent = focusHistory.filter(w => w.workspace === currentWorkspace).reverse()
-            var rest = windows.filter(w => w.workspace === currentWorkspace && recent.indexOf(w) < 0)
+            var recent = focusHistory.filter(w => w.workspace === currentWorkspace && !w.parentChrome && w.mapped).reverse()
+            var rest = windows.filter(w => w.workspace === currentWorkspace && !w.parentChrome && w.mapped && recent.indexOf(w) < 0)
             switcherList = recent.concat(rest)
             if (!switcherList.length) return
             switcherIndex = 0
@@ -451,7 +499,7 @@ Window {
         for (var i = 0; i < windows.length; ++i)
             windows[i].updateThumbnail()
     }
-    onStartOpenChanged: if (startOpen) refreshThumbnails()
+    onStartOpenChanged: if (startOpen) { popupGrab.dismissAll(); refreshThumbnails() }
 
     // --- blokada ekranu ---
     property bool locked: false
@@ -1471,7 +1519,7 @@ Window {
                 anchors.bottom: parent.bottom
                 height: KTheme.taskbarHeight
                 z: 100000
-                visible: !shell.desktopCovered
+                visible: !shell.desktopCovered && !shell.fullscreenActive
             }
 
             StartScreen {

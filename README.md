@@ -20,7 +20,9 @@ i wejściem (tryb KMS, `src/kms/`), bez kompozytora pod spodem.
 | `src/dmabuf/*` | wtyczka `kafel-dmabuf`: bufory GPU aplikacji przez `zwp_linux_dmabuf_v1` v4 (import EGLImage bez kopiowania) |
 | `qml/Main.qml` | kompozytor: wyjście, xdg-shell, xdg-decoration (dekoracje po stronie serwera) |
 | `qml/ShellWindow.qml` | warstwy powłoki, zarządzanie oknami i fokusem, skróty |
-| `qml/WindowChrome.qml` | ramka okna: pasek tytułu, przyciski, przesuwanie, zmiana rozmiaru, maksymalizacja |
+| `qml/WindowChrome.qml` | okno: jawny stan (normal / maximized / tiled / fullscreen + zapamiętana geometria normalna), ramka i pasek tytułu, jedno przesuwanie i jedna zmiana rozmiaru dla okien z ramką Kafla i z własną dekoracją (GTK), dialogi (rodzic, modalność); powierzchnia to zwykły `WaylandQuickItem` – bez wbudowanej integracji Qt, która sama przesuwała okna i wysyłała własne rozmiary |
+| `src/wm/windowgeometry.*` | geometria okien bez stanu (rozmieszczanie, strefy przyciągania, zmiana rozmiaru z kotwicą i limitami programu, utrzymanie na ekranie, menu wg xdg_positioner) – testy `tests/tst_windowgeometry.cpp` |
+| `src/wm/popupgrab.*`, `qml/PopupItem.qml` | menu programów: położenie z ograniczeniem do obszaru roboczego, `xdg_popup.reposition` (v3), grab – klawiatura w menu, zamykanie kliknięciem obok (Qt tego nie implementuje) |
 | `qml/StartScreen.qml` | ekran Start: grupy kafelków, przeciąganie, zaznaczanie, wyszukiwanie |
 | `qml/Tile.qml`, `qml/LiveTile.qml` | kafelki (4 rozmiary, kolor z ikony, przechylenie przy kliknięciu) i żywe kafelki |
 | `qml/AllApps.qml` | widok „Aplikacje” (alfabetycznie) + wyniki wyszukiwania |
@@ -58,6 +60,7 @@ scripts/run-cage-window.sh   # próba generalna: cała sesja w oknie, bez wylogo
 scripts/test-session.sh      # test prawdziwego kafel-session w izolacji (headless, prywatny D-Bus) + zrzut
 scripts/test-xwayland.sh     # test programów X11 (xwayland-satellite) w izolacji + zrzut
 scripts/test-shared-appearance.sh   # wygląd Kafla w sesji, a po wylogowaniu/awarii z powrotem ustawienia Plasmy
+scripts/test-windows.sh      # zarządzanie oknami: 42 scenariusze (program testowy tests/wm-client.qml) + testy jednostkowe
 scripts/build-distro.sh arch # budowanie + próba uruchomienia w kontenerze: arch | suse | ubuntu | debian | fedora
 scripts/install.sh           # /usr/local + sesja „Kafel” w SDDM/GDM
 scripts/uninstall.sh

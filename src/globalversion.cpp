@@ -2,7 +2,7 @@
 //
 //  - xdg_wm_base: Qt ogłasza wersję 1, satellite wymaga co najmniej 2. Wersja 2 dodaje tylko nowe wartości
 //    wyliczenia stanów okna (tiled_*) – bez nowych żądań i zdarzeń, więc kod Qt obsługuje ją bez zmian.
-//    Wersji 3+ (żądanie xdg_popup.reposition, którego Qt nie obsługuje) nie ogłaszamy.
+//    Wersja 3 (xdg_popup.reposition – Qt go nie obsługuje, robi to Kafel) tylko z prywatnym API Qt; 4+ nie.
 //  - wl_output: satellite zakłada, że każde wyjście przysyła nazwę (zdarzenie name z wersji 4) – bez niej
 //    kończy się błędem przy pierwszym oknie. Ogłaszamy wersję 4 i po obsłudze bind przez Qt sami wysyłamy
 //    name/description + done. Wersja 4 nie dodaje żądań (release jest od wersji 3).
@@ -61,8 +61,14 @@ WL_EXPORT struct wl_global *wl_global_create(struct wl_display *display, const s
     if (keep)
         return real(display, interface, version, data, bind);
 
-    if (version == 1 && named(interface, "xdg_wm_base") && interface->version >= 2)
+    if (version == 1 && named(interface, "xdg_wm_base") && interface->version >= 2) {
+#ifdef KAFEL_HAVE_POPUP_REPOSITION
+        // v3: xdg_popup.reposition obsługuje Kafel (PopupGrab + PopupItem); nowe żądania pozycjonera
+        // (set_reactive, set_parent_size, set_parent_configure) mają w kodzie Qt puste obsługi
+        if (interface->version >= 3) return real(display, interface, 3, data, bind);
+#endif
         return real(display, interface, 2, data, bind);
+    }
 
     if (version < 4 && named(interface, "wl_output") && interface->version >= 4 && bind) {
         static int counter = 0;

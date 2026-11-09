@@ -16,6 +16,8 @@ qt_add_executable(kafel
     src/appmodel.h src/appmodel.cpp
     src/launcher.h src/launcher.cpp
     src/xwayland.h src/xwayland.cpp
+    src/wm/windowgeometry.h src/wm/windowgeometry.cpp
+    src/wm/popupgrab.h src/wm/popupgrab.cpp
     src/globalversion.cpp
     src/startlayout.h src/startlayout.cpp
     src/sysinfo.h src/sysinfo.cpp
@@ -45,6 +47,7 @@ qt_add_qml_module(kafel
         qml/KTheme.qml
         qml/Wallpaper.qml
         qml/WindowChrome.qml
+        qml/PopupItem.qml
         qml/Taskbar.qml
         qml/LockScreen.qml
         qml/RunDialog.qml
@@ -175,6 +178,14 @@ else()
     message(STATUS "Kafel: tryb KMS wyłączony (potrzebne: libseat, libinput, libudev, xkbcommon, prywatne moduły eglfs Qt) – sesja przez kafel-host/cage")
 endif()
 
+pkg_check_modules(WAYLAND_SERVER_WM REQUIRED IMPORTED_TARGET wayland-server)   # logger protokołu (PopupGrab)
+target_link_libraries(kafel PRIVATE PkgConfig::WAYLAND_SERVER_WM)
+# przestawianie menu (xdg_popup.reposition, xdg_wm_base v3) – prywatne API Qt Wayland Compositor
+if(TARGET Qt6::WaylandCompositorPrivate)
+    target_link_libraries(kafel PRIVATE Qt6::WaylandCompositorPrivate)
+    target_compile_definitions(kafel PRIVATE KAFEL_HAVE_POPUP_REPOSITION)
+    message(STATUS "Kafel: przestawianie menu (xdg_popup.reposition) włączone")
+endif()
 target_link_libraries(kafel PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::WaylandCompositor Qt6::DBus
                                     PkgConfig::WAYLAND_CLIENT ${CMAKE_DL_LIBS})
 
@@ -315,4 +326,13 @@ if(TARGET Qt6::Widgets)
     message(STATUS "Styl Qt „Kafel”: budowany")
 else()
     message(STATUS "Styl Qt „Kafel”: brak Qt6 Widgets")
+endif()
+
+# --- testy jednostkowe (ctest) ---
+find_package(Qt6 QUIET OPTIONAL_COMPONENTS Test)
+if(TARGET Qt6::Test)
+    enable_testing()
+    qt_add_executable(tst_windowgeometry tests/tst_windowgeometry.cpp src/wm/windowgeometry.h src/wm/windowgeometry.cpp)
+    target_link_libraries(tst_windowgeometry PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
+    add_test(NAME windowgeometry COMMAND tst_windowgeometry)
 endif()

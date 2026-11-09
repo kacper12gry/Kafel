@@ -88,7 +88,9 @@ push() {
 
 session() {   # (ponowny) start sesji na tty1
     vssh "pkill -x kafel; rm -f /tmp/kafel-stop; rm -rf ~/.config/kafel ~/.local/state/kafel; sudo systemctl restart getty@tty1"
-    sleep 12
+    # czekamy, aż Kafel zgłosi gotowość (po zimnym starcie maszyny trwa to dłużej)
+    for _ in $(seq 1 60); do vssh "grep -q 'gniazdo Wayland' ~/.local/state/kafel/session.log" 2>/dev/null && break; sleep 2; done
+    sleep 3
 }
 
 shot() { qmp "{\"execute\":\"screendump\",\"arguments\":{\"filename\":\"$V/shot.png\",\"format\":\"png\"}}" >/dev/null; sleep 0.5; cp "$V/shot.png" "$1"; }

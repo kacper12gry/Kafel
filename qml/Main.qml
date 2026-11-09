@@ -44,6 +44,7 @@ WaylandCompositor {
     XdgShell {
         id: xdg
         onToplevelCreated: (toplevel, xdgSurface) => shell.addWindow(toplevel, xdgSurface)
+        onPopupCreated: (popup, xdgSurface) => shell.addPopup(popup, xdgSurface)
     }
 
     // wp_viewporter: skalowanie/przycinanie buforów – wymagane przez xwayland-satellite (programy X11)

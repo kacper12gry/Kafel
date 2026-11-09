@@ -41,6 +41,9 @@ public:
     // Pamięć rezydentna procesu w bajtach (0, gdy nieznana)
     Q_INVOKABLE qint64 processMemory(qint64 pid) const;
     Q_INVOKABLE QString environment(const QString &name) const { return qEnvironmentVariable(qPrintable(name)); }
+    // Testy zarządzania oknami: stan okien (JSON) do pliku z KAFEL_WM_STATE (bez zmiennej – nic)
+    Q_INVOKABLE bool wmStateWanted() const { return !qEnvironmentVariableIsEmpty("KAFEL_WM_STATE"); }
+    Q_INVOKABLE void writeWmState(const QString &json) const;
     // "logout" | "suspend" | "reboot" | "poweroff"
     Q_INVOKABLE void power(const QString &action);
     // SIGTERM do procesów uruchomionych przez Kafel (wylogowanie / koniec sesji)

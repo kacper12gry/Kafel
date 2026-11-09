@@ -41,6 +41,8 @@ Q_IMPORT_PLUGIN(KafelDmabufPlugin)
 #include "gestures.h"
 #include "outputcontrol.h"
 #include "screencast.h"
+#include "wm/windowgeometry.h"
+#include "wm/popupgrab.h"
 #ifdef KAFEL_HAVE_KMS
 #include "kms/kms.h"
 #include "kms/kmsoutputs.h"
@@ -240,6 +242,9 @@ int main(int argc, char *argv[])
     }).detach();
 
     qmlRegisterType<ScreenCast>("Kafel.Core", 1, 0, "ScreenCast");
+    static WindowGeometry windowGeometry;     // obliczenia geometrii okien (testy: tests/tst_windowgeometry.cpp)
+    qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "WindowGeometry", &windowGeometry);
+    qmlRegisterType<PopupGrab>("Kafel.Core", 1, 0, "PopupGrab");
     // wp_viewporter (QtWayland nie eksportuje go do QML) – potrzebny xwayland-satellite
     qmlRegisterType<QWaylandViewporter>("Kafel.Core", 1, 0, "Viewporter");
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Apps", &apps);
