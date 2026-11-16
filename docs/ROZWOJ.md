@@ -1,0 +1,99 @@
+# Kafel – dokumentacja dla programistów
+
+## Architektura
+
+Jeden proces: C++ (Qt 6) + QML, oparty o **Qt Wayland Compositor**. Domyślnie Kafel sam steruje kartą graficzną
+i wejściem (tryb KMS), bez kompozytora pod spodem. Komentarze w kodzie i komunikaty są po polsku.
+
+### Rdzeń
+
+| Plik | Rola |
+|---|---|
+| `src/main.cpp` | start, opcje wiersza poleceń (`--quit`, `--init-config`, `--restore-shared-appearance`…), rejestracja usług dla QML, koniec sesji (SIGTERM → `endSession` ze strażnikiem) |
+| `src/kms/` | tryb KMS: `seat.*` (libseat/logind; otwarcie karty w Qt przekierowane do libseat), `kmsinput.*` (libinput: klawiatura z xkb, mysz, dotyk, rysik, gesty gładzika, przełączanie konsol), `kmsoutputs.*` (tryby wyjścia), `kmsintegration.cpp` (wybór karty) |
+| `src/dmabuf/` | wtyczka `kafel-dmabuf`: bufory GPU programów przez `zwp_linux_dmabuf_v1` v4 (import EGLImage bez kopiowania) |
+| `src/globalversion.cpp` | podniesienie wersji globali Qt (`xdg_wm_base` 2, `wl_output` 4) – wymagane przez xwayland-satellite |
+| `src/xwayland.*` | programy X11: rezerwacja ekranu `:N`, `xwayland-satellite` uruchamiany na żądanie |
+| `src/screencast.*` | serwer `wlr-screencopy` (dla `xdg-desktop-portal-wlr`), zgoda użytkownika na każdą sesję |
+| `src/launcher.*` | uruchamianie programów, środowisko aktywacji D-Bus/systemd (z przywróceniem, nie obok innej sesji), `graphical-session.target` przez `kafel-session.target`, prywatna magistrala D-Bus obok innej sesji, autostart XDG, zasilanie |
+| `src/keyfilter.*` | skróty globalne przed programami (Super, Alt+Tab, Ctrl+Alt+Backspace…), śledzenie wskaźnika i dotyku dla okien z własną dekoracją, Caps Lock |
+| `src/gestures.*` | gesty od krawędzi i wielopalcowe (ekran dotykowy, gładzik) |
+
+### Zarządzanie oknami
+
+| Plik | Rola |
+|---|---|
+| `qml/WindowChrome.qml` | okno: jawny stan (normal / maximized / tiled / fullscreen + zapamiętana geometria normalna), ramka i pasek tytułu, jedno przesuwanie i jedna zmiana rozmiaru dla okien z ramką Kafla i z własną dekoracją (GTK), przerywanie przeciągania, dialogi (rodzic, modalność); powierzchnia to zwykły `WaylandQuickItem` – bez wbudowanej integracji Qt, która była drugim menedżerem okien |
+| `src/wm/windowgeometry.*` | geometria bez stanu: rozmieszczanie, strefy przyciągania, zmiana rozmiaru z kotwicą i limitami programu, utrzymanie na ekranie, menu wg `xdg_positioner` – testy `tests/tst_windowgeometry.cpp` |
+| `src/wm/popupgrab.*`, `qml/PopupItem.qml` | menu programów: położenie w obszarze roboczym, `xdg_popup.reposition` (v3), grab klawiatury, zamykanie kliknięciem obok |
+| `qml/ShellWindow.qml` | warstwy powłoki, fokus i aktywacja, pulpity wirtualne, menu, panele zasobnika, okna dialogowe, skróty |
+
+### Powłoka
+
+| Plik | Rola |
+|---|---|
+| `qml/StartScreen.qml`, `qml/Tile.qml`, `qml/LiveTile.qml`, `qml/AllApps.qml`, `qml/AppBar.qml` | ekran Start, kafelki i żywe kafelki, lista aplikacji, pasek poleceń |
+| `qml/Taskbar.qml`, `qml/Tray.qml` | pasek zadań i zasobnik |
+| `qml/Charms.qml`, `qml/SidePane.qml`, `qml/PersonalizePane.qml` | pasek boczny i panele |
+| `qml/LockScreen.qml`, `src/authenticator.*` | ekran blokady (kurtyna + logowanie), PAM w osobnym wątku |
+| `qml/KTheme.qml` | paleta jasna/ciemna, akcent, siatka kafelków, czcionki |
+| `src/appmodel.*`, `src/startlayout.*` | aplikacje z plików `.desktop`, układ ekranu Start (`~/.config/kafel/start.json`) |
+| `src/sysstatus.*`, `src/powerprofiles.*` | bateria, głośność, sieć, jasność; tryb zasilania (API power-profiles-daemon) |
+| `src/trayhost.*`, `src/notifications.*` | StatusNotifierItem + dbusmenu, demon `org.freedesktop.Notifications` |
+
+### Ustawienia i wygląd
+
+| Plik | Rola |
+|---|---|
+| `src/settings/*`, `qml/settings/*` | aplikacja **Ustawienia** (`kafel-settings`); polecenia systemowe (pactl, nmcli, bluetoothctl, xdg-mime) w tle |
+| `src/sysconfig.*` | `~/.config/kafel/system.json` (+ `session.env`): klawiatura, wygląd, akcent, zasilanie; obserwowany na żywo; wygląd stosowany w tle (`applyAppearance`) |
+| `src/sharedconfig.*` | wygląd tylko na czas sesji: migawka wspólnych ustawień (gsettings, `gtk-3.0/4.0`, kdeglobals) przy starcie, przywrócenie przy wylogowaniu i po awarii |
+| `src/qtstyle/` | styl Qt „Kafel” (nakładka na Fusion), zmiana palety na żywo; podgląd: `kafel-style-demo` |
+| `src/distro.*` | różnice dystrybucji: ścieżki programów pomocniczych, PAM, polecenia instalacji |
+
+## Sesja (`data/kafel-session.in`)
+
+- **Tryb KMS (domyślny):** Kafel jest jedynym kompozytorem – rysuje przez Qt `eglfs_kms` (GBM), wejście czyta
+  z libinput, sprzęt dostaje od logind przez libseat (bez grup `video`/`input`), obsługuje przełączanie konsol.
+  Wewnątrz innego pulpitu (`WAYLAND_DISPLAY`/`DISPLAY`) tryb KMS się nie włącza.
+- **Tryb zapasowy:** gdy Kafel w trybie KMS padnie w ciągu 5 s, skrypt uruchamia go jako klienta `kafel-host`
+  (kompozytor kioskowy na wlroots 0.19/0.20, katalog `host/`, z cage 0.3.0) albo `cage`. Na stałe:
+  `echo host > ~/.config/kafel/session-mode` (lub `KAFEL_SESSION_MODE=host`).
+- **Obok innej sesji graficznej tego konta** (np. `kafel-session` z konsoli, gdy działa Plasma): prywatna
+  magistrala D-Bus z portalami Kafla (`kafel --private-bus-config`); portal dokumentów z własnym katalogiem
+  runtime, magazyny haseł i gvfs zablokowane; wspólne środowisko systemd nietknięte.
+- **Jako jedyna sesja:** środowisko aktywacji D-Bus/systemd wskazuje na Kafla (poprzednie wartości wracają przy
+  wylogowaniu), `graphical-session.target` aktywny przez `kafel-session.target` (bez niego nie startują portale).
+- Udostępnianie ekranu: `xdg-desktop-portal-wlr` z `chooser_type=none` (`~/.config/xdg-desktop-portal-wlr/Kafel`),
+  zgoda w oknie Kafla; konfiguracja portali: `data/kafel-portals.conf`.
+- W trybie próbnym (`KAFEL_SAFE_POWER=1`) Kafel nie zmienia środowiska D-Bus/systemd, nie uruchamia agenta
+  polkit ani autostartu i nie wyłącza komputera.
+
+## Budowanie
+
+```bash
+scripts/build-host.sh          # na hoście -> build-host/ (instalacja: scripts/install.sh)
+scripts/build.sh               # w kontenerze „debian” (distrobox) -> build/ – do testów bez ekranu
+scripts/build-distro.sh arch   # czysty kontener: budowanie + próba uruchomienia (arch|suse|ubuntu|debian|fedora)
+```
+
+## Testy
+
+Testy nigdy nie dotykają działającego pulpitu: osobny `HOME`, osobny `XDG_RUNTIME_DIR` i prywatny D-Bus
+(drugi portal dokumentów na prawdziwym `/run/user/UID` odmontowałby katalog flatpaków), tryb KMS tylko w maszynie
+wirtualnej.
+
+| Polecenie | Co sprawdza |
+|---|---|
+| `scripts/test-windows.sh` | zarządzanie oknami: 60 scenariuszy (Kafel na Xvfb, program testowy `tests/wm-client.qml`, xdotool) + testy jednostkowe geometrii |
+| `scripts/test-session-exit.sh` | zakończenie (Ctrl+Alt+Backspace, `kafel --quit`) i środowisko systemd – osobna przestrzeń PID i atrapy narzędzi |
+| `scripts/test-theme-switch.sh` | akcent i jasny/ciemny w GTK, KDE i stylu Qt (zmiana na żywo), zrzuty Ustawień |
+| `scripts/test-shared-appearance.sh` | wygląd Kafla w sesji, a po wylogowaniu/awarii ustawienia sprzed sesji |
+| `scripts/test-vm.sh smoke` | prawdziwa sesja KMS w maszynie wirtualnej (QEMU, Fedora, logind na tty1) |
+| `scripts/test-vm.sh screencast` | udostępnianie ekranu jak OBS: portal → wlr → zgoda w Kaflu → klatka z PipeWire |
+| `scripts/test-session.sh`, `scripts/test-xwayland.sh`, `scripts/test-output.sh` | sesja w izolacji, programy X11, zmiana rozdzielczości |
+| `scripts/test-headless.sh OUT < kroki` | dowolne kroki (klawisze, kliknięcia, zrzuty) na Xvfb; `KAFEL_TEST_SCHEME=light\|dark` |
+
+Przydatne zmienne: `KAFEL_WM_STATE=plik.json` (stan okien dla testów), `KAFEL_GRAB=plik.png:s` (zrzut powłoki),
+`KAFEL_SETTINGS_GRAB=plik.png[:ms]` i `KAFEL_SETTINGS_SIZE=SZERxWYS` (zrzut Ustawień), `KAFEL_NO_DMABUF=1`,
+`KAFEL_XWAYLAND=0|1`, `KAFEL_SESSION_MODE=host`.

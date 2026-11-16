@@ -17,7 +17,7 @@ uruchom scripts/build-host.sh i scripts/install.sh ponownie (wtyczka musi pasowa
 Jak uruchomić:
   * menedżer logowania: wyloguj się i wybierz sesję „Kafel”,
   * albo z konsoli tekstowej (Ctrl+Alt+F3, zaloguj się):  kafel-session
-Wyjście z Kafla: Ustawienia → Wyloguj (wraca do ekranu logowania).
+Wyjście z Kafla: Start → przycisk zasilania → Wyloguj, Ctrl+Alt+Backspace albo „kafel --quit” z innego terminala.
 Gdyby sesja nie wstała, ekran logowania wróci sam; przyczynę zobaczysz w logu (poniżej) albo na TTY (Ctrl+Alt+F3).
 Test bez wylogowania (izolowany, nie rusza działającego pulpitu): scripts/test-session.sh
 Log sesji: ~/.local/state/kafel/session.log
