@@ -21,6 +21,7 @@ Window {
 
     // Kursor okna powłoki (Qt::CursorShape; -1 = strzałka) ustawiany przez uchwyty zmiany rozmiaru itp.
     property int shellCursor: -1
+    property var cursorOwner: null     // uchwyt, który ustawił shellCursor (zdejmuje go tylko on)
     onShellCursorChanged: applyCursor()
     function applyCursor() {
         ShellKeys.setCursor(clientCursorShown ? Qt.BlankCursor : shellCursor)
@@ -319,6 +320,13 @@ Window {
         hideTaskMenu(); hideTrayPanel(); hideWindowMenu()
         switcherFinish(false)
         popupGrab.dismissAll()
+        // okno przeciągane w tej chwili jedzie z kursorem na nowy pulpit (razem z dialogami)
+        var dragged = windows.find(w => w.interactiveMove)
+        if (dragged) {
+            var all = [rootOf(dragged)]
+            for (var i = 0; i < all.length; ++i) all = all.concat(childrenOf(all[i]))
+            all.forEach(w => w.workspace = n)
+        }
         currentWorkspace = n
         var w = activeWindow
         if (w && !w.minimized) activate(w)
@@ -380,9 +388,19 @@ Window {
     // Klient (GTK, Firefox...) wysyła xdg_toplevel.move / resize po kliknięciu własnego paska lub krawędzi.
     // Wskaźnik „trzyma” wtedy klient, więc śledzimy go globalnie (ShellKeys); logika jest ta sama co dla
     // paska tytułu Kafla (WindowChrome.moveBegin/resizeBegin).
+    // Prośbę przyjmujemy tylko przy wciśniętym przycisku (albo palcu na ekranie): spóźniona prośba po
+    // puszczeniu przycisku przykleiłaby okno do kursora aż do następnego kliknięcia.
     property var pointerOp: null
     function layerPoint(px, py) { return windowLayer.mapFromItem(null, px, py) }
+    function takePointerOp(chrome) {
+        if (pointerOp && pointerOp.chrome) pointerOp.chrome.cancelDrag()
+        endPointerOp()
+        if (!ShellKeys.pointerHeld() || locked || chrome.minimized) return false
+        if (chrome.drag) chrome.cancelDrag()
+        return true
+    }
     function beginPointerMove(chrome) {
+        if (!takePointerOp(chrome)) return
         activate(chrome)
         var p = ShellKeys.pointer
         chrome.moveBegin(layerPoint(p.x, p.y), true)
@@ -390,6 +408,7 @@ Window {
         ShellKeys.trackPointer = true
     }
     function beginPointerResize(chrome, edges) {
+        if (!takePointerOp(chrome)) return
         activate(chrome)
         var p = ShellKeys.pointer
         chrome.resizeBegin(edges, layerPoint(p.x, p.y))
@@ -428,11 +447,12 @@ Window {
                                      w: w.normalGeometry.width, h: w.normalGeometry.height }, minimized: w.minimized,
                                      workspace: w.workspace, active: w === activeWindow, visible: w.visible, z: w.z,
                                      parent: w.parentChrome ? w.parentChrome.title : "", modal: w.modal, resizable: w.isResizable,
-                                     decorated: w.decorated, alive: !!w.toplevel, mapped: w.mapped, min: w.toplevel ? [w.toplevel.minSize.width, w.toplevel.minSize.height] : [], max: w.toplevel ? [w.toplevel.maxSize.width, w.toplevel.maxSize.height] : [] }))
+                                     decorated: w.decorated, alive: !!w.toplevel, dragging: w.drag !== null, mapped: w.mapped, min: w.toplevel ? [w.toplevel.minSize.width, w.toplevel.minSize.height] : [], max: w.toplevel ? [w.toplevel.maxSize.width, w.toplevel.maxSize.height] : [] }))
         var pops = popupItems.filter(p => p && p.visible).map(p => rect(p))
         return JSON.stringify({ screen: { w: width, h: height }, area: { w: workArea.width, h: workArea.height },
                                 taskbarVisible: taskbar.visible, fullscreenActive: fullscreenActive, grab: popupGrab.active,
-                                taskItems: taskItems.length, workspace: currentWorkspace, windows: ws, popups: pops })
+                                taskItems: taskItems.length, workspace: currentWorkspace,
+                                snapPreview: snapPreviewZone, pointerOp: pointerOp !== null, cursor: shellCursor, windows: ws, popups: pops })
     }
     Timer { interval: 150; repeat: true; running: Launcher.wmStateWanted(); onTriggered: Launcher.writeWmState(shell.wmState()) }
 

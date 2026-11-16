@@ -26,10 +26,14 @@ public:
     Q_INVOKABLE void resetIdle() { m_idle.restart(); }
 
     // Gdy włączone: pozycja kursora i puszczenie przycisku docierają do QML także wtedy, gdy mysz „trzyma”
-    // klient Wayland (przesuwanie/zmiana rozmiaru okien z własną dekoracją – GTK, Firefox).
+    // klient Wayland (przesuwanie/zmiana rozmiaru okien z własną dekoracją – GTK, Firefox). Dotyk działa
+    // tak samo (pierwszy palec = kursor). Ruch bez wciśniętego przycisku też kończy śledzenie – puszczenie
+    // przycisku mogło nie dotrzeć (np. trafiło do innego okna Qt), a okno nie może zostać przyklejone.
     bool trackPointer() const { return m_track; }
     void setTrackPointer(bool on) { if (on != m_track) { m_track = on; emit trackPointerChanged(); } }
     QPointF pointer() const { return m_pointer; }
+    // Czy użytkownik właśnie coś „trzyma”: wciśnięty przycisk myszy albo palec na ekranie dotykowym
+    Q_INVOKABLE bool pointerHeld() const;
     // Skrót przełączania układu (alt_shift | ctrl_shift | win_space | caps | none) – zgodnie z opcją xkb grp:*_toggle;
     // samo przełączenie robi xkb (cage i kompozytor), my tylko zliczamy dla wskaźnika.
     QString layoutToggle() const { return m_layoutToggle; }
@@ -52,6 +56,7 @@ private:
     QElapsedTimer m_idle;
     bool m_track = false;
     QPointF m_pointer;
+    int m_touchId = -1;          // palec, za którym idzie pointer (pierwszy dotyk); -1 = brak dotyku
     bool m_superDown = false;
     bool m_superUsed = false;
     bool m_altSwitching = false;

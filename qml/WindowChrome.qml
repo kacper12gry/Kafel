@@ -30,8 +30,10 @@ Item {
     property int workspace: 0
     property bool placed: false
     property double placedAt: 0          // automatyczne wyśrodkowanie, póki okno rośnie zaraz po zmapowaniu (X11)
-    property var drag: null              // { kind: "move" | "resize", ... }
-    property bool interactiveMove: drag !== null && drag.kind === "move" && !drag.pending
+    // { kind: "move" | "resize", ... } – zawsze nowy obiekt (przypisanie tego samego obiektu nie odświeża powiązań)
+    property var drag: null
+    readonly property bool interactiveMove: drag !== null && drag.kind === "move" && !drag.pending
+    readonly property bool resizing: drag !== null && drag.kind === "resize"
 
     // oczekiwany rozmiar po naszej konfiguracji – do czasu jego zatwierdzenia nie traktujemy zmian rozmiaru
     // jako „rozmiaru normalnego” (np. okno wraca z maksymalizacji i jeszcze ma duży bufor)
@@ -93,8 +95,11 @@ Item {
 
     // zmapowane = ma zawartość; okno bez bufora (jeszcze albo już) nie jest widoczne ani na pasku zadań
     readonly property bool mapped: !!surfaceItem.surface && surfaceItem.surface.hasContent
-    visible: mapped && !minimized && workspace === shell.currentWorkspace
+    // przeciągane okno zostaje widoczne przy zmianie pulpitu (powłoka przenosi je na nowy pulpit)
+    visible: mapped && !minimized && (workspace === shell.currentWorkspace || interactiveMove)
     z: 1
+    // okno znika w trakcie przeciągania (minimalizacja, ekran Start, blokada, odmapowanie): koniec przeciągania
+    onVisibleChanged: if (!visible && drag) cancelDrag()
 
     // Koniec okna: program niszczy rolę xdg_toplevel/xdg_surface (np. ukrywa dialog albo chowa się do
     // zasobnika – powierzchnia zostaje) albo całą powierzchnię. Każde z tych zdarzeń usuwa okno z powłoki.
@@ -102,6 +107,7 @@ Item {
     function gone() {
         if (removed) return
         removed = true
+        cancelDrag()
         shell.removeWindow(chrome)
         chrome.destroy()
     }
@@ -174,7 +180,7 @@ Item {
     // Rozmiar ramki się zmienił (klient zatwierdził nowy bufor/geometrię)
     function frameSizeChanged() {
         if (surfaceItem.width <= 1 || surfaceItem.height <= 1) return
-        if (placed && !drag && reassertLeft > 0 && sizeMismatch() && Date.now() - awaitingSince < 1500
+        if (placed && !resizing && reassertLeft > 0 && sizeMismatch() && Date.now() - awaitingSince < 1500
                 && toplevel && toplevel.maximized === (mode === "maximized")) {
             var keep = awaiting
             reassertLeft = 0
@@ -190,8 +196,9 @@ Item {
             placedAt = Date.now()
             if (mode === "normal") placeNormal()
             console.info("kafel: okno zmapowane:", appId || title)
-        } else if (mode === "normal" && !drag && awaiting.width < 0 && toplevel && !toplevel.maximized && !toplevel.fullscreen) {
-            if (normalGeometry.width <= 0 || (placedAt > 0 && Date.now() - placedAt < 2000 && !parentChrome))
+        } else if (mode === "normal" && !resizing && awaiting.width < 0 && toplevel && !toplevel.maximized && !toplevel.fullscreen) {
+            // (w trakcie przesuwania tylko zapamiętujemy rozmiar – położenie ustali koniec przesuwania)
+            if (!drag && (normalGeometry.width <= 0 || (placedAt > 0 && Date.now() - placedAt < 2000 && !parentChrome)))
                 placeNormal()        // pierwszy rozmiar normalny albo okno X11 rośnie zaraz po zmapowaniu
             else
                 normalGeometry = Qt.rect(normalGeometry.x, normalGeometry.y, contentWidth, contentHeight)
@@ -200,8 +207,10 @@ Item {
         relayout()
     }
     // po przeliczeniu wszystkich powiązań (szerokość i wysokość zmieniają się osobno) – raz na zmianę
-    onWidthChanged: Qt.callLater(frameSizeChanged)
-    onHeightChanged: Qt.callLater(frameSizeChanged)
+    // Przy zmianie rozmiaru lewą/górną krawędzią położenie poprawiamy od razu – inaczej przez klatkę okno ma
+    // już nowy rozmiar w starym miejscu i przeciwna krawędź drga.
+    onWidthChanged: { if (resizing) relayout(); Qt.callLater(frameSizeChanged) }
+    onHeightChanged: { if (resizing) relayout(); Qt.callLater(frameSizeChanged) }
     // okna z własną dekoracją ustawiają geometrię przed pierwszym buforem – ramka się wtedy nie zmienia,
     // ale pojawienie się bufora (rozmiar powierzchni) też musi rozmieścić okno
     Connections {
@@ -226,7 +235,13 @@ Item {
     }
 
     // ---------- przejścia między trybami ----------
+    // Zmiana trybu z zewnątrz (klawisze, program, menu) przerywa przeciąganie – inaczej okno zmaksymalizowane
+    // dalej jechałoby za kursorem, a koniec przeciągania nadpisałby jego położenie.
     function setMode(m, zn) {
+        if (drag) cancelDrag()
+        applyMode(m, zn)
+    }
+    function applyMode(m, zn) {
         if (!toplevel) return
         if (m === "tiled" && zn === "max") m = "maximized"
         if (m === mode && (m !== "tiled" || zn === zone)) return
@@ -252,9 +267,11 @@ Item {
 
     // ---------- przesuwanie (pasek Kafla albo xdg_toplevel.move okien z własną dekoracją) ----------
     // p – pozycja wskaźnika w układzie warstwy okien. pending: czekamy na próg ruchu (kliknięcie ≠ przeciąganie).
+    // immediate (xdg_toplevel.move – program sam odmierzył próg): okno w trybie normalnym rusza od razu;
+    // zmaksymalizowane/przyciągnięte odkleja się dopiero po faktycznym ruchu (samo kliknięcie paska nic nie zmienia)
     function moveBegin(p, immediate) {
         drag = { kind: "move", pending: true, press: p, off: Qt.point(p.x - x, p.y - y) }
-        if (immediate) moveUpdate(p, true)
+        if (immediate && mode === "normal") moveUpdate(p, true)
     }
     function moveUpdate(p, force) {
         var d = drag
@@ -262,17 +279,15 @@ Item {
         if (d.pending) {
             if (!force && Math.abs(p.x - d.press.x) + Math.abs(p.y - d.press.y) < 6) return
             if (mode === "fullscreen") return
+            var off = d.off
             if (mode !== "normal") {
                 // zmaksymalizowane/przyciągnięte okno „odkleja się”: wraca do rozmiaru normalnego pod kursorem
                 var nw = (normalGeometry.width > 0 ? normalGeometry.width : contentWidth) + 2 * borderFor("normal")
-                d.off = WindowGeometry.unsnapOffset(d.press, Qt.rect(x, y, width, height), nw, grabHeight)
-                d.pending = false
-                drag = d
-                setMode("normal")
-            } else {
-                d.pending = false
-                drag = d
+                off = WindowGeometry.unsnapOffset(d.press, Qt.rect(x, y, width, height), nw, grabHeight)
             }
+            d = { kind: "move", pending: false, press: d.press, off: off }
+            drag = d
+            if (mode !== "normal") applyMode("normal")
             placedAt = 0
         }
         x = Math.round(p.x - d.off.x)
@@ -286,10 +301,36 @@ Item {
         shell.showSnapPreview("")
         if (d.pending) return
         var zn = isResizable ? WindowGeometry.zoneAt(p, area) : ""
-        if (zn) { setMode("tiled", zn); return }
+        if (zn) { applyMode("tiled", zn); return }
+        storeMovedPosition()
+        relayout()
+    }
+    function storeMovedPosition() {
         normalGeometry = Qt.rect(x, y, normalGeometry.width > 0 ? normalGeometry.width : contentWidth,
                                  normalGeometry.height > 0 ? normalGeometry.height : contentHeight)
         keepNormalOnScreen()
+    }
+
+    // Przerwanie przeciągania (okno znika, zmiana trybu, utrata wskaźnika): bez przyciągania do strefy –
+    // okno zostaje tam, gdzie jest; zmiana rozmiaru kończy się ostatnim wysłanym rozmiarem.
+    function cancelDrag() {
+        var d = drag
+        if (!d) return
+        drag = null
+        shell.showSnapPreview("")
+        if (shell.pointerOp && shell.pointerOp.chrome === chrome) shell.endPointerOp()
+        if (d.kind === "move") {
+            if (!d.pending && mode === "normal") storeMovedPosition()
+        } else {
+            resizeThrottle.stop()
+            resizeSettle.stop()
+            if (!d.ending && toplevel) {
+                sendPendingResize()
+                toplevel.sendUnmaximized(lastResize)
+            }
+            normalGeometry = Qt.rect(x, y, lastResize.width, lastResize.height)
+            keepNormalOnScreen()
+        }
         relayout()
     }
 
@@ -311,7 +352,10 @@ Item {
     function resizeUpdate(p) {
         var d = drag
         if (!d || d.kind !== "resize" || d.ending) return
-        var limit = Qt.size(area.width - 2 * border, area.height - titleHeight - border)
+        var maxH = area.height - titleHeight - border
+        if (d.edges & 4)       // górna krawędź nie wychodzi nad obszar roboczy (pasek tytułu musi zostać osiągalny)
+            maxH = Math.min(maxH, d.startFrame.y + d.startFrame.height - titleHeight - border)
+        var limit = Qt.size(area.width - 2 * border, maxH)
         pendingResize = WindowGeometry.resizeTarget(d.startContent, Qt.point(p.x - d.start.x, p.y - d.start.y), d.edges,
                                                     toplevel.minSize, toplevel.maxSize, minContent, limit)
         if (!resizeThrottle.running) { sendPendingResize(); resizeThrottle.start() }
@@ -332,8 +376,7 @@ Item {
         // koniec stanu „resizing”: ostatni rozmiar jako zwykła konfiguracja; kotwica działa do jego zatwierdzenia
         normalGeometry = Qt.rect(x, y, lastResize.width, lastResize.height)
         toplevel.sendUnmaximized(lastResize)
-        d.ending = true
-        drag = d
+        drag = Object.assign({}, d, { ending: true })
         if (Math.abs(contentWidth - lastResize.width) < 1 && Math.abs(contentHeight - lastResize.height) < 1) finishResize()
         else resizeSettle.restart()
     }
@@ -344,6 +387,7 @@ Item {
         drag = null
         normalGeometry = Qt.rect(x, y, contentWidth, contentHeight)
         keepNormalOnScreen()
+        relayout()
     }
     Timer { id: resizeSettle; interval: 600; onTriggered: chrome.finishResize() }
 
@@ -414,7 +458,7 @@ Item {
                 }
                 onPositionChanged: (mouse) => { if (mouse.buttons & Qt.LeftButton) chrome.moveUpdate(layerPos(mouse), false) }
                 onReleased: (mouse) => { if (mouse.button === Qt.LeftButton) chrome.moveEnd(layerPos(mouse)) }
-                onCanceled: chrome.moveEnd(Qt.point(chrome.x, chrome.y))
+                onCanceled: chrome.cancelDrag()
                 onDoubleClicked: (mouse) => { if (mouse.button === Qt.LeftButton && chrome.isResizable) chrome.toggleMaximize() }
                 onClicked: (mouse) => { if (mouse.button === Qt.MiddleButton) chrome.shell.minimize(chrome) }
             }
@@ -493,20 +537,33 @@ Item {
 
     // ---------- uchwyty zmiany rozmiaru (8 kierunków) ----------
     component ResizeHandle: MouseArea {
+        id: handle
         property int edges
         enabled: chrome.isResizable && !chrome.maximized && !chrome.fullscreen
         hoverEnabled: true
         readonly property int shape: (edges === 5 || edges === 10) ? Qt.SizeFDiagCursor
                                    : (edges === 6 || edges === 9) ? Qt.SizeBDiagCursor
                                    : (edges & 3) ? Qt.SizeHorCursor : Qt.SizeVerCursor
-        // MouseArea.cursorShape nie działa w oknie kompozytora – kursor ustawia powłoka
-        onContainsMouseChanged: chrome.shell.shellCursor = containsMouse && enabled ? shape : -1
-        onEnabledChanged: if (!enabled && containsMouse) chrome.shell.shellCursor = -1
+        // MouseArea.cursorShape nie działa w oknie kompozytora – kursor ustawia powłoka. Kształt trzymamy przez
+        // całe przeciąganie (mysz wyprzedza krawędź, zanim program się powiększy) i zdejmujemy tylko własny.
+        function updateCursor() {
+            if ((containsMouse || pressed) && enabled) {
+                chrome.shell.shellCursor = shape
+                chrome.shell.cursorOwner = handle
+            } else if (chrome.shell.cursorOwner === handle) {
+                chrome.shell.cursorOwner = null
+                chrome.shell.shellCursor = -1
+            }
+        }
+        onContainsMouseChanged: updateCursor()
+        onEnabledChanged: updateCursor()
         function layerPos(mouse) { return mapToItem(chrome.parent, mouse.x, mouse.y) }
         onPressed: (mouse) => { chrome.shell.activate(chrome); chrome.resizeBegin(edges, layerPos(mouse)) }
         onPositionChanged: (mouse) => { if (pressed) chrome.resizeUpdate(layerPos(mouse)) }
         onReleased: chrome.resizeEnd()
         onCanceled: chrome.resizeEnd()
+        onPressedChanged: updateCursor()
+        Component.onDestruction: if (chrome.shell && chrome.shell.cursorOwner === handle) { chrome.shell.cursorOwner = null; chrome.shell.shellCursor = -1 }
     }
     // Okna z naszą ramką: uchwyty na krawędzi (4 px na zewnątrz i w środku). Okna z własną dekoracją (CSD)
     // mają uchwyty tylko tuż poza powierzchnią – sama powierzchnia należy do klienta (GTK rysuje własne).

@@ -6,6 +6,7 @@
 #include <QKeySequence>
 #include <QWindow>
 #include <QMouseEvent>
+#include <QTouchEvent>
 
 bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
 {
@@ -21,12 +22,39 @@ bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
     default: break;
     }
 
-    if (event->type() == QEvent::MouseMove || event->type() == QEvent::MouseButtonRelease) {
+    if (event->type() == QEvent::MouseMove || event->type() == QEvent::MouseButtonRelease
+        || event->type() == QEvent::MouseButtonPress) {
         auto *me = static_cast<QMouseEvent *>(event);
+        // mysz syntetyzowana z dotyku: pozycję podaje już śledzenie dotyku
+        if (me->source() != Qt::MouseEventNotSynthesized && m_touchId >= 0)
+            return false;
         m_pointer = me->position();
-        if (m_track) {
-            if (event->type() == QEvent::MouseMove) emit pointerMoved(m_pointer.x(), m_pointer.y());
-            else emit pointerReleased(m_pointer.x(), m_pointer.y());
+        if (m_track && event->type() != QEvent::MouseButtonPress) {
+            if (event->type() == QEvent::MouseMove && me->buttons() != Qt::NoButton) emit pointerMoved(m_pointer.x(), m_pointer.y());
+            else if (event->type() == QEvent::MouseButtonRelease ? me->buttons() == Qt::NoButton : m_touchId < 0)
+                emit pointerReleased(m_pointer.x(), m_pointer.y());
+        }
+        return false;
+    }
+
+    if (event->type() == QEvent::TouchBegin || event->type() == QEvent::TouchUpdate
+        || event->type() == QEvent::TouchEnd || event->type() == QEvent::TouchCancel) {
+        auto *te = static_cast<QTouchEvent *>(event);
+        if (event->type() == QEvent::TouchCancel) {
+            if (m_touchId >= 0 && m_track) emit pointerReleased(m_pointer.x(), m_pointer.y());
+            m_touchId = -1;
+            return false;
+        }
+        for (const QEventPoint &p : te->points()) {
+            if (m_touchId < 0 && p.state() == QEventPoint::Pressed) m_touchId = p.id();
+            if (p.id() != m_touchId) continue;
+            m_pointer = p.position();
+            if (p.state() == QEventPoint::Released) {
+                m_touchId = -1;
+                if (m_track) emit pointerReleased(m_pointer.x(), m_pointer.y());
+            } else if (p.state() == QEventPoint::Updated && m_track) {
+                emit pointerMoved(m_pointer.x(), m_pointer.y());
+            }
         }
         return false;
     }
@@ -125,6 +153,11 @@ bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
         }
     }
     return false;
+}
+
+bool KeyFilter::pointerHeld() const
+{
+    return QGuiApplication::mouseButtons() != Qt::NoButton || m_touchId >= 0;
 }
 
 void KeyFilter::setCursor(int shape)

@@ -32,11 +32,14 @@ def xdo(*a):
 
 
 def state():
-    try:
-        with open(state_file) as f:
-            return json.load(f)
-    except Exception:
-        return None
+    # plik jest nadpisywany co 150 ms – przy trafieniu w zapis próbujemy jeszcze raz
+    for _ in range(10):
+        try:
+            with open(state_file) as f:
+                return json.load(f)
+        except Exception:
+            time.sleep(0.02)
+    return None
 
 
 def win(title, st=None):
@@ -98,6 +101,30 @@ def drag(x1, y1, x2, y2, steps=12):
     time.sleep(0.15)
     xdo("mouseup", 1)
     time.sleep(0.4)
+
+
+def press_at(x, y):
+    xdo("mousemove", x, y)
+    time.sleep(0.1)
+    xdo("mousedown", 1)
+    time.sleep(0.15)
+
+
+def glide(x1, y1, x2, y2, steps=10):
+    for i in range(1, steps + 1):
+        xdo("mousemove", round(x1 + (x2 - x1) * i / steps), round(y1 + (y2 - y1) * i / steps))
+        time.sleep(0.04)
+    time.sleep(0.2)
+
+
+def release():
+    xdo("mouseup", 1)
+    time.sleep(0.4)
+
+
+def calm(st):
+    """Żadne okno nie jest w trakcie przesuwania/zmiany rozmiaru, nie ma podglądu przyciągania."""
+    return not st["snapPreview"] and not st["pointerOp"] and not any(w["dragging"] for w in st["windows"])
 
 
 def near(a, b, tol=2):
@@ -327,6 +354,130 @@ def main():
         else:
             print("      (pominięto: okna Kafla nie da się zmniejszyć na tym serwerze X)")
     shot("13-koniec")
+
+    drag_scenarios()
+
+
+def drag_scenarios():
+    """Przerwane i nietypowe przeciąganie okien – stan nie może „utknąć” ani zmienić się sam."""
+    xdo("key", "Escape"); time.sleep(0.3)
+    st = state()
+    area = st["area"]
+    for t in [w["title"] for w in st["windows"]]:
+        if win(t)["minimized"]:
+            xdo("key", "alt+Tab"); time.sleep(0.6)
+    a = win("A")
+    if not a or a["minimized"]:
+        print("      (pominięto przeciąganie: brak okna A)")
+        return
+    if a["mode"] != "normal":
+        xdo("key", "super+Down"); wait(lambda s: win("A", s)["mode"] == "normal")
+
+    # --- 14. minimalizacja w trakcie przeciągania przy górnej krawędzi (dawniej: okno się maksymalizowało) ---
+    tx, ty = title_point("A")
+    f = win("A")["frame"]
+    press_at(tx, ty)
+    glide(tx, ty, tx + 40, ty - f["y"])            # ramka dosuwa się do y = 0, kursor poza strefą przyciągania
+    xdo("key", "super+Down")
+    wait(lambda s: win("A", s)["minimized"])
+    release()
+    st = wait(lambda s: calm(s) and s)
+    check("minimalizacja w trakcie przeciągania kończy je bez śladu", st is not None, state() and (state()["snapPreview"], state()["pointerOp"]))
+    xdo("key", "alt+Tab"); time.sleep(0.6)
+    a = wait(lambda s: (w := win("A", s)) and not w["minimized"] and w)
+    check("…i nie zmienia trybu okna (bez samoczynnej maksymalizacji)", a is not None and a["mode"] == "normal", win("A"))
+
+    # --- 15. Super+↑ w trakcie przeciągania: okno od razu zmaksymalizowane, przeciąganie przerwane ---
+    tx, ty = title_point("A")
+    press_at(tx, ty)
+    glide(tx, ty, tx + 60, ty + 50)
+    xdo("key", "super+Up")
+    mx = wait(lambda s: (w := win("A", s)) and w["mode"] == "maximized" and same_rect(w["frame"], {"x": 0, "y": 0, "w": area["w"], "h": area["h"]}) and w, 3)
+    check("Super+↑ w trakcie przeciągania: okno od razu na całym obszarze", mx is not None, win("A"))
+    glide(tx + 60, ty + 50, tx + 160, ty + 90)
+    release()
+    st = state()
+    check("…dalsze ruchy myszy go nie przesuwają", same_rect(win("A", st)["frame"], {"x": 0, "y": 0, "w": area["w"], "h": area["h"]}) and calm(st), win("A", st))
+    xdo("key", "super+Down"); wait(lambda s: win("A", s)["mode"] == "normal")
+
+    # --- 16. zamknięcie okna w trakcie przeciągania (podgląd przyciągania nie może zostać) ---
+    client("title=D", "w=400", "h=260")
+    d = wait(lambda s: (w := win("D", s)) and w["cw"] == 400 and w["active"] and w)
+    if d:
+        tx, ty = title_point("D")
+        press_at(tx, ty)
+        glide(tx, ty, 1, ty + 20)
+        sp = wait(lambda s: s["snapPreview"] == "left" and s, 2)
+        xdo("key", "q")
+        gone = wait(lambda s: win("D", s) is None)
+        st = wait(lambda s: calm(s) and s, 2)
+        check("zamknięcie przeciąganego okna chowa podgląd przyciągania", sp is not None and gone is not None and st is not None, state()["snapPreview"])
+        release()
+
+    # --- 17. pulpit wirtualny w trakcie przeciągania: okno jedzie z kursorem ---
+    a = win("A")
+    tx, ty = title_point("A")
+    press_at(tx, ty)
+    glide(tx, ty, tx + 50, ty + 30)
+    xdo("key", "super+ctrl+Right")
+    time.sleep(0.6)
+    glide(tx + 50, ty + 30, tx + 80, ty + 40, 4)
+    release()
+    st = wait(lambda s: s["workspace"] == 1 and s)
+    a1 = st and win("A", st)
+    check("przełączenie pulpitu w trakcie przeciągania przenosi okno", a1 is not None and a1["workspace"] == 1 and a1["visible"] and a1["mode"] == "normal" and calm(st), a1)
+    if a1:
+        check("…i okno dalej jest pod kursorem", near(a1["frame"]["x"], a["frame"]["x"] + 80, 3) and near(a1["frame"]["y"], a["frame"]["y"] + 40, 3), (a["frame"], a1["frame"]))
+    xdo("key", "super+ctrl+shift+Left"); time.sleep(0.6)
+    wait(lambda s: s["workspace"] == 0 and win("A", s)["workspace"] == 0)
+
+    # --- 18. zmiana rozmiaru: kursor strzałek nie znika, gdy mysz wyprzedzi krawędź ---
+    f = win("A")["frame"]
+    ex, ey = f["x"] - 1, f["y"] + f["h"] // 2           # lewa krawędź (prawa może być poza ekranem)
+    xdo("mousemove", ex + 3, ey); time.sleep(0.1); xdo("mousemove", ex, ey)
+    hov = wait(lambda s: s["cursor"] != -1 and s, 2)
+    check("kursor zmiany rozmiaru nad krawędzią okna", hov is not None, (state()["cursor"], f))
+    press_at(ex, ey)
+    xdo("mousemove", ex - 60, ey)      # jednym skokiem – kursor poza uchwytem, zanim program się powiększy
+    time.sleep(0.2)
+    cur = state()["cursor"]
+    glide(ex - 60, ey, ex - 80, ey, 3)
+    release()
+    check("zmiana rozmiaru: kursor zmiany rozmiaru przez cały czas przeciągania", cur != -1, cur)
+    xdo("mousemove", 20, 20); time.sleep(0.3)
+    check("…a po wszystkim zwykły kursor", state()["cursor"] == -1, state()["cursor"])
+
+    # --- 19. okno z własną dekoracją: spóźniona prośba o przesuwanie (przycisk już puszczony) ---
+    client("title=E", "w=420", "h=280", "frameless", "latemove")
+    e = wait(lambda s: (w := win("E", s)) and w["cw"] == 420 and w["frame"]["x"] > 0 and w)
+    if e:
+        f = e["frame"]
+        xdo("mousemove", f["x"] + 150, f["y"] + 10); time.sleep(0.1)
+        xdo("click", 1); time.sleep(0.4)
+        glide(f["x"] + 150, f["y"] + 10, f["x"] + 300, f["y"] + 120)
+        st = state()
+        check("spóźniona prośba o przesuwanie nie przykleja okna do kursora", same_rect(win("E", st)["frame"], f) and calm(st), (f, win("E", st)["frame"], st["pointerOp"]))
+        xdo("mousedown", 1); xdo("mouseup", 1); time.sleep(0.3)
+        focus("E"); xdo("key", "q")
+        wait(lambda s: win("E", s) is None)
+
+    # --- 20. okno z własną dekoracją zmaksymalizowane: kliknięcie paska bez ruchu go nie odkleja ---
+    client("title=F", "w=420", "h=280", "frameless")
+    fw = wait(lambda s: (w := win("F", s)) and w["cw"] == 420 and w["frame"]["x"] > 0 and w)
+    if fw:
+        xdo("key", "super+Up")
+        wait(lambda s: win("F", s)["mode"] == "maximized")
+        xdo("mousemove", 300, 10); time.sleep(0.1)
+        xdo("click", 1); time.sleep(0.6)
+        st = state()
+        check("kliknięcie paska zmaksymalizowanego okna (własna dekoracja) nic nie zmienia", win("F", st)["mode"] == "maximized" and calm(st), win("F", st))
+        tx, ty = 300, 10
+        drag(tx, ty, tx + 100, ty + 150)
+        u = wait(lambda s: (w := win("F", s)) and w["mode"] == "normal" and w["cw"] == 420 and w)
+        check("…a przeciągnięcie odkleja je pod kursorem", u is not None and u["frame"]["x"] <= tx + 100 <= u["frame"]["x"] + u["frame"]["w"], win("F"))
+        focus("F"); xdo("key", "q")
+        wait(lambda s: win("F", s) is None)
+    shot("20-przeciaganie")
 
 
 try:

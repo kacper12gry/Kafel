@@ -1,5 +1,6 @@
 // Program testowy zarządzania oknami (scripts/test-windows.sh). Argumenty po „--”:
 //   title=NAZWA  w=600 h=400  frameless (własna dekoracja: startSystemMove/Resize)  fixed (stały rozmiar)
+//   latemove (frameless: prośba o przesuwanie dopiero po puszczeniu przycisku – spóźniony klient)
 // Skróty okna głównego tylko bez otwartego dialogu (w Qt działają też w jego dialogach).
 // Klawisze: M maksymalizacja, F pełny ekran (prośby programu), D dialog, S dialog modalny,
 //           P menu (xdg_popup) w prawym dolnym rogu okna, Q zamknięcie
@@ -30,7 +31,9 @@ Window {
     Rectangle {
         visible: !!main.args.frameless
         width: parent.width; height: 32; color: "#1b3f86"
-        MouseArea { anchors.fill: parent; onPressed: main.startSystemMove() }
+        MouseArea { anchors.fill: parent
+            onPressed: if (!main.args.latemove) main.startSystemMove()
+            onReleased: if (main.args.latemove) main.startSystemMove() }
     }
     Rectangle {
         visible: !!main.args.frameless
