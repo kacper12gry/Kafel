@@ -29,7 +29,7 @@ Page {
         SSwitch { anchors.verticalCenter: parent.verticalCenter; visible: Backend.btAvailable; checked: Backend.btPowered
                   onToggled: (v) => Backend.setBtPowered(v) }
         Text { anchors.verticalCenter: parent.verticalCenter
-               text: !Backend.btAvailable ? "brak adaptera Bluetooth" : Backend.btPowered ? "włączony" : "wyłączony"
+               text: !Backend.btKnown ? "Sprawdzanie…" : !Backend.btAvailable ? "brak adaptera Bluetooth" : Backend.btPowered ? "włączony" : "wyłączony"
                color: Theme.subtext; font.family: Theme.font; font.pixelSize: 14 }
         SButton { visible: Backend.btAvailable && Backend.btPowered; text: page.scanning ? "Szukanie… (8 s)" : "Szukaj urządzeń"
                   enabled: !page.scanning; onClicked: Backend.btScan() }

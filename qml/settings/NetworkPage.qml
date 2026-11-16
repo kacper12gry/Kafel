@@ -31,7 +31,7 @@ Page {
         SSwitch { anchors.verticalCenter: parent.verticalCenter; checked: Backend.wifiEnabled; visible: Backend.wifiAvailable
                   onToggled: (v) => Backend.setWifiEnabled(v) }
         Text { anchors.verticalCenter: parent.verticalCenter
-               text: !Backend.wifiAvailable ? "brak karty Wi-Fi" : Backend.activeSsid ? "połączono z " + Backend.activeSsid : Backend.wifiEnabled ? "niepołączono" : "wyłączone"
+               text: !Backend.wifiKnown ? "Sprawdzanie…" : !Backend.wifiAvailable ? "brak karty Wi-Fi" : Backend.activeSsid ? "połączono z " + Backend.activeSsid : Backend.wifiEnabled ? "niepołączono" : "wyłączone"
                color: Theme.subtext; font.family: Theme.font; font.pixelSize: 14 }
         SButton { visible: Backend.activeSsid !== ""; text: "Rozłącz"; onClicked: Backend.disconnectWifi() }
     }
@@ -39,7 +39,7 @@ Page {
            color: Theme.accent; font.family: Theme.font; font.pixelSize: 14 }
 
     Column {
-        visible: Backend.wifiEnabled
+        visible: Backend.wifiAvailable && Backend.wifiEnabled
         width: parent.width; spacing: 1
         Repeater {
             model: page.networks
@@ -87,7 +87,7 @@ Page {
             }
         }
     }
-    Text { visible: Backend.wifiEnabled && page.networks.length === 0; text: "Szukanie sieci…"
+    Text { visible: Backend.wifiKnown && Backend.wifiAvailable && Backend.wifiEnabled && page.networks.length === 0; text: "Szukanie sieci…"
            color: Theme.subtext; font.family: Theme.font; font.pixelSize: 14 }
 
     SButton { visible: Backend.hasNetworkEditor(); text: "Zaawansowane (edytor połączeń)"; onClicked: Backend.openNetworkEditor() }

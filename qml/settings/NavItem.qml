@@ -8,7 +8,7 @@ Rectangle {
     property bool current: false
     signal clicked()
     width: parent ? parent.width : 200
-    height: 46
+    height: 40
     color: current ? Theme.hover : area.containsMouse ? Qt.rgba(Theme.hover.r, Theme.hover.g, Theme.hover.b, 0.6) : "transparent"
     Rectangle { visible: nav.current; width: 4; height: parent.height - 16; y: 8; color: Theme.accent }
     Text {

@@ -25,10 +25,56 @@
 #include <QProcess>
 #include <QRegularExpression>
 #include <QStandardPaths>
+#include <QElapsedTimer>
+#include <QPointer>
+#include <thread>
 
-SettingsBackend::SettingsBackend(const QString &initialPage, QObject *parent) : QObject(parent), m_page(initialPage) {}
+namespace { std::atomic<int> backgroundRunning { 0 }; }
 
-QString SettingsBackend::run(const QString &program, const QStringList &args, int timeoutMs) const
+SettingsBackend::SettingsBackend(const QString &initialPage, QObject *parent) : QObject(parent), m_page(initialPage)
+{
+    m_workerCtx = new QObject;
+    m_workerCtx->moveToThread(&m_worker);
+    connect(&m_worker, &QThread::finished, m_workerCtx, &QObject::deleteLater);
+    m_worker.setObjectName(QStringLiteral("kafel-settings-worker"));
+    m_worker.start();
+}
+
+SettingsBackend::~SettingsBackend()
+{
+    m_worker.quit();
+    m_worker.wait(5000);
+}
+
+void SettingsBackend::waitForBackground(int ms)
+{
+    QElapsedTimer t; t.start();
+    while (backgroundRunning.load() > 0 && t.elapsed() < ms) QThread::msleep(20);
+}
+
+void SettingsBackend::background(std::function<QVariant()> work, std::function<void(const QVariant &)> done)
+{
+    QPointer<SettingsBackend> self(this);
+    ++backgroundRunning;
+    std::thread([self, work, done] {
+        const QVariant r = work();
+        QMetaObject::invokeMethod(qApp, [self, done, r] { if (self && done) done(r); }, Qt::QueuedConnection);
+        --backgroundRunning;
+    }).detach();
+}
+
+void SettingsBackend::queueAction(std::function<void()> work, std::function<void()> done)
+{
+    QPointer<SettingsBackend> self(this);
+    ++backgroundRunning;
+    QMetaObject::invokeMethod(m_workerCtx, [self, work, done] {
+        work();
+        if (done) QMetaObject::invokeMethod(qApp, [self, done] { if (self) done(); }, Qt::QueuedConnection);
+        --backgroundRunning;
+    }, Qt::QueuedConnection);
+}
+
+QString SettingsBackend::exec(const QString &program, const QStringList &args, int timeoutMs)
 {
     if (QStandardPaths::findExecutable(program).isEmpty())
         return {};
@@ -37,6 +83,11 @@ QString SettingsBackend::run(const QString &program, const QStringList &args, in
     p.start(program, args);
     if (!p.waitForFinished(timeoutMs)) { p.kill(); p.waitForFinished(500); return {}; }
     return QString::fromUtf8(p.readAllStandardOutput());
+}
+
+QString SettingsBackend::run(const QString &program, const QStringList &args, int timeoutMs) const
+{
+    return exec(program, args, timeoutMs);
 }
 
 void SettingsBackend::async(const QString &what, const QString &program, const QStringList &args)
@@ -173,12 +224,26 @@ void SettingsBackend::setLocale(const QString &code)
 }
 
 // ---------- dźwięk ----------
-QVariantList SettingsBackend::audioDevices(const QString &kind) const
+QVariantList SettingsBackend::audioDevices(const QString &kind) const { return listAudio(kind); }
+
+void SettingsBackend::refreshAudio()
+{
+    if (m_audioBusy) return;          // poprzednie odświeżanie jeszcze trwa (np. serwer dźwięku nie odpowiada)
+    m_audioBusy = true;
+    background([] { return QVariant(QVariantList{ listAudio(QStringLiteral("sink")), listAudio(QStringLiteral("source")) }); },
+               [this](const QVariant &r) {
+                   m_audioBusy = false;
+                   const QVariantList l = r.toList();
+                   emit audioListed(l.value(0).toList(), l.value(1).toList());
+               });
+}
+
+QVariantList SettingsBackend::listAudio(const QString &kind)
 {
     QVariantList out;
     const QString k = kind == QLatin1String("source") ? QStringLiteral("sources") : QStringLiteral("sinks");
-    const QString def = run(QStringLiteral("pactl"), { QStringLiteral("get-default-") + kind }).trimmed();
-    const auto doc = QJsonDocument::fromJson(run(QStringLiteral("pactl"), { QStringLiteral("-f"), QStringLiteral("json"), QStringLiteral("list"), k }).toUtf8());
+    const QString def = exec(QStringLiteral("pactl"), { QStringLiteral("get-default-") + kind }).trimmed();
+    const auto doc = QJsonDocument::fromJson(exec(QStringLiteral("pactl"), { QStringLiteral("-f"), QStringLiteral("json"), QStringLiteral("list"), k }).toUtf8());
     for (const QJsonValue &v : doc.array()) {
         const QJsonObject o = v.toObject();
         const QString name = o.value(QStringLiteral("name")).toString();
@@ -198,15 +263,33 @@ QVariantList SettingsBackend::audioDevices(const QString &kind) const
 
 void SettingsBackend::setDefaultAudio(const QString &kind, const QString &name)
 {
-    run(QStringLiteral("pactl"), { QStringLiteral("set-default-") + kind, name });
+    queueAction([kind, name] { exec(QStringLiteral("pactl"), { QStringLiteral("set-default-") + kind, name }); },
+                [this] { refreshAudio(); });
 }
+// Przeciąganie suwaka: wiele wartości na sekundę – w kolejce jest najwyżej jedno ustawienie na urządzenie,
+// które w chwili wykonania bierze najświeższą wartość
 void SettingsBackend::setAudioVolume(const QString &kind, const QString &name, double v)
 {
-    run(QStringLiteral("pactl"), { QStringLiteral("set-%1-volume").arg(kind), name, QString::number(qRound(qBound(0.0, v, 1.5) * 100)) + QLatin1Char('%') }, 1500);
+    const QString key = kind + QLatin1Char('|') + name;
+    {
+        QMutexLocker lock(&m_volMutex);
+        const bool queued = m_volWanted.contains(key);
+        m_volWanted.insert(key, v);
+        if (queued) return;
+    }
+    queueAction([this, kind, name, key] {
+        double val;
+        {
+            QMutexLocker lock(&m_volMutex);
+            val = m_volWanted.take(key);
+        }
+        exec(QStringLiteral("pactl"), { QStringLiteral("set-%1-volume").arg(kind), name, QString::number(qRound(qBound(0.0, val, 1.5) * 100)) + QLatin1Char('%') }, 1500);
+    });
 }
 void SettingsBackend::setAudioMute(const QString &kind, const QString &name, bool mute)
 {
-    run(QStringLiteral("pactl"), { QStringLiteral("set-%1-mute").arg(kind), name, mute ? QStringLiteral("1") : QStringLiteral("0") }, 1500);
+    queueAction([kind, name, mute] { exec(QStringLiteral("pactl"), { QStringLiteral("set-%1-mute").arg(kind), name, mute ? QStringLiteral("1") : QStringLiteral("0") }, 1500); },
+                [this] { refreshAudio(); });
 }
 
 // ---------- sieć ----------
@@ -225,10 +308,38 @@ static QStringList splitEscaped(const QString &line)
 void SettingsBackend::refreshNetwork()
 {
     if (QStandardPaths::findExecutable(QStringLiteral("nmcli")).isEmpty()) {
-        m_wifiAvailable = false; emit wifiChanged(); emit wifiScanned({}); return;
+        m_wifiAvailable = false; m_wifiKnown = true; emit wifiChanged(); emit wifiScanned({}); return;
     }
+    if (m_netBusy) return;
+    m_netBusy = true;
+    // najpierw szybki stan karty (Sprawdzanie… znika od razu), potem lista sieci (nmcli skanuje – kilka sekund)
+    background([] {
+        const bool radio = exec(QStringLiteral("nmcli"), { QStringLiteral("radio"), QStringLiteral("wifi") }).trimmed() == QLatin1String("enabled");
+        const bool avail = exec(QStringLiteral("nmcli"), { QStringLiteral("-t"), QStringLiteral("-f"), QStringLiteral("TYPE"), QStringLiteral("device") })
+                               .split(QLatin1Char('\n')).contains(QStringLiteral("wifi"));
+        // aktywne połączenie Wi-Fi od razu (lista sieci przyjdzie dopiero po skanowaniu)
+        QString active;
+        for (const QString &l : exec(QStringLiteral("nmcli"), { QStringLiteral("-t"), QStringLiteral("-f"), QStringLiteral("NAME,TYPE"),
+                                                               QStringLiteral("connection"), QStringLiteral("show"), QStringLiteral("--active") }).split(QLatin1Char('\n')))
+            if (l.endsWith(QLatin1String(":802-11-wireless"))) { active = splitEscaped(l.section(QLatin1Char(':'), 0, -2)).value(0); break; }
+        return QVariant(QVariantList{ radio, avail, active });
+    }, [this](const QVariant &r) {
+        m_wifiEnabled = r.toList().value(0).toBool();
+        m_wifiAvailable = r.toList().value(1).toBool();
+        m_activeSsid = m_wifiEnabled ? r.toList().value(2).toString() : QString();
+        m_wifiKnown = true;
+        emit wifiChanged();
+        if (!m_wifiAvailable || !m_wifiEnabled) { m_netBusy = false; emit wifiScanned({}); return; }
+        scanWifi();
+    });
+}
+
+void SettingsBackend::scanWifi()
+{
     auto *p = new QProcess(this);
+    connect(p, &QProcess::errorOccurred, this, [this, p](QProcess::ProcessError e) { if (e == QProcess::FailedToStart) { m_netBusy = false; p->deleteLater(); } });
     connect(p, &QProcess::finished, this, [this, p] {
+        m_netBusy = false;
         QVariantList nets; QString active; QSet<QString> seen;
         for (const QString &line : QString::fromUtf8(p->readAllStandardOutput()).split('\n', Qt::SkipEmptyParts)) {
             const QStringList f = splitEscaped(line);   // IN-USE, SSID, SIGNAL, SECURITY
@@ -238,10 +349,7 @@ void SettingsBackend::refreshNetwork()
             if (act) active = f[1];
             nets << QVariantMap{ { "ssid", f[1] }, { "signal", f[2].toInt() }, { "security", f[3] }, { "active", act } };
         }
-        const bool radio = run(QStringLiteral("nmcli"), { QStringLiteral("radio"), QStringLiteral("wifi") }).trimmed() == QLatin1String("enabled");
-        const bool avail = run(QStringLiteral("nmcli"), { QStringLiteral("-t"), QStringLiteral("-f"), QStringLiteral("TYPE"), QStringLiteral("device") })
-                               .contains(QLatin1String("wifi"));
-        m_wifiAvailable = avail; m_wifiEnabled = radio; m_activeSsid = active;
+        m_activeSsid = active;
         emit wifiChanged();
         emit wifiScanned(nets);
         p->deleteLater();
@@ -252,8 +360,11 @@ void SettingsBackend::refreshNetwork()
 
 void SettingsBackend::setWifiEnabled(bool on)
 {
-    run(QStringLiteral("nmcli"), { QStringLiteral("radio"), QStringLiteral("wifi"), on ? QStringLiteral("on") : QStringLiteral("off") });
-    refreshNetwork();
+    m_wifiEnabled = on;                // przełącznik reaguje od razu; odświeżenie potwierdzi stan
+    if (!on) m_activeSsid.clear();
+    emit wifiChanged();
+    queueAction([on] { exec(QStringLiteral("nmcli"), { QStringLiteral("radio"), QStringLiteral("wifi"), on ? QStringLiteral("on") : QStringLiteral("off") }, 8000); },
+                [this] { refreshNetwork(); });
 }
 
 void SettingsBackend::connectWifi(const QString &ssid, const QString &password)
@@ -265,10 +376,11 @@ void SettingsBackend::connectWifi(const QString &ssid, const QString &password)
 
 void SettingsBackend::disconnectWifi()
 {
-    const QString devs = run(QStringLiteral("nmcli"), { QStringLiteral("-t"), QStringLiteral("-f"), QStringLiteral("DEVICE,TYPE"), QStringLiteral("device") });
-    for (const QString &l : devs.split('\n'))
-        if (l.endsWith(QLatin1String(":wifi"))) { run(QStringLiteral("nmcli"), { QStringLiteral("device"), QStringLiteral("disconnect"), l.section(':', 0, 0) }, 8000); break; }
-    refreshNetwork();
+    queueAction([] {
+        const QString devs = exec(QStringLiteral("nmcli"), { QStringLiteral("-t"), QStringLiteral("-f"), QStringLiteral("DEVICE,TYPE"), QStringLiteral("device") });
+        for (const QString &l : devs.split('\n'))
+            if (l.endsWith(QLatin1String(":wifi"))) { exec(QStringLiteral("nmcli"), { QStringLiteral("device"), QStringLiteral("disconnect"), l.section(':', 0, 0) }, 8000); break; }
+    }, [this] { refreshNetwork(); });
 }
 
 bool SettingsBackend::hasNetworkEditor() const { return !QStandardPaths::findExecutable(QStringLiteral("nm-connection-editor")).isEmpty(); }
@@ -354,41 +466,55 @@ QVariantList SettingsBackend::defaultApps() const
 
 void SettingsBackend::setDefaultApp(const QString &categoryId, const QString &desktopId)
 {
+    QStringList mimes;
     for (const MimeCategory &c : mimeCategories())
-        if (categoryId == QLatin1String(c.id))
-            for (const QString &mime : c.mimes)
-                run(QStringLiteral("xdg-mime"), { QStringLiteral("default"), desktopId, mime }, 8000);
+        if (categoryId == QLatin1String(c.id)) mimes = c.mimes;
+    queueAction([mimes, desktopId] {
+        for (const QString &mime : mimes) exec(QStringLiteral("xdg-mime"), { QStringLiteral("default"), desktopId, mime }, 8000);
+    }, [this] { emit defaultAppsChanged(); });
 }
 
 // ---------- Bluetooth ----------
 void SettingsBackend::refreshBluetooth()
 {
     if (QStandardPaths::findExecutable(QStringLiteral("bluetoothctl")).isEmpty()) {
-        m_btAvailable = false; m_btPowered = false; emit btChanged(); emit btDevices({}); return;
+        m_btAvailable = false; m_btPowered = false; m_btKnown = true; emit btChanged(); emit btDevices({}); return;
     }
-    const QString show = run(QStringLiteral("bluetoothctl"), { QStringLiteral("show") });
-    m_btAvailable = show.contains(QLatin1String("Controller"));
-    m_btPowered = show.contains(QLatin1String("Powered: yes"));
-    emit btChanged();
-    QVariantList devs;
-    if (m_btAvailable) {
-        static const QRegularExpression re(QStringLiteral("^Device\\s+(\\S+)\\s+(.*)$"));
-        for (const QString &l : run(QStringLiteral("bluetoothctl"), { QStringLiteral("devices") }).split('\n', Qt::SkipEmptyParts)) {
-            const auto m = re.match(l.trimmed());
-            if (!m.hasMatch()) continue;
-            const QString info = run(QStringLiteral("bluetoothctl"), { QStringLiteral("info"), m.captured(1) }, 2500);
-            auto flag = [&](const char *k) { return info.contains(QLatin1String(k) + QLatin1String(": yes")); };
-            devs << QVariantMap{ { "mac", m.captured(1) }, { "name", m.captured(2) }, { "paired", flag("Paired") },
-                                 { "connected", flag("Connected") }, { "trusted", flag("Trusted") } };
+    if (m_btBusy) return;
+    m_btBusy = true;
+    background([] {
+        const QString show = exec(QStringLiteral("bluetoothctl"), { QStringLiteral("show") });
+        const bool avail = show.contains(QLatin1String("Controller"));
+        QVariantList devs;
+        if (avail) {
+            static const QRegularExpression re(QStringLiteral("^Device\\s+(\\S+)\\s+(.*)$"));
+            for (const QString &l : exec(QStringLiteral("bluetoothctl"), { QStringLiteral("devices") }).split('\n', Qt::SkipEmptyParts)) {
+                const auto m = re.match(l.trimmed());
+                if (!m.hasMatch()) continue;
+                const QString info = exec(QStringLiteral("bluetoothctl"), { QStringLiteral("info"), m.captured(1) }, 2500);
+                auto flag = [&](const char *k) { return info.contains(QLatin1String(k) + QLatin1String(": yes")); };
+                devs << QVariantMap{ { "mac", m.captured(1) }, { "name", m.captured(2) }, { "paired", flag("Paired") },
+                                     { "connected", flag("Connected") }, { "trusted", flag("Trusted") } };
+            }
         }
-    }
-    emit btDevices(devs);
+        return QVariant(QVariantList{ avail, show.contains(QLatin1String("Powered: yes")), devs });
+    }, [this](const QVariant &r) {
+        m_btBusy = false;
+        const QVariantList l = r.toList();
+        m_btAvailable = l.value(0).toBool();
+        m_btPowered = l.value(1).toBool();
+        m_btKnown = true;
+        emit btChanged();
+        emit btDevices(l.value(2).toList());
+    });
 }
 
 void SettingsBackend::setBtPowered(bool on)
 {
-    run(QStringLiteral("bluetoothctl"), { QStringLiteral("power"), on ? QStringLiteral("on") : QStringLiteral("off") }, 6000);
-    refreshBluetooth();
+    m_btPowered = on;                  // przełącznik reaguje od razu
+    emit btChanged();
+    queueAction([on] { exec(QStringLiteral("bluetoothctl"), { QStringLiteral("power"), on ? QStringLiteral("on") : QStringLiteral("off") }, 6000); },
+                [this] { refreshBluetooth(); });
 }
 
 void SettingsBackend::btScan()
@@ -410,13 +536,17 @@ void SettingsBackend::btAction(const QString &action, const QString &mac)
     auto *p = new QProcess(this);
     connect(p, &QProcess::finished, this, [this, p, action, mac](int code, QProcess::ExitStatus) {
         QString msg = QString::fromUtf8(p->readAllStandardOutput()).trimmed();
-        if (code == 0 && action == QLatin1String("pair")) {
-            run(QStringLiteral("bluetoothctl"), { QStringLiteral("trust"), mac });
-            run(QStringLiteral("bluetoothctl"), { QStringLiteral("connect"), mac }, 15000);
-        }
-        emit operationFinished(QStringLiteral("bluetooth"), code == 0 && !msg.contains(QLatin1String("Failed")), msg.section('\n', -1));
         p->deleteLater();
-        refreshBluetooth();
+        const bool ok = code == 0 && !msg.contains(QLatin1String("Failed"));
+        auto finish = [this, ok, msg] { emit operationFinished(QStringLiteral("bluetooth"), ok, msg.section('\n', -1)); refreshBluetooth(); };
+        if (ok && action == QLatin1String("pair")) {
+            queueAction([mac] {
+                exec(QStringLiteral("bluetoothctl"), { QStringLiteral("trust"), mac });
+                exec(QStringLiteral("bluetoothctl"), { QStringLiteral("connect"), mac }, 15000);
+            }, finish);
+        } else {
+            finish();
+        }
     });
     connect(p, &QProcess::errorOccurred, this, [this, p](QProcess::ProcessError e) {
         if (e == QProcess::FailedToStart) { emit operationFinished(QStringLiteral("bluetooth"), false, QStringLiteral("Nie można uruchomić bluetoothctl")); p->deleteLater(); } });
@@ -479,7 +609,10 @@ void SettingsBackend::outputRevert() { if (outputIface()->isValid()) outputIface
 // ---------- udostępnianie ekranu ----------
 bool SettingsBackend::screencastPortalInstalled() const
 {
-    for (const QString &d : QStandardPaths::standardLocations(QStandardPaths::GenericDataLocation) << QStringLiteral("/usr/local/share"))
+    // lista w zmiennej: „for (x : f() << y)” chodziłoby po już zniszczonej tymczasowej liście (awaria Ustawień)
+    QStringList dirs = QStandardPaths::standardLocations(QStandardPaths::GenericDataLocation);
+    dirs << QStringLiteral("/usr/local/share");
+    for (const QString &d : std::as_const(dirs))
         if (QFile::exists(d + QStringLiteral("/xdg-desktop-portal/portals/wlr.portal"))) return true;
     return !Distro::findHelper(QStringLiteral("xdg-desktop-portal-wlr"), { QStringLiteral("xdg-desktop-portal") }).isEmpty();
 }

@@ -8,6 +8,7 @@ Page {
     property var categories: []
     property string open: ""
     Component.onCompleted: categories = Backend.defaultApps()
+    Connections { target: Backend; function onDefaultAppsChanged() { page.categories = Backend.defaultApps() } }
 
     Text {
         width: parent.width; wrapMode: Text.WordWrap
@@ -48,7 +49,9 @@ Page {
                             Text { x: 32; anchors.verticalCenter: parent.verticalCenter; text: (parent.cur ? "✓  " : "") + modelData.name
                                    color: parent.cur ? "white" : Theme.text; font.family: Theme.font; font.pixelSize: 14 }
                             MouseArea { id: oa; anchors.fill: parent; hoverEnabled: true
-                                        onClicked: { Backend.setDefaultApp(cat.modelData.id, modelData.id); page.categories = Backend.defaultApps() } }
+                                        onClicked: { Backend.setDefaultApp(cat.modelData.id, modelData.id); page.open = ""
+                                                     // od razu w interfejsie; xdg-mime w tle, potem lista się odświeży
+                                                     page.categories = page.categories.map(c => c.id === cat.modelData.id ? Object.assign({}, c, { current: modelData.id, currentName: modelData.name }) : c) } }
                         }
                     }
                     Text { visible: cat.modelData.candidates.length === 0; x: 32; height: 36; verticalAlignment: Text.AlignVCenter

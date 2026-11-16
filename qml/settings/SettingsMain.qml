@@ -18,7 +18,7 @@ Window {
         { id: "language",   label: "Język i region",   glyph: "A", comp: "LanguagePage.qml" },
         { id: "themes",     label: "Motywy aplikacji", glyph: "◧", comp: "ThemesPage.qml" },
         { id: "display",    label: "Wyświetlacz",      glyph: "▭", comp: "DisplayPage.qml" },
-        { id: "gestures",   label: "Gesty",            glyph: "✋", comp: "GesturesPage.qml" },
+        { id: "gestures",   label: "Gesty",            glyph: "☞", comp: "GesturesPage.qml" },
         { id: "screenshare", label: "Udostępnianie ekranu", glyph: "●", comp: "ScreenSharePage.qml" },
         { id: "sound",      label: "Dźwięk",           glyph: "♪", comp: "SoundPage.qml" },
         { id: "power",      label: "Blokada i zasilanie", glyph: "⏻", comp: "PowerPage.qml" },

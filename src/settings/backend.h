@@ -1,7 +1,13 @@
 #pragma once
 
+#include <QHash>
+#include <QMutex>
 #include <QObject>
+#include <QThread>
 #include <QVariantList>
+
+#include <atomic>
+#include <functional>
 
 // Zaplecze aplikacji „Ustawienia”: układy klawiatury (xkb), motyw, język, dźwięk (pactl), sieć (nmcli).
 class SettingsBackend : public QObject
@@ -10,12 +16,19 @@ class SettingsBackend : public QObject
     Q_PROPERTY(QString initialPage READ initialPage CONSTANT)
     Q_PROPERTY(bool wifiAvailable READ wifiAvailable NOTIFY wifiChanged)
     Q_PROPERTY(bool wifiEnabled READ wifiEnabled NOTIFY wifiChanged)
+    Q_PROPERTY(bool wifiKnown READ wifiKnown NOTIFY wifiChanged)          // stan Wi-Fi już sprawdzony (do tego czasu „Sprawdzanie…”)
+    Q_PROPERTY(bool btKnown READ btKnown NOTIFY btChanged)
     Q_PROPERTY(QString activeSsid READ activeSsid NOTIFY wifiChanged)
     Q_PROPERTY(QString cpuModel READ cpuModel CONSTANT)
     Q_PROPERTY(QString gpuName READ gpuName CONSTANT)
 
 public:
     explicit SettingsBackend(const QString &initialPage, QObject *parent = nullptr);
+    ~SettingsBackend() override;
+    // Polecenia systemowe (pactl, nmcli, bluetoothctl…) nie blokują okna: listy odświeżane są w wątkach tła,
+    // a akcje w jednej kolejce tła (po kolei). Przed końcem programu czekamy na zaczęte prace.
+    static void waitForBackground(int ms = 4000);
+    static QString exec(const QString &program, const QStringList &args, int timeoutMs = 4000);
 
     QString initialPage() const { return m_page; }
     QString cpuModel() const;
@@ -35,7 +48,8 @@ public:
     Q_INVOKABLE void setLocale(const QString &code);
 
     // --- dźwięk ---
-    Q_INVOKABLE QVariantList audioDevices(const QString &kind) const;   // "sink" | "source"
+    Q_INVOKABLE QVariantList audioDevices(const QString &kind) const;   // "sink" | "source" (blokuje – testy)
+    Q_INVOKABLE void refreshAudio();                                     // w tle; wynik: audioListed
     Q_INVOKABLE void setDefaultAudio(const QString &kind, const QString &name);
     Q_INVOKABLE void setAudioVolume(const QString &kind, const QString &name, double v);
     Q_INVOKABLE void setAudioMute(const QString &kind, const QString &name, bool mute);
@@ -84,6 +98,8 @@ public:
     // --- sieć ---
     bool wifiAvailable() const { return m_wifiAvailable; }
     bool wifiEnabled() const { return m_wifiEnabled; }
+    bool wifiKnown() const { return m_wifiKnown; }
+    bool btKnown() const { return m_btKnown; }
     QString activeSsid() const { return m_activeSsid; }
     Q_INVOKABLE void refreshNetwork();                           // stan + lista sieci (wifiScanned)
     Q_INVOKABLE void setWifiEnabled(bool on);
@@ -101,10 +117,24 @@ signals:
     void btDevices(const QVariantList &devices);   // [{mac, name, paired, connected, trusted}]
     void btScanning(bool on);
     void wifiScanned(const QVariantList &networks);              // [{ssid, signal, security, active}]
+    void audioListed(const QVariantList &sinks, const QVariantList &sources);
+    void defaultAppsChanged();
     void operationFinished(const QString &what, bool ok, const QString &message);
 
 private:
     void async(const QString &what, const QString &program, const QStringList &args);
+    // praca w osobnym wątku, wynik (done) w wątku okna; nic nie robi, gdy obiekt już nie istnieje
+    void background(std::function<QVariant()> work, std::function<void(const QVariant &)> done);
+    // akcja w kolejce tła (wykonywane po kolei, w kolejności wywołań), potem opcjonalnie done w wątku okna
+    void queueAction(std::function<void()> work, std::function<void()> done = {});
+    static QVariantList listAudio(const QString &kind);
+    void scanWifi();
+    QThread m_worker;
+    QObject *m_workerCtx = nullptr;
+    bool m_audioBusy = false, m_btBusy = false, m_netBusy = false;
+    bool m_wifiKnown = false, m_btKnown = false;
+    QMutex m_volMutex;
+    QHash<QString, double> m_volWanted;     // „kind|name” -> ostatnia wartość z suwaka (wysyłamy tylko ją)
 
     QString m_page;
     bool m_wifiAvailable = false, m_wifiEnabled = false;

@@ -87,5 +87,6 @@ int main(int argc, char *argv[])
     }
     const int rc = app.exec();
     SystemConfig::waitForApply();      // zamknięcie okna nie przerywa zapisywania motywu
+    SettingsBackend::waitForBackground();    // ani zaczętej akcji (głośność, Bluetooth…)
     return rc;
 }
