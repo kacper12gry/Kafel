@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Window
+import QtQuick.Controls.Basic
 import KafelSettings
 import KafelSettings.Core
 
@@ -47,16 +48,30 @@ Window {
             text: "Stosowanie wyglądu…"
             color: Theme.subtext; font.family: Theme.font; font.pixelSize: 12
         }
-        Column {
+        // lista stron przewijana: w małym oknie wszystkie zakładki zostają osiągalne (kółko, suwak, klawisze)
+        ListView {
+            id: nav
             y: 78; width: parent.width
-            Repeater {
-                model: win.pages
-                NavItem {
-                    required property var modelData
-                    text: modelData.label; glyph: modelData.glyph
-                    current: win.current === modelData.id
-                    onClicked: win.current = modelData.id
-                }
+            height: parent.height - y - (SystemConfig.applying ? 44 : 8)
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            model: win.pages
+            currentIndex: win.pages.findIndex(p => p.id === win.current)
+            highlightFollowsCurrentItem: false
+            // wybrana zakładka zawsze w widoku – też po zmianie rozmiaru okna
+            onCurrentIndexChanged: positionViewAtIndex(currentIndex, ListView.Contain)
+            onHeightChanged: Qt.callLater(() => positionViewAtIndex(currentIndex, ListView.Contain))
+            ScrollBar.vertical: SScrollBar {}
+            keyNavigationEnabled: true
+            focus: true
+            Keys.onUpPressed: if (currentIndex > 0) win.current = win.pages[currentIndex - 1].id
+            Keys.onDownPressed: if (currentIndex < count - 1) win.current = win.pages[currentIndex + 1].id
+            delegate: NavItem {
+                required property var modelData
+                width: nav.width
+                text: modelData.label; glyph: modelData.glyph
+                current: win.current === modelData.id
+                onClicked: { win.current = modelData.id; nav.forceActiveFocus() }
             }
         }
     }

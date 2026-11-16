@@ -71,6 +71,10 @@ int main(int argc, char *argv[])
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
     engine.loadFromModule("KafelSettings", "SettingsMain");
     // Do testów: KAFEL_SETTINGS_GRAB=/ścieżka.png[:ms] – zapisuje zrzut okna po podanym czasie i kończy
+    // KAFEL_SETTINGS_SIZE=SZERxWYS – rozmiar okna do testów (np. najmniejszy dopuszczalny)
+    if (const QString sz = qEnvironmentVariable("KAFEL_SETTINGS_SIZE"); sz.contains(QLatin1Char('x')))
+        if (auto *w = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0)))
+            w->resize(sz.section(QLatin1Char('x'), 0, 0).toInt(), sz.section(QLatin1Char('x'), 1, 1).toInt());
     const QString grab = qEnvironmentVariable("KAFEL_SETTINGS_GRAB");
     if (!grab.isEmpty()) {
         const QString path = grab.section(':', 0, 0);

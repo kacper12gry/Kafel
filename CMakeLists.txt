@@ -229,6 +229,7 @@ qt_add_qml_module(kafel-settings
         qml/settings/SSwitch.qml
         qml/settings/SSlider.qml
         qml/settings/NavItem.qml
+        qml/settings/SScrollBar.qml
         qml/settings/KeyboardPage.qml
         qml/settings/AppearancePage.qml
         qml/settings/LanguagePage.qml

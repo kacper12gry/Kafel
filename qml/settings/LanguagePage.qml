@@ -42,7 +42,7 @@ Page {
         ListView {
             anchors.fill: parent; anchors.margins: 1
             clip: true
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.vertical: SScrollBar {}
             model: {
                 var q = search.text.toLowerCase(), out = []
                 for (var i = 0; i < page.all.length; ++i)

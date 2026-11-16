@@ -90,7 +90,7 @@ Page {
             id: layoutList
             x: 12; y: 56; width: (parent.width - 36) / 2; height: parent.height - 68
             clip: true
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.vertical: SScrollBar {}
             model: {
                 var q = search.text.toLowerCase(), out = []
                 for (var i = 0; i < page.allLayouts.length; ++i) {
@@ -116,7 +116,7 @@ Page {
                 visible: page.pickLayout !== ""
                 width: parent.width; height: parent.height - 90
                 clip: true
-                ScrollBar.vertical: ScrollBar {}
+                ScrollBar.vertical: SScrollBar {}
                 model: page.pickLayout ? [ { code: "", name: "Podstawowa" } ].concat(Backend.variantsFor(page.pickLayout)) : []
                 delegate: Rectangle {
                     required property var modelData

@@ -11,7 +11,7 @@ Flickable {
     contentHeight: col.implicitHeight + 90
     clip: true
     boundsBehavior: Flickable.StopAtBounds
-    ScrollBar.vertical: ScrollBar {}
+    ScrollBar.vertical: SScrollBar {}
 
     Column {
         id: col
