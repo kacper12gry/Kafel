@@ -492,6 +492,29 @@ def drag_scenarios():
         wait(lambda s: win("F", s) is None)
     shot("20-przeciaganie")
 
+    # --- 21. program startuje zmaksymalizowany: odklejenie paskiem zostawia okno pod kursorem ---
+    for extra, name in ((), "G"), (("frameless",), "H"):
+        client(f"title={name}", "w=500", "h=320", "max", *extra)
+        g = wait(lambda s: (w := win(name, s)) and w["mode"] == "maximized" and w["frame"]["w"] >= area["w"] - 2 and w)
+        if not g:
+            check(f"{name}: start zmaksymalizowany", False, win(name))
+            continue
+        for px in (area["w"] - 150, 150):          # chwyt z prawej i z lewej strony paska
+            if win(name)["mode"] != "maximized":
+                xdo("key", "super+Up"); wait(lambda s: win(name, s)["mode"] == "maximized")
+            press_at(px, 12)
+            glide(px, 12, px, 220, 12)
+            time.sleep(0.6)                            # program zatwierdza nowy rozmiar w trakcie
+            glide(px, 220, px, 240, 2)
+            u = state() and win(name)
+            release()
+            f = u["frame"]
+            inside = u["mode"] == "normal" and f["x"] <= px <= f["x"] + f["w"] and f["y"] <= 240 <= f["y"] + 32
+            what = "własna dekoracja" if extra else "pasek Kafla"
+            check(f"start zmaksymalizowany ({what}), chwyt x={px}: kursor na pasku odklejonego okna", inside, (px, u["mode"], f))
+        focus(name); xdo("key", "q")
+        wait(lambda s: win(name, s) is None)
+
 
 try:
     main()

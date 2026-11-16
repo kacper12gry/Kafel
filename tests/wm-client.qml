@@ -1,5 +1,6 @@
 // Program testowy zarządzania oknami (scripts/test-windows.sh). Argumenty po „--”:
 //   title=NAZWA  w=600 h=400  frameless (własna dekoracja: startSystemMove/Resize)  fixed (stały rozmiar)
+//   max (start od razu zmaksymalizowany – jak przeglądarki i edytory)
 //   latemove (frameless: prośba o przesuwanie dopiero po puszczeniu przycisku – spóźniony klient)
 // Skróty okna głównego tylko bez otwartego dialogu (w Qt działają też w jego dialogach).
 // Klawisze: M maksymalizacja, F pełny ekran (prośby programu), D dialog, S dialog modalny,
@@ -23,6 +24,7 @@ Window {
     maximumHeight: args.fixed ? height : 16000
     flags: args.frameless ? (Qt.Window | Qt.FramelessWindowHint) : Qt.Window
     visible: true
+    Component.onCompleted: if (args.max) showMaximized()
     color: "#2d6cdf"
 
     Text { anchors.centerIn: parent; text: main.title; color: "white"; font.pixelSize: 24 }

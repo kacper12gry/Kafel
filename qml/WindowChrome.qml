@@ -209,7 +209,17 @@ Item {
     // po przeliczeniu wszystkich powiązań (szerokość i wysokość zmieniają się osobno) – raz na zmianę
     // Przy zmianie rozmiaru lewą/górną krawędzią położenie poprawiamy od razu – inaczej przez klatkę okno ma
     // już nowy rozmiar w starym miejscu i przeciwna krawędź drga.
-    onWidthChanged: { if (resizing) relayout(); Qt.callLater(frameSizeChanged) }
+    onWidthChanged: { if (resizing) relayout(); else if (interactiveMove) keepGrabUnderPointer(); Qt.callLater(frameSizeChanged) }
+    // Przesuwane okno zmieniło szerokość (program zatwierdził rozmiar po odklejeniu albo sam się zmienił):
+    // kursor zostaje w tym samym miejscu paska – proporcjonalnie po odklejeniu, inaczej przynajmniej na oknie.
+    function keepGrabUnderPointer() {
+        var d = drag
+        if (!d || !d.last || width <= 0) return
+        var ox = d.ratio >= 0 ? Math.round(d.ratio * width) : Math.min(d.off.x, width - 8)
+        if (ox === d.off.x) return
+        d.off = Qt.point(ox, d.off.y)
+        x = Math.round(d.last.x - ox)
+    }
     onHeightChanged: { if (resizing) relayout(); Qt.callLater(frameSizeChanged) }
     // okna z własną dekoracją ustawiają geometrię przed pierwszym buforem – ramka się wtedy nie zmienia,
     // ale pojawienie się bufora (rozmiar powierzchni) też musi rozmieścić okno
@@ -279,17 +289,21 @@ Item {
         if (d.pending) {
             if (!force && Math.abs(p.x - d.press.x) + Math.abs(p.y - d.press.y) < 6) return
             if (mode === "fullscreen") return
-            var off = d.off
+            var off = d.off, ratio = -1
             if (mode !== "normal") {
-                // zmaksymalizowane/przyciągnięte okno „odkleja się”: wraca do rozmiaru normalnego pod kursorem
+                // zmaksymalizowane/przyciągnięte okno „odkleja się”: wraca do rozmiaru normalnego pod kursorem.
+                // Rozmiar normalny bywa nieznany (program wystartował zmaksymalizowany) albo program wybierze inny –
+                // zapamiętujemy więc miejsce chwytu na pasku i poprawiamy przesunięcie, gdy przyjdzie prawdziwy rozmiar.
                 var nw = (normalGeometry.width > 0 ? normalGeometry.width : contentWidth) + 2 * borderFor("normal")
                 off = WindowGeometry.unsnapOffset(d.press, Qt.rect(x, y, width, height), nw, grabHeight)
+                ratio = width > 0 ? Math.max(0, Math.min(1, (d.press.x - x) / width)) : 0.5
             }
-            d = { kind: "move", pending: false, press: d.press, off: off }
+            d = { kind: "move", pending: false, press: d.press, off: off, ratio: ratio, last: p }
             drag = d
             if (mode !== "normal") applyMode("normal")
             placedAt = 0
         }
+        d.last = p
         x = Math.round(p.x - d.off.x)
         y = Math.round(Math.max(0, p.y - d.off.y))
         shell.showSnapPreview(isResizable ? WindowGeometry.zoneAt(p, area) : "")
