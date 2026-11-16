@@ -14,7 +14,7 @@ SidePane {
 
     component SectionTitle: Text {
         topPadding: 8
-        color: "white"
+        color: KTheme.text
         font.family: KTheme.font
         font.pixelSize: 18
     }
@@ -34,7 +34,7 @@ SidePane {
             width: picker.thumbW; height: picker.thumbH
             color: KTheme.accent
             border.width: picker.current === "" ? 3 : 1
-            border.color: picker.current === "" ? "white" : "#555"
+            border.color: picker.current === "" ? KTheme.text : KTheme.outline
             Text {
                 anchors.centerIn: parent
                 text: picker.defaultLabel
@@ -47,9 +47,9 @@ SidePane {
             Rectangle {
                 required property var modelData
                 width: picker.thumbW; height: picker.thumbH
-                color: "#2a2a2a"
+                color: KTheme.surfaceAlt
                 border.width: picker.current === modelData.path ? 3 : 0
-                border.color: "white"
+                border.color: KTheme.text
                 Image {
                     anchors.fill: parent
                     anchors.margins: parent.border.width
@@ -79,7 +79,7 @@ SidePane {
                     width: 76; height: 46
                     color: KTheme.accent
                     border.width: pane.shell.settings.startBackground === index ? 3 : 1
-                    border.color: pane.shell.settings.startBackground === index ? "white" : "#555"
+                    border.color: pane.shell.settings.startBackground === index ? KTheme.text : KTheme.outline
                     Text { anchors.centerIn: parent; text: parent.modelData; color: "white"; font.family: KTheme.font; font.pixelSize: 12 }
                     MouseArea { anchors.fill: parent; onClicked: pane.shell.setSetting("startBackground", parent.index) }
                 }
@@ -88,7 +88,7 @@ SidePane {
         Text {
             visible: pane.shell.settings.startBackground === 4
             text: "Obraz tła ekranu Start"
-            color: "#cccccc"; font.family: KTheme.font; font.pixelSize: 13
+            color: KTheme.subtext; font.family: KTheme.font; font.pixelSize: 13
         }
         ImagePicker {
             visible: pane.shell.settings.startBackground === 4
@@ -107,7 +107,7 @@ SidePane {
                     width: 60; height: 38
                     color: modelData
                     border.width: Qt.colorEqual(KTheme.accent, modelData) ? 3 : 0
-                    border.color: "white"
+                    border.color: KTheme.text
                     MouseArea { anchors.fill: parent; onClicked: pane.shell.setAccent(parent.modelData) }
                 }
             }
@@ -127,7 +127,7 @@ SidePane {
             width: parent.width
             wrapMode: Text.WordWrap
             text: "Obrazy pochodzą z folderu Obrazy i z tapet systemowych."
-            color: "#999999"; font.family: KTheme.font; font.pixelSize: 11
+            color: KTheme.faint; font.family: KTheme.font; font.pixelSize: 11
         }
     }
 }

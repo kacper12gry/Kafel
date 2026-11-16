@@ -434,9 +434,12 @@ Item {
         id: frame
         anchors.fill: parent
         visible: chrome.decorated
-        color: chrome.active ? KTheme.accent : "#3b3b3b"
+        // nieaktywne okno: stonowany pasek zgodny z trybem (w jasnym jasny z ciemnym tytułem)
+        readonly property color inactiveBar: KTheme.dark ? "#3b3b40" : "#e9e9ed"
+        readonly property color inactiveInk: KTheme.dark ? "#b4b4bc" : "#6a6a73"
+        color: chrome.active ? KTheme.accent : inactiveBar
         border.width: chrome.border
-        border.color: chrome.active ? KTheme.accentLight : "#555555"
+        border.color: chrome.active ? KTheme.accentLight : (KTheme.dark ? "#55555c" : "#c4c4cc")
         Behavior on color { ColorAnimation { duration: 150 } }
 
         Item {
@@ -483,7 +486,7 @@ Item {
                 horizontalAlignment: Text.AlignHCenter
                 elide: Text.ElideRight
                 text: chrome.title + (chrome.unresponsive ? "  (nie odpowiada)" : "")
-                color: chrome.unresponsive ? "#ffb3a8" : chrome.active ? "white" : "#bbbbbb"
+                color: chrome.unresponsive ? (chrome.active || KTheme.dark ? "#ffb3a8" : KTheme.danger) : chrome.active ? "white" : frame.inactiveInk
                 font.family: KTheme.font
                 font.pixelSize: 13
             }
@@ -506,11 +509,14 @@ Item {
                         anchors.centerIn: parent
                         width: 10; height: 10
                         property string g: cap.glyph
+                        // na akcencie (aktywne okno) i pod myszą białe, na pasku nieaktywnego okna w kolorze tytułu
+                        property color ink: chrome.active || capArea.containsMouse ? "white" : frame.inactiveInk
                         onGChanged: requestPaint()
+                        onInkChanged: requestPaint()
                         onPaint: {
                             var c = getContext("2d")
                             c.reset()
-                            c.strokeStyle = "white"
+                            c.strokeStyle = ink
                             c.lineWidth = 1
                             c.beginPath()
                             if (g === "min") { c.moveTo(0, 9.5); c.lineTo(10, 9.5) }

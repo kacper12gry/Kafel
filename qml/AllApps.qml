@@ -115,8 +115,8 @@ Rectangle {
         y: sortSelector.y + sortSelector.height + 4
         width: 200
         height: sortCol.height + 8
-        color: "#f2f2f2"
-        border.color: "#bbbbbb"
+        color: KTheme.surface
+        border.color: KTheme.outline
         Column {
             id: sortCol
             y: 4
@@ -126,11 +126,11 @@ Rectangle {
                 Rectangle {
                     required property var modelData
                     width: sortCol.width; height: 32
-                    color: sma.containsMouse ? "#dddddd" : "transparent"
+                    color: sma.containsMouse ? KTheme.hover : "transparent"
                     Text {
                         x: 14; anchors.verticalCenter: parent.verticalCenter
                         text: (view.sortMode === parent.modelData[0] ? "✓  " : "    ") + parent.modelData[1]
-                        font.family: KTheme.font; font.pixelSize: 14; color: "#111"
+                        font.family: KTheme.font; font.pixelSize: 14; color: KTheme.text
                     }
                     MouseArea {
                         id: sma
@@ -320,8 +320,8 @@ Rectangle {
         visible: false
         width: 240
         height: 76
-        color: "#f2f2f2"
-        border.color: "#bbbbbb"
+        color: KTheme.surface
+        border.color: KTheme.outline
         MouseArea { anchors.fill: parent; hoverEnabled: true; onExited: pinMenu.visible = false }
         Column {
             anchors.fill: parent
@@ -331,8 +331,8 @@ Rectangle {
                 delegate: Rectangle {
                     required property var modelData
                     width: pinMenu.width; height: 38
-                    color: pa.containsMouse ? "#dddddd" : "transparent"
-                    Text { x: 14; anchors.verticalCenter: parent.verticalCenter; text: parent.modelData.label; font.family: KTheme.font; font.pixelSize: 14; color: "#111" }
+                    color: pa.containsMouse ? KTheme.hover : "transparent"
+                    Text { x: 14; anchors.verticalCenter: parent.verticalCenter; text: parent.modelData.label; font.family: KTheme.font; font.pixelSize: 14; color: KTheme.text }
                     MouseArea {
                         id: pa
                         anchors.fill: parent

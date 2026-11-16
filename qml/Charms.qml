@@ -42,7 +42,7 @@ Item {
         anchors.right: parent.right
         width: 86
         height: parent.height
-        color: "#111111"
+        color: KTheme.surface
         opacity: charms.opened ? 1 : 0
         visible: opacity > 0
         Behavior on opacity { NumberAnimation { duration: 150 } }
@@ -75,7 +75,7 @@ Item {
                 height: modelData.icon === "start" ? 86 : 68
                 Rectangle {
                     anchors.fill: parent
-                    color: charms.hovered === charm.modelData.icon && charms.opened ? "#333333" : "transparent"
+                    color: charms.hovered === charm.modelData.icon && charms.opened ? KTheme.hover : "transparent"
                 }
                 Rectangle {
                     // Start ma tło w kolorze akcentu
@@ -90,6 +90,7 @@ Item {
                     width: charm.modelData.icon === "start" ? 30 : 28
                     height: width
                     name: charm.modelData.icon
+                    color: !charms.opened || charm.modelData.icon === "start" ? "white" : KTheme.text   // podpowiedź na tapecie, Start na akcencie
                 }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
@@ -97,7 +98,7 @@ Item {
                     anchors.bottomMargin: charm.modelData.icon === "start" ? 10 : 4
                     visible: charms.opened
                     text: charm.modelData.label
-                    color: "white"; font.family: KTheme.font; font.pixelSize: 12
+                    color: charm.modelData.icon === "start" ? "white" : KTheme.text      // podpis Start leży na akcencie; font.family: KTheme.font; font.pixelSize: 12
                 }
             }
         }
@@ -132,7 +133,7 @@ Item {
         anchors.bottomMargin: 50
         width: clockRow.width + 50
         height: 140
-        color: Qt.rgba(0.07, 0.07, 0.07, 0.92)
+        color: KTheme.overlay
         opacity: charms.opened ? 1 : 0
         visible: opacity > 0
         Behavior on opacity { NumberAnimation { duration: 150 } }
@@ -146,18 +147,18 @@ Item {
             Text {
                 anchors.verticalCenter: parent.verticalCenter
                 text: Qt.formatTime(clockBox.now, "H:mm")
-                color: "white"; font.family: KTheme.font; font.weight: Font.Light; font.pixelSize: 84
+                color: KTheme.text; font.family: KTheme.font; font.weight: Font.Light; font.pixelSize: 84
             }
             Column {
                 anchors.verticalCenter: parent.verticalCenter
                 Text {
                     text: ["niedziela", "poniedziałek", "wtorek", "środa", "czwartek", "piątek", "sobota"][clockBox.now.getDay()]
-                    color: "white"; font.family: KTheme.font; font.pixelSize: 26; font.weight: Font.Light
+                    color: KTheme.text; font.family: KTheme.font; font.pixelSize: 26; font.weight: Font.Light
                 }
                 Text {
                     text: clockBox.now.getDate() + " " + ["stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca",
                           "sierpnia", "września", "października", "listopada", "grudnia"][clockBox.now.getMonth()]
-                    color: "white"; font.family: KTheme.font; font.pixelSize: 26; font.weight: Font.Light
+                    color: KTheme.text; font.family: KTheme.font; font.pixelSize: 26; font.weight: Font.Light
                 }
             }
         }
@@ -183,7 +184,7 @@ Item {
             Rectangle {
                 width: parent.width; height: 40
                 color: allSet.containsMouse ? Qt.lighter(KTheme.accent, 1.2) : KTheme.accent
-                Text { anchors.centerIn: parent; text: "Wszystkie ustawienia"; color: "white"; font.family: KTheme.font; font.pixelSize: 15 }
+                Text { anchors.centerIn: parent; text: "Wszystkie ustawienia"; color: KTheme.accentText; font.family: KTheme.font; font.pixelSize: 15 }
                 MouseArea {
                     id: allSet; anchors.fill: parent; hoverEnabled: true
                     onClicked: { charms.pane = ""; charms.shell.openSettings("") }
@@ -191,7 +192,7 @@ Item {
             }
 
             SectionTitle { text: "Personalizacja" }
-            Text { text: "Kolor akcentu"; color: "#cccccc"; font.family: KTheme.font; font.pixelSize: 13 }
+            Text { text: "Kolor akcentu"; color: KTheme.subtext; font.family: KTheme.font; font.pixelSize: 13 }
             Grid {
                 columns: 5
                 spacing: 8
@@ -202,12 +203,12 @@ Item {
                         width: 50; height: 36
                         color: modelData
                         border.width: Qt.colorEqual(KTheme.accent, modelData) ? 3 : 0
-                        border.color: "white"
+                        border.color: KTheme.text
                         MouseArea { anchors.fill: parent; onClicked: charms.shell.setSetting("accent", parent.modelData) }
                     }
                 }
             }
-            Text { text: "Tło ekranu Start"; color: "#cccccc"; font.family: KTheme.font; font.pixelSize: 13 }
+            Text { text: "Tło ekranu Start"; color: KTheme.subtext; font.family: KTheme.font; font.pixelSize: 13 }
             Row {
                 spacing: 8
                 Repeater {
@@ -218,7 +219,7 @@ Item {
                         width: 56; height: 44
                         color: KTheme.accent
                         border.width: charms.shell.settings.startBackground === index ? 3 : 1
-                        border.color: charms.shell.settings.startBackground === index ? "white" : "#555"
+                        border.color: charms.shell.settings.startBackground === index ? KTheme.text : KTheme.outline
                         Text { anchors.centerIn: parent; text: parent.modelData; color: "white"; font.family: KTheme.font; font.pixelSize: 12 }
                         MouseArea { anchors.fill: parent; onClicked: charms.shell.setSetting("startBackground", parent.index) }
                     }
@@ -239,8 +240,8 @@ Item {
                     Rectangle {
                         required property var modelData
                         width: 140; height: 36
-                        color: pa.containsMouse ? "#444" : "#2d2d2d"
-                        Text { anchors.centerIn: parent; text: parent.modelData[1]; color: "white"; font.family: KTheme.font; font.pixelSize: 13 }
+                        color: pa.containsMouse ? KTheme.hover : KTheme.surfaceAlt
+                        Text { anchors.centerIn: parent; text: parent.modelData[1]; color: KTheme.text; font.family: KTheme.font; font.pixelSize: 13 }
                         MouseArea { id: pa; anchors.fill: parent; hoverEnabled: true; onClicked: charms.shell.powerAction(parent.modelData[0]) }
                     }
                 }
@@ -269,7 +270,7 @@ Item {
                 width: parent.width
                 wrapMode: Text.WordWrap
                 text: "Brak innych urządzeń do wyświetlenia."
-                color: "#aaaaaa"; font.family: KTheme.font; font.pixelSize: 13
+                color: KTheme.subtext; font.family: KTheme.font; font.pixelSize: 13
             }
         }
     }
@@ -282,13 +283,13 @@ Item {
             width: parent.width
             wrapMode: Text.WordWrap
             text: "Z tej aplikacji nie można niczego udostępnić."
-            color: "#cccccc"; font.family: KTheme.font; font.pixelSize: 15
+            color: KTheme.subtext; font.family: KTheme.font; font.pixelSize: 15
         }
     }
 
     component SectionTitle: Text {
         topPadding: 6
-        color: "white"
+        color: KTheme.text
         font.family: KTheme.font
         font.pixelSize: 18
     }
@@ -296,8 +297,8 @@ Item {
         property string label
         property string value
         width: parent ? parent.width : 0
-        Text { text: parent.label; color: "#999999"; font.family: KTheme.font; font.pixelSize: 11 }
-        Text { text: parent.value; width: parent.width; wrapMode: Text.WrapAnywhere; color: "white"; font.family: KTheme.font; font.pixelSize: 13 }
+        Text { text: parent.label; color: KTheme.faint; font.family: KTheme.font; font.pixelSize: 11 }
+        Text { text: parent.value; width: parent.width; wrapMode: Text.WrapAnywhere; color: KTheme.text; font.family: KTheme.font; font.pixelSize: 13 }
     }
     component Toggle: Item {
         id: tg
@@ -311,18 +312,18 @@ Item {
             width: parent.width - 60
             wrapMode: Text.WordWrap
             text: tg.text
-            color: "#cccccc"; font.family: KTheme.font; font.pixelSize: 13
+            color: KTheme.subtext; font.family: KTheme.font; font.pixelSize: 13
         }
         Rectangle {
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             width: 46; height: 20
-            color: tg.checked ? KTheme.accentLight : "transparent"
-            border.color: "white"; border.width: 2
+            color: tg.checked ? KTheme.accent : "transparent"
+            border.color: KTheme.text; border.width: 2
             Rectangle {
                 width: 10; height: 20
                 x: tg.checked ? parent.width - width : 0
-                color: "white"
+                color: tg.checked ? "white" : KTheme.text
                 Behavior on x { NumberAnimation { duration: 120 } }
             }
             MouseArea { anchors.fill: parent; onClicked: tg.toggled(!tg.checked) }

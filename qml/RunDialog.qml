@@ -37,7 +37,7 @@ Rectangle {
     height: col.implicitHeight + 28
     x: (parent.width - width) / 2
     y: parent.height * 0.22
-    color: Qt.rgba(0.1, 0.1, 0.1, 0.96)
+    color: KTheme.surface
     border.color: KTheme.accent
     border.width: 2
 
@@ -49,15 +49,18 @@ Rectangle {
         x: 14; y: 14
         width: parent.width - 28
         spacing: 10
-        Text { text: "Uruchom"; color: "white"; font.family: KTheme.font; font.pixelSize: 15; font.bold: true }
+        Text { text: "Uruchom"; color: KTheme.text; font.family: KTheme.font; font.pixelSize: 15; font.bold: true }
         Rectangle {
             width: parent.width; height: 38
-            color: Qt.rgba(1, 1, 1, 0.94)
+            color: KTheme.dark ? KTheme.surfaceAlt : "white"
+            border.color: input.activeFocus ? KTheme.accent : KTheme.outline
             TextInput {
                 id: input
                 anchors.fill: parent; anchors.margins: 8
                 verticalAlignment: TextInput.AlignVCenter
-                color: "#111"
+                color: KTheme.text
+                selectionColor: KTheme.accent
+                selectedTextColor: "white"
                 font.family: KTheme.font; font.pixelSize: 17
                 clip: true
                 onTextChanged: {
@@ -77,14 +80,14 @@ Rectangle {
                 required property var modelData
                 required property int index
                 width: col.width; height: 34
-                color: index === dlg.current ? KTheme.accent : ma.containsMouse ? Qt.rgba(1, 1, 1, 0.12) : "transparent"
+                color: index === dlg.current ? KTheme.accent : ma.containsMouse ? KTheme.hover : "transparent"
                 Image {
                     x: 8; anchors.verticalCenter: parent.verticalCenter
                     width: 22; height: 22; sourceSize: Qt.size(22, 22)
                     source: KTheme.icon(modelData.icon || "application-x-executable")
                 }
                 Text { x: 40; anchors.verticalCenter: parent.verticalCenter; text: modelData.name
-                       color: "white"; font.family: KTheme.font; font.pixelSize: 14 }
+                       color: index === dlg.current ? "white" : KTheme.text; font.family: KTheme.font; font.pixelSize: 14 }
                 MouseArea { id: ma; anchors.fill: parent; hoverEnabled: true
                             onClicked: { dlg.current = index; dlg.run() } }
             }
@@ -92,7 +95,7 @@ Rectangle {
         Text {
             visible: dlg.results.length === 0
             text: input.text.trim() === "" ? "Wpisz nazwę aplikacji lub polecenie i naciśnij Enter" : "Enter uruchomi polecenie: " + input.text.trim()
-            color: Qt.rgba(1, 1, 1, 0.6); font.family: KTheme.font; font.pixelSize: 13
+            color: KTheme.subtext; font.family: KTheme.font; font.pixelSize: 13
             width: parent.width; elide: Text.ElideRight
         }
     }

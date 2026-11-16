@@ -13,7 +13,7 @@ Rectangle {
     Rectangle { visible: nav.current; width: 4; height: parent.height - 16; y: 8; color: Theme.accent }
     Text {
         x: 24; width: 26; anchors.verticalCenter: parent.verticalCenter
-        text: nav.glyph; color: Theme.accent; font.family: Theme.font; font.pixelSize: 18
+        text: nav.glyph; color: Theme.accentInk; font.family: Theme.font; font.pixelSize: 18
     }
     Text {
         x: 58; anchors.verticalCenter: parent.verticalCenter

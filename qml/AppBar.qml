@@ -8,7 +8,7 @@ Rectangle {
     readonly property var tile: start.selection ? start.selectedTile() : null
 
     height: 96
-    color: "#1f1f1f"
+    color: KTheme.surface
 
     MouseArea { anchors.fill: parent } // nie przepuszczaj kliknięć pod spód
 
@@ -18,13 +18,13 @@ Rectangle {
         anchors.verticalCenter: parent.verticalCenter
         spacing: 12
         visible: !bar.tile
-        RoundButton {
+        RoundButton { ink: KTheme.text; inkInverse: KTheme.surface;
             icon: bar.start.customizing ? "open" : "resize"
             label: bar.start.customizing ? "Gotowe" : "Dostosuj"
             checked: bar.start.customizing
             onClicked: { bar.start.customizing = !bar.start.customizing; bar.start.startBar = bar.start.customizing }
         }
-        RoundButton {
+        RoundButton { ink: KTheme.text; inkInverse: KTheme.surface;
             icon: "settings"
             label: "Personalizuj"
             onClicked: { bar.start.startBar = false; bar.start.customizing = false; bar.start.personalizing = true }
@@ -37,31 +37,31 @@ Rectangle {
         spacing: 12
         visible: bar.tile !== null
 
-        RoundButton {
+        RoundButton { ink: KTheme.text; inkInverse: KTheme.surface;
             icon: "unpin"
             label: "Odepnij od ekranu Start"
             onClicked: bar.start.unpinSelected()
         }
-        RoundButton {
+        RoundButton { ink: KTheme.text; inkInverse: KTheme.surface;
             readonly property bool taskPinned: bar.tile && bar.start.shell.isTaskPinned(bar.tile.id)
             icon: "pin"
             label: taskPinned ? "Odepnij od paska zadań" : "Przypnij do paska zadań"
             enabled: bar.tile && bar.tile.id.indexOf("live:") !== 0
             onClicked: taskPinned ? bar.start.shell.unpinFromTaskbar(bar.tile.id) : bar.start.shell.pinToTaskbar(bar.tile.id)
         }
-        RoundButton {
+        RoundButton { ink: KTheme.text; inkInverse: KTheme.surface;
             id: resizeButton
             icon: "resize"
             label: "Zmień rozmiar"
             checked: sizeMenu.visible
             onClicked: sizeMenu.visible = !sizeMenu.visible
         }
-        RoundButton {
+        RoundButton { ink: KTheme.text; inkInverse: KTheme.surface;
             icon: "group"
             label: "Przenieś do nowej grupy"
             onClicked: bar.start.moveSelectedToNewGroup()
         }
-        RoundButton {
+        RoundButton { ink: KTheme.text; inkInverse: KTheme.surface;
             icon: "open"
             label: "Otwórz"
             enabled: bar.tile && bar.tile.id.indexOf("live:") !== 0
@@ -82,8 +82,8 @@ Rectangle {
         y: -height - 4
         width: 160
         height: sizeCol.height + 8
-        color: "#f2f2f2"
-        border.color: "#bbbbbb"
+        color: KTheme.surface
+        border.color: KTheme.outline
         Column {
             id: sizeCol
             y: 4
@@ -94,11 +94,11 @@ Rectangle {
                     required property string modelData
                     readonly property bool current: bar.tile && bar.tile.size === modelData
                     width: sizeCol.width; height: 32
-                    color: sm.containsMouse ? "#dddddd" : "transparent"
+                    color: sm.containsMouse ? KTheme.hover : "transparent"
                     Text {
                         x: 14; anchors.verticalCenter: parent.verticalCenter
                         text: (parent.current ? "✓  " : "    ") + L.SIZE_LABELS[parent.modelData]
-                        font.family: KTheme.font; font.pixelSize: 14; color: "#111"
+                        font.family: KTheme.font; font.pixelSize: 14; color: KTheme.text
                     }
                     MouseArea {
                         id: sm

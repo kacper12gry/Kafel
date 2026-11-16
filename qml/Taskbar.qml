@@ -177,7 +177,7 @@ Rectangle {
                     y: -height - 6
                     readonly property real bx: task.mapToItem(bar, 0, 0).x
                     x: Math.max(-bx, Math.min(bar.width - bx - width, (task.width - width) / 2))
-                    color: Qt.rgba(0.1, 0.1, 0.1, 0.96)
+                    color: KTheme.overlay
                     border.color: KTheme.accent
                     border.width: 1
                     Row {
@@ -190,8 +190,8 @@ Rectangle {
                                 width: preview.tw; spacing: 6
                                 Rectangle {
                                     width: preview.tw; height: preview.th
-                                    color: Qt.rgba(1, 1, 1, 0.07)
-                                    border.color: pv.modelData === bar.shell.activeWindow ? KTheme.accentLight : "transparent"
+                                    color: KTheme.surfaceAlt
+                                    border.color: pv.modelData === bar.shell.activeWindow ? KTheme.accentInk : "transparent"
                                     ShaderEffectSource {
                                         anchors.centerIn: parent
                                         readonly property real sc: Math.min((preview.tw - 8) / Math.max(1, pv.modelData.width),
@@ -211,7 +211,7 @@ Rectangle {
                                 }
                                 Text {
                                     width: preview.tw; elide: Text.ElideRight; horizontalAlignment: Text.AlignHCenter
-                                    text: pv.modelData.title; color: "white"; font.family: KTheme.font; font.pixelSize: 12
+                                    text: pv.modelData.title; color: KTheme.text; font.family: KTheme.font; font.pixelSize: 12
                                 }
                             }
                         }
@@ -219,7 +219,7 @@ Rectangle {
                     Text {
                         visible: task.ws.length > 4
                         anchors.right: parent.right; anchors.rightMargin: 10; y: 10 + preview.th / 2
-                        text: "+" + (task.ws.length - 4); color: "white"; font.family: KTheme.font; font.pixelSize: 15
+                        text: "+" + (task.ws.length - 4); color: KTheme.text; font.family: KTheme.font; font.pixelSize: 15
                     }
                 }
             }
@@ -285,8 +285,8 @@ Rectangle {
         x: (parent.width - width) / 2
         width: Math.min(320, tipText.implicitWidth + 16)
         height: tipText.implicitHeight + 10
-        color: "#f2f2f2"
-        border.color: "#999"
+        color: KTheme.surface
+        border.color: KTheme.outline
         Text {
             id: tipText
             anchors.centerIn: parent
@@ -294,7 +294,7 @@ Rectangle {
             elide: Text.ElideRight
             font.family: KTheme.font
             font.pixelSize: 12
-            color: "#222"
+            color: KTheme.text
         }
     }
 }

@@ -114,6 +114,11 @@ bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
             emit shortcut(back ? QStringLiteral("AltShiftTab") : QStringLiteral("AltTab"));
             return true;
         }
+        if (m_escapeCloses && ke->key() == Qt::Key_Escape && !m_altSwitching
+            && !(ke->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier | Qt::ShiftModifier))) {
+            emit shortcut(QStringLiteral("Escape"));
+            return true;
+        }
         if (m_altSwitching && ke->key() == Qt::Key_Escape) {
             m_altSwitching = false;
             emit shortcut(QStringLiteral("AltEscape"));

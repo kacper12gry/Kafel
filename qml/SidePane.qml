@@ -12,7 +12,7 @@ Rectangle {
     height: parent.height
     x: shown ? parent.width - width : parent.width
     visible: x < parent.width
-    color: "#1d1d1d"
+    color: KTheme.surface
     Behavior on x { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
 
     Rectangle { width: 1; height: parent.height; color: KTheme.accent }
@@ -25,14 +25,14 @@ Rectangle {
         Rectangle {
             width: 32; height: 32; radius: 16
             color: "transparent"
-            border.color: "white"; border.width: 2
-            CharmIcon { anchors.centerIn: parent; width: 16; height: 16; name: "back" }
+            border.color: KTheme.text; border.width: 2
+            CharmIcon { anchors.centerIn: parent; width: 16; height: 16; name: "back"; color: KTheme.text }
             MouseArea { anchors.fill: parent; onClicked: pane.closeRequested() }
         }
         Text {
             anchors.verticalCenter: parent.verticalCenter
             text: pane.title
-            color: "white"; font.family: KTheme.font; font.pixelSize: 26; font.weight: Font.Light
+            color: KTheme.text; font.family: KTheme.font; font.pixelSize: 26; font.weight: Font.Light
         }
     }
 

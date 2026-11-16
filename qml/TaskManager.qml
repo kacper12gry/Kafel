@@ -16,7 +16,7 @@ Rectangle {
     height: Math.min(520, parent.height - 140)
     x: (parent.width - width) / 2
     y: (parent.height - KTheme.taskbarHeight - height) / 2
-    color: Qt.rgba(0.11, 0.11, 0.12, 0.97)
+    color: KTheme.surface
     border.color: KTheme.accent
     border.width: 2
 
@@ -33,10 +33,10 @@ Rectangle {
     Row {
         x: 16; y: 12; width: parent.width - 32; height: 32
         Text { width: parent.width - 40; anchors.verticalCenter: parent.verticalCenter
-               text: "Menedżer zadań"; color: "white"; font.family: KTheme.font; font.pixelSize: 18; font.bold: true }
+               text: "Menedżer zadań"; color: KTheme.text; font.family: KTheme.font; font.pixelSize: 18; font.bold: true }
         Rectangle {
-            width: 32; height: 32; color: xa.containsMouse ? "#c0392b" : "transparent"
-            Text { anchors.centerIn: parent; text: "✕"; color: "white"; font.pixelSize: 16 }
+            width: 32; height: 32; color: xa.containsMouse ? KTheme.dangerFill : "transparent"
+            Text { anchors.centerIn: parent; text: "✕"; color: xa.containsMouse ? "white" : KTheme.text; font.pixelSize: 16 }
             MouseArea { id: xa; anchors.fill: parent; hoverEnabled: true; onClicked: tm.close() }
         }
     }
@@ -50,7 +50,7 @@ Rectangle {
             id: row
             required property var modelData
             width: ListView.view.width; height: 48
-            color: Qt.rgba(1, 1, 1, 0.07)
+            color: KTheme.surfaceAlt
             Image {
                 x: 10; anchors.verticalCenter: parent.verticalCenter; width: 28; height: 28; sourceSize: Qt.size(28, 28)
                 source: KTheme.icon(row.modelData.icon || "application-x-executable")
@@ -58,33 +58,34 @@ Rectangle {
             Column {
                 x: 50; width: parent.width - 50 - 270; anchors.verticalCenter: parent.verticalCenter; spacing: 2
                 Text { width: parent.width; elide: Text.ElideRight; text: row.modelData.title
-                       color: row.modelData.unresponsive ? "#ff8a80" : "white"; font.family: KTheme.font; font.pixelSize: 14 }
+                       color: row.modelData.unresponsive ? KTheme.danger : KTheme.text; font.family: KTheme.font; font.pixelSize: 14 }
                 Text { width: parent.width; elide: Text.ElideRight
                        text: "PID " + row.modelData.pid + "  ·  " + tm.memText(row.modelData.pid, tm.tick)
                              + "  ·  pulpit " + (row.modelData.workspace + 1)
                              + (row.modelData.unresponsive ? "  ·  nie odpowiada" : "")
-                       color: Qt.rgba(1, 1, 1, 0.55); font.family: KTheme.font; font.pixelSize: 11 }
+                       color: KTheme.subtext; font.family: KTheme.font; font.pixelSize: 11 }
             }
             Row {
                 anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter; spacing: 6
                 component Btn: Rectangle {
                     property string text
-                    property color base: Qt.rgba(1, 1, 1, 0.12)
+                    property bool danger: false
                     signal clicked()
                     width: bt.implicitWidth + 20; height: 30
-                    color: ba.containsMouse ? Qt.lighter(base, 1.4) : base
-                    Text { id: bt; anchors.centerIn: parent; text: parent.text; color: "white"; font.family: KTheme.font; font.pixelSize: 12 }
+                    color: danger ? (ba.containsMouse ? KTheme.dangerFillHover : KTheme.dangerFill) : (ba.containsMouse ? KTheme.hover : KTheme.surface)
+                    border.color: danger ? "transparent" : KTheme.line
+                    Text { id: bt; anchors.centerIn: parent; text: parent.text; color: parent.danger ? "white" : KTheme.text; font.family: KTheme.font; font.pixelSize: 12 }
                     MouseArea { id: ba; anchors.fill: parent; hoverEnabled: true; onClicked: parent.clicked() }
                 }
                 Btn { text: "Przełącz"; onClicked: { tm.close(); tm.shell.activate(row.modelData) } }
                 Btn { text: "Zamknij"; onClicked: row.modelData.close() }
-                Btn { text: "Zakończ"; base: "#a93226"; onClicked: Launcher.killPid(row.modelData.pid) }
+                Btn { text: "Zakończ"; danger: true; onClicked: Launcher.killPid(row.modelData.pid) }
             }
         }
     }
     Text {
         visible: tm.shell.windows.length === 0
         anchors.centerIn: parent
-        text: "Brak otwartych okien"; color: Qt.rgba(1, 1, 1, 0.6); font.family: KTheme.font; font.pixelSize: 15
+        text: "Brak otwartych okien"; color: KTheme.subtext; font.family: KTheme.font; font.pixelSize: 15
     }
 }

@@ -111,9 +111,9 @@ Row {
                 y: -height - 6
                 x: (parent.width - width) / 2
                 width: Math.min(260, tt.implicitWidth + 16); height: tt.implicitHeight + 10
-                color: "#f2f2f2"; border.color: "#999"
+                color: KTheme.surface; border.color: KTheme.outline
                 Text { id: tt; anchors.centerIn: parent; width: parent.width - 16; elide: Text.ElideRight
-                       text: ti.title; font.family: KTheme.font; font.pixelSize: 12; color: "#222" }
+                       text: ti.title; font.family: KTheme.font; font.pixelSize: 12; color: KTheme.text }
             }
         }
     }
@@ -150,8 +150,8 @@ Row {
             visible: recArea.containsMouse
             y: -height - 6; x: (parent.width - width) / 2
             width: rt.implicitWidth + 16; height: rt.implicitHeight + 10
-            color: "#f2f2f2"; border.color: "#999"
-            Text { id: rt; anchors.centerIn: parent; text: "Ekran jest udostępniany"; font.family: KTheme.font; font.pixelSize: 12; color: "#222" }
+            color: KTheme.surface; border.color: KTheme.outline
+            Text { id: rt; anchors.centerIn: parent; text: "Ekran jest udostępniany"; font.family: KTheme.font; font.pixelSize: 12; color: KTheme.text }
         }
     }
 

@@ -8,11 +8,14 @@ set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
 OUT="$(readlink -f "$1")"; mkdir -p "$OUT"
 STEPS="$(cat)"
-docker exec -i -u "$(id -u)" -e LANG=C.UTF-8 -w "$PWD" "${CONTAINER:-debian}" bash -s "$OUT" "$STEPS" <<'INNER'
+# KAFEL_TEST_SCHEME=light|dark – tryb wyglądu na starcie (system.json w czystym HOME)
+docker exec -i -u "$(id -u)" -e LANG=C.UTF-8 -e KAFEL_TEST_SCHEME="${KAFEL_TEST_SCHEME:-}" -w "$PWD" "${CONTAINER:-debian}" bash -s "$OUT" "$STEPS" <<'INNER'
 OUT=$1; STEPS=$2
 export DISPLAY=:87 XDG_RUNTIME_DIR=$(mktemp -d) HOME=$(mktemp -d) LIBGL_ALWAYS_SOFTWARE=1 \
        QT_QPA_PLATFORM=xcb XKB_DEFAULT_LAYOUT=pl LANG=pl_PL.UTF-8 LC_ALL=C.UTF-8
 chmod 700 "$XDG_RUNTIME_DIR"
+if [ -n "$KAFEL_TEST_SCHEME" ]; then mkdir -p "$HOME/.config/kafel"
+    printf '{ "appearance": { "scheme": "%s" } }\n' "$KAFEL_TEST_SCHEME" > "$HOME/.config/kafel/system.json"; fi
 Xvfb :87 -screen 0 1366x768x24 -nolisten tcp >/dev/null 2>&1 & XPID=$!
 sleep 1
 ./build/kafel >"$OUT/kafel.log" 2>&1 & KPID=$!

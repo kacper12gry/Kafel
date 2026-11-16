@@ -417,8 +417,8 @@ FocusScope {
         y: 92
         width: 200
         height: powerCol.height + 8
-        color: "#f2f2f2"
-        border.color: "#bbbbbb"
+        color: KTheme.surface
+        border.color: KTheme.outline
         Column {
             id: powerCol
             y: 4
@@ -428,8 +428,8 @@ FocusScope {
                 Rectangle {
                     required property var modelData
                     width: powerCol.width; height: 34
-                    color: pm.containsMouse ? "#dddddd" : "transparent"
-                    Text { x: 14; anchors.verticalCenter: parent.verticalCenter; text: parent.modelData[1]; font.family: KTheme.font; font.pixelSize: 14; color: "#111" }
+                    color: pm.containsMouse ? KTheme.hover : "transparent"
+                    Text { x: 14; anchors.verticalCenter: parent.verticalCenter; text: parent.modelData[1]; font.family: KTheme.font; font.pixelSize: 14; color: KTheme.text }
                     MouseArea { id: pm; anchors.fill: parent; hoverEnabled: true; onClicked: screen.shell.powerAction(parent.modelData[0]) }
                 }
             }

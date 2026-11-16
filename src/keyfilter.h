@@ -15,6 +15,8 @@ class KeyFilter : public QObject
     Q_PROPERTY(bool trackPointer READ trackPointer WRITE setTrackPointer NOTIFY trackPointerChanged)
     Q_PROPERTY(QString layoutToggle READ layoutToggle WRITE setLayoutToggle NOTIFY layoutToggleChanged)
     Q_PROPERTY(QPointF pointer READ pointer)      // ostatnia pozycja kursora (współrzędne okna powłoki)
+    // Otwarta nakładka powłoki (panel boczny, menu, panel zasobnika): Esc ją zamyka (shortcut("Escape")) i nie trafia do programu
+    Q_PROPERTY(bool escapeCloses MEMBER m_escapeCloses)
 public:
     explicit KeyFilter(QObject *parent = nullptr) : QObject(parent) { m_idle.start(); }
 
@@ -55,6 +57,7 @@ private:
     QString m_layoutToggle = QStringLiteral("alt_shift");
     QElapsedTimer m_idle;
     bool m_track = false;
+    bool m_escapeCloses = false;
     QPointF m_pointer;
     int m_touchId = -1;          // palec, za którym idzie pointer (pierwszy dotyk); -1 = brak dotyku
     bool m_superDown = false;
