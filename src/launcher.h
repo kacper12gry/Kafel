@@ -58,6 +58,15 @@ public:
     static void restoreActivationEnvironment();
     // kafel --quit: SIGTERM do działającego Kafla tego użytkownika; zwraca liczbę zakończonych
     static int quitRunning();
+    // Konfiguracja prywatnej magistrali D-Bus (Kafel obok innej sesji graficznej, kafel-session): standardowe
+    // usługi sesji bez tych, które montują coś/trzymają stan we wspólnym $XDG_RUNTIME_DIR. Zwraca ścieżkę albo "".
+    static QString writePrivateBusConfig();
+    // Usługi zablokowane na prywatnej magistrali (nazwy D-Bus)
+    static QStringList privateBusBlocked();
+    // graphical-session.target na czas sesji (tylko jako jedyna sesja graficzna); stop także po awarii (kafel-session)
+    static void startSessionTarget();
+    static void stopSessionTarget();
+    static void ensureScreencastChooserConfig();
     QList<qint64> childPids() const;   // bezpieczne wątkowo
 
 signals:

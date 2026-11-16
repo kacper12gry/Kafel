@@ -102,7 +102,21 @@ int main(int argc, char *argv[])
         if (qstrcmp(argv[i], "--restore-shared-appearance") == 0) {
             QCoreApplication core(argc, argv);
             SharedConfig::restore();
-            Launcher::restoreActivationEnvironment();      // po awarii Kafla nikt inny tego nie zrobi
+            Launcher::stopSessionTarget();                 // po awarii Kafla nikt inny tego nie zrobi
+            Launcher::restoreActivationEnvironment();
+            return 0;
+        }
+        // kafel --other-graphical-session: kod 0, gdy na tym koncie działa inna sesja graficzna (kafel-session)
+        if (qstrcmp(argv[i], "--other-graphical-session") == 0) {
+            QCoreApplication core(argc, argv);
+            return Launcher::otherGraphicalSession() ? 0 : 1;
+        }
+        // kafel --private-bus-config: zapisz konfigurację prywatnej magistrali D-Bus i wypisz jej ścieżkę
+        if (qstrcmp(argv[i], "--private-bus-config") == 0) {
+            QCoreApplication core(argc, argv);
+            const QString p = Launcher::writePrivateBusConfig();
+            if (p.isEmpty()) return 1;
+            printf("%s\n", qPrintable(p));
             return 0;
         }
         // kafel --quit: zakończ działający Kafel tego użytkownika (np. z terminala w innej sesji, gdy Kafel
@@ -200,6 +214,7 @@ int main(int argc, char *argv[])
         qInfo("kafel: %s – koniec sesji", reason);
         ::alarm(3);
         launcher.terminateChildren();
+        Launcher::stopSessionTarget();
         Launcher::restoreActivationEnvironment();
         QCoreApplication::quit();
     };

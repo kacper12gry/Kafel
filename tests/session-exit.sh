@@ -3,9 +3,13 @@
 # więc „kafel --quit” nie zamknie prawdziwej sesji) i z atrapami systemctl/loginctl/dbus-update-activation-environment
 # (tests/session-stubs) – prawdziwe środowisko systemd użytkownika zostaje nietknięte.
 cd "$1"; OUT=$2; S=$PWD/tests/session-stubs
-export XDG_RUNTIME_DIR=$(mktemp -d) HOME=$(mktemp -d) LIBGL_ALWAYS_SOFTWARE=1 QT_QPA_PLATFORM=xcb DISPLAY=:86 QT_FORCE_STDERR_LOGGING=1
+export XDG_RUNTIME_DIR=$(mktemp -d) HOME=$(mktemp -d) LIBGL_ALWAYS_SOFTWARE=1 QT_QPA_PLATFORM=xcb QT_FORCE_STDERR_LOGGING=1
 chmod 700 $XDG_RUNTIME_DIR
-Xvfb :86 -screen 0 1024x700x24 -nolisten tcp >/dev/null 2>&1 & sleep 1
+# wolny numer ekranu od samego Xvfb: stała blokada /tmp/.X86-lock z PID z poprzedniej przestrzeni PID blokowałaby test
+Xvfb -displayfd 3 -screen 0 1024x700x24 -nolisten tcp 3>"$OUT/display" >/dev/null 2>&1 & XVFB=$!
+for i in $(seq 50); do [ -s "$OUT/display" ] && break; sleep 0.1; done
+export DISPLAY=:$(cat "$OUT/display")
+trap 'kill $XVFB 2>/dev/null' EXIT
 gone() { for i in $(seq 40); do kill -0 $1 2>/dev/null || return 0; sleep 0.1; done; kill -9 $1; return 1; }
 
 # --- zakończenie ---

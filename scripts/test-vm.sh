@@ -6,6 +6,7 @@
 #   scripts/test-vm.sh smoke        całość: przygotowanie (raz), start VM, build-host -> VM, test, zrzuty
 #   scripts/test-vm.sh setup|start|push|session|stop
 #   scripts/test-vm.sh shot PLIK.png | key COMBO (np. ctrl-alt-f2, meta_l-r, ret) | type "TEKST" | click X Y | rclick X Y
+#   scripts/test-vm.sh screencast   udostępnianie ekranu jak OBS: portal -> wlr -> zgoda w Kaflu -> klatka z PipeWire
 #   scripts/test-vm.sh ssh POLECENIE | log
 set -uo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
@@ -127,9 +128,38 @@ smoke() {
     return $fail
 }
 
+# Udostępnianie ekranu tak jak OBS/przeglądarka: portal (konfiguracja Kafla) -> xdg-desktop-portal-wlr ->
+# wlr-screencopy Kafla; okno zgody w Kaflu (klik „Zezwól”), na końcu klatka odebrana ze strumienia PipeWire.
+screencast() {
+    setup; start
+    vssh "rpm -q xdg-desktop-portal-wlr pipewire-gstreamer python3-gobject >/dev/null" || vssh "sudo dnf -y -q install \
+        xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk pipewire wireplumber python3-gobject \
+        pipewire-gstreamer gstreamer1-plugins-base gstreamer1-plugins-good >/dev/null"
+    vssh "sudo mkdir -p /usr/local/share/xdg-desktop-portal && sudo tee /usr/local/share/xdg-desktop-portal/kafel-portals.conf >/dev/null" < data/kafel-portals.conf
+    vssh "cat > /tmp/sc.py" < tests/screencast-client.py
+    push; session
+    local out="$V/screencast"; mkdir -p "$out"; rm -f "$out"/*.png
+    local fail=0
+    ok() { echo "OK    $1"; }
+    bad() { echo "BŁĄD  $1"; fail=1; }
+    vssh 'systemctl --user is-active graphical-session.target' | grep -qx active && ok "graphical-session.target aktywny (portale mogą wystartować)" || bad "graphical-session.target nieaktywny"
+    vssh 'rm -f /tmp/sc.node /tmp/frame.png; K=$(pgrep -x kafel); eval $(tr "\0" "\n" < /proc/$K/environ | grep -E "^(DBUS_SESSION_BUS_ADDRESS|XDG_RUNTIME_DIR|WAYLAND_DISPLAY|XDG_CURRENT_DESKTOP)=" | sed "s/^/export /")
+          nohup python3 /tmp/sc.py 40 40 > /tmp/sc.out 2>&1 & for i in $(seq 30); do [ -s /tmp/sc.node ] && break; sleep 0.5; done
+          nohup timeout 30 gst-launch-1.0 -q pipewiresrc path=$(cat /tmp/sc.node) num-buffers=3 ! videoconvert ! pngenc snapshot=true ! filesink location=/tmp/frame.png > /tmp/gst.out 2>&1 &'
+    vssh "grep -q '^Start: odpowiedź 0' /tmp/sc.out" && ok "portal: CreateSession, SelectSources, Start → strumień PipeWire" || { bad "portal: $(vssh 'tail -3 /tmp/sc.out' | tr '\n' ' ')"; }
+    sleep 3; shot "$out/1-zgoda.png"
+    click 492 385; sleep 6
+    vssh "test -s /tmp/frame.png" && { vssh "cat /tmp/frame.png" > "$out/2-klatka.png"; ok "klatka ekranu Kafla odebrana ze strumienia ($out/2-klatka.png)"; } || bad "brak klatki ze strumienia"
+    vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel"; sleep 5
+    [ "$(vssh 'systemctl --user is-active graphical-session.target xdg-desktop-portal' | tr '\n' ' ')" = "inactive inactive " ] \
+        && ok "wylogowanie: graphical-session.target i portal zatrzymane" || bad "po wylogowaniu sesja graficzna dalej aktywna"
+    return $fail
+}
+
 case "${1:-}" in
     setup) setup ;;  start) setup; start ;;  push) push ;;  session) session ;;  smoke) smoke ;;
     stop) "$ENGINE" rm -f kafel-vm >/dev/null ;;
+    screencast) screencast ;;
     shot) shot "$2" ;;  key) key "$2" ;;  type) typetext "$2" ;;  click) click "$2" "$3" ;;  rclick) click "$2" "$3" right ;;
     ssh) shift; vssh "$@" ;;  log) vssh "cat ~/.local/state/kafel/session.log" ;;
     *) sed -n '2,10p' "$0"; exit 2 ;;

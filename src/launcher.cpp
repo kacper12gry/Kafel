@@ -124,8 +124,14 @@ void Launcher::startSession()
     // Usługi uruchamiane przez D-Bus/systemd (portale, aplikacje aktywowane) mają trafić do Kafla.
     // Ale nie wtedy, gdy na tym samym koncie działa inna sesja graficzna (Kafel z konsoli obok Plasmy):
     // środowisko systemd jest wspólne i jej programy otwierałyby się w Kaflu albo wcale.
-    const bool shareEnv = !otherGraphicalSession();
-    if (!shareEnv)
+    ensureScreencastChooserConfig();
+
+    // własna magistrala Kafla (kafel-session obok innej sesji): środowisko aktywacji tylko na niej, bez systemd
+    const bool privateBus = qEnvironmentVariableIntValue("KAFEL_PRIVATE_BUS") == 1;
+    const bool shareEnv = privateBus || !otherGraphicalSession();
+    if (privateBus)
+        qInfo("kafel: prywatna magistrala D-Bus (obok innej sesji graficznej) – własne portale Kafla");
+    else if (!shareEnv)
         qInfo("kafel: działa inna sesja graficzna tego użytkownika – nie zmieniam wspólnego środowiska systemd/D-Bus "
               "(okna plików i programy aktywowane przez D-Bus mogą otwierać się tam)");
     const QStringList vars = {
@@ -142,7 +148,9 @@ void Launcher::startSession()
     const QString qtTheme = qEnvironmentVariable("KAFEL_APP_QT_PLATFORMTHEME");
     if (!qtTheme.isEmpty())
         allVars << QStringLiteral("QT_QPA_PLATFORMTHEME=") + qtTheme;
-    if (shareEnv && !QStandardPaths::findExecutable("dbus-update-activation-environment").isEmpty()) {
+    if (privateBus && !QStandardPaths::findExecutable("dbus-update-activation-environment").isEmpty()) {
+        QProcess::startDetached("dbus-update-activation-environment", allVars);      // bez --systemd: systemd jest wspólny
+    } else if (shareEnv && !QStandardPaths::findExecutable("dbus-update-activation-environment").isEmpty()) {
         // zapamiętaj poprzednie wartości (przywrócenie przy końcu sesji, także po awarii przez kafel-session)
         QProcess show;
         show.start(QStringLiteral("systemctl"), { QStringLiteral("--user"), QStringLiteral("show-environment") });
@@ -161,7 +169,11 @@ void Launcher::startSession()
             QFile f(activationSnapshotPath());
             if (f.open(QIODevice::WriteOnly)) f.write(QJsonDocument(snap).toJson());
         }
-        QProcess::startDetached("dbus-update-activation-environment", QStringList{ "--systemd" } + allVars);
+        // synchronicznie: usługi uruchamiane zaraz potem (portale) muszą już widzieć WAYLAND_DISPLAY Kafla
+        QProcess upd;
+        upd.start(QStringLiteral("dbus-update-activation-environment"), QStringList{ QStringLiteral("--systemd") } + allVars);
+        upd.waitForFinished(3000);
+        startSessionTarget();
     }
 
     // Agent polkit (okna z prośbą o hasło administratora); KAFEL_SKIP_AGENT=1 – testy sesji na działającym pulpicie
@@ -479,4 +491,137 @@ int Launcher::quitRunning()
         if (::kill(pid_t(p), SIGTERM) == 0) ++n;
     }
     return n;
+}
+
+QStringList Launcher::privateBusBlocked()
+{
+    return {
+        QStringLiteral("org.gtk.vfs.Daemon"),                    // montuje $XDG_RUNTIME_DIR/gvfs
+        QStringLiteral("org.gnome.keyring"),                     // gniazdo w $XDG_RUNTIME_DIR/keyring
+        QStringLiteral("org.freedesktop.secrets"),               // magazyn haseł – jeden na konto
+        QStringLiteral("org.kde.kwalletd5"),
+        QStringLiteral("org.kde.kwalletd6"),
+        QStringLiteral("org.kde.secretservicecompat"),
+        QStringLiteral("org.kde.secretprompter"),
+    };
+}
+
+QString Launcher::writePrivateBusConfig()
+{
+    const QString runtime = qEnvironmentVariable("XDG_RUNTIME_DIR");
+    if (runtime.isEmpty()) return {};
+    const QString dir = runtime + QStringLiteral("/kafel-bus");
+    const QString services = dir + QStringLiteral("/services");
+    QDir().mkpath(services);
+    // Portal dokumentów jest konieczny (bez niego xdg-desktop-portal nie startuje), ale montuje FUSE w
+    // $XDG_RUNTIME_DIR/doc – tym samym, którego używają flatpaki Plasmy (przy wyjściu by go odmontował).
+    // Nasz dostaje własny katalog runtime: montuje się obok, nie we wspólnym miejscu.
+    {
+        QString exec;
+        for (const QString &d : QStandardPaths::standardLocations(QStandardPaths::GenericDataLocation)) {
+            QFile sys(d + QStringLiteral("/dbus-1/services/org.freedesktop.portal.Documents.service"));
+            if (!sys.open(QIODevice::ReadOnly)) continue;
+            for (const QString &l : QString::fromUtf8(sys.readAll()).split(QLatin1Char('\n')))
+                if (l.startsWith(QLatin1String("Exec="))) exec = l.mid(5).trimmed();
+            if (!exec.isEmpty()) break;
+        }
+        const QString docRuntime = dir + QStringLiteral("/doc-runtime");
+        QDir().mkpath(docRuntime);
+        QFile::setPermissions(docRuntime, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+        QFile f(services + QStringLiteral("/org.freedesktop.portal.Documents.service"));
+        if (!f.open(QIODevice::WriteOnly)) return {};
+        f.write(QStringLiteral("[D-BUS Service]\nName=org.freedesktop.portal.Documents\nExec=%1\n")
+                    .arg(exec.isEmpty() ? QStringLiteral("/bin/false")
+                                        : QStringLiteral("/usr/bin/env XDG_RUNTIME_DIR=%1 %2").arg(docRuntime, exec)).toUtf8());
+    }
+    // zaślepki: katalog usług z pierwszeństwem przed systemowymi, aktywacja kończy się błędem
+    for (const QString &name : privateBusBlocked()) {
+        QFile f(services + QLatin1Char('/') + name + QStringLiteral(".service"));
+        if (!f.open(QIODevice::WriteOnly)) return {};
+        f.write(QStringLiteral("[D-BUS Service]\nName=%1\nExec=/bin/false\n").arg(name).toUtf8());
+    }
+    QFile cfg(dir + QStringLiteral("/session.conf"));
+    if (!cfg.open(QIODevice::WriteOnly)) return {};
+    cfg.write(QStringLiteral(
+        "<!DOCTYPE busconfig PUBLIC \"-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN\"\n"
+        " \"http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd\">\n"
+        "<!-- prywatna magistrala sesji Kafla (obok innej sesji graficznej), plik tworzy sam Kafel -->\n"
+        "<busconfig>\n"
+        "  <type>session</type>\n"
+        "  <keep_umask/>\n"
+        "  <listen>unix:dir=%1</listen>\n"
+        "  <auth>EXTERNAL</auth>\n"
+        "  <servicedir>%2</servicedir>\n"
+        "  <standard_session_servicedirs/>\n"
+        "  <policy context=\"default\">\n"
+        "    <allow send_destination=\"*\" eavesdrop=\"true\"/>\n"
+        "    <allow eavesdrop=\"true\"/>\n"
+        "    <allow own=\"*\"/>\n"
+        "  </policy>\n"
+        "</busconfig>\n").arg(dir, services).toUtf8());
+    return cfg.fileName();
+}
+
+// ---------- graphical-session.target ----------
+// Portale (xdg-desktop-portal: udostępnianie ekranu, okna plików) i inne usługi sesji mają
+// Requisite=graphical-session.target – startują tylko w aktywnej sesji graficznej. Ten cel włącza się
+// przez cel konkretnego środowiska z BindsTo= (systemd.special(7)); jego nie da się uruchomić ręcznie.
+// Jednostka w katalogu runtime systemd ($XDG_RUNTIME_DIR/systemd/user) – nic nie zostaje na dysku.
+static QString sessionTargetPath()
+{
+    const QString rt = qEnvironmentVariable("XDG_RUNTIME_DIR");
+    return rt.isEmpty() ? QString() : rt + QStringLiteral("/systemd/user/kafel-session.target");
+}
+
+void Launcher::startSessionTarget()
+{
+    const QString unit = sessionTargetPath();
+    if (unit.isEmpty() || QStandardPaths::findExecutable(QStringLiteral("systemctl")).isEmpty()) return;
+    QDir().mkpath(QFileInfo(unit).absolutePath());
+    QFile f(unit);
+    if (!f.open(QIODevice::WriteOnly)) return;
+    f.write("[Unit]\n"
+            "Description=Sesja graficzna Kafel\n"
+            "BindsTo=graphical-session.target\n"
+            "Wants=graphical-session-pre.target\n"
+            "After=graphical-session-pre.target\n");
+    f.close();
+    QProcess p;
+    p.start(QStringLiteral("systemctl"), { QStringLiteral("--user"), QStringLiteral("daemon-reload") });
+    p.waitForFinished(5000);
+    QProcess::startDetached(QStringLiteral("systemctl"), { QStringLiteral("--user"), QStringLiteral("--no-block"),
+                                                           QStringLiteral("start"), QStringLiteral("kafel-session.target") });
+    qInfo("kafel: graphical-session.target przez kafel-session.target (portale i usługi sesji)");
+}
+
+void Launcher::stopSessionTarget()
+{
+    const QString unit = sessionTargetPath();
+    if (unit.isEmpty() || !QFile::exists(unit)) return;      // włączamy go tylko jako jedyna sesja graficzna
+    QProcess p;
+    // także sam graphical-session.target: usługi z Requisite=/PartOf= (portale) trzymałyby go przy życiu,
+    // a same zatrzymują się dopiero z nim (ten cel włączyliśmy my – jesteśmy jedyną sesją graficzną)
+    p.start(QStringLiteral("systemctl"), { QStringLiteral("--user"), QStringLiteral("stop"), QStringLiteral("kafel-session.target"),
+                                           QStringLiteral("graphical-session.target") });
+    p.waitForFinished(3000);
+    QFile::remove(unit);
+    QProcess r;
+    r.start(QStringLiteral("systemctl"), { QStringLiteral("--user"), QStringLiteral("daemon-reload") });
+    r.waitForFinished(3000);
+}
+
+// xdg-desktop-portal-wlr wybiera ekran zewnętrznym narzędziem (slurp, wofi…), a te wymagają layer-shell, którego
+// Kafel nie ma – udostępnianie kończyło się „no output found”. Dla pulpitu Kafel: bez narzędzia (jeden ekran),
+// zgodę pyta sam Kafel. Plik czytany tylko przy XDG_CURRENT_DESKTOP=Kafel; własnego pliku użytkownika nie ruszamy.
+void Launcher::ensureScreencastChooserConfig()
+{
+    const QString path = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/xdg-desktop-portal-wlr/Kafel");
+    if (QFile::exists(path)) return;
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly)) return;
+    f.write("# Utworzone przez Kafel (tylko dla pulpitu Kafel). Ekran do udostępnienia bez zewnętrznego narzędzia wyboru\n"
+            "# (slurp/wofi wymagają layer-shell); o zgodę pyta Kafel. Można zmienić – Kafel nie nadpisze tego pliku.\n"
+            "[screencast]\n"
+            "chooser_type=none\n");
 }

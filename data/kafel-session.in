@@ -13,6 +13,19 @@ fi
 
 KAFEL_BIN="@KAFEL_BIN@"
 KAFEL_HOST_BIN="@KAFEL_HOST_BIN@"
+
+# Kafel obok innej sesji graficznej tego konta (np. z konsoli, gdy działa Plasma): magistrala D-Bus konta jest
+# wspólna, a z nią portale – udostępnianie ekranu czy okna plików z programów w Kaflu trafiałyby do Plasmy.
+# Wtedy Kafel dostaje prywatną magistralę z własnymi portalami (XDG_CURRENT_DESKTOP=Kafel → ScreenCast przez
+# wlr). Usługi, które montują coś lub trzymają stan we wspólnym $XDG_RUNTIME_DIR (portal dokumentów, gvfs,
+# magazyny haseł), są na niej zablokowane – zostają te z Plasmy, nic jej nie odmontujemy.
+if [ -z "$KAFEL_PRIVATE_BUS" ] && [ -n "$DBUS_SESSION_BUS_ADDRESS" ] && command -v dbus-run-session >/dev/null \
+   && "$KAFEL_BIN" --other-graphical-session; then
+    BUSCFG=$("$KAFEL_BIN" --private-bus-config) && {
+        export KAFEL_PRIVATE_BUS=1
+        exec dbus-run-session --config-file="$BUSCFG" -- "$0" "$@"
+    }
+fi
 STATE="${XDG_STATE_HOME:-$HOME/.local/state}/kafel"
 mkdir -p "$STATE"
 [ -f "$STATE/session.log" ] && mv -f "$STATE/session.log" "$STATE/session.log.old"
