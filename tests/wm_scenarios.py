@@ -166,6 +166,19 @@ def main():
     xdo("key", "Escape")      # zamknij ekran Start, jeśli otwarty
     time.sleep(0.5)
 
+    # --- 0. akcent zmieniony w Ustawieniach (system.json) dociera do powłoki na żywo ---
+    cfg = os.path.join(home, ".config", "kafel", "system.json")
+    try:
+        with open(cfg) as f:
+            doc = json.load(f)
+    except Exception:
+        doc = {}
+    doc.setdefault("appearance", {})["accent"] = "#1f7a5c"
+    with open(cfg + ".new", "w") as f:
+        json.dump(doc, f)
+    os.replace(cfg + ".new", cfg)
+    check("akcent z Ustawień od razu na pulpicie", wait(lambda s: s["accent"] == "#1f7a5c", 4) is not None, state()["accent"])
+
     # --- 1. rozmieszczenie ---
     client("title=A", "w=600", "h=400")
     a = wait(lambda s: (w := win("A", s)) and w["cw"] == 600 and w)

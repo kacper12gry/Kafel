@@ -10,8 +10,9 @@ class IconProvider : public QQuickImageProvider
 public:
     IconProvider() : QQuickImageProvider(QQuickImageProvider::Pixmap) {}
 
-    QPixmap requestPixmap(const QString &id, QSize *size, const QSize &requestedSize) override
+    QPixmap requestPixmap(const QString &request, QSize *size, const QSize &requestedSize) override
     {
+        const QString id = request.section(QLatin1Char('?'), 0, 0);       // „?motyw” tylko odświeża pamięć podręczną QML
         const int s = requestedSize.width() > 0 ? requestedSize.width() : 64;
         QIcon icon;
         if (QFileInfo(id).isAbsolute())

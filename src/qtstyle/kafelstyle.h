@@ -1,7 +1,11 @@
 #pragma once
 
 #include <QColor>
+#include <QPointer>
 #include <QProxyStyle>
+
+class QFileSystemWatcher;
+class QTimer;
 
 // Styl Qt Widgets „Kafel”: płaski, kwadratowy, z akcentem Kafla – taki jak aplikacja Ustawienia.
 // To nakładka na Fusion (geometria i układ z Fusion, wygląd własny). Paleta (jasna/ciemna) i kolor akcentu
@@ -30,7 +34,13 @@ private:
     struct Colors {
         bool dark = false;
         QColor accent, accentStroke, bg, panel, hover, text, subtext, line, accentText;   // accentStroke: akcent czytelny jako cienka linia/tekst na tle
+        bool operator==(const Colors &o) const { return dark == o.dark && accent == o.accent && bg == o.bg && text == o.text; }
     };
+    // Zmiana ustawień Kafla (jasny/ciemny, akcent) w trakcie działania programu: nowa paleta bez ponownego uruchamiania
+    void watchSettings();
+    void reloadColors();
+    QPointer<QFileSystemWatcher> m_watcher;
+    QPointer<QTimer> m_reload;
     static Colors loadColors();                       // z ustawień Kafla (system.json, start.json)
     static Colors fromPalette(const QPalette &pal);   // z palety aplikacji (np. schemat kolorów KDE)
     void fixWidgetPalette(QWidget *w);     // widżet z własną, „obcą” paletą (np. jasną w ciemnym motywie) dostaje paletę Kafla

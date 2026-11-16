@@ -3,6 +3,9 @@
 #include <QApplication>
 #include <QComboBox>
 #include <QFile>
+#include <QFileInfo>
+#include <QFileSystemWatcher>
+#include <QDir>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QPainter>
@@ -51,7 +54,10 @@ KafelStyle::Colors KafelStyle::loadColors()
     Colors k;
     const QString scheme = readJson(QStringLiteral("system.json")).value(QStringLiteral("appearance")).toObject().value(QStringLiteral("scheme")).toString();
     k.dark = scheme == QLatin1String("dark");
-    const QString accent = readJson(QStringLiteral("start.json")).value(QStringLiteral("settings")).toObject().value(QStringLiteral("accent")).toString();
+    // akcent: system.json (od 2026-11), dawniej start.json powłoki
+    QString accent = readJson(QStringLiteral("system.json")).value(QStringLiteral("appearance")).toObject().value(QStringLiteral("accent")).toString();
+    if (!QColor(accent).isValid())
+        accent = readJson(QStringLiteral("start.json")).value(QStringLiteral("settings")).toObject().value(QStringLiteral("accent")).toString();
     k.accent = QColor(accent.isEmpty() ? QStringLiteral("#4b2c8c") : accent);
     if (!k.accent.isValid()) k.accent = QColor(QStringLiteral("#4b2c8c"));
     k.accentText = Qt::white;
@@ -148,6 +154,44 @@ void KafelStyle::polish(QApplication *app)
                           qPrintable(w->palette().color(QPalette::Window).name()), int(w->backgroundRole()), int(w->autoFillBackground()));
         });
     app->installEventFilter(this);     // programy (KDE) potrafią podmienić paletę po starcie
+    if (!m_follow) watchSettings();
+}
+
+void KafelStyle::watchSettings()
+{
+    if (m_watcher) return;
+    const QString dir = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QLatin1String("/kafel");
+    if (!QFileInfo::exists(dir)) return;
+    m_watcher = new QFileSystemWatcher(this);
+    m_reload = new QTimer(this);
+    m_reload->setSingleShot(true);
+    m_reload->setInterval(150);         // zapis atomowy = kilka zdarzeń; czytamy raz, gdy plik już jest
+    connect(m_reload, &QTimer::timeout, this, &KafelStyle::reloadColors);
+    auto rewatch = [this, dir] {
+        const QString f = dir + QLatin1String("/system.json");
+        if (QFileInfo::exists(f) && !m_watcher->files().contains(f)) m_watcher->addPath(f);
+        m_reload->start();
+    };
+    m_watcher->addPath(dir);
+    rewatch();
+    m_reload->stop();
+    connect(m_watcher, &QFileSystemWatcher::directoryChanged, this, rewatch);
+    connect(m_watcher, &QFileSystemWatcher::fileChanged, this, rewatch);
+}
+
+void KafelStyle::reloadColors()
+{
+    const Colors n = loadColors();
+    if (n == c) return;
+    c = n;
+    const QPalette pal = standardPalette();
+    m_fixingPalette = true;
+    qApp->setPalette(pal);
+    // okna i widżety, którym styl sam nadał paletę (polish/fixWidgetPalette), nie dziedziczą jej z aplikacji
+    for (QWidget *w : QApplication::allWidgets())
+        if (w->property("_kafel_palette").toBool()) w->setPalette(pal);
+    m_fixingPalette = false;
+    for (QWidget *w : QApplication::topLevelWidgets()) w->update();
 }
 
 bool KafelStyle::eventFilter(QObject *obj, QEvent *event)
@@ -179,6 +223,7 @@ void KafelStyle::fixWidgetPalette(QWidget *w)
     // paleta jasna w motywie ciemnym (i odwrotnie) = narzucona przez program (KDE podmienia paletę po starcie)
     if ((base.lightness() < 128) != c.dark && w->testAttribute(Qt::WA_SetPalette)) {
         m_fixingPalette = true;
+        w->setProperty("_kafel_palette", true);
         w->setPalette(standardPalette());
         m_fixingPalette = false;
     }

@@ -117,8 +117,12 @@ int main(int argc, char **argv)
     }
     win.resize(700, 620);
     win.show();
-    const QString grab = qEnvironmentVariable("KAFEL_DEMO_GRAB");
+    // KAFEL_DEMO_GRAB=plik.png – zrzut po 0,9 s i koniec; KAFEL_DEMO_GRAB_LATE=plik.png – do tego drugi zrzut po 4 s
+    // (test zmiany motywu na żywo: między zrzutami test zmienia ustawienia Kafla)
+    const QString grab = qEnvironmentVariable("KAFEL_DEMO_GRAB"), late = qEnvironmentVariable("KAFEL_DEMO_GRAB_LATE");
     if (!grab.isEmpty())
-        QTimer::singleShot(900, &app, [&] { win.grab().save(grab); app.quit(); });
+        QTimer::singleShot(900, &app, [&] { win.grab().save(grab); if (late.isEmpty()) app.quit(); });
+    if (!late.isEmpty())
+        QTimer::singleShot(4000, &app, [&] { win.grab().save(late); app.quit(); });
     return app.exec();
 }

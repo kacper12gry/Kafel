@@ -40,6 +40,13 @@ Window {
             x: 24; y: 22
             text: "Ustawienia"; color: Theme.text; font.family: Theme.font; font.pixelSize: 22; font.weight: Font.Light
         }
+        // wygląd stosowany w tle (gsettings, schemat KDE) – informacja, że jeszcze trwa
+        Text {
+            x: 24; y: parent.height - 36
+            visible: SystemConfig.applying
+            text: "Stosowanie wyglądu…"
+            color: Theme.subtext; font.family: Theme.font; font.pixelSize: 12
+        }
         Column {
             y: 78; width: parent.width
             Repeater {

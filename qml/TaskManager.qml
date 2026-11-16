@@ -53,7 +53,7 @@ Rectangle {
             color: Qt.rgba(1, 1, 1, 0.07)
             Image {
                 x: 10; anchors.verticalCenter: parent.verticalCenter; width: 28; height: 28; sourceSize: Qt.size(28, 28)
-                source: "image://icon/" + (row.modelData.icon || "application-x-executable")
+                source: KTheme.icon(row.modelData.icon || "application-x-executable")
             }
             Column {
                 x: 50; width: parent.width - 50 - 270; anchors.verticalCenter: parent.verticalCenter; spacing: 2

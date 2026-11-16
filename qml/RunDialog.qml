@@ -81,7 +81,7 @@ Rectangle {
                 Image {
                     x: 8; anchors.verticalCenter: parent.verticalCenter
                     width: 22; height: 22; sourceSize: Qt.size(22, 22)
-                    source: "image://icon/" + (modelData.icon || "application-x-executable")
+                    source: KTheme.icon(modelData.icon || "application-x-executable")
                 }
                 Text { x: 40; anchors.verticalCenter: parent.verticalCenter; text: modelData.name
                        color: "white"; font.family: KTheme.font; font.pixelSize: 14 }

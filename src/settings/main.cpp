@@ -61,6 +61,12 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "SystemConfig", &config);
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "SysInfo", &sysinfo);
 
+    // zmiana motywu ikon widoczna od razu także w samych Ustawieniach
+    QObject::connect(&config, &SystemConfig::appearanceChanged, &app, [&config] {
+        const QString ic = SystemConfig::resolveIconTheme(config.iconTheme());
+        if (!ic.isEmpty() && ic != QIcon::themeName()) QIcon::setThemeName(ic);
+    });
+
     QQmlApplicationEngine engine;
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
     engine.loadFromModule("KafelSettings", "SettingsMain");
@@ -75,5 +81,7 @@ int main(int argc, char *argv[])
             app.quit();
         });
     }
-    return app.exec();
+    const int rc = app.exec();
+    SystemConfig::waitForApply();      // zamknięcie okna nie przerywa zapisywania motywu
+    return rc;
 }

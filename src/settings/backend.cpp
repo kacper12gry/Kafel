@@ -54,14 +54,10 @@ void SettingsBackend::async(const QString &what, const QString &program, const Q
     p->start(program, args);
 }
 
-QString SettingsBackend::accent() const
+QStringList SettingsBackend::accents() const
 {
-    QFile f(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/kafel/start.json"));
-    if (f.open(QIODevice::ReadOnly)) {
-        const QString a = QJsonDocument::fromJson(f.readAll()).object().value(QStringLiteral("settings")).toObject().value(QStringLiteral("accent")).toString();
-        if (!a.isEmpty()) return a;
-    }
-    return QStringLiteral("#4b2c8c");
+    // ta sama lista co KTheme.accents w powłoce
+    return { "#4a2a8c", "#2d5aa8", "#1f7a5c", "#a33a24", "#8c1d4a", "#23606e", "#5c6b20", "#6b3d1c", "#2a2a2a", "#7a2a8c" };
 }
 
 QString SettingsBackend::cpuModel() const
@@ -143,7 +139,7 @@ void SettingsBackend::setScheme(const QString &scheme)
 {
     SystemConfig cfg;
     cfg.setScheme(scheme);
-    SystemConfig::applyScheme(scheme, true);
+    SystemConfig::applySessionAppearance();
 }
 
 // ---------- język ----------
@@ -587,12 +583,11 @@ void SettingsBackend::applyIconTheme(const QString &id)
     SystemConfig cfg;
     cfg.setIconTheme(id);
     SystemConfig::applyIconTheme(id);
-    QIcon::setThemeName(SystemConfig::resolveIconTheme(id));
 }
 
 void SettingsBackend::applyGtkTheme(const QString &id)
 {
     SystemConfig cfg;
     cfg.setGtkTheme(id);
-    SystemConfig::applyGtkTheme(id, cfg.scheme());
+    SystemConfig::applySessionAppearance();
 }

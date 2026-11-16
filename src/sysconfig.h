@@ -31,7 +31,9 @@ class SystemConfig : public QObject
     Q_PROPERTY(QString scheme READ scheme NOTIFY appearanceChanged)
     Q_PROPERTY(QString qtStyle READ qtStyle NOTIFY appearanceChanged)                  // "" = automatycznie | kafel | kde | nazwa stylu Qt
     Q_PROPERTY(QString iconTheme READ iconTheme NOTIFY appearanceChanged)              // "" = automatycznie | nazwa motywu ikon
-    Q_PROPERTY(QString gtkTheme READ gtkTheme NOTIFY appearanceChanged)                // "" = automatycznie (Kafel) | nazwa motywu GTK                   // dark | light
+    Q_PROPERTY(QString gtkTheme READ gtkTheme NOTIFY appearanceChanged)                // "" = automatycznie (Kafel) | nazwa motywu GTK
+    Q_PROPERTY(QString accent READ accent NOTIFY appearanceChanged)                    // kolor akcentu #rrggbb (Kafel, GTK, Qt, KDE)
+    Q_PROPERTY(bool applying READ applying NOTIFY applyingChanged)                     // wygląd jest właśnie stosowany w tle
 
 public:
     explicit SystemConfig(QObject *parent = nullptr);
@@ -50,7 +52,16 @@ public:
     QString iconTheme() const { return m_iconTheme; }
     Q_INVOKABLE void setIconTheme(const QString &theme);
     Q_INVOKABLE void setQtStyle(const QString &style);
-    Q_INVOKABLE void refreshGtkTheme();      // po zmianie akcentu: przegeneruj motyw GTK „Kafel”, gdy jest używany
+    QString accent() const { return m_accent; }
+    Q_INVOKABLE void setAccent(const QString &color);
+    // Akcent zapisany w ustawieniach (system.json; dawniej start.json powłoki) – dla funkcji bez obiektu
+    static QString accentColor();
+    // Stosuje cały wygląd z system.json (jasny/ciemny, akcent, GTK, ikony, schemat KDE) we wspólnych ustawieniach
+    // programów – w tle (gsettings i plasma-apply-colorscheme trwają sekundy). Kolejne wywołania w trakcie łączą się
+    // w jedno ponowne zastosowanie, więc szybkie klikanie nie tworzy kolejki.
+    Q_INVOKABLE void applyAppearance();
+    bool applying() const { return m_applying; }
+    static void waitForApply();              // przed końcem programu: dokończ stosowanie wyglądu
     Q_INVOKABLE void setGtkTheme(const QString &theme);
     bool gesturesTouch() const { return m_gTouch; }
     bool gesturesTouchpad() const { return m_gTouchpad; }
@@ -116,6 +127,7 @@ signals:
     void gesturesChanged();
     void workspacesChanged();
     void screencastChanged();
+    void applyingChanged();
 
 private:
     void load();
@@ -129,6 +141,8 @@ private:
     QString m_qtStyle;
     QString m_gtkTheme;
     QString m_iconTheme;
+    QString m_accent;
+    bool m_applying = false;
     bool m_haveAppearance = false;
     int m_workspaces = 4;
     bool m_scAny = false;

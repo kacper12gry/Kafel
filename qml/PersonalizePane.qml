@@ -108,7 +108,7 @@ SidePane {
                     color: modelData
                     border.width: Qt.colorEqual(KTheme.accent, modelData) ? 3 : 0
                     border.color: "white"
-                    MouseArea { anchors.fill: parent; onClicked: pane.shell.setSetting("accent", parent.modelData) }
+                    MouseArea { anchors.fill: parent; onClicked: pane.shell.setAccent(parent.modelData) }
                 }
             }
         }

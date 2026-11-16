@@ -255,6 +255,12 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "TrayHost", &tray);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Notifications", &notifications);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "SystemConfig", &sysconfig);
+    // motyw ikon zmieniony w Ustawieniach: od razu w powłoce (przed odświeżeniem obrazów w QML)
+    QObject::connect(&sysconfig, &SystemConfig::appearanceChanged, &app, [&sysconfig] {
+        if (sysconfig.iconTheme().isEmpty()) return;
+        const QString ic = SystemConfig::resolveIconTheme(sysconfig.iconTheme());
+        if (!ic.isEmpty() && ic != QIcon::themeName()) QIcon::setThemeName(ic);
+    });
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Authenticator", &authenticator);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "SessionEvents", &sessionEvents);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Gestures", &gestures);

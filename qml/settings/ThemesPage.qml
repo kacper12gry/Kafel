@@ -51,7 +51,7 @@ Page {
 
     Text {
         width: parent.width; wrapMode: Text.WordWrap
-        text: "Wybierz wygląd programów. Zmiana dotyczy programów uruchomionych od teraz – już otwarte trzeba uruchomić ponownie. Jasny lub ciemny motyw oraz kolor akcentu bierze się z ustawień Wygląd i ekranu Start."
+        text: "Wybierz wygląd programów. Nowy styl lub motyw obejmuje programy uruchomione od teraz – już otwarte trzeba uruchomić ponownie. Jasny lub ciemny tryb i kolor akcentu ustawisz na stronie Wygląd (te otwarte programy Qt ze stylem Kafel zmieniają od razu)."
         color: Theme.subtext; font.family: Theme.font; font.pixelSize: 14
     }
 
@@ -59,7 +59,7 @@ Page {
     ThemeList {
         visible: page.qtList.length > 0
         items: page.qtList; current: page.qtCurrent
-        onChosen: (id) => { SystemConfig.setQtStyle(id); page.qtCurrent = id }
+        onChosen: (id) => { SystemConfig.setQtStyle(id); SystemConfig.applyAppearance() }
     }
     Text {
         width: parent.width; wrapMode: Text.WordWrap
@@ -71,7 +71,7 @@ Page {
     ThemeList {
         visible: page.gtkList.length > 0
         items: page.gtkList; current: page.gtkCurrent
-        onChosen: (id) => { Backend.applyGtkTheme(id); page.gtkCurrent = id }
+        onChosen: (id) => { SystemConfig.setGtkTheme(id); SystemConfig.applyAppearance() }
     }
     Text {
         width: parent.width; wrapMode: Text.WordWrap
@@ -83,7 +83,7 @@ Page {
     ThemeList {
         visible: page.iconList.length > 0
         items: page.iconList; current: page.iconCurrent
-        onChosen: (id) => { Backend.applyIconTheme(id); page.iconCurrent = id }
+        onChosen: (id) => { SystemConfig.setIconTheme(id); SystemConfig.applyAppearance() }
     }
     Text {
         width: parent.width; wrapMode: Text.WordWrap

@@ -45,6 +45,15 @@ Window {
     // pulpity wirtualne: każde okno należy do jednego; widoczne i aktywne są tylko okna bieżącego
     property int currentWorkspace: 0
     readonly property int workspaceCount: SystemConfig.workspaces
+    // Kolor akcentu: ustawienia systemu (system.json) – ten sam dla powłoki, Ustawień, GTK, Qt i KDE.
+    // Zmienia go panel Personalizuj albo aplikacja Ustawienia; powłoka tylko podąża.
+    Binding { target: KTheme; property: "accent"; value: SystemConfig.accent }
+    Binding { target: KTheme; property: "iconTheme"; value: SystemConfig.iconTheme }
+    function setAccent(color) {
+        if (Qt.colorEqual(color, SystemConfig.accent)) return
+        SystemConfig.setAccent(color)
+        SystemConfig.applyAppearance()        // GTK/KDE/Qt w tle – pulpit się nie zacina
+    }
     Connections {
         target: SystemConfig
         function onWorkspacesChanged() {
@@ -70,7 +79,6 @@ Window {
         var s = StartLayout.load()
         if (s.settings)
             settings = Object.assign({}, settings, s.settings)
-        KTheme.accent = settings.accent
         var g = s.groups && s.groups.length ? s.groups : L.defaultGroups(Apps.list(""))
         // odfiltruj aplikacje, których już nie ma
         for (var i = 0; i < g.length; ++i)
@@ -97,10 +105,6 @@ Window {
         var s = Object.assign({}, settings)
         s[key] = value
         settings = s
-        if (key === "accent") {
-            KTheme.accent = value
-            SystemConfig.refreshGtkTheme()        // motyw GTK „Kafel” ma kolor akcentu
-        }
         saveState()
     }
     function setGroups(g) {
@@ -452,7 +456,7 @@ Window {
         return JSON.stringify({ screen: { w: width, h: height }, area: { w: workArea.width, h: workArea.height },
                                 taskbarVisible: taskbar.visible, fullscreenActive: fullscreenActive, grab: popupGrab.active,
                                 taskItems: taskItems.length, workspace: currentWorkspace,
-                                snapPreview: snapPreviewZone, pointerOp: pointerOp !== null, cursor: shellCursor, windows: ws, popups: pops })
+                                snapPreview: snapPreviewZone, pointerOp: pointerOp !== null, cursor: shellCursor, accent: KTheme.accent + "", windows: ws, popups: pops })
     }
     Timer { interval: 150; repeat: true; running: Launcher.wmStateWanted(); onTriggered: Launcher.writeWmState(shell.wmState()) }
 
@@ -1243,7 +1247,7 @@ Window {
                                 height: Math.max(52, nc.implicitHeight + 14)
                                 color: "#e8e8e8"
                                 Image { x: 8; y: 8; width: 32; height: 32; sourceSize: Qt.size(32, 32); visible: icon !== ""
-                                        source: icon !== "" ? "image://icon/" + icon : "" }
+                                        source: icon !== "" ? KTheme.icon(icon) : "" }
                                 Column {
                                     id: nc
                                     x: icon !== "" ? 50 : 10; y: 7; width: parent.width - x - 10; spacing: 2
@@ -1506,7 +1510,7 @@ Window {
                                 x: 10; anchors.verticalCenter: parent.verticalCenter
                                 width: 16; height: 16
                                 sourceSize: Qt.size(16, 16)
-                                source: mi.modelData.kind === "window" ? "image://icon/" + (taskMenu.entry.icon || "application-x-executable") : ""
+                                source: mi.modelData.kind === "window" ? KTheme.icon(taskMenu.entry.icon || "application-x-executable") : ""
                             }
                             Text {
                                 visible: !mi.sep
@@ -1568,7 +1572,7 @@ Window {
                     anchors.centerIn: parent
                     width: Math.min(128, parent.width * 0.5); height: width
                     sourceSize: Qt.size(128, 128)
-                    source: splash.icon ? "image://icon/" + splash.icon : ""
+                    source: splash.icon ? KTheme.icon(splash.icon) : ""
                 }
                 ParallelAnimation {
                     id: growAnim
@@ -1639,7 +1643,7 @@ Window {
                                     visible: thumb.modelData.minimized
                                     width: 64; height: 64
                                     sourceSize: Qt.size(64, 64)
-                                    source: "image://icon/" + (thumb.modelData.icon || "application-x-executable")
+                                    source: KTheme.icon(thumb.modelData.icon || "application-x-executable")
                                 }
                                 MouseArea {
                                     anchors.fill: parent
@@ -1737,7 +1741,7 @@ Window {
                             x: 12; y: 12; width: 40; height: 40
                             sourceSize: Qt.size(40, 40)
                             visible: toast.icon !== ""
-                            source: toast.icon !== "" ? "image://icon/" + toast.icon : ""
+                            source: toast.icon !== "" ? KTheme.icon(toast.icon) : ""
                         }
                         Column {
                             id: toastCol

@@ -165,7 +165,7 @@ Item {
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.verticalCenter: parent.verticalCenter
             anchors.verticalCenterOffset: tile.tileData.size === "small" ? 0 : -8
-            source: !tile.isLive ? "image://icon/" + (tile.app.icon || "application-x-executable") : ""
+            source: !tile.isLive ? KTheme.icon(tile.app.icon || "application-x-executable") : ""
         }
                 }
                 // strona 2: miniatura ostatniego okna aplikacji

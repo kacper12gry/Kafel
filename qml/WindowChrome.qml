@@ -438,7 +438,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 width: 16; height: 16
                 sourceSize: Qt.size(16, 16)
-                source: chrome.icon ? "image://icon/" + chrome.icon : ""
+                source: chrome.icon ? KTheme.icon(chrome.icon) : ""
                 visible: chrome.icon !== ""
             }
 

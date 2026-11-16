@@ -8,7 +8,6 @@ class SettingsBackend : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(QString initialPage READ initialPage CONSTANT)
-    Q_PROPERTY(QString accent READ accent CONSTANT)
     Q_PROPERTY(bool wifiAvailable READ wifiAvailable NOTIFY wifiChanged)
     Q_PROPERTY(bool wifiEnabled READ wifiEnabled NOTIFY wifiChanged)
     Q_PROPERTY(QString activeSsid READ activeSsid NOTIFY wifiChanged)
@@ -19,7 +18,6 @@ public:
     explicit SettingsBackend(const QString &initialPage, QObject *parent = nullptr);
 
     QString initialPage() const { return m_page; }
-    QString accent() const;
     QString cpuModel() const;
     QString gpuName() const;
 
@@ -28,7 +26,7 @@ public:
     Q_INVOKABLE QVariantList variantsFor(const QString &layout) const;   // [{code, name}]
     Q_INVOKABLE QString layoutName(const QString &code, const QString &variant) const;
 
-    // --- motyw ---
+    // --- motyw (tryb bez okna: zapis i zastosowanie od razu; okno używa SystemConfig.applyAppearance) ---
     Q_INVOKABLE void setScheme(const QString &scheme);
 
     // --- język ---
@@ -57,6 +55,7 @@ public:
     Q_INVOKABLE QString effectiveIconTheme() const;
     Q_INVOKABLE void applyIconTheme(const QString &id);
     Q_INVOKABLE void applyGtkTheme(const QString &id);         // zapis + zastosowanie (gsettings, settings.ini, gtk-4.0/gtk.css)
+    Q_INVOKABLE QStringList accents() const;                   // kolory akcentu do wyboru (jak w Personalizuj)
 
     // --- udostępnianie ekranu ---
     Q_INVOKABLE bool screencastPortalInstalled() const;     // xdg-desktop-portal-wlr

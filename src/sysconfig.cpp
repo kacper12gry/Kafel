@@ -16,6 +16,11 @@
 #include <QSaveFile>
 #include <QSettings>
 #include <QStandardPaths>
+#include <QPointer>
+
+#include <condition_variable>
+#include <mutex>
+#include <thread>
 
 static void runQuiet(const QString &program, const QStringList &args);
 
@@ -46,7 +51,8 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
     m_watcher.addPath(dir);
     if (QFile::exists(path())) m_watcher.addPath(path());
     auto reload = [this] {
-        const auto oldLayouts = m_layouts; const auto oldToggle = m_toggle; const auto oldScheme = m_scheme;
+        const auto oldLayouts = m_layouts; const auto oldToggle = m_toggle;
+        const QStringList oldLook { m_scheme, m_qtStyle, m_gtkTheme, m_iconTheme, m_accent };
         const int oldLock = m_lockMinutes; const bool oldSleep = m_lockOnSleep;
         const int oldWs = m_workspaces; const bool oldSc = m_scAny;
         const bool oldGT = m_gTouch, oldGP = m_gTouchpad, oldInv = m_gInvert; const double oldSens = m_gSens;
@@ -54,7 +60,7 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
         if (!QFile::exists(path())) return;
         if (!m_watcher.files().contains(path())) m_watcher.addPath(path());
         if (oldLayouts != m_layouts || oldToggle != m_toggle) emit keyboardChanged();
-        if (oldScheme != m_scheme) emit appearanceChanged();
+        if (oldLook != QStringList { m_scheme, m_qtStyle, m_gtkTheme, m_iconTheme, m_accent }) emit appearanceChanged();
         if (oldLock != m_lockMinutes || oldSleep != m_lockOnSleep) emit powerChanged();
         if (oldWs != m_workspaces) emit workspacesChanged();
         if (oldSc != m_scAny) emit screencastChanged();
@@ -132,6 +138,8 @@ void SystemConfig::load()
     m_qtStyle = ap.value(QStringLiteral("qtStyle")).toString();
     m_gtkTheme = ap.value(QStringLiteral("gtkTheme")).toString();
     m_iconTheme = ap.value(QStringLiteral("iconTheme")).toString();
+    m_accent = QColor(ap.value(QStringLiteral("accent")).toString()).isValid() ? QColor(ap.value(QStringLiteral("accent")).toString()).name() : QString();
+    if (m_accent.isEmpty()) m_accent = accentColor();      // dawny zapis (start.json) albo domyślny
     m_haveAppearance = ap.contains(QStringLiteral("scheme"));
     m_scheme = m_haveAppearance ? ap.value(QStringLiteral("scheme")).toString() : (detectDark() ? QStringLiteral("dark") : QStringLiteral("light"));
 }
@@ -139,7 +147,7 @@ void SystemConfig::load()
 void SystemConfig::save() const
 {
     QJsonObject kb{ { "layouts", QJsonArray::fromVariantList(m_layouts) }, { "toggle", m_toggle } };
-    QJsonObject root{ { "keyboard", kb }, { "workspaces", m_workspaces }, { "screencast", QJsonObject{ { "allowAny", m_scAny } } }, { "appearance", QJsonObject{ { "scheme", m_scheme }, { "qtStyle", m_qtStyle }, { "gtkTheme", m_gtkTheme }, { "iconTheme", m_iconTheme } } },
+    QJsonObject root{ { "keyboard", kb }, { "workspaces", m_workspaces }, { "screencast", QJsonObject{ { "allowAny", m_scAny } } }, { "appearance", QJsonObject{ { "scheme", m_scheme }, { "qtStyle", m_qtStyle }, { "gtkTheme", m_gtkTheme }, { "iconTheme", m_iconTheme }, { "accent", m_accent } } },
                       { "display", QJsonObject{ { "scale", m_scale }, { "mode", QJsonObject::fromVariantMap(m_mode) } } },
                       { "gestures", QJsonObject{ { "touch", m_gTouch }, { "touchpad", m_gTouchpad }, { "sensitivity", m_gSens }, { "invertWorkspace", m_gInvert } } },
                       { "power", QJsonObject{ { "lockMinutes", m_lockMinutes }, { "lockOnSleep", m_lockOnSleep } } } };
@@ -243,16 +251,62 @@ void SystemConfig::setPower(int lockMinutes, bool lockOnSleep)
     emit powerChanged();
 }
 
-void SystemConfig::refreshGtkTheme()
+void SystemConfig::setAccent(const QString &color)
 {
-    // schemat kolorów KDE też ma akcent; jeśli właśnie jest stosowany, zastosuj go ponownie
-    if (writeKdeColorSchemes()) {
-        const QString cur = SharedConfig::iniGet(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/kdeglobals"),
-                                                 QStringLiteral("General"), QStringLiteral("ColorScheme"));
-        if (cur == QLatin1String("Kafel") || cur == QLatin1String("KafelDark"))
-            runQuiet(QStringLiteral("plasma-apply-colorscheme"), { cur });
+    const QColor c(color);
+    if (!c.isValid() || c.name() == m_accent) return;
+    m_accent = c.name();
+    save();
+    emit appearanceChanged();
+}
+
+QString SystemConfig::accentColor()
+{
+    const QString cfg = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/kafel/");
+    auto read = [](const QString &file, const char *group) {
+        QFile f(file);
+        if (!f.open(QIODevice::ReadOnly)) return QString();
+        return QJsonDocument::fromJson(f.readAll()).object().value(QLatin1String(group)).toObject().value(QStringLiteral("accent")).toString();
+    };
+    for (const QString &a : { read(cfg + QStringLiteral("system.json"), "appearance"), read(cfg + QStringLiteral("start.json"), "settings") })
+        if (QColor(a).isValid()) return QColor(a).name();
+    return QStringLiteral("#4a2a8c");
+}
+
+// ---------- stosowanie wyglądu w tle ----------
+namespace {
+std::mutex applyMutex;
+std::condition_variable applyDone;
+bool applyRunning = false, applyAgain = false;
+}
+
+void SystemConfig::applyAppearance()
+{
+    {
+        std::lock_guard<std::mutex> lock(applyMutex);
+        if (applyRunning) { applyAgain = true; return; }
+        applyRunning = true;
     }
-    if (m_gtkTheme.isEmpty() || m_gtkTheme == QLatin1String("Kafel")) applyGtkTheme(m_gtkTheme, m_scheme);
+    m_applying = true;
+    emit applyingChanged();
+    std::thread([self = QPointer<SystemConfig>(this)] {
+        for (;;) {
+            applySessionAppearance();          // czyta aktualny system.json – ostatnie kliknięcie wygrywa
+            std::lock_guard<std::mutex> lock(applyMutex);
+            if (!applyAgain) { applyRunning = false; break; }
+            applyAgain = false;
+        }
+        applyDone.notify_all();
+        QMetaObject::invokeMethod(qApp, [self] {
+            if (self) { self->m_applying = false; emit self->applyingChanged(); }
+        }, Qt::QueuedConnection);
+    }).detach();
+}
+
+void SystemConfig::waitForApply()
+{
+    std::unique_lock<std::mutex> lock(applyMutex);
+    applyDone.wait_for(lock, std::chrono::seconds(20), [] { return !applyRunning; });
 }
 
 void SystemConfig::setQtStyle(const QString &style)
@@ -299,9 +353,17 @@ bool SystemConfig::ensureDefaults()
 
 void SystemConfig::applySessionAppearance()
 {
-    SystemConfig cfg;
-    applyScheme(cfg.scheme(), true);          // też motyw GTK (applyGtkTheme) i schemat kolorów KDE
-    if (!cfg.iconTheme().isEmpty()) applyIconTheme(cfg.iconTheme());
+    // bez obiektu SystemConfig (obserwator plików) – funkcja działa też w wątku tła
+    QJsonObject ap;
+    {
+        QFile f(path());
+        if (f.open(QIODevice::ReadOnly)) ap = QJsonDocument::fromJson(f.readAll()).object().value(QStringLiteral("appearance")).toObject();
+    }
+    const QString scheme = ap.contains(QStringLiteral("scheme")) ? ap.value(QStringLiteral("scheme")).toString()
+                                                                 : (detectDark() ? QStringLiteral("dark") : QStringLiteral("light"));
+    applyScheme(scheme, true);          // też motyw GTK (applyGtkTheme) i schemat kolorów KDE
+    // ikony tylko wybrane jawnie – inaczej zostają takie, jakie są w systemie
+    if (!ap.value(QStringLiteral("iconTheme")).toString().isEmpty()) applyIconTheme(ap.value(QStringLiteral("iconTheme")).toString());
 }
 
 // ---------- motyw ----------
@@ -339,7 +401,13 @@ void SystemConfig::applyScheme(const QString &scheme, bool plasma)
     // KDE / Qt (platformtheme „kde” czyta kdeglobals)
     if (plasma && !QStandardPaths::findExecutable(QStringLiteral("plasma-apply-colorscheme")).isEmpty()) {
         writeKdeColorSchemes();
-        runQuiet(QStringLiteral("plasma-apply-colorscheme"), { kdeColorSchemeName(scheme) });
+        const QString want = kdeColorSchemeName(scheme);
+        const QString cur = SharedConfig::iniGet(cfg + QStringLiteral("/kdeglobals"), QStringLiteral("General"), QStringLiteral("ColorScheme"));
+        // plasma-apply-colorscheme pomija schemat, który już jest ustawiony – a nasz mógł się zmienić (akcent).
+        // Wtedy na chwilę drugi z pary, potem właściwy: kdeglobals dostaje nowe kolory, programy KDE je przeładowują.
+        if (cur == want && (want == QLatin1String("Kafel") || want == QLatin1String("KafelDark")))
+            runQuiet(QStringLiteral("plasma-apply-colorscheme"), { want == QLatin1String("Kafel") ? QStringLiteral("KafelDark") : QStringLiteral("Kafel") });
+        runQuiet(QStringLiteral("plasma-apply-colorscheme"), { want });
     }
 }
 
@@ -351,15 +419,6 @@ Pal palette(bool dark)
 {
     return dark ? Pal { "#1c1c20", "#27272c", "#34343b", "#f2f2f4", "#a9a9b2", "#3b3b44" }
                 : Pal { "#f3f3f6", "#ffffff", "#e9e9ee", "#1a1a1d", "#62626c", "#d9d9e0" };
-}
-
-QString accentColor()
-{
-    QFile f(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/kafel/start.json"));
-    QString a;
-    if (f.open(QIODevice::ReadOnly))
-        a = QJsonDocument::fromJson(f.readAll()).object().value(QStringLiteral("settings")).toObject().value(QStringLiteral("accent")).toString();
-    return QColor(a).isValid() ? QColor(a).name() : QStringLiteral("#4b2c8c");
 }
 
 // Wspólne nadpisania (kolory + płaski, kwadratowy wygląd) dla GTK 3 i GTK 4
@@ -565,7 +624,7 @@ bool writeFile(const QString &path, const QString &text)
 bool SystemConfig::writeGtkTheme()
 {
     const QString base = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/themes/Kafel");
-    const QString accent = accentColor();
+    const QString accent = SystemConfig::accentColor();
     bool ok = writeFile(base + QStringLiteral("/index.theme"),
         QStringLiteral("[Desktop Entry]\nType=X-GNOME-Metatheme\nName=Kafel\nComment=Płaski, kwadratowy motyw Kafla (akcent z ustawień)\n"
                        "[X-GNOME-Metatheme]\nGtkTheme=Kafel\nIconTheme=breeze\n"));
@@ -611,7 +670,7 @@ void SystemConfig::applyGtkTheme(const QString &requested, const QString &scheme
     // cudzy plik (np. kolory Plasmy) nadpisujemy tylko w sesji Kafla z migawką – przy wylogowaniu wraca
     const bool ours = existing.isEmpty() || existing.contains(marker) || SharedConfig::active();
     if (theme == QLatin1String("Kafel")) {
-        if (ours) writeFile(g4, marker + QStringLiteral("\n") + gtkOverrides(dark, accentColor(), true));
+        if (ours) writeFile(g4, marker + QStringLiteral("\n") + gtkOverrides(dark, SystemConfig::accentColor(), true));
     } else if (ours && QFile::exists(g4)) {
         QFile::remove(g4);
     }
@@ -724,7 +783,7 @@ QString schemeText(bool dark, const QColor &accent)
 bool SystemConfig::writeKdeColorSchemes(const QString &dir)
 {
     const QString base = dir.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/color-schemes") : dir;
-    const QColor accent(accentColor());
+    const QColor accent(SystemConfig::accentColor());
     bool ok = writeFile(base + QStringLiteral("/Kafel.colors"), schemeText(false, accent));
     ok &= writeFile(base + QStringLiteral("/KafelDark.colors"), schemeText(true, accent));
     return ok;

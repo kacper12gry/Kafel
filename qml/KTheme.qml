@@ -26,6 +26,11 @@ QtObject {
     function span(n) { return n * unit + (n - 1) * gap }
 
     readonly property string font: "Noto Sans"
+
+    // Ikony programów z motywu ikon. Nazwa motywu w adresie: po zmianie motywu QML nie bierze starych ikon
+    // z pamięci podręcznej (dostawca image://icon pomija część po „?”).
+    property string iconTheme: ""
+    function icon(name) { return "image://icon/" + name + (iconTheme ? "?" + iconTheme : "") }
     readonly property int taskbarHeight: 40
     readonly property int titleBarHeight: 30
     readonly property int borderWidth: 1

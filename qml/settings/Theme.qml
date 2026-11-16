@@ -5,7 +5,7 @@ import KafelSettings.Core
 // Kolory aplikacji Ustawienia – jasny/ciemny zgodnie z motywem systemu, akcent z Kafla.
 QtObject {
     readonly property bool dark: SystemConfig.scheme === "dark"
-    readonly property color accent: Backend.accent
+    readonly property color accent: SystemConfig.accent
     readonly property color accentText: "white"
     readonly property color bg: dark ? "#1c1c20" : "#f3f3f6"
     readonly property color panel: dark ? "#27272c" : "#ffffff"

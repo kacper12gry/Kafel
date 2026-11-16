@@ -77,7 +77,7 @@ Rectangle {
                     anchors.centerIn: parent
                     width: 24; height: 24
                     sourceSize: Qt.size(24, 24)
-                    source: "image://icon/" + (task.modelData.icon || "application-x-executable")
+                    source: KTheme.icon(task.modelData.icon || "application-x-executable")
                     opacity: task.running ? 1 : 0.85
                 }
                 // podkreślenie uruchomionej aplikacji (podwójne, gdy ma kilka okien)
@@ -206,7 +206,7 @@ Rectangle {
                                         anchors.centerIn: parent
                                         visible: pv.modelData.minimized
                                         width: 48; height: 48; sourceSize: Qt.size(48, 48)
-                                        source: "image://icon/" + (task.modelData.icon || "application-x-executable")
+                                        source: KTheme.icon(task.modelData.icon || "application-x-executable")
                                     }
                                 }
                                 Text {

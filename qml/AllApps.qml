@@ -241,7 +241,7 @@ Rectangle {
                         anchors.centerIn: parent
                         width: 30; height: 30
                         sourceSize: Qt.size(30, 30)
-                        source: entry.modelData.header ? "" : "image://icon/" + (entry.modelData.app.icon || "application-x-executable")
+                        source: entry.modelData.header ? "" : KTheme.icon(entry.modelData.app.icon || "application-x-executable")
                                 }
                 }
                 Column {
