@@ -18,6 +18,8 @@
 #include <signal.h>
 #include <QFileInfo>
 #include <QStandardPaths>
+#include <QJsonDocument>
+#include <QJsonObject>
 
 Launcher::Launcher(AppModel *apps, QObject *parent)
     : QObject(parent)
@@ -120,6 +122,12 @@ void Launcher::startSession()
     }
 
     // Usługi uruchamiane przez D-Bus/systemd (portale, aplikacje aktywowane) mają trafić do Kafla.
+    // Ale nie wtedy, gdy na tym samym koncie działa inna sesja graficzna (Kafel z konsoli obok Plasmy):
+    // środowisko systemd jest wspólne i jej programy otwierałyby się w Kaflu albo wcale.
+    const bool shareEnv = !otherGraphicalSession();
+    if (!shareEnv)
+        qInfo("kafel: działa inna sesja graficzna tego użytkownika – nie zmieniam wspólnego środowiska systemd/D-Bus "
+              "(okna plików i programy aktywowane przez D-Bus mogą otwierać się tam)");
     const QStringList vars = {
         QStringLiteral("WAYLAND_DISPLAY=") + m_socketName,
         QStringLiteral("XDG_CURRENT_DESKTOP=Kafel"),
@@ -134,8 +142,27 @@ void Launcher::startSession()
     const QString qtTheme = qEnvironmentVariable("KAFEL_APP_QT_PLATFORMTHEME");
     if (!qtTheme.isEmpty())
         allVars << QStringLiteral("QT_QPA_PLATFORMTHEME=") + qtTheme;
-    if (!QStandardPaths::findExecutable("dbus-update-activation-environment").isEmpty())
+    if (shareEnv && !QStandardPaths::findExecutable("dbus-update-activation-environment").isEmpty()) {
+        // zapamiętaj poprzednie wartości (przywrócenie przy końcu sesji, także po awarii przez kafel-session)
+        QProcess show;
+        show.start(QStringLiteral("systemctl"), { QStringLiteral("--user"), QStringLiteral("show-environment") });
+        if (show.waitForFinished(3000) && show.exitCode() == 0) {
+            QJsonObject before;
+            const QString out = QString::fromUtf8(show.readAllStandardOutput());
+            for (const QString &v : allVars) {
+                const QString name = v.section(QLatin1Char('='), 0, 0);
+                QJsonValue old = QJsonValue::Null;
+                for (const QString &line : out.split(QLatin1Char('\n')))
+                    if (line.startsWith(name + QLatin1Char('='))) old = line.mid(name.size() + 1);
+                before.insert(name, old);
+            }
+            QJsonObject snap { { "socket", m_socketName }, { "before", before } };
+            QDir().mkpath(QFileInfo(activationSnapshotPath()).absolutePath());
+            QFile f(activationSnapshotPath());
+            if (f.open(QIODevice::WriteOnly)) f.write(QJsonDocument(snap).toJson());
+        }
         QProcess::startDetached("dbus-update-activation-environment", QStringList{ "--systemd" } + allVars);
+    }
 
     // Agent polkit (okna z prośbą o hasło administratora); KAFEL_SKIP_AGENT=1 – testy sesji na działającym pulpicie
     if (qEnvironmentVariableIntValue("KAFEL_SKIP_AGENT") != 1) {
@@ -358,14 +385,98 @@ QString Launcher::screenshotPath() const
 void Launcher::power(const QString &action)
 {
     if (action == QLatin1String("logout")) {
-        QCoreApplication::quit();
+        requestQuit();
         return;
     }
     if (nested() || qEnvironmentVariableIntValue("KAFEL_SAFE_POWER") == 1) {
         // W trybie zagnieżdżonym / próbnym nie wyłączamy komputera gospodarza.
         qInfo("kafel: (tryb zagnieżdżony) pominięto akcję zasilania: %s", qPrintable(action));
-        QCoreApplication::quit();
+        requestQuit();
         return;
     }
     QProcess::startDetached(QStringLiteral("systemctl"), { action });
+}
+
+// ---------- koniec sesji i wspólne środowisko ----------
+void Launcher::requestQuit()
+{
+    ::kill(::getpid(), SIGTERM);       // obsługa w main (endSession) – jedna droga dla każdego zakończenia
+}
+
+bool Launcher::otherGraphicalSession()
+{
+    if (qEnvironmentVariableIntValue("KAFEL_SHARE_ENV") == 1) return false;     // wymuszenie (testy)
+    const QString self = qEnvironmentVariable("XDG_SESSION_ID");
+    QProcess list;
+    list.start(QStringLiteral("loginctl"), { QStringLiteral("list-sessions"), QStringLiteral("--no-legend") });
+    if (!list.waitForFinished(3000) || list.exitCode() != 0) return false;
+    const QString uid = QString::number(::getuid());
+    for (const QString &line : QString::fromUtf8(list.readAllStandardOutput()).split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
+        const QStringList f = line.simplified().split(QLatin1Char(' '));
+        if (f.size() < 2 || f[1] != uid || f[0] == self) continue;
+        QProcess show;
+        show.start(QStringLiteral("loginctl"), { QStringLiteral("show-session"), f[0], QStringLiteral("-p"), QStringLiteral("Type"),
+                                                 QStringLiteral("-p"), QStringLiteral("State"), QStringLiteral("-p"), QStringLiteral("Class") });
+        if (!show.waitForFinished(3000)) continue;
+        const QString p = QString::fromUtf8(show.readAllStandardOutput());
+        const bool graphical = p.contains(QLatin1String("Type=wayland")) || p.contains(QLatin1String("Type=x11"));
+        const bool alive = p.contains(QLatin1String("State=active")) || p.contains(QLatin1String("State=online"));
+        if (graphical && alive && p.contains(QLatin1String("Class=user"))) return true;
+    }
+    return false;
+}
+
+QString Launcher::activationSnapshotPath()
+{
+    return QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation) + QStringLiteral("/kafel/activation-env.json");
+}
+
+void Launcher::restoreActivationEnvironment()
+{
+    QFile f(activationSnapshotPath());
+    if (!f.open(QIODevice::ReadOnly)) return;
+    const QJsonObject snap = QJsonDocument::fromJson(f.readAll()).object();
+    f.close();
+    f.remove();
+    // tylko gdy wspólne środowisko dalej wskazuje na nas (inna sesja mogła je już nadpisać swoim)
+    QProcess show;
+    show.start(QStringLiteral("systemctl"), { QStringLiteral("--user"), QStringLiteral("show-environment") });
+    if (!show.waitForFinished(3000)) return;
+    const QString cur = QString::fromUtf8(show.readAllStandardOutput());
+    if (!cur.split(QLatin1Char('\n')).contains(QStringLiteral("WAYLAND_DISPLAY=") + snap.value(QStringLiteral("socket")).toString())) {
+        qInfo("kafel: wspólne środowisko już zmienione przez inną sesję – zostawiam");
+        return;
+    }
+    QStringList set, unset;
+    const QJsonObject before = snap.value(QStringLiteral("before")).toObject();
+    for (auto it = before.begin(); it != before.end(); ++it) {
+        if (it.value().isString()) set << it.key() + QLatin1Char('=') + it.value().toString();
+        else unset << it.key();
+    }
+    if (!set.isEmpty() && !QStandardPaths::findExecutable(QStringLiteral("dbus-update-activation-environment")).isEmpty()) {
+        QProcess p;
+        p.start(QStringLiteral("dbus-update-activation-environment"), QStringList{ QStringLiteral("--systemd") } + set);
+        p.waitForFinished(3000);
+    }
+    if (!unset.isEmpty()) {
+        QProcess p;
+        p.start(QStringLiteral("systemctl"), QStringList{ QStringLiteral("--user"), QStringLiteral("unset-environment") } + unset);
+        p.waitForFinished(3000);
+    }
+    qInfo("kafel: przywrócono wspólne środowisko systemd/D-Bus sprzed sesji");
+}
+
+int Launcher::quitRunning()
+{
+    int n = 0;
+    const uid_t me = ::getuid();
+    for (const QString &pid : QDir(QStringLiteral("/proc")).entryList(QDir::Dirs)) {
+        bool ok = false;
+        const qint64 p = pid.toLongLong(&ok);
+        if (!ok || p == ::getpid()) continue;
+        if (QFileInfo(QStringLiteral("/proc/") + pid).ownerId() != me) continue;
+        if (QFileInfo(QFile::symLinkTarget(QStringLiteral("/proc/%1/exe").arg(pid))).fileName() != QLatin1String("kafel")) continue;
+        if (::kill(pid_t(p), SIGTERM) == 0) ++n;
+    }
+    return n;
 }

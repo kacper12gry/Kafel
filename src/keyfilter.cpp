@@ -8,6 +8,9 @@
 #include <QMouseEvent>
 #include <QTouchEvent>
 
+#include <csignal>
+#include <unistd.h>
+
 bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
 {
     // Każde zdarzenie klawiatury trafia najpierw do okna – reagujemy tylko tam, żeby nie liczyć podwójnie.
@@ -128,6 +131,13 @@ bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
         }
         if (ke->key() == Qt::Key_F2 && (ke->modifiers() & Qt::AltModifier)) {
             emit shortcut(QStringLiteral("Alt+F2"));
+            return true;
+        }
+        // Ctrl+Alt+Backspace: awaryjne zakończenie Kafla (jak w X11) – zawsze działa, także gdy powłoka
+        // się zacięła albo nie widać menu; koniec sesji przez SIGTERM (procesy, środowisko, strażnik)
+        if (ke->key() == Qt::Key_Backspace && (ke->modifiers() & Qt::ControlModifier) && (ke->modifiers() & Qt::AltModifier)) {
+            qInfo("kafel: Ctrl+Alt+Backspace");
+            ::kill(::getpid(), SIGTERM);
             return true;
         }
         if (ke->key() == Qt::Key_F4 && (ke->modifiers() & Qt::AltModifier)) {

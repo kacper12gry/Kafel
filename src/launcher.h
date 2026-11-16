@@ -48,6 +48,16 @@ public:
     Q_INVOKABLE void power(const QString &action);
     // SIGTERM do procesów uruchomionych przez Kafel (wylogowanie / koniec sesji)
     void terminateChildren();
+    // Koniec sesji tą samą drogą co SIGTERM (zamknięcie procesów, przywrócenie środowiska, strażnik 3 s):
+    // Wyloguj, Ctrl+Alt+Backspace
+    static void requestQuit();
+    // Inna sesja graficzna tego użytkownika (np. Plasma na innej konsoli) – wtedy nie ruszamy wspólnego
+    // środowiska systemd/D-Bus, bo programy z tamtej sesji trafiałyby do Kafla
+    static bool otherGraphicalSession();
+    // Koniec sesji (także po awarii – kafel-session): środowisko systemd/D-Bus wraca do stanu sprzed Kafla
+    static void restoreActivationEnvironment();
+    // kafel --quit: SIGTERM do działającego Kafla tego użytkownika; zwraca liczbę zakończonych
+    static int quitRunning();
     QList<qint64> childPids() const;   // bezpieczne wątkowo
 
 signals:
@@ -58,6 +68,7 @@ private:
     bool start(const QString &program, const QStringList &args);
     static QString pickSocketName();
     static QString findPolkitAgent();
+    static QString activationSnapshotPath();
 
     AppModel *m_apps;
     QString m_socketName;

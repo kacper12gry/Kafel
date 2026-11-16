@@ -102,7 +102,15 @@ int main(int argc, char *argv[])
         if (qstrcmp(argv[i], "--restore-shared-appearance") == 0) {
             QCoreApplication core(argc, argv);
             SharedConfig::restore();
+            Launcher::restoreActivationEnvironment();      // po awarii Kafla nikt inny tego nie zrobi
             return 0;
+        }
+        // kafel --quit: zakończ działający Kafel tego użytkownika (np. z terminala w innej sesji, gdy Kafel
+        // działa na innej konsoli) – tą samą drogą co Wyloguj
+        if (qstrcmp(argv[i], "--quit") == 0) {
+            const int n = Launcher::quitRunning();
+            fprintf(stderr, n ? "kafel: zamykanie (%d)\n" : "kafel: nie działa\n", n);
+            return n ? 0 : 1;
         }
     }
     // Skalowanie interfejsu Kafla (Ustawienia → Wyświetlacz): tylko powłoka; aplikacje dostają skalę z wl_output
@@ -190,8 +198,9 @@ int main(int argc, char *argv[])
     // na nieistniejący kompozytor), SIGALRM po 3 s zakończy proces.
     auto endSession = [&launcher](const char *reason) {
         qInfo("kafel: %s – koniec sesji", reason);
-        launcher.terminateChildren();
         ::alarm(3);
+        launcher.terminateChildren();
+        Launcher::restoreActivationEnvironment();
         QCoreApplication::quit();
     };
 

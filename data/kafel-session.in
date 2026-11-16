@@ -16,6 +16,8 @@ KAFEL_HOST_BIN="@KAFEL_HOST_BIN@"
 STATE="${XDG_STATE_HOME:-$HOME/.local/state}/kafel"
 mkdir -p "$STATE"
 [ -f "$STATE/session.log" ] && mv -f "$STATE/session.log" "$STATE/session.log.old"
+# uruchomienie z konsoli (tty): jak wyjść – zanim wyjście trafi do dziennika
+[ -t 2 ] && echo "Kafel: zakończenie – Wyloguj w menu Start, Ctrl+Alt+Backspace albo „kafel --quit” z innego terminala. Dziennik: $STATE/session.log" >&2
 exec >"$STATE/session.log" 2>&1
 echo "kafel-session: start $(date)"
 

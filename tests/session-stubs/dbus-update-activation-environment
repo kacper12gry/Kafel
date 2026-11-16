@@ -1,0 +1,4 @@
+#!/bin/bash
+[ "$1" = --systemd ] && shift
+echo "update $*" >> "$FAKE_ENV.log"
+for kv; do n=${kv%%=*}; sed -i "/^$n=/d" "$FAKE_ENV"; echo "$kv" >> "$FAKE_ENV"; done

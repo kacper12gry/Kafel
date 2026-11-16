@@ -1,0 +1,8 @@
+#!/bin/bash
+# atrapa: wspólne środowisko w pliku $FAKE_ENV
+[ "$1" = --user ] || exit 1
+case "$2" in
+  show-environment) cat "$FAKE_ENV" ;;
+  unset-environment) shift 2; for v; do sed -i "/^$v=/d" "$FAKE_ENV"; done; echo "unset $*" >> "$FAKE_ENV.log" ;;
+  *) exit 0 ;;
+esac
