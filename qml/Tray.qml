@@ -236,12 +236,29 @@ Row {
         }
     }
 
-    // bateria
+    // bateria / tryb zasilania (komputer bez baterii: ikona trybu, panel z wyborem trybu)
     Slot {
         panel: "battery"
-        visible: SysStatus.hasBattery
+        visible: SysStatus.hasBattery || PowerProfiles.available
         width: visible ? 40 : 0
+        Canvas {
+            visible: !SysStatus.hasBattery
+            anchors.centerIn: parent
+            width: 20; height: 16
+            property string mode: PowerProfiles.active
+            onModeChanged: requestPaint()
+            onPaint: {
+                var c = getContext("2d")
+                c.reset()
+                c.strokeStyle = "white"; c.fillStyle = "white"; c.lineWidth = 1.6
+                c.beginPath(); c.arc(10, 13, 8, Math.PI, 2 * Math.PI); c.stroke()      // tarcza
+                var a = Math.PI * (mode === "power-saver" ? 1.2 : mode === "performance" ? 1.8 : 1.5)
+                c.beginPath(); c.moveTo(10, 13); c.lineTo(10 + 6 * Math.cos(a), 13 + 6 * Math.sin(a)); c.stroke()   // wskazówka
+                c.beginPath(); c.arc(10, 13, 1.8, 0, 2 * Math.PI); c.fill()
+            }
+        }
         Row {
+            visible: SysStatus.hasBattery
             anchors.centerIn: parent
             spacing: 3
             Item {

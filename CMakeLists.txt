@@ -22,6 +22,7 @@ qt_add_executable(kafel
     src/startlayout.h src/startlayout.cpp
     src/sysinfo.h src/sysinfo.cpp
     src/sysstatus.h src/sysstatus.cpp
+    src/powerprofiles.h src/powerprofiles.cpp
     src/trayhost.h src/trayhost.cpp
     src/notifications.h src/notifications.cpp
     src/sysconfig.h src/sysconfig.cpp
@@ -217,6 +218,7 @@ qt_add_executable(kafel-settings
     src/sharedconfig.h src/sharedconfig.cpp
     src/distro.h src/distro.cpp
     src/sysinfo.h src/sysinfo.cpp
+    src/powerprofiles.h src/powerprofiles.cpp
 )
 qt_add_qml_module(kafel-settings
     URI KafelSettings

@@ -1,6 +1,7 @@
 #include "backend.h"
 #include "../sysconfig.h"
 #include "../sysinfo.h"
+#include "../powerprofiles.h"
 
 #include <QCommandLineParser>
 #include <QGuiApplication>
@@ -57,7 +58,9 @@ int main(int argc, char *argv[])
     SettingsBackend backend(parser.value(page));
     SystemConfig config;
     SysInfo sysinfo;
+    PowerProfiles powerProfiles;
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "Backend", &backend);
+    qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "PowerProfiles", &powerProfiles);
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "SystemConfig", &config);
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "SysInfo", &sysinfo);
 

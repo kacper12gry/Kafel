@@ -32,6 +32,7 @@ Q_IMPORT_PLUGIN(KafelDmabufPlugin)
 #include "startlayout.h"
 #include "sysinfo.h"
 #include "sysstatus.h"
+#include "powerprofiles.h"
 #include "trayhost.h"
 #include "notifications.h"
 #include "sysconfig.h"
@@ -177,6 +178,7 @@ int main(int argc, char *argv[])
     StartLayout layout;
     SysInfo sysinfo;
     SysStatus sysstatus;
+    PowerProfiles powerProfiles;
     auto *trayPix = new TrayPixProvider;
     TrayHost tray(trayPix);
     NotificationServer notifications;
@@ -276,6 +278,7 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "StartLayout", &layout);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "SysInfo", &sysinfo);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "SysStatus", &sysstatus);
+    qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "PowerProfiles", &powerProfiles);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "TrayHost", &tray);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Notifications", &notifications);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "SystemConfig", &sysconfig);

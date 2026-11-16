@@ -11,6 +11,55 @@ Page {
         color: Theme.subtext; font.family: Theme.font; font.pixelSize: 14
     }
 
+    Text { text: "Tryb zasilania"; color: Theme.text; font.family: Theme.font; font.pixelSize: 18 }
+    Column {
+        visible: PowerProfiles.available
+        width: parent.width; spacing: 1
+        Repeater {
+            model: PowerProfiles.profiles
+            Rectangle {
+                id: prow
+                required property string modelData
+                readonly property bool cur: PowerProfiles.active === modelData
+                width: parent.width; height: pinfo.implicitHeight + 22
+                color: pma.containsMouse ? Theme.hover : Theme.panel
+                border.color: cur ? Theme.accent : Theme.line; border.width: cur ? 2 : 1
+                opacity: PowerProfiles.busy && !cur ? 0.6 : 1
+                Rectangle {
+                    x: 16; anchors.verticalCenter: parent.verticalCenter; width: 16; height: 16; radius: 8
+                    color: "transparent"; border.width: 2; border.color: prow.cur ? Theme.accent : Theme.subtext
+                    Rectangle { anchors.centerIn: parent; width: 8; height: 8; radius: 4; color: Theme.accent; visible: prow.cur }
+                }
+                Column {
+                    id: pinfo
+                    x: 48; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 64; spacing: 3
+                    Text { text: PowerProfiles.label(prow.modelData); color: Theme.text; font.family: Theme.font; font.pixelSize: 15 }
+                    Text { width: parent.width; wrapMode: Text.WordWrap; text: PowerProfiles.description(prow.modelData)
+                           color: Theme.subtext; font.family: Theme.font; font.pixelSize: 12 }
+                }
+                MouseArea { id: pma; anchors.fill: parent; hoverEnabled: true; enabled: !PowerProfiles.busy
+                            onClicked: PowerProfiles.setActive(prow.modelData) }
+            }
+        }
+    }
+    Text {
+        visible: PowerProfiles.available && PowerProfiles.degraded !== ""
+        width: parent.width; wrapMode: Text.WordWrap
+        text: PowerProfiles.degradedText(PowerProfiles.degraded)
+        color: Theme.accentInk; font.family: Theme.font; font.pixelSize: 13
+    }
+    Text {
+        width: parent.width; wrapMode: Text.WordWrap
+        text: PowerProfiles.available
+              ? "Ten sam tryb widzą Plasma i GNOME; zmienisz go też w zasobniku (ikona baterii) i klawiszem trybu w laptopie, jeśli go ma."
+              : "Wybór trybu wymaga usługi trybów zasilania (power-profiles-daemon albo tuned-ppd). Instalacja: "
+                + Backend.installCommand(["power-profiles-daemon"])
+        color: Theme.subtext; font.family: Theme.font; font.pixelSize: 13
+    }
+    Connections { target: PowerProfiles; function onFailed(message) { profileError.text = message } }
+    Text { id: profileError; visible: text !== ""; width: parent.width; wrapMode: Text.WordWrap
+           color: Theme.accentInk; font.family: Theme.font; font.pixelSize: 13 }
+
     Text { text: "Blokuj ekran po bezczynności"; color: Theme.text; font.family: Theme.font; font.pixelSize: 18 }
     Flow {
         width: parent.width; spacing: 8

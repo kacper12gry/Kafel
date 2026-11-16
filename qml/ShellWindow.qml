@@ -810,6 +810,12 @@ Window {
 
     // --- wskaźnik głośności / jasności (OSD) ---
     property string osdKind: ""
+    // tryb zasilania zmieniony z zewnątrz (Fn+Q w laptopie, inny program): krótki wskaźnik na ekranie
+    Connections {
+        target: PowerProfiles
+        function onSwitched(profile) { if (shell.trayPanel !== "battery") shell.showOsd("profile") }
+        function onFailed(message) { shell.toast("Tryb zasilania", message) }
+    }
     function showOsd(kind) {
         if (kind === "brightness" && !SysStatus.hasBrightness) return
         if (kind === "volume" && !SysStatus.hasVolume) return
@@ -1288,7 +1294,7 @@ Window {
                                 Text { anchors.centerIn: parent; text: "‹"; font.pixelSize: 20; color: KTheme.text }
                                 MouseArea { id: pm; anchors.fill: parent; hoverEnabled: true; onClicked: shell.calShift(-1) } }
                             Text { width: parent.width - 60; height: 30; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                                   text: Qt.locale().monthName(shell.calMonth) + " " + shell.calYear
+                                   text: Qt.locale("pl_PL").monthName(shell.calMonth) + " " + shell.calYear
                                    font.family: KTheme.font; font.pixelSize: 16; font.bold: true; color: KTheme.text }
                             Rectangle { width: 30; height: 30; color: nm2.containsMouse ? KTheme.hover : "transparent"
                                 Text { anchors.centerIn: parent; text: "›"; font.pixelSize: 20; color: KTheme.text }
@@ -1312,7 +1318,7 @@ Window {
                             }
                         }
                         Text { width: parent.width; horizontalAlignment: Text.AlignHCenter
-                               text: Qt.locale().toString(new Date(), "dddd, d MMMM yyyy"); font.family: KTheme.font; font.pixelSize: 13; color: KTheme.subtext }
+                               text: Qt.locale("pl_PL").toString(new Date(), "dddd, d MMMM yyyy"); font.family: KTheme.font; font.pixelSize: 13; color: KTheme.subtext }
                     }
                     // sieć
                     Column {
@@ -1438,8 +1444,29 @@ Window {
                     Column {
                         visible: shell.trayPanel === "battery"
                         width: parent.width; spacing: 4
-                        Text { text: "Bateria: " + SysStatus.batteryPercent + "%"; font.family: KTheme.font; font.pixelSize: 16; font.bold: true; color: KTheme.text }
-                        Text { text: SysStatus.charging ? "Ładowanie / zasilanie sieciowe" : "Na baterii"; font.family: KTheme.font; font.pixelSize: 14; color: KTheme.subtext }
+                        Text { visible: SysStatus.hasBattery; text: "Bateria: " + SysStatus.batteryPercent + "%"; font.family: KTheme.font; font.pixelSize: 16; font.bold: true; color: KTheme.text }
+                        Text { visible: SysStatus.hasBattery; text: SysStatus.charging ? "Ładowanie / zasilanie sieciowe" : "Na baterii"; font.family: KTheme.font; font.pixelSize: 14; color: KTheme.subtext }
+                        // tryb zasilania (power-profiles-daemon / tuned-ppd)
+                        Item { visible: SysStatus.hasBattery && PowerProfiles.available; width: 1; height: 8 }
+                        Text { visible: PowerProfiles.available; text: "Tryb zasilania"; font.family: KTheme.font; font.pixelSize: 16; font.bold: true; color: KTheme.text }
+                        Repeater {
+                            model: PowerProfiles.available ? PowerProfiles.profiles : []
+                            Rectangle {
+                                id: pp
+                                required property string modelData
+                                readonly property bool cur: PowerProfiles.active === modelData
+                                width: parent.width; height: 34
+                                color: cur ? KTheme.accent : ppa.containsMouse ? KTheme.hover : KTheme.surfaceAlt
+                                opacity: PowerProfiles.busy && !cur ? 0.6 : 1
+                                Text { x: 12; anchors.verticalCenter: parent.verticalCenter; text: PowerProfiles.label(pp.modelData)
+                                       font.family: KTheme.font; font.pixelSize: 13; color: pp.cur ? "white" : KTheme.text }
+                                MouseArea { id: ppa; anchors.fill: parent; hoverEnabled: true; enabled: !PowerProfiles.busy
+                                            onClicked: PowerProfiles.setActive(pp.modelData) }
+                            }
+                        }
+                        Text { visible: PowerProfiles.available; width: parent.width; wrapMode: Text.WordWrap
+                               text: PowerProfiles.degraded ? PowerProfiles.degradedText(PowerProfiles.degraded) : PowerProfiles.description(PowerProfiles.active)
+                               font.family: KTheme.font; font.pixelSize: 12; color: PowerProfiles.degraded ? KTheme.danger : KTheme.subtext }
                     }
                 }
             }
@@ -1791,20 +1818,23 @@ Window {
                 width: 260; height: 64
                 color: KTheme.overlay
                 border.color: KTheme.accent; border.width: 2
-                readonly property real level: shell.osdKind === "brightness" ? SysStatus.brightness
+                readonly property bool profile: shell.osdKind === "profile"
+                readonly property int profileIndex: PowerProfiles.profiles.indexOf(PowerProfiles.active)
+                readonly property real level: profile ? (profileIndex + 1) / Math.max(1, PowerProfiles.profiles.length)
+                                              : shell.osdKind === "brightness" ? SysStatus.brightness
                                               : SysStatus.muted ? 0 : SysStatus.volume
                 Text {
                     x: 14; y: 8
-                    text: shell.osdKind === "brightness" ? "Jasność" : SysStatus.muted ? "Głośność: wyciszona" : "Głośność"
+                    text: osd.profile ? "Tryb zasilania" : shell.osdKind === "brightness" ? "Jasność" : SysStatus.muted ? "Głośność: wyciszona" : "Głośność"
                     color: KTheme.text; font.family: KTheme.font; font.pixelSize: 13
                 }
                 Text {
                     anchors.right: parent.right; anchors.rightMargin: 14; y: 8
-                    text: Math.round(osd.level * 100) + "%"
+                    text: osd.profile ? PowerProfiles.label(PowerProfiles.active) : Math.round(osd.level * 100) + "%"
                     color: KTheme.text; font.family: KTheme.font; font.pixelSize: 13
                 }
                 Rectangle { x: 14; y: 40; width: parent.width - 28; height: 6; color: KTheme.track }
-                Rectangle { x: 14; y: 40; width: (parent.width - 28) * osd.level; height: 6; color: KTheme.accentLight }
+                Rectangle { x: 14; y: 40; width: (parent.width - 28) * osd.level; height: 6; color: KTheme.accent }
             }
             Timer { id: osdHide; interval: 1300; onTriggered: shell.osdKind = "" }
 

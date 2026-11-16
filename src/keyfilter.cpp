@@ -64,6 +64,7 @@ bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
 
     if (event->type() == QEvent::KeyPress) {
         auto *ke = static_cast<QKeyEvent *>(event);
+        if (!ke->isAutoRepeat()) trackCapsLock(ke);
         if (ke->key() == Qt::Key_Meta || ke->key() == Qt::Key_Super_L || ke->key() == Qt::Key_Super_R) {
             if (!ke->isAutoRepeat()) {
                 m_superDown = true;
@@ -168,6 +169,24 @@ bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
         }
     }
     return false;
+}
+
+void KeyFilter::trackCapsLock(const QKeyEvent *ke)
+{
+    bool caps = m_caps;
+    static const bool exact = QGuiApplication::platformName() == QLatin1String("xcb")
+                              || QGuiApplication::platformName().startsWith(QLatin1String("eglfs"));
+    if (exact) {
+        // stan sprzed klawisza: wciśnięty właśnie Caps Lock go odwraca
+        caps = (ke->nativeModifiers() & 0x2) != 0;
+        if (ke->key() == Qt::Key_CapsLock) caps = !caps;
+    } else if (ke->key() == Qt::Key_CapsLock) {
+        caps = !caps;
+    } else if (ke->text().size() == 1 && ke->text().at(0).isLetter() && ke->text().toUpper() != ke->text().toLower()) {
+        const bool upper = ke->text().at(0).isUpper();
+        caps = upper != bool(ke->modifiers() & Qt::ShiftModifier);
+    }
+    if (caps != m_caps) { m_caps = caps; emit capsLockChanged(); }
 }
 
 bool KeyFilter::pointerHeld() const

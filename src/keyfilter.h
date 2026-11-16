@@ -4,6 +4,8 @@
 #include <QElapsedTimer>
 #include <QPointF>
 
+class QKeyEvent;
+
 // Globalne skróty powłoki. Filtr widzi klawisze, zanim trafią do klienta Wayland.
 //  - samo naciśnięcie i puszczenie Super  -> superTapped()
 //  - Super + litera                        -> shortcut("D"), shortcut("C") ...
@@ -17,6 +19,9 @@ class KeyFilter : public QObject
     Q_PROPERTY(QPointF pointer READ pointer)      // ostatnia pozycja kursora (współrzędne okna powłoki)
     // Otwarta nakładka powłoki (panel boczny, menu, panel zasobnika): Esc ją zamyka (shortcut("Escape")) i nie trafia do programu
     Q_PROPERTY(bool escapeCloses MEMBER m_escapeCloses)
+    // Caps Lock włączony (ostrzeżenie przy haśle). KMS i X11: dokładnie ze stanu klawiatury przy każdym klawiszu,
+    // inaczej z wielkości wpisanych liter.
+    Q_PROPERTY(bool capsLock READ capsLock NOTIFY capsLockChanged)
 public:
     explicit KeyFilter(QObject *parent = nullptr) : QObject(parent) { m_idle.start(); }
 
@@ -34,6 +39,7 @@ public:
     bool trackPointer() const { return m_track; }
     void setTrackPointer(bool on) { if (on != m_track) { m_track = on; emit trackPointerChanged(); } }
     QPointF pointer() const { return m_pointer; }
+    bool capsLock() const { return m_caps; }
     // Czy użytkownik właśnie coś „trzyma”: wciśnięty przycisk myszy albo palec na ekranie dotykowym
     Q_INVOKABLE bool pointerHeld() const;
     // Skrót przełączania układu (alt_shift | ctrl_shift | win_space | caps | none) – zgodnie z opcją xkb grp:*_toggle;
@@ -49,6 +55,7 @@ signals:
     void trackPointerChanged();
     void layoutToggleChanged();
     void layoutToggled();
+    void capsLockChanged();
 
 protected:
     bool eventFilter(QObject *obj, QEvent *event) override;
@@ -58,6 +65,8 @@ private:
     QElapsedTimer m_idle;
     bool m_track = false;
     bool m_escapeCloses = false;
+    bool m_caps = false;
+    void trackCapsLock(const QKeyEvent *ke);
     QPointF m_pointer;
     int m_touchId = -1;          // palec, za którym idzie pointer (pierwszy dotyk); -1 = brak dotyku
     bool m_superDown = false;

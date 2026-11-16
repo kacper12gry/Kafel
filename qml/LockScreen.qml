@@ -1,135 +1,295 @@
 import QtQuick
 import Kafel.Core
 
-// Ekran blokady: zegar, konto i pole hasła (uwierzytelnianie przez PAM).
+// Ekran blokady w dwóch warstwach (jak w Windows 8.1):
+//  - kurtyna: tapeta, duży zegar, data, stan (bateria, sieć, liczba powiadomień – bez treści);
+//    dowolny klawisz, kliknięcie albo przesunięcie w górę ją podnosi (pierwsza litera trafia do hasła),
+//  - logowanie: konto, hasło (PAM), ostrzeżenie o Caps Lock, układ klawiatury, przyciski zasilania.
+// Po 30 s bez ruchu kurtyna wraca, a wpisane hasło znika.
 Rectangle {
     id: lock
     property var shell
     property string message: ""
+    property int failures: 0
+    property bool raised: false            // kurtyna podniesiona (widać logowanie)
+    readonly property var pl: Qt.locale("pl_PL")
 
-    color: Qt.darker(KTheme.accent, 3.2)
+    color: "black"
     visible: shell.locked
 
-    // blokuje mysz dla wszystkiego pod spodem
+    onVisibleChanged: {
+        pass.text = ""; message = ""; failures = 0
+        raised = false
+        if (visible) catcher.forceActiveFocus()
+    }
+
+    function raise() {
+        if (raised) return
+        raised = true
+        idle.restart()
+        pass.forceActiveFocus()
+    }
+    function lower() {
+        raised = false
+        pass.text = ""; message = ""
+        catcher.forceActiveFocus()
+    }
+    function activity() { if (raised) idle.restart() }
+    Timer { id: idle; interval: 30000; onTriggered: if (!Authenticator.busy) lock.lower() }
+
+    Wallpaper {
+        anchors.fill: parent
+        image: lock.shell.settings.wallpaper || ""
+    }
+    // przyciemnienie: mocniejsze przy logowaniu, żeby pole hasła było czytelne na każdej tapecie
+    Rectangle {
+        anchors.fill: parent
+        color: "black"
+        opacity: lock.raised ? 0.55 : 0.25
+        Behavior on opacity { NumberAnimation { duration: 250 } }
+    }
+
+    // klawisze, zanim kurtyna się podniesie
+    Item {
+        id: catcher
+        focus: true
+        Keys.onPressed: (e) => {
+            if (e.key === Qt.Key_Escape || e.key === Qt.Key_CapsLock || e.key === Qt.Key_Shift || e.key === Qt.Key_Control
+                || e.key === Qt.Key_Alt || e.key === Qt.Key_Meta || e.key === Qt.Key_Super_L) { e.accepted = true; return }
+            lock.raise()
+            if (e.text.length === 1 && e.text >= " ") { pass.text = e.text; pass.cursorPosition = 1 }
+            e.accepted = true
+        }
+    }
+
+    // mysz i dotyk: kliknięcie albo przeciągnięcie w górę podnosi kurtynę; nic nie przechodzi pod spód
     MouseArea {
         anchors.fill: parent
         hoverEnabled: true
         acceptedButtons: Qt.AllButtons
-        onClicked: pass.forceActiveFocus()
+        property real startY: 0
+        onPressed: (m) => startY = m.y
+        onPositionChanged: (m) => {
+            lock.activity()
+            if (!lock.raised && pressed) curtain.drag = Math.min(0, m.y - startY)
+        }
+        onReleased: (m) => {
+            const moved = startY - m.y
+            curtain.drag = 0
+            if (!lock.raised && (moved > 80 || Math.abs(moved) < 10)) lock.raise()
+            else if (lock.raised) pass.forceActiveFocus()
+        }
         onWheel: (w) => w.accepted = true
     }
 
-    onVisibleChanged: if (visible) { pass.text = ""; message = ""; pass.forceActiveFocus() }
-
     MinuteClock { id: clock; active: lock.visible }
 
-    Column {
-        anchors.left: parent.left
-        anchors.leftMargin: 90
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: 110
-        spacing: 2
-        Text {
-            text: Qt.formatTime(clock.now, "HH:mm")
-            color: "white"; font.family: KTheme.font; font.pixelSize: 110; font.weight: Font.Light
+    // ---------- kurtyna ----------
+    Item {
+        id: curtain
+        width: parent.width; height: parent.height
+        property real drag: 0
+        y: lock.raised ? -height : drag
+        opacity: lock.raised ? 0 : 1
+        Behavior on y { enabled: curtain.drag === 0; NumberAnimation { duration: 320; easing.type: Easing.OutCubic } }
+        Behavior on opacity { NumberAnimation { duration: 320 } }
+
+        Column {
+            anchors.left: parent.left
+            anchors.leftMargin: Math.min(90, parent.width * 0.06)
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 90
+            spacing: 2
+            Text {
+                text: Qt.formatTime(clock.now, "H:mm")
+                color: "white"; font.family: KTheme.font; font.pixelSize: Math.min(120, lock.height * 0.16); font.weight: Font.Light
+            }
+            Text {
+                text: lock.pl.toString(clock.now, "dddd, d MMMM")
+                color: Qt.rgba(1, 1, 1, 0.9); font.family: KTheme.font; font.pixelSize: 30; font.weight: Font.Light
+            }
+            // stan – bez treści powiadomień (ekran może widzieć ktoś obcy)
+            Row {
+                topPadding: 14
+                spacing: 22
+                Text {
+                    visible: SysStatus.hasBattery
+                    text: "Bateria " + SysStatus.batteryPercent + "%" + (SysStatus.charging ? " · ładowanie" : "")
+                    color: SysStatus.batteryPercent <= 15 && !SysStatus.charging ? "#ffb3ad" : Qt.rgba(1, 1, 1, 0.85)
+                    font.family: KTheme.font; font.pixelSize: 15
+                }
+                Text {
+                    visible: SysStatus.networkKind !== "none"
+                    text: SysStatus.networkKind === "wifi" ? "Wi-Fi: " + SysStatus.networkName : "Sieć przewodowa"
+                    color: Qt.rgba(1, 1, 1, 0.85); font.family: KTheme.font; font.pixelSize: 15
+                }
+                Text {
+                    visible: lock.shell.unread > 0
+                    text: lock.shell.unread === 1 ? "1 nowe powiadomienie"
+                          : lock.shell.unread + (lock.shell.unread % 10 >= 2 && lock.shell.unread % 10 <= 4 && (lock.shell.unread % 100 < 10 || lock.shell.unread % 100 >= 20)
+                                                 ? " nowe powiadomienia" : " nowych powiadomień")
+                    color: Qt.rgba(1, 1, 1, 0.85); font.family: KTheme.font; font.pixelSize: 15
+                }
+            }
         }
         Text {
-            text: Qt.locale().toString(clock.now, "dddd, d MMMM")
-            color: Qt.rgba(1, 1, 1, 0.85); font.family: KTheme.font; font.pixelSize: 30; font.weight: Font.Light
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 28
+            text: "Kliknij, przesuń w górę albo zacznij pisać, aby odblokować"
+            color: Qt.rgba(1, 1, 1, 0.6); font.family: KTheme.font; font.pixelSize: 13
         }
     }
 
-    // konto + hasło (po prawej / środku)
-    Column {
-        id: box
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.verticalCenter: parent.verticalCenter
-        anchors.verticalCenterOffset: -40
-        spacing: 16
-        width: 320
+    // ---------- logowanie ----------
+    Item {
+        id: login
+        anchors.fill: parent
+        opacity: lock.raised ? 1 : 0
+        visible: opacity > 0
+        enabled: lock.raised
+        Behavior on opacity { NumberAnimation { duration: 250 } }
 
-        Rectangle {
+        Column {
+            id: box
             anchors.horizontalCenter: parent.horizontalCenter
-            width: 128; height: 128; radius: 64
-            color: Qt.rgba(1, 1, 1, 0.16)
-            clip: true
-            CharmIcon { anchors.centerIn: parent; width: 64; height: 64; name: "user"; visible: !avatar.visible }
-            Image {
-                id: avatar
-                anchors.fill: parent
-                visible: status === Image.Ready
-                fillMode: Image.PreserveAspectCrop
-                source: lock.shell.avatarPath ? "file://" + lock.shell.avatarPath : ""
-            }
-        }
-        Text {
-            anchors.horizontalCenter: parent.horizontalCenter
-            text: SysInfo.fullName || SysInfo.userName
-            color: "white"; font.family: KTheme.font; font.pixelSize: 26
-        }
-        Rectangle {
-            id: field
-            width: parent.width; height: 44
-            color: Qt.rgba(1, 1, 1, 0.92)
-            border.width: 2
-            border.color: lock.message !== "" ? "#e0605a" : "transparent"
-            opacity: Authenticator.busy ? 0.6 : 1
-            TextInput {
-                id: pass
-                anchors.fill: parent
-                anchors.leftMargin: 12; anchors.rightMargin: 52
-                verticalAlignment: TextInput.AlignVCenter
-                echoMode: TextInput.Password
-                passwordCharacter: "●"
-                color: "#111"
-                font.family: KTheme.font; font.pixelSize: 18
-                enabled: !Authenticator.busy
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.verticalCenterOffset: -30
+            spacing: 14
+            width: 340
+
+            Rectangle {
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: 128; height: 128; radius: 64
+                color: Qt.rgba(1, 1, 1, 0.16)
                 clip: true
-                onAccepted: lock.submit()
-                onTextEdited: lock.message = ""
-                Keys.onEscapePressed: { text = ""; lock.message = "" }
-                Text {
-                    visible: pass.text === "" && !pass.preeditText
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: "Hasło"; color: "#777"; font: pass.font
+                CharmIcon { anchors.centerIn: parent; width: 64; height: 64; name: "user"; visible: !avatar.visible }
+                Image {
+                    id: avatar
+                    anchors.fill: parent
+                    visible: status === Image.Ready
+                    fillMode: Image.PreserveAspectCrop
+                    source: lock.shell.avatarPath ? "file://" + lock.shell.avatarPath : ""
                 }
             }
-            Rectangle {
-                anchors.right: parent.right; width: 44; height: parent.height
-                color: goArea.containsMouse ? Qt.lighter(KTheme.accent, 1.2) : KTheme.accent
-                Text { anchors.centerIn: parent; text: "→"; color: "white"; font.pixelSize: 22 }
-                MouseArea { id: goArea; anchors.fill: parent; hoverEnabled: true; onClicked: lock.submit() }
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: SysInfo.fullName || SysInfo.userName
+                color: "white"; font.family: KTheme.font; font.pixelSize: 26
             }
-            SequentialAnimation on x {
-                id: shake
-                running: false
-                NumberAnimation { to: -12; duration: 50 }
-                NumberAnimation { to: 12; duration: 70 }
-                NumberAnimation { to: -8; duration: 60 }
-                NumberAnimation { to: 0; duration: 50 }
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: "Zablokowano"
+                color: Qt.rgba(1, 1, 1, 0.7); font.family: KTheme.font; font.pixelSize: 14
+            }
+            Item { width: 1; height: 4 }
+            Rectangle {
+                id: field
+                width: parent.width; height: 44
+                color: Qt.rgba(1, 1, 1, 0.94)
+                border.width: 2
+                border.color: lock.message !== "" ? "#e0605a" : pass.activeFocus ? KTheme.accentLight : "transparent"
+                opacity: Authenticator.busy ? 0.6 : 1
+                TextInput {
+                    id: pass
+                    anchors.fill: parent
+                    anchors.leftMargin: 12; anchors.rightMargin: 96
+                    verticalAlignment: TextInput.AlignVCenter
+                    echoMode: TextInput.Password
+                    passwordCharacter: "●"
+                    color: "#111"
+                    selectionColor: KTheme.accent
+                    font.family: KTheme.font; font.pixelSize: 18
+                    enabled: !Authenticator.busy
+                    clip: true
+                    onAccepted: lock.submit()
+                    onTextEdited: { lock.message = ""; lock.activity() }
+                    // Esc: najpierw czyści hasło, potem opuszcza kurtynę
+                    Keys.onEscapePressed: { if (text !== "" || lock.message !== "") { text = ""; lock.message = "" } else lock.lower() }
+                    Text {
+                        visible: pass.text === "" && !pass.preeditText
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "Hasło"; color: "#777"; font: pass.font
+                    }
+                }
+                // układ klawiatury (hasło wpisane w złym układzie to częsta pułapka)
+                Text {
+                    anchors.right: go.left; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter
+                    visible: SystemConfig.layoutCodes.length > 1
+                    text: lock.shell.layoutCode
+                    color: "#555"; font.family: KTheme.font; font.pixelSize: 12; font.bold: true
+                }
+                Rectangle {
+                    id: go
+                    anchors.right: parent.right; width: 44; height: parent.height
+                    color: goArea.containsMouse ? Qt.lighter(KTheme.accent, 1.2) : KTheme.accent
+                    Text { anchors.centerIn: parent; text: "→"; color: "white"; font.pixelSize: 22 }
+                    MouseArea { id: goArea; anchors.fill: parent; hoverEnabled: true; onClicked: lock.submit() }
+                }
+                SequentialAnimation on x {
+                    id: shake
+                    running: false
+                    NumberAnimation { to: -12; duration: 50 }
+                    NumberAnimation { to: 12; duration: 70 }
+                    NumberAnimation { to: -8; duration: 60 }
+                    NumberAnimation { to: 0; duration: 50 }
+                }
+            }
+            Text {
+                width: parent.width
+                visible: ShellKeys.capsLock
+                horizontalAlignment: Text.AlignHCenter
+                text: "Caps Lock jest włączony"
+                color: "#ffd27a"; font.family: KTheme.font; font.pixelSize: 14
+            }
+            Text {
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                text: !Authenticator.available ? "Uwierzytelnianie niedostępne (brak PAM)"
+                      : Authenticator.busy ? "Sprawdzanie…" : lock.message
+                color: Authenticator.busy ? Qt.rgba(1, 1, 1, 0.8) : "#ffb3ad"
+                font.family: KTheme.font; font.pixelSize: 15
+                height: Math.max(20, implicitHeight)
             }
         }
-        Text {
-            width: parent.width
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.WordWrap
-            text: !Authenticator.available ? "Uwierzytelnianie niedostępne (brak PAM)"
-                  : Authenticator.busy ? "Sprawdzanie…" : lock.message
-            color: Authenticator.busy ? Qt.rgba(1, 1, 1, 0.8) : "#ffb3ad"
-            font.family: KTheme.font; font.pixelSize: 15
-            height: Math.max(20, implicitHeight)
+
+        // zasilanie (jak w Windows: także na zablokowanym ekranie)
+        Row {
+            anchors.right: parent.right; anchors.bottom: parent.bottom
+            anchors.margins: 28
+            spacing: 8
+            Repeater {
+                model: [["suspend", "Uśpij"], ["reboot", "Uruchom ponownie"], ["poweroff", "Zamknij"]]
+                Rectangle {
+                    required property var modelData
+                    width: pt.implicitWidth + 28; height: 34
+                    color: pa.containsMouse ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(1, 1, 1, 0.1)
+                    border.color: Qt.rgba(1, 1, 1, 0.35)
+                    Text { id: pt; anchors.centerIn: parent; text: parent.modelData[1]; color: "white"; font.family: KTheme.font; font.pixelSize: 13 }
+                    MouseArea { id: pa; anchors.fill: parent; hoverEnabled: true; onClicked: Launcher.power(parent.modelData[0]) }
+                }
+            }
         }
     }
 
     function submit() {
         if (Authenticator.busy || pass.text === "") return
+        idle.stop()
         Authenticator.authenticate(pass.text)
     }
     Connections {
         target: Authenticator
         function onFinished(ok) {
-            if (ok) { pass.text = ""; lock.shell.unlock() }
-            else { lock.message = "Nieprawidłowe hasło"; pass.text = ""; shake.restart(); pass.forceActiveFocus() }
+            if (!lock.visible) return
+            if (ok) { pass.text = ""; lock.failures = 0; lock.shell.unlock(); return }
+            lock.failures++
+            lock.message = "Nieprawidłowe hasło"
+                + (lock.failures >= 2 ? ". Sprawdź Caps Lock" + (SystemConfig.layoutCodes.length > 1 ? " i układ klawiatury (" + lock.shell.layoutCode + ")" : "") + "." : "")
+            pass.text = ""
+            shake.restart()
+            pass.forceActiveFocus()
+            idle.restart()
         }
     }
 }

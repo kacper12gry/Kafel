@@ -245,9 +245,12 @@ void KmsInput::sendKey(uint32_t code, bool pressed, bool autoRepeat)
     const Qt::KeyboardModifiers mods = QXkbCommon::modifiers(m_state, sym);
     const QString text = QXkbCommon::lookupString(m_state, kc);
     const int qtKey = QXkbCommon::keysymToQtKey(sym, mods, m_state, kc);
+    // nativeModifiers: bit 0x2 = Caps Lock włączony (jak LockMask w X11) – stan sprzed tego klawisza;
+    // z tego KeyFilter wie, czy ostrzec o Caps Lock na ekranie blokady
+    const quint32 nativeMods = xkb_state_mod_name_is_active(m_state, XKB_MOD_NAME_CAPS, XKB_STATE_MODS_LOCKED) > 0 ? 0x2 : 0;
     if (QWindow *w = QGuiApplication::focusWindow() ? QGuiApplication::focusWindow() : targetWindow(m_pos))
         QWindowSystemInterface::handleExtendedKeyEvent(w, pressed ? QEvent::KeyPress : QEvent::KeyRelease, qtKey, mods,
-                                                       kc, sym, 0, text, autoRepeat);
+                                                       kc, sym, nativeMods, text, autoRepeat);
     if (autoRepeat) return;
     xkb_state_update_key(m_state, kc, pressed ? XKB_KEY_DOWN : XKB_KEY_UP);
 
