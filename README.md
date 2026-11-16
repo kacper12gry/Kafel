@@ -230,3 +230,12 @@ Ograniczenia:
 5. Przyciąganie okien do krawędzi (pół ekranu) i pełnoekranowe aplikacje „kafelkowe”.
 6. Powiadomienia (org.freedesktop.Notifications) i zasobnik (StatusNotifierItem).
 7. Pakiet .deb oraz integracja z dystrybucją IzzyOS (folder obok).
+
+## Licencja
+
+Kafel jest wolnym oprogramowaniem na licencji **GNU GPL w wersji 3 lub (według Twojego wyboru) dowolnej
+późniejszej** (`GPL-3.0-or-later`) – pełny tekst w pliku [`LICENSE`](LICENSE). Licencję wyznacza m.in. użyty
+moduł Qt Wayland Compositor (GPL-3.0).
+
+Wyjątek: kod w katalogu `host/` wywodzi się z kompozytora [cage](https://github.com/cage-kiosk/cage) i zachowuje
+licencję MIT (`host/LICENSE-cage`), zgodną z GPL.

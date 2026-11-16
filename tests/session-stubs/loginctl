@@ -1,3 +1,3 @@
 #!/bin/bash
-if [ "$1" = list-sessions ]; then echo "7 $(id -u) izzy seat0 1 user tty7 no -"; [ -n "$FAKE_OTHER" ] && echo "2 $(id -u) izzy seat0 1 user tty2 no -"; exit 0; fi
+if [ "$1" = list-sessions ]; then echo "7 $(id -u) tester seat0 1 user tty7 no -"; [ -n "$FAKE_OTHER" ] && echo "2 $(id -u) tester seat0 1 user tty2 no -"; exit 0; fi
 [ "$2" = 2 ] && printf 'Type=wayland\nClass=user\nState=active\n' || printf 'Type=tty\nClass=user\nState=active\n'
