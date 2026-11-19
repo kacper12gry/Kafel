@@ -6,6 +6,10 @@
 // (>= 26) nie mają już EGL_WL_bind_wayland_display (wl_drm). Bez tego aplikacje OpenGL/Vulkan w Kaflu
 // rysują programowo. Ta wtyczka udostępnia klientom protokół linux-dmabuf w wersji 4 (z tablicą formatów
 // i głównym urządzeniem – tego wymaga Mesa) i importuje bufory jako tekstury GL bez kopiowania.
+//
+// Wideo YUV (NV12, P010, YUV420, YUV444…) też zostaje na GPU: płaszczyzny są importowane osobno, a RGB liczy
+// własny shader (kafelyuv.cpp). Przestrzeń barw (BT.601/709/2020) i zakres program podaje przez własną
+// implementację wp_color_representation_v1; bez niej Kafel zgaduje jak odtwarzacze (HD → BT.709).
 
 #include <QtWaylandCompositor/private/qwlclientbuffer_p.h>
 #include <QtWaylandCompositor/private/qwlclientbufferintegration_p.h>
@@ -14,15 +18,32 @@
 #include <QByteArray>
 #include <QList>
 #include <QMutex>
+#include <QHash>
 #include <QSize>
+
+#include <atomic>
+#include <memory>
 
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 
+#include "kafelyuv.h"
 #include "qwayland-server-linux-dmabuf-v1.h"
+#include "qwayland-server-color-representation-v1.h"
+
+#include <wayland-server-core.h>
 
 class QOpenGLTexture;
 class KafelDmabufIntegration;
+class KafelColorRepresentation;
+
+// Reprezentacja barw bufora YUV, ustawiana przy wl_surface.commit powierzchni, do której bufor trafił.
+// Spakowane: współczynniki | zakres << 8 | położenie chrominancji << 16 (wartości z protokołu, 0 = brak).
+// Położenie chrominancji jest przyjmowane, ale shader go jeszcze nie uwzględnia (przesunięcie o pół piksela
+// chrominancji – niewidoczne przy oglądaniu wideo).
+struct KafelColorTag {
+    std::atomic<uint32_t> key { 0 };
+};
 
 // Atrybuty bufora dmabuf (do 4 płaszczyzn: obraz + ewentualne metadane kompresji).
 struct KafelDmabufAttributes {
@@ -34,7 +55,10 @@ struct KafelDmabufAttributes {
     int fd[4] = { -1, -1, -1, -1 };
     uint32_t offset[4] = {};
     uint32_t stride[4] = {};
+    std::shared_ptr<KafelColorTag> color;   // wspólny z wl_buffer – zmienia się przy commit
 };
+
+bool kafelIsYuvFormat(uint32_t format);
 
 class KafelDmabufBuffer : public QtWayland::ClientBuffer
 {
@@ -48,10 +72,16 @@ public:
     QOpenGLTexture *toOpenGlTexture(int plane = 0) override;
 
 private:
+    QOpenGLTexture *yuvTexture(const KafelYuvLayout &layout);
+
     KafelDmabufIntegration *m_integration;
     KafelDmabufAttributes m_attrs;   // deskryptory zduplikowane – bufor może przeżyć wl_buffer
     EGLImageKHR m_image = EGL_NO_IMAGE_KHR;
-    QOpenGLTexture *m_texture = nullptr;
+    QOpenGLTexture *m_texture = nullptr;    // to, co rysuje Qt (dla YUV: wynik konwersji)
+    // YUV: płaszczyzny jako osobne obrazy/tekstury i bufor ramki konwersji
+    EGLImageKHR m_planeImages[3] = { EGL_NO_IMAGE_KHR, EGL_NO_IMAGE_KHR, EGL_NO_IMAGE_KHR };
+    QOpenGLTexture *m_planeTex[3] = {};
+    unsigned int m_fbo = 0;
 };
 
 class KafelDmabufIntegration : public QtWayland::ClientBufferIntegration,
@@ -66,10 +96,13 @@ public:
 
     bool supports(uint32_t format, uint64_t modifier) const;
     EGLImageKHR createImage(const KafelDmabufAttributes &attrs) const;
+    EGLImageKHR createPlaneImage(const KafelDmabufAttributes &attrs, int plane, uint32_t fourcc, QSize size) const;
+    KafelYuvConverter &yuvConverter() { return m_yuv; }
     void destroyImage(EGLImageKHR image) const;
-    void bindTexture(EGLImageKHR image) const;
+    void bindTexture(unsigned int target, EGLImageKHR image) const;
     // Tekstury buforów zniszczonych poza wątkiem renderującym – usuwane, gdy kontekst GL jest aktywny.
     void orphanTexture(QOpenGLTexture *texture);
+    void orphanFramebuffer(unsigned int fbo);
     void deleteOrphanedTextures();
 
     int formatTableFd() const { return m_tableFd; }
@@ -86,6 +119,7 @@ protected:
 
 private:
     bool initEgl(wl_display *serverDisplay);
+    EGLImageKHR importImage(const KafelDmabufAttributes &attrs, int first, int count, uint32_t fourcc, QSize size) const;
     void sendFeedback(wl_client *client, uint32_t id, int version);
 
     EGLDisplay m_egl = EGL_NO_DISPLAY;
@@ -102,6 +136,36 @@ private:
 
     QMutex m_orphansMutex;
     QList<QOpenGLTexture *> m_orphans;
+    QList<unsigned int> m_orphanFbos;
+    KafelYuvConverter m_yuv;   // tylko w wątku renderowania
+
+    std::unique_ptr<KafelColorRepresentation> m_colorRep;
+};
+
+// wp_color_representation_manager_v1: stan per wl_surface, podwójnie buforowany jak w protokole.
+// Moment wl_surface.attach/commit widać przez rejestrator protokołu libwayland (przed obsługą przez Qt),
+// więc bufor dostaje reprezentację barw, zanim Qt Quick go narysuje – bez prywatnego API powierzchni Qt.
+class KafelColorRepresentation : public QtWaylandServer::wp_color_representation_manager_v1
+{
+public:
+    explicit KafelColorRepresentation(wl_display *display);
+    ~KafelColorRepresentation() override;
+
+    struct SurfaceState;
+
+protected:
+    void wp_color_representation_manager_v1_bind_resource(Resource *resource) override;
+    void wp_color_representation_manager_v1_destroy(Resource *resource) override;
+    void wp_color_representation_manager_v1_get_surface(Resource *resource, uint32_t id, wl_resource *surface) override;
+
+private:
+    static void logger(void *data, wl_protocol_logger_type direction, const wl_protocol_logger_message *message);
+    static void surfaceDestroyed(wl_listener *listener, void *data);
+    void surfaceRequest(SurfaceState *state, int opcode, const wl_protocol_logger_message *message);
+
+    wl_protocol_logger *m_logger = nullptr;
+    struct DisplayListener { wl_listener listener; KafelColorRepresentation *self; } m_displayDestroyed {};
+    QHash<wl_resource *, SurfaceState *> m_surfaces;   // wl_surface → stan
 };
 
 class KafelDmabufPlugin : public QtWayland::ClientBufferIntegrationPlugin

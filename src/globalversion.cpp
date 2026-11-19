@@ -4,8 +4,10 @@
 //    wyliczenia stanów okna (tiled_*) – bez nowych żądań i zdarzeń, więc kod Qt obsługuje ją bez zmian.
 //    Wersja 3 (xdg_popup.reposition – Qt go nie obsługuje, robi to Kafel) tylko z prywatnym API Qt; 4+ nie.
 //  - wl_output: satellite zakłada, że każde wyjście przysyła nazwę (zdarzenie name z wersji 4) – bez niej
-//    kończy się błędem przy pierwszym oknie. Ogłaszamy wersję 4 i po obsłudze bind przez Qt sami wysyłamy
-//    name/description + done. Wersja 4 nie dodaje żądań (release jest od wersji 3).
+//    kończy się błędem przy pierwszym oknie. Ogłaszamy wersję 4 i wysyłamy name/description zaraz po
+//    utworzeniu zasobu przez Qt (przechwycone wl_resource_create), czyli przed pierwszym done – tak wymaga
+//    protokół; nazwa wysłana dopiero po done wywracała np. GStreamer (waylandsink). Wersja 4 nie dodaje
+//    żądań (release jest od wersji 3).
 //
 // Qt tworzy globale przez wl_global_create z libwayland-server; definicja w pliku wykonywalnym przesłania
 // tę z biblioteki (zwykła interpozycja ELF), a oryginał wołamy przez dlsym(RTLD_NEXT).
@@ -27,18 +29,15 @@ struct OutputBind
     char name[32];
 };
 
+// wyjście, którego bind właśnie obsługuje Qt (wątek kompozytora – jeden naraz)
+const OutputBind *g_binding = nullptr;
+
 void outputBind(wl_client *client, void *data, uint32_t version, uint32_t id)
 {
     auto *ob = static_cast<OutputBind *>(data);
+    g_binding = ob;
     ob->qtBind(client, ob->qtData, version, id);
-    if (version < WL_OUTPUT_NAME_SINCE_VERSION)
-        return;
-    wl_resource *res = wl_client_get_object(client, id);
-    if (!res || wl_resource_get_version(res) < int(WL_OUTPUT_NAME_SINCE_VERSION))
-        return;
-    wl_output_send_name(res, ob->name);
-    wl_output_send_description(res, "Kafel");
-    wl_output_send_done(res);
+    g_binding = nullptr;
 }
 
 bool named(const wl_interface *interface, const char *name)
@@ -49,6 +48,24 @@ bool named(const wl_interface *interface, const char *name)
 } // namespace
 
 extern "C" {
+
+WL_EXPORT struct wl_resource *wl_resource_create(struct wl_client *client, const struct wl_interface *interface,
+                                                 int version, uint32_t id)
+{
+    using Fn = wl_resource *(*)(wl_client *, const wl_interface *, int, uint32_t);
+    static Fn real = reinterpret_cast<Fn>(dlsym(RTLD_NEXT, "wl_resource_create"));
+    if (!real)
+        abort();
+    wl_resource *res = real(client, interface, version, id);
+    // po nazwie: Qt ma własną kopię tablic interfejsów (inny adres niż wl_output_interface z libwayland)
+    if (g_binding && res && named(interface, "wl_output") && version >= int(WL_OUTPUT_NAME_SINCE_VERSION)) {
+        const OutputBind *ob = g_binding;
+        g_binding = nullptr;   // tylko zasób samego wyjścia
+        wl_output_send_name(res, ob->name);
+        wl_output_send_description(res, "Kafel");
+    }
+    return res;
+}
 
 WL_EXPORT struct wl_global *wl_global_create(struct wl_display *display, const struct wl_interface *interface,
                                              int version, void *data, wl_global_bind_func_t bind)

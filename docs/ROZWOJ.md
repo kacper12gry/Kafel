@@ -11,8 +11,8 @@ i wejściem (tryb KMS), bez kompozytora pod spodem. Komentarze w kodzie i komuni
 |---|---|
 | `src/main.cpp` | start, opcje wiersza poleceń (`--quit`, `--init-config`, `--restore-shared-appearance`…), rejestracja usług dla QML, koniec sesji (SIGTERM → `endSession` ze strażnikiem) |
 | `src/kms/` | tryb KMS: `seat.*` (libseat/logind; otwarcie karty w Qt przekierowane do libseat), `kmsinput.*` (libinput: klawiatura z xkb, mysz, dotyk, rysik, gesty gładzika, przełączanie konsol), `kmsoutputs.*` (tryby wyjścia), `kmsintegration.cpp` (wybór karty) |
-| `src/dmabuf/` | wtyczka `kafel-dmabuf`: bufory GPU programów przez `zwp_linux_dmabuf_v1` v4 (import EGLImage bez kopiowania) |
-| `src/globalversion.cpp` | podniesienie wersji globali Qt (`xdg_wm_base` 2, `wl_output` 4) – wymagane przez xwayland-satellite |
+| `src/dmabuf/` | wtyczka `kafel-dmabuf`: bufory GPU programów przez `zwp_linux_dmabuf_v1` v4 (import EGLImage bez kopiowania); wideo YUV (NV12, P010, YUV420/444…) – płaszczyzny jako osobne tekstury i własny shader YUV→RGB (`kafelyuv.*`, macierz BT.601/709/2020, zakres pełny/ograniczony); przestrzeń barw od programu przez własny `wp_color_representation_v1` (XML w `protocols/`) |
+| `src/globalversion.cpp` | podniesienie wersji globali Qt (`xdg_wm_base` 2, `wl_output` 4 z `name`/`description` przed pierwszym `done`) – wymagane przez xwayland-satellite |
 | `src/xwayland.*` | programy X11: rezerwacja ekranu `:N`, `xwayland-satellite` uruchamiany na żądanie |
 | `src/screencast.*` | serwer `wlr-screencopy` (dla `xdg-desktop-portal-wlr`), zgoda użytkownika na każdą sesję |
 | `src/launcher.*` | uruchamianie programów, środowisko aktywacji D-Bus/systemd (z przywróceniem, nie obok innej sesji), `graphical-session.target` przez `kafel-session.target`, prywatna magistrala D-Bus obok innej sesji, autostart XDG, zasilanie |
@@ -92,8 +92,10 @@ wirtualnej.
 | `scripts/test-vm.sh smoke` | prawdziwa sesja KMS w maszynie wirtualnej (QEMU, Fedora, logind na tty1) |
 | `scripts/test-vm.sh screencast` | udostępnianie ekranu jak OBS: portal → wlr → zgoda w Kaflu → klatka z PipeWire |
 | `scripts/test-session.sh`, `scripts/test-xwayland.sh`, `scripts/test-output.sh` | sesja w izolacji, programy X11, zmiana rozdzielczości |
+| `scripts/test-yuv.sh [OUT] [NV12\|I420\|YU24\|P010\|P012\|AR24\|shm] [SZERxWYS]` | wideo przez dmabuf na prawdziwym GPU (GStreamer VA-API → waylandsink): bufory przyjęte, paski SMPTE we właściwych kolorach na zrzucie ze screencopy hosta (zrzut Qt pomija podpowierzchnie) |
 | `scripts/test-headless.sh OUT < kroki` | dowolne kroki (klawisze, kliknięcia, zrzuty) na Xvfb; `KAFEL_TEST_SCHEME=light\|dark` |
 
 Przydatne zmienne: `KAFEL_WM_STATE=plik.json` (stan okien dla testów), `KAFEL_GRAB=plik.png:s` (zrzut powłoki),
 `KAFEL_SETTINGS_GRAB=plik.png[:ms]` i `KAFEL_SETTINGS_SIZE=SZERxWYS` (zrzut Ustawień), `KAFEL_NO_DMABUF=1`,
-`KAFEL_XWAYLAND=0|1`, `KAFEL_SESSION_MODE=host`.
+`KAFEL_XWAYLAND=0|1`, `KAFEL_SESSION_MODE=host`, `KAFEL_NO_YUV=1` (bez formatów YUV), `KAFEL_DMABUF_DEBUG=1`
+(lista ogłaszanych formatów i modyfikatorów).

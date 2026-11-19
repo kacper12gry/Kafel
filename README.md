@@ -114,7 +114,8 @@ z innego terminala. Dziennik sesji: `~/.local/state/kafel/session.log`.
 - Klienci wymagający nowszych wersji `wl_seat`/`wl_data_device_manager` niż Qt 6.8 nie działają
   (np. terminale **foot**, **weston-terminal**); programy Qt/KDE i GTK działają.
 - Programy X11 wymagają `xwayland-satellite`; przy skalowaniu powyżej 100% mogą być rozmyte.
-- Formaty wideo YUV nie idą jeszcze przez GPU bez kopiowania.
+- Formaty wideo YUV upakowane (YUYV, UYVY, AYUV) nie idą przez GPU – programy wysyłają wtedy inny format;
+  NV12, P010 i YUV420/444 są obsługiwane.
 
 ## Dla programistów
 

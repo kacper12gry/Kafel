@@ -124,9 +124,14 @@ if(TARGET Qt6::WaylandCompositorPrivate AND TARGET Qt6::OpenGL AND EGL_FOUND AND
     qt_add_plugin(kafel_dmabuf STATIC
         CLASS_NAME KafelDmabufPlugin
         PLUGIN_TYPE wayland-graphics-integration-server
-        src/dmabuf/kafeldmabuf.h src/dmabuf/kafeldmabuf.cpp)
+        src/dmabuf/kafeldmabuf.h src/dmabuf/kafeldmabuf.cpp
+        src/dmabuf/kafelyuv.h src/dmabuf/kafelyuv.cpp)
     qt6_generate_wayland_protocol_server_sources(kafel_dmabuf
         FILES "${WAYLAND_PROTOCOLS_DIR}/stable/linux-dmabuf/linux-dmabuf-v1.xml")
+    # wp_color_representation_v1 (staging): przestrzeń barw i zakres wideo YUV. Własna kopia XML (z
+    # wayland-protocols 1.49) – starsze wersje w dystrybucjach różnią się błędami protokołu.
+    qt6_generate_wayland_protocol_server_sources(kafel_dmabuf
+        FILES "${CMAKE_CURRENT_SOURCE_DIR}/protocols/color-representation-v1.xml")
     target_include_directories(kafel_dmabuf PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
     target_link_libraries(kafel_dmabuf PRIVATE Qt6::WaylandCompositorPrivate Qt6::Gui Qt6::OpenGL
                                                PkgConfig::EGL PkgConfig::WAYLAND_SERVER PkgConfig::LIBDRM)

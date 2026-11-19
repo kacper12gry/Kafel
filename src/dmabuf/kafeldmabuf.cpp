@@ -2,6 +2,7 @@
 
 #include <QGuiApplication>
 #include <QOpenGLContext>
+#include <QOpenGLFunctions>
 #include <QOpenGLTexture>
 
 #include <drm_fourcc.h>
@@ -17,6 +18,8 @@
 #define EGL_DRM_RENDER_NODE_FILE_EXT 0x3377
 #endif
 
+using ColorSurfaceBase = QtWaylandServer::wp_color_representation_surface_v1;
+
 namespace {
 
 // Formaty RGB importowane jako zwykła tekstura GL_TEXTURE_2D (modyfikatory mogą dodawać płaszczyzny metadanych).
@@ -25,6 +28,20 @@ const uint32_t kFormats[] = {
     DRM_FORMAT_ARGB2101010, DRM_FORMAT_XRGB2101010, DRM_FORMAT_ABGR2101010, DRM_FORMAT_XBGR2101010,
     DRM_FORMAT_RGB565,
 };
+
+// Formaty YUV (wideo): płaszczyzny importowane osobno, RGB liczy własny shader (kafelyuv.cpp).
+const uint32_t kYuvFormats[] = {
+    DRM_FORMAT_NV12, DRM_FORMAT_NV21, DRM_FORMAT_NV16, DRM_FORMAT_NV24,
+    DRM_FORMAT_P010, DRM_FORMAT_P012, DRM_FORMAT_P016,
+    DRM_FORMAT_YUV420, DRM_FORMAT_YVU420, DRM_FORMAT_YUV422, DRM_FORMAT_YUV444,
+};
+
+constexpr unsigned int kGlTexture2D = 0x0DE1;          // GL_TEXTURE_2D
+
+constexpr uint32_t colorKey(uint32_t coefficients, uint32_t range, uint32_t chroma)
+{
+    return coefficients | (range << 8) | (chroma << 16);
+}
 
 // --- wl_buffer utworzony z parametrów dmabuf ---
 void bufferDestroyRequest(wl_client *, wl_resource *resource) { wl_resource_destroy(resource); }
@@ -118,6 +135,7 @@ private:
             return;
         }
         auto *attrs = new KafelDmabufAttributes(m_attrs);
+        attrs->color = std::make_shared<KafelColorTag>();
         attrs->size = QSize(width, height);
         attrs->format = format;
         attrs->flags = flags;
@@ -154,6 +172,12 @@ protected:
 
 } // namespace
 
+bool kafelIsYuvFormat(uint32_t format)
+{
+    KafelYuvLayout layout;
+    return kafelYuvLayout(format, &layout);
+}
+
 // ================= bufor =================
 
 KafelDmabufBuffer::KafelDmabufBuffer(KafelDmabufIntegration *integration, wl_resource *resource,
@@ -168,13 +192,22 @@ KafelDmabufBuffer::~KafelDmabufBuffer()
 {
     if (m_texture)
         m_integration->orphanTexture(m_texture);
+    for (QOpenGLTexture *t : m_planeTex)
+        if (t)
+            m_integration->orphanTexture(t);
+    if (m_fbo)
+        m_integration->orphanFramebuffer(m_fbo);
     if (m_image != EGL_NO_IMAGE_KHR)
         m_integration->destroyImage(m_image);
+    for (EGLImageKHR image : m_planeImages)
+        if (image != EGL_NO_IMAGE_KHR)
+            m_integration->destroyImage(image);
     closeFds(m_attrs);
 }
 
 QWaylandBufferRef::BufferFormatEgl KafelDmabufBuffer::bufferFormatEgl() const
 {
+    // YUV też: Qt dostaje gotową teksturę RGBA po konwersji
     return QWaylandBufferRef::BufferFormatEgl_RGBA;
 }
 
@@ -188,17 +221,63 @@ QOpenGLTexture *KafelDmabufBuffer::toOpenGlTexture(int plane)
     if (plane != 0)
         return nullptr;
     m_integration->deleteOrphanedTextures();
+    KafelYuvLayout layout;
+    if (kafelYuvLayout(m_attrs.format, &layout))
+        return yuvTexture(layout);
     if (!m_texture) {
+        // Qt zakłada, że tekstura jest zawsze (bez niej wywraca się dostawca tekstur) – przy nieudanym
+        // imporcie zostaje pusta, okno jest czarne zamiast awarii kompozytora
         m_image = m_integration->createImage(m_attrs);
-        if (m_image == EGL_NO_IMAGE_KHR)
-            return nullptr;
         m_texture = new QOpenGLTexture(QOpenGLTexture::Target2D);
         m_texture->create();
         m_texture->bind();
-        m_integration->bindTexture(m_image);
+        if (m_image != EGL_NO_IMAGE_KHR)
+            m_integration->bindTexture(kGlTexture2D, m_image);
         m_texture->setMinMagFilters(QOpenGLTexture::Linear, QOpenGLTexture::Linear);
         m_texture->setWrapMode(QOpenGLTexture::ClampToEdge);
         m_texture->release();
+    }
+    return m_texture;
+}
+
+QOpenGLTexture *KafelDmabufBuffer::yuvTexture(const KafelYuvLayout &layout)
+{
+    const QSize size = m_attrs.size;
+    if (!m_texture) {
+        for (int i = 0; i < layout.count; ++i) {
+            const KafelYuvLayout::Plane &p = layout.plane[i];
+            const QSize ps((size.width() + p.wdiv - 1) / p.wdiv, (size.height() + p.hdiv - 1) / p.hdiv);
+            m_planeImages[i] = m_integration->createPlaneImage(m_attrs, p.source, p.fourcc, ps);
+            m_planeTex[i] = new QOpenGLTexture(QOpenGLTexture::Target2D);
+            m_planeTex[i]->create();
+            m_planeTex[i]->bind();
+            if (m_planeImages[i] != EGL_NO_IMAGE_KHR)
+                m_integration->bindTexture(kGlTexture2D, m_planeImages[i]);
+            m_planeTex[i]->setMinMagFilters(QOpenGLTexture::Linear, QOpenGLTexture::Linear);
+            m_planeTex[i]->setWrapMode(QOpenGLTexture::ClampToEdge);
+            m_planeTex[i]->release();
+        }
+        // wynik: RGBA 8 bitów, dla wideo 10-bitowego RGB10_A2 (bez utraty precyzji przed wyświetleniem)
+        m_texture = new QOpenGLTexture(QOpenGLTexture::Target2D);
+        // (QOpenGLTexture::RGB10A2 to w Qt GL_RGB10_A2UI – całkowitoliczbowy, sampler2D by go nie odczytał)
+        m_texture->setFormat(layout.deep ? QOpenGLTexture::TextureFormat(0x8059 /* GL_RGB10_A2 */)
+                                         : QOpenGLTexture::RGBA8_UNorm);
+        m_texture->setSize(size.width(), size.height());
+        m_texture->setMinMagFilters(QOpenGLTexture::Linear, QOpenGLTexture::Linear);
+        m_texture->setWrapMode(QOpenGLTexture::ClampToEdge);
+        m_texture->allocateStorage();
+    }
+    bool ok = true;
+    for (int i = 0; i < layout.count; ++i)
+        ok = ok && m_planeImages[i] != EGL_NO_IMAGE_KHR;
+    if (ok) {
+        // zawartość bufora mogła się zmienić (program używa tych samych buforów na zmianę) – przeliczamy
+        // przy każdym nowym commit, a reprezentację barw bierzemy z chwili commit
+        const KafelGLuint planes[3] = { m_planeTex[0] ? m_planeTex[0]->textureId() : 0,
+                                        m_planeTex[1] ? m_planeTex[1]->textureId() : 0,
+                                        m_planeTex[2] ? m_planeTex[2]->textureId() : 0 };
+        const uint32_t color = m_attrs.color ? m_attrs.color->key.load(std::memory_order_relaxed) : 0;
+        m_integration->yuvConverter().convert(layout, planes, color, m_texture->textureId(), m_fbo, size);
     }
     return m_texture;
 }
@@ -209,6 +288,7 @@ KafelDmabufIntegration::KafelDmabufIntegration() = default;
 
 KafelDmabufIntegration::~KafelDmabufIntegration()
 {
+    m_colorRep.reset();
     if (m_tableFd >= 0)
         ::close(m_tableFd);
 }
@@ -249,9 +329,11 @@ bool KafelDmabufIntegration::initEgl(wl_display *serverDisplay)
     queryFormats(m_egl, 0, nullptr, &count);
     QList<EGLint> formats(count);
     queryFormats(m_egl, count, formats.data(), &count);
-    for (uint32_t f : kFormats) {
+    // modyfikatory, z którymi sterownik umie próbkować format jako zwykłą teksturę (bez „external only”)
+    auto modifiersOf = [&](uint32_t f) {
+        QList<uint64_t> result;
         if (!formats.contains(EGLint(f)))
-            continue;
+            return result;
         EGLint mcount = 0;
         queryModifiers(m_egl, f, 0, nullptr, nullptr, &mcount);
         QList<EGLuint64KHR> mods(mcount);
@@ -259,11 +341,35 @@ bool KafelDmabufIntegration::initEgl(wl_display *serverDisplay)
         queryModifiers(m_egl, f, mcount, mods.data(), external.data(), &mcount);
         for (int i = 0; i < mcount; ++i)
             if (!external[i])
-                m_formats.append({ f, mods[i] });
-        m_formats.append({ f, DRM_FORMAT_MOD_INVALID });   // modyfikator domyślny (niejawny)
+                result.append(mods[i]);
+        result.append(DRM_FORMAT_MOD_INVALID);   // modyfikator domyślny (niejawny)
+        return result;
+    };
+    for (uint32_t f : kFormats)
+        for (uint64_t m : modifiersOf(f))
+            m_formats.append({ f, m });
+    const qsizetype rgbCount = m_formats.size();
+    // YUV: modyfikator musi pasować do importu każdej płaszczyzny osobno (R8, GR88, R16, GR1616)
+    if (!qEnvironmentVariableIsSet("KAFEL_NO_YUV")) {
+        for (uint32_t f : kYuvFormats) {
+            KafelYuvLayout layout;
+            if (!kafelYuvLayout(f, &layout))
+                continue;
+            QList<uint64_t> mods = modifiersOf(layout.plane[0].fourcc);
+            for (int i = 1; i < layout.count; ++i) {
+                const QList<uint64_t> other = modifiersOf(layout.plane[i].fourcc);
+                mods.removeIf([&](uint64_t m) { return !other.contains(m); });
+            }
+            for (uint64_t m : std::as_const(mods))
+                m_formats.append({ f, m });
+        }
     }
     if (m_formats.isEmpty())
         return false;
+    if (qEnvironmentVariableIsSet("KAFEL_DMABUF_DEBUG"))
+        for (const Format &f : std::as_const(m_formats))
+            qInfo("kafel-dmabuf: format %.4s modyfikator 0x%llx", reinterpret_cast<const char *>(&f.format),
+                  (unsigned long long)f.modifier);
 
     // tablica formatów dla feedbacku (v4): wpisy { u32 format, u32 pad, u64 modifier }
     QByteArray table;
@@ -299,8 +405,8 @@ bool KafelDmabufIntegration::initEgl(wl_display *serverDisplay)
         return false;
     m_mainDevice = QByteArray(reinterpret_cast<const char *>(&st.st_rdev), sizeof(st.st_rdev));
 
-    qInfo("kafel-dmabuf: aktywne – %lld kombinacji format/modyfikator, urządzenie %s",
-          qlonglong(m_formats.size()), node.constData());
+    qInfo("kafel-dmabuf: aktywne – %lld kombinacji format/modyfikator (YUV: %lld), urządzenie %s",
+          qlonglong(m_formats.size()), qlonglong(m_formats.size() - rgbCount), node.constData());
     return true;
 }
 
@@ -309,6 +415,11 @@ void KafelDmabufIntegration::initializeHardware(wl_display *display)
     if (!initEgl(display))
         return;
     init(display, 4);   // zwp_linux_dmabuf_v1 w wersji 4 (feedback)
+    bool anyYuv = false;
+    for (const Format &f : std::as_const(m_formats))
+        anyYuv = anyYuv || kafelIsYuvFormat(f.format);
+    if (anyYuv)
+        m_colorRep = std::make_unique<KafelColorRepresentation>(display);
 }
 
 QtWayland::ClientBuffer *KafelDmabufIntegration::createBufferFor(wl_resource *buffer)
@@ -329,6 +440,19 @@ bool KafelDmabufIntegration::supports(uint32_t format, uint64_t modifier) const
 
 EGLImageKHR KafelDmabufIntegration::createImage(const KafelDmabufAttributes &a) const
 {
+    return importImage(a, 0, a.planes, a.format, a.size);
+}
+
+EGLImageKHR KafelDmabufIntegration::createPlaneImage(const KafelDmabufAttributes &a, int plane, uint32_t fourcc,
+                                                     QSize size) const
+{
+    return importImage(a, plane, 1, fourcc, size);
+}
+
+// Obraz EGL z płaszczyzn [first, first + count) bufora, widzianych jako format fourcc o rozmiarze size.
+EGLImageKHR KafelDmabufIntegration::importImage(const KafelDmabufAttributes &a, int first, int count, uint32_t fourcc,
+                                                QSize size) const
+{
     static const EGLint planeAttrs[4][5] = {
         { EGL_DMA_BUF_PLANE0_FD_EXT, EGL_DMA_BUF_PLANE0_OFFSET_EXT, EGL_DMA_BUF_PLANE0_PITCH_EXT,
           EGL_DMA_BUF_PLANE0_MODIFIER_LO_EXT, EGL_DMA_BUF_PLANE0_MODIFIER_HI_EXT },
@@ -340,13 +464,14 @@ EGLImageKHR KafelDmabufIntegration::createImage(const KafelDmabufAttributes &a) 
           EGL_DMA_BUF_PLANE3_MODIFIER_LO_EXT, EGL_DMA_BUF_PLANE3_MODIFIER_HI_EXT },
     };
     QList<EGLint> attribs = {
-        EGL_WIDTH, a.size.width(),
-        EGL_HEIGHT, a.size.height(),
-        EGL_LINUX_DRM_FOURCC_EXT, EGLint(a.format),
+        EGL_WIDTH, size.width(),
+        EGL_HEIGHT, size.height(),
+        EGL_LINUX_DRM_FOURCC_EXT, EGLint(fourcc),
     };
-    for (int i = 0; i < a.planes; ++i) {
-        attribs << planeAttrs[i][0] << a.fd[i] << planeAttrs[i][1] << EGLint(a.offset[i])
-                << planeAttrs[i][2] << EGLint(a.stride[i]);
+    for (int i = 0; i < count; ++i) {
+        const int src = first + i;
+        attribs << planeAttrs[i][0] << a.fd[src] << planeAttrs[i][1] << EGLint(a.offset[src])
+                << planeAttrs[i][2] << EGLint(a.stride[src]);
         if (a.modifier != DRM_FORMAT_MOD_INVALID)
             attribs << planeAttrs[i][3] << EGLint(a.modifier & 0xffffffff)
                     << planeAttrs[i][4] << EGLint(a.modifier >> 32);
@@ -354,7 +479,8 @@ EGLImageKHR KafelDmabufIntegration::createImage(const KafelDmabufAttributes &a) 
     attribs << EGL_NONE;
     EGLImageKHR image = m_createImage(m_egl, EGL_NO_CONTEXT, EGL_LINUX_DMA_BUF_EXT, nullptr, attribs.constData());
     if (image == EGL_NO_IMAGE_KHR)
-        qWarning("kafel-dmabuf: import bufora nieudany (0x%x)", eglGetError());
+        qWarning("kafel-dmabuf: import bufora nieudany (format 0x%x, %dx%d, płaszczyzna %d: 0x%x)",
+                 fourcc, size.width(), size.height(), first, eglGetError());
     return image;
 }
 
@@ -363,9 +489,9 @@ void KafelDmabufIntegration::destroyImage(EGLImageKHR image) const
     m_destroyImage(m_egl, image);
 }
 
-void KafelDmabufIntegration::bindTexture(EGLImageKHR image) const
+void KafelDmabufIntegration::bindTexture(unsigned int target, EGLImageKHR image) const
 {
-    m_imageTargetTexture(0x0DE1 /* GL_TEXTURE_2D */, image);
+    m_imageTargetTexture(target, image);
 }
 
 void KafelDmabufIntegration::orphanTexture(QOpenGLTexture *texture)
@@ -374,13 +500,24 @@ void KafelDmabufIntegration::orphanTexture(QOpenGLTexture *texture)
     m_orphans.append(texture);
 }
 
+void KafelDmabufIntegration::orphanFramebuffer(unsigned int fbo)
+{
+    QMutexLocker lock(&m_orphansMutex);
+    m_orphanFbos.append(fbo);
+}
+
 void KafelDmabufIntegration::deleteOrphanedTextures()
 {
     QMutexLocker lock(&m_orphansMutex);
-    if (!QOpenGLContext::currentContext())
+    QOpenGLContext *ctx = QOpenGLContext::currentContext();
+    if (!ctx)
         return;
     qDeleteAll(m_orphans);
     m_orphans.clear();
+    if (!m_orphanFbos.isEmpty()) {
+        ctx->functions()->glDeleteFramebuffers(int(m_orphanFbos.size()), m_orphanFbos.constData());
+        m_orphanFbos.clear();
+    }
 }
 
 void KafelDmabufIntegration::zwp_linux_dmabuf_v1_bind_resource(Resource *resource)
@@ -427,6 +564,216 @@ void KafelDmabufIntegration::zwp_linux_dmabuf_v1_get_default_feedback(Resource *
 void KafelDmabufIntegration::zwp_linux_dmabuf_v1_get_surface_feedback(Resource *resource, uint32_t id, wl_resource *)
 {
     sendFeedback(resource->client(), id, resource->version());
+}
+
+// ================= wp_color_representation_v1 =================
+
+namespace {
+constexpr int kSurfaceAttach = 1;   // opkody żądań wl_surface
+constexpr int kSurfaceCommit = 6;
+}
+
+class KafelColorSurface;
+
+struct KafelColorRepresentation::SurfaceState {
+    wl_listener destroyListener;      // pierwsze pole – reinterpret_cast z wl_listener*
+    KafelColorRepresentation *owner = nullptr;
+    wl_resource *surface = nullptr;
+    KafelColorSurface *object = nullptr;   // nullptr: obiekt zniszczony (stan wraca do „brak”)
+    uint32_t pending = 0, current = 0;
+    bool pendingSet = false;
+    bool attachPending = false;
+    std::shared_ptr<KafelColorTag> pendingBuffer, currentBuffer;   // nullptr: bufor nie z kafel-dmabuf
+};
+
+class KafelColorSurface : public ColorSurfaceBase
+{
+public:
+    KafelColorSurface(KafelColorRepresentation::SurfaceState *state, wl_client *client, uint32_t id, int version)
+        : ColorSurfaceBase(client, id, version), m_state(state) {}
+
+    // wl_surface zniszczona: obiekt bezczynny (każde żądanie poza destroy to błąd inert)
+    void makeInert() { m_state = nullptr; }
+
+protected:
+    void wp_color_representation_surface_v1_destroy_resource(Resource *) override
+    {
+        if (m_state) {
+            m_state->object = nullptr;
+            m_state->pending = 0;       // zniszczenie usuwa metadane – przy następnym commit
+            m_state->pendingSet = true;
+        }
+        delete this;
+    }
+    void wp_color_representation_surface_v1_destroy(Resource *resource) override
+    {
+        wl_resource_destroy(resource->handle);
+    }
+    void wp_color_representation_surface_v1_set_alpha_mode(Resource *resource, uint32_t mode) override
+    {
+        if (!checkActive(resource))
+            return;
+        // Qt Quick zakłada alfę przemnożoną (premultiplied_electrical) – tylko ten tryb ogłaszamy
+        if (mode != alpha_mode_premultiplied_electrical)
+            wl_resource_post_error(resource->handle, error_alpha_mode, "nieobsługiwany tryb alfy %u", mode);
+    }
+    void wp_color_representation_surface_v1_set_coefficients_and_range(Resource *resource, uint32_t coefficients,
+                                                                       uint32_t range) override
+    {
+        if (!checkActive(resource))
+            return;
+        if (!supported(coefficients, range)) {
+            wl_resource_post_error(resource->handle, error_coefficients,
+                                   "nieobsługiwane współczynniki %u / zakres %u", coefficients, range);
+            return;
+        }
+        m_state->pending = (m_state->pending & 0xff0000) | colorKey(coefficients, range, 0);
+        m_state->pendingSet = true;
+    }
+    void wp_color_representation_surface_v1_set_chroma_location(Resource *resource, uint32_t location) override
+    {
+        if (!checkActive(resource))
+            return;
+        if (location < chroma_location_type_0 || location > chroma_location_type_5) {
+            wl_resource_post_error(resource->handle, error_chroma_location, "złe położenie chrominancji %u", location);
+            return;
+        }
+        m_state->pending = (m_state->pending & 0xffff) | colorKey(0, 0, location);
+        m_state->pendingSet = true;
+    }
+
+private:
+    bool checkActive(Resource *resource)
+    {
+        if (m_state)
+            return true;
+        wl_resource_post_error(resource->handle, error_inert, "powierzchnia już nie istnieje");
+        return false;
+    }
+
+    KafelColorRepresentation::SurfaceState *m_state;
+
+public:
+    static bool supported(uint32_t coefficients, uint32_t range)
+    {
+        return (coefficients == coefficients_bt601 || coefficients == coefficients_bt709
+                || coefficients == coefficients_bt2020)
+            && (range == range_full || range == range_limited);
+    }
+};
+
+KafelColorRepresentation::KafelColorRepresentation(wl_display *display)
+{
+    init(display, 1);
+    m_logger = wl_display_add_protocol_logger(display, &KafelColorRepresentation::logger, this);
+    // wl_display_destroy nie zwalnia rejestratorów, a po nim lista jest nieważna – usuwamy go wcześniej
+    m_displayDestroyed.self = this;
+    m_displayDestroyed.listener.notify = [](wl_listener *listener, void *) {
+        KafelColorRepresentation *self = reinterpret_cast<DisplayListener *>(listener)->self;
+        wl_list_remove(&listener->link);
+        wl_list_init(&listener->link);
+        if (self->m_logger)
+            wl_protocol_logger_destroy(self->m_logger);
+        self->m_logger = nullptr;
+    };
+    wl_display_add_destroy_listener(display, &m_displayDestroyed.listener);
+    qInfo("kafel-dmabuf: wp_color_representation_v1 aktywne (BT.601/709/2020, zakres pełny/ograniczony)");
+}
+
+KafelColorRepresentation::~KafelColorRepresentation()
+{
+    wl_list_remove(&m_displayDestroyed.listener.link);
+    if (m_logger)
+        wl_protocol_logger_destroy(m_logger);
+    for (SurfaceState *st : std::as_const(m_surfaces)) {
+        wl_list_remove(&st->destroyListener.link);
+        if (st->object)
+            st->object->makeInert();
+        delete st;
+    }
+}
+
+void KafelColorRepresentation::wp_color_representation_manager_v1_bind_resource(Resource *resource)
+{
+    send_supported_alpha_mode(resource->handle, ColorSurfaceBase::alpha_mode_premultiplied_electrical);
+    for (uint32_t c : { ColorSurfaceBase::coefficients_bt601, ColorSurfaceBase::coefficients_bt709,
+                        ColorSurfaceBase::coefficients_bt2020 })
+        for (uint32_t r : { ColorSurfaceBase::range_full, ColorSurfaceBase::range_limited })
+            send_supported_coefficients_and_ranges(resource->handle, c, r);
+    send_done(resource->handle);
+}
+
+void KafelColorRepresentation::wp_color_representation_manager_v1_destroy(Resource *resource)
+{
+    wl_resource_destroy(resource->handle);
+}
+
+void KafelColorRepresentation::wp_color_representation_manager_v1_get_surface(Resource *resource, uint32_t id,
+                                                                            wl_resource *surface)
+{
+    SurfaceState *st = m_surfaces.value(surface);
+    if (st && st->object) {
+        wl_resource_post_error(resource->handle, error_surface_exists, "powierzchnia ma już reprezentację barw");
+        return;
+    }
+    if (!st) {
+        st = new SurfaceState;
+        st->owner = this;
+        st->surface = surface;
+        st->destroyListener.notify = &KafelColorRepresentation::surfaceDestroyed;
+        wl_resource_add_destroy_listener(surface, &st->destroyListener);
+        m_surfaces.insert(surface, st);
+    }
+    st->object = new KafelColorSurface(st, resource->client(), id, resource->version());
+}
+
+void KafelColorRepresentation::surfaceDestroyed(wl_listener *listener, void *)
+{
+    auto *st = reinterpret_cast<SurfaceState *>(listener);
+    wl_list_remove(&st->destroyListener.link);
+    if (st->object)
+        st->object->makeInert();
+    st->owner->m_surfaces.remove(st->surface);
+    delete st;
+}
+
+void KafelColorRepresentation::logger(void *data, wl_protocol_logger_type direction, const wl_protocol_logger_message *message)
+{
+    if (direction != WL_PROTOCOL_LOGGER_REQUEST)
+        return;
+    auto *self = static_cast<KafelColorRepresentation *>(data);
+    if (self->m_surfaces.isEmpty())
+        return;
+    const int opcode = message->message_opcode;
+    if (opcode != kSurfaceAttach && opcode != kSurfaceCommit)
+        return;
+    // tylko powierzchnie z reprezentacją barw; inne obiekty mają inne wl_resource, więc nie trafią do mapy
+    if (SurfaceState *st = self->m_surfaces.value(message->resource))
+        self->surfaceRequest(st, opcode, message);
+}
+
+void KafelColorRepresentation::surfaceRequest(SurfaceState *st, int opcode, const wl_protocol_logger_message *message)
+{
+    if (opcode == kSurfaceAttach) {
+        // wywołanie przed obsługą żądania: argumenty już rozwiązane na obiekty
+        auto *buffer = message->arguments_count > 0 ? reinterpret_cast<wl_resource *>(message->arguments[0].o) : nullptr;
+        st->pendingBuffer.reset();
+        if (buffer && wl_resource_instance_of(buffer, &wl_buffer_interface, &kBufferImpl))
+            st->pendingBuffer = static_cast<KafelDmabufAttributes *>(wl_resource_get_user_data(buffer))->color;
+        st->attachPending = true;
+        return;
+    }
+    // commit: stan oczekujący staje się bieżący, bieżący bufor dostaje reprezentację barw
+    if (st->attachPending) {
+        st->currentBuffer = std::move(st->pendingBuffer);
+        st->attachPending = false;
+    }
+    if (st->pendingSet) {
+        st->current = st->pending;
+        st->pendingSet = false;
+    }
+    if (st->currentBuffer)
+        st->currentBuffer->key.store(st->current, std::memory_order_relaxed);
 }
 
 QtWayland::ClientBufferIntegration *KafelDmabufPlugin::create(const QString &key, const QStringList &)
