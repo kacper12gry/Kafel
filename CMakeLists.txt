@@ -32,6 +32,9 @@ qt_add_executable(kafel
     src/gestures.h src/gestures.cpp
     src/outputcontrol.h src/outputcontrol.cpp
     src/screencast.h src/screencast.cpp
+    src/portal/screencastportal.h src/portal/screencastportal.cpp
+    src/portal/pipewirestream.h src/portal/pipewirestream.cpp
+    src/portal/framegrabber.h src/portal/framegrabber.cpp
     src/sessionevents.h src/sessionevents.cpp
     src/keyfilter.h src/keyfilter.cpp
     src/iconprovider.h
@@ -185,6 +188,9 @@ else()
 endif()
 
 pkg_check_modules(WAYLAND_SERVER_WM REQUIRED IMPORTED_TARGET wayland-server)   # logger protokołu (PopupGrab)
+# Udostępnianie ekranu: własny backend portalu ScreenCast, klatki do PipeWire (src/portal/)
+pkg_check_modules(PIPEWIRE REQUIRED IMPORTED_TARGET libpipewire-0.3)
+target_link_libraries(kafel PRIVATE PkgConfig::PIPEWIRE)
 target_link_libraries(kafel PRIVATE PkgConfig::WAYLAND_SERVER_WM)
 # przestawianie menu (xdg_popup.reposition, xdg_wm_base v3) – prywatne API Qt Wayland Compositor
 if(TARGET Qt6::WaylandCompositorPrivate)
@@ -211,6 +217,10 @@ install(PROGRAMS ${CMAKE_CURRENT_BINARY_DIR}/kafel-session DESTINATION ${CMAKE_I
 # SDDM i GDM czytają sesje także z /usr/local/share/wayland-sessions
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/kafel.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/wayland-sessions)
 install(FILES data/kafel-portals.conf DESTINATION ${CMAKE_INSTALL_DATADIR}/xdg-desktop-portal)
+# xdg-desktop-portal szuka plików .portal tylko w swoim katalogu systemowym (nie w /usr/local) – ścieżka
+# bezwzględna, jak styl Qt (instalacja przez scripts/install.sh z sudo). KAFEL_PORTAL_DIR zmienia ją (pakiety).
+set(KAFEL_PORTAL_DIR "/usr/share/xdg-desktop-portal/portals" CACHE PATH "katalog plików .portal xdg-desktop-portal")
+install(FILES data/kafel.portal DESTINATION ${KAFEL_PORTAL_DIR})
 
 
 # --- Ustawienia systemu (osobna aplikacja) ---

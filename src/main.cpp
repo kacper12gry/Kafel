@@ -42,6 +42,7 @@ Q_IMPORT_PLUGIN(KafelDmabufPlugin)
 #include "gestures.h"
 #include "outputcontrol.h"
 #include "screencast.h"
+#include "portal/screencastportal.h"
 #include "wm/windowgeometry.h"
 #include "wm/popupgrab.h"
 #ifdef KAFEL_HAVE_KMS
@@ -293,6 +294,8 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Gestures", &gestures);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "OutputControl", &outputControl);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "ShellKeys", &keys);
+    ScreenCastPortal screenCastPortal;      // portal udostępniania ekranu (D-Bus + PipeWire)
+    qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "ScreenCastPortal", &screenCastPortal);
 
     // Zmiana rozdzielczości przez host sesji; zapisany tryb stosujemy zaraz po starcie
     outputControl.setSavedMode(sysconfig.displayMode());

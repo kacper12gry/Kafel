@@ -3,7 +3,7 @@
 # Użycie: scripts/build-distro.sh arch|suse|ubuntu|debian|fedora [--no-run]
 #   build-<dystrybucja>/      wynik budowania (osobny katalog, nie miesza się z build-host/)
 #   build-<dystrybucja>/smoke.png, smoke.log   – Kafel pod Xvfb (ekran Start) z tej dystrybucji
-# Obraz z zależnościami (kafel-build-<dystrybucja>) powstaje raz i jest używany ponownie.
+# Obraz z zależnościami (kafel-build-<dystrybucja>-<skrót listy pakietów>) powstaje raz i jest używany ponownie.
 # Lista pakietów poniżej to zarazem instrukcja „co zainstalować” na danej dystrybucji.
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
@@ -14,31 +14,32 @@ ENGINE="$(command -v docker || command -v podman || true)"
 case "$DISTRO" in
 arch) BASE=archlinux:latest
   SETUP='pacman -Syu --noconfirm --needed base-devel cmake pkgconf qt6-base qt6-declarative qt6-wayland qt6-tools \
-         wayland wayland-protocols libdrm libinput libxkbcommon mesa seatd systemd-libs xorg-server-xvfb imagemagick ttf-dejavu' ;;
+         wayland wayland-protocols libdrm libinput libxkbcommon mesa seatd systemd-libs pipewire xorg-server-xvfb imagemagick ttf-dejavu' ;;
 suse) BASE=opensuse/tumbleweed:latest
   SETUP='zypper -n refresh && zypper -n install --no-recommends cmake gcc-c++ make pkgconf \
          qt6-base-devel qt6-base-private-devel qt6-core-devel qt6-gui-devel qt6-gui-private-devel qt6-widgets-devel qt6-dbus-devel \
          qt6-opengl-devel qt6-qml-devel qt6-quick-devel qt6-quickcontrols2-devel qt6-waylandcompositor-devel \
          qt6-waylandcompositor-private-devel qt6-waylandclient-devel qt6-wayland \
-         wayland-devel wayland-protocols-devel libdrm-devel libinput-devel libxkbcommon-devel Mesa-libEGL-devel seatd-devel systemd-devel libgbm-devel \
+         wayland-devel wayland-protocols-devel libdrm-devel libinput-devel libxkbcommon-devel Mesa-libEGL-devel seatd-devel systemd-devel libgbm-devel pipewire-devel \
          xvfb-run xorg-x11-server-Xvfb ImageMagick dejavu-fonts qt6-declarative-imports qt6-wayland-imports qt6-wayland-private-devel' ;;
 ubuntu|debian) BASE=$([ "$DISTRO" = ubuntu ] && echo ubuntu:latest || echo debian:13)
   SETUP='export DEBIAN_FRONTEND=noninteractive; apt-get update && apt-get install -y --no-install-recommends cmake g++ make pkg-config \
          qt6-base-dev qt6-base-private-dev qt6-declarative-dev qt6-declarative-private-dev qt6-wayland-dev qt6-wayland-private-dev \
          qt6-base-dev-tools qml6-module-qtwayland-compositor qml6-module-qtquick-shapes qml6-module-qtquick-controls \
          qml6-module-qtquick-templates qml6-module-qtquick-window qml6-module-qtqml-workerscript qml6-module-qtquick-layouts \
-         libdrm-dev libegl-dev wayland-protocols libwayland-dev libinput-dev libxkbcommon-dev libseat-dev libudev-dev libgbm-dev \
+         libdrm-dev libegl-dev wayland-protocols libwayland-dev libinput-dev libxkbcommon-dev libseat-dev libudev-dev libgbm-dev libpipewire-0.3-dev \
          xvfb imagemagick fonts-dejavu-core ca-certificates && \
          { apt-get install -y --no-install-recommends qt6-wayland-dev-tools || true; }' ;;
 fedora) BASE=fedora:latest
   SETUP='dnf -y install cmake gcc-c++ pkgconf qt6-qtbase-devel qt6-qtbase-private-devel qt6-qtdeclarative-devel qt6-qtwayland-devel \
          libdrm-devel wayland-devel wayland-protocols-devel libinput-devel libxkbcommon-devel mesa-libEGL-devel \
-         libseat-devel systemd-devel mesa-libgbm-devel \
+         libseat-devel systemd-devel mesa-libgbm-devel pipewire-devel \
          xorg-x11-server-Xvfb ImageMagick dejavu-sans-fonts' ;;
 *) echo "Użycie: $0 arch|suse|ubuntu|debian|fedora [--no-run]"; exit 2 ;;
 esac
 
-IMAGE="kafel-build-$DISTRO"
+# nazwa obrazu ze skrótem listy pakietów: zmiana zależności = nowy obraz (stare: docker image prune / rmi)
+IMAGE="kafel-build-$DISTRO-$(printf '%s' "$SETUP" | md5sum | cut -c1-8)"
 if ! "$ENGINE" image inspect "$IMAGE" >/dev/null 2>&1; then
     echo "== obraz $IMAGE (z $BASE) – jednorazowa instalacja zależności"
     printf 'FROM %s\nRUN %s\n' "$BASE" "$SETUP" | "$ENGINE" build -t "$IMAGE" -

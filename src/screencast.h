@@ -54,9 +54,9 @@ private:
     QTimer m_damageTimeout;
 };
 
-// Serwer wlr-screencopy w kompozytorze Kafla. Z niego korzysta xdg-desktop-portal-wlr (ScreenCast dla OBS, przeglądarek
-// i komunikatorów) oraz narzędzia typu grim. Obraz to zawartość okna powłoki (cały ekran Kafla).
-// Zabezpieczenia: domyślnie tylko backend portalu, zgoda użytkownika na każdą nową sesję, blokada przy zablokowanym ekranie.
+// Serwer wlr-screencopy w kompozytorze Kafla – dla narzędzi spoza portalu (grim, wf-recorder), tylko gdy użytkownik
+// włączy to w Ustawieniach. OBS, przeglądarki i komunikatory używają portalu Kafla (src/portal/), nie tego serwera.
+// Zabezpieczenia: domyślnie wyłączony, zgoda użytkownika na każdą nową sesję, blokada przy zablokowanym ekranie.
 class ScreenCast : public QWaylandCompositorExtensionTemplate<ScreenCast>, public QtWaylandServer::zwlr_screencopy_manager_v1
 {
     Q_OBJECT

@@ -1,0 +1,122 @@
+#pragma once
+
+// Własny backend portalu udostępniania ekranu: org.freedesktop.impl.portal.ScreenCast (wersja 5) pod nazwą
+// org.freedesktop.impl.portal.desktop.kafel. xdg-desktop-portal (frontend, z którym rozmawiają OBS, przeglądarki,
+// komunikatory) przekazuje żądania Kaflowi; Kafel pyta użytkownika, co udostępnić (cały ekran albo jedno okno),
+// i sam wysyła klatki do PipeWire. Zastępuje xdg-desktop-portal-wlr i protokół wlr-screencopy na tej ścieżce.
+//
+// Zabezpieczenia: każde Start wymaga wyboru w oknie Kafla; przy zablokowanym ekranie strumienie stoją, a nowe
+// żądania są odrzucane; w zasobniku świeci wskaźnik, dopóki coś jest udostępniane.
+
+#include <QDBusAbstractAdaptor>
+#include <QDBusMessage>
+#include <QDBusObjectPath>
+#include <QHash>
+#include <QList>
+#include <QObject>
+#include <QPointer>
+#include <QVariantMap>
+
+class FrameGrabber;
+class PipeWireStream;
+class QQuickItem;
+class ScreenCastPortal;
+
+struct PortalSession;
+
+class ScreenCastPortal : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(bool available READ available CONSTANT)
+    Q_PROPERTY(bool blocked READ blocked WRITE setBlocked NOTIFY blockedChanged)
+    Q_PROPERTY(bool capturing READ capturing NOTIFY capturingChanged)
+    Q_PROPERTY(QString capturingBy READ capturingBy NOTIFY capturingChanged)
+public:
+    explicit ScreenCastPortal(QObject *parent = nullptr);
+    ~ScreenCastPortal() override;
+
+    bool available() const { return m_registered; }
+    bool blocked() const { return m_blocked; }
+    void setBlocked(bool b);
+    bool capturing() const;
+    QString capturingBy() const;
+    // testy: KAFEL_SCREENCAST_AUTO="screen;app_id;…" – kolejne wybory bez okna dialogowego (robi je powłoka)
+    Q_INVOKABLE QString takeAutoChoice();
+
+    // Odpowiedź okna wyboru: chrome = WindowChrome udostępnianego okna albo null = cały ekran
+    Q_INVOKABLE void choose(QObject *chrome);
+    Q_INVOKABLE void cancel();
+    Q_INVOKABLE void stopAll();      // kropka w zasobniku: zakończ wszystkie udostępnienia
+
+    // wywołania z D-Bus (adaptor)
+    uint createSession(const QDBusObjectPath &session, const QString &appId);
+    uint selectSources(const QDBusObjectPath &session, const QVariantMap &options);
+    void start(const QDBusObjectPath &session, const QString &appId, const QDBusMessage &message);
+    void closeSession(const QString &path);
+
+signals:
+    // okno wyboru: app – program (app_id, bywa pusty), screen/windows – dozwolone rodzaje źródeł
+    void chooseRequested(const QString &app, bool screen, bool windows);
+    void chooseCancelled();          // żądanie wycofane (sesja zamknięta) – zamknij okno wyboru
+    void blockedChanged();
+    void capturingChanged();
+
+private:
+    void nextRequest();
+    void finishStart(PortalSession *s, uint response);
+    void stopSession(PortalSession *s);
+
+    bool m_registered = false;
+    bool m_blocked = false;
+    QHash<QString, PortalSession *> m_sessions;    // ścieżka sesji → sesja
+    QList<QString> m_queue;                          // sesje czekające na okno wyboru (pierwsza = pokazana)
+    QStringList m_auto;                              // KAFEL_SCREENCAST_AUTO
+};
+
+// org.freedesktop.impl.portal.ScreenCast na /org/freedesktop/portal/desktop
+class ScreenCastAdaptor : public QDBusAbstractAdaptor
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.freedesktop.impl.portal.ScreenCast")
+    Q_PROPERTY(uint AvailableSourceTypes READ availableSourceTypes)
+    Q_PROPERTY(uint AvailableCursorModes READ availableCursorModes)
+    Q_PROPERTY(uint version READ version)
+public:
+    ScreenCastAdaptor(QObject *host, ScreenCastPortal *portal);
+    uint availableSourceTypes() const { return 1 | 2; }   // monitor | okno
+    uint availableCursorModes() const { return 1; }       // ukryty (kursor sprzętowy nie trafia do obrazu)
+    uint version() const { return 5; }
+
+public slots:
+    uint CreateSession(const QDBusObjectPath &handle, const QDBusObjectPath &session_handle, const QString &app_id,
+                       const QVariantMap &options, QVariantMap &results);
+    uint SelectSources(const QDBusObjectPath &handle, const QDBusObjectPath &session_handle, const QString &app_id,
+                       const QVariantMap &options, QVariantMap &results);
+    uint Start(const QDBusObjectPath &handle, const QDBusObjectPath &session_handle, const QString &app_id,
+               const QString &parent_window, const QVariantMap &options, const QDBusMessage &message,
+               QVariantMap &results);
+
+private:
+    ScreenCastPortal *m_portal;
+};
+
+// org.freedesktop.impl.portal.Session na ścieżce sesji
+class PortalSessionAdaptor : public QDBusAbstractAdaptor
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.freedesktop.impl.portal.Session")
+    Q_PROPERTY(uint version READ version)
+public:
+    PortalSessionAdaptor(QObject *host, ScreenCastPortal *portal, const QString &path);
+    uint version() const { return 1; }
+
+public slots:
+    void Close();
+
+signals:
+    void Closed();
+
+private:
+    ScreenCastPortal *m_portal;
+    QString m_path;
+};

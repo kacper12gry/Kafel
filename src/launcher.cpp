@@ -124,7 +124,6 @@ void Launcher::startSession()
     // Usługi uruchamiane przez D-Bus/systemd (portale, aplikacje aktywowane) mają trafić do Kafla.
     // Ale nie wtedy, gdy na tym samym koncie działa inna sesja graficzna (Kafel z konsoli obok Plasmy):
     // środowisko systemd jest wspólne i jej programy otwierałyby się w Kaflu albo wcale.
-    ensureScreencastChooserConfig();
 
     // własna magistrala Kafla (kafel-session obok innej sesji): środowisko aktywacji tylko na niej, bez systemd
     const bool privateBus = qEnvironmentVariableIntValue("KAFEL_PRIVATE_BUS") == 1;
@@ -608,20 +607,4 @@ void Launcher::stopSessionTarget()
     QProcess r;
     r.start(QStringLiteral("systemctl"), { QStringLiteral("--user"), QStringLiteral("daemon-reload") });
     r.waitForFinished(3000);
-}
-
-// xdg-desktop-portal-wlr wybiera ekran zewnętrznym narzędziem (slurp, wofi…), a te wymagają layer-shell, którego
-// Kafel nie ma – udostępnianie kończyło się „no output found”. Dla pulpitu Kafel: bez narzędzia (jeden ekran),
-// zgodę pyta sam Kafel. Plik czytany tylko przy XDG_CURRENT_DESKTOP=Kafel; własnego pliku użytkownika nie ruszamy.
-void Launcher::ensureScreencastChooserConfig()
-{
-    const QString path = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/xdg-desktop-portal-wlr/Kafel");
-    if (QFile::exists(path)) return;
-    QDir().mkpath(QFileInfo(path).absolutePath());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly)) return;
-    f.write("# Utworzone przez Kafel (tylko dla pulpitu Kafel). Ekran do udostępnienia bez zewnętrznego narzędzia wyboru\n"
-            "# (slurp/wofi wymagają layer-shell); o zgodę pyta Kafel. Można zmienić – Kafel nie nadpisze tego pliku.\n"
-            "[screencast]\n"
-            "chooser_type=none\n");
 }

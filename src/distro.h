@@ -21,7 +21,7 @@ QString findHelper(const QString &name, const QStringList &subdirs = {});
 QString pamServiceFile(const QString &service);
 
 // Polecenie instalacji dla tej dystrybucji; pakiety to nazwy logiczne Kafla, np. "xwayland-satellite",
-// "xdg-desktop-portal-wlr", "polkit-agent", "gsettings", "cage" (nieznane – bez zmian).
+// "xdg-desktop-portal", "polkit-agent", "gsettings" (nieznane – bez zmian).
 QString installCommand(const QStringList &packages);
 
 }

@@ -72,7 +72,8 @@ public:
     Q_INVOKABLE QStringList accents() const;                   // kolory akcentu do wyboru (jak w Personalizuj)
 
     // --- udostępnianie ekranu ---
-    Q_INVOKABLE bool screencastPortalInstalled() const;     // xdg-desktop-portal-wlr
+    Q_INVOKABLE bool portalFrontendInstalled() const;       // xdg-desktop-portal (pośrednik dla programów)
+    Q_INVOKABLE bool kafelPortalInstalled() const;          // kafel.portal – udostępnianie ekranu przez Kafla
     Q_INVOKABLE QString installCommand(const QStringList &packages) const;   // polecenie instalacji dla tej dystrybucji
     Q_INVOKABLE bool pipewireRunning() const;
 

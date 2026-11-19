@@ -607,14 +607,16 @@ void SettingsBackend::outputConfirm() { if (outputIface()->isValid()) outputIfac
 void SettingsBackend::outputRevert() { if (outputIface()->isValid()) outputIface()->asyncCall(QStringLiteral("Revert")); }
 
 // ---------- udostępnianie ekranu ----------
-bool SettingsBackend::screencastPortalInstalled() const
+bool SettingsBackend::portalFrontendInstalled() const
 {
-    // lista w zmiennej: „for (x : f() << y)” chodziłoby po już zniszczonej tymczasowej liście (awaria Ustawień)
-    QStringList dirs = QStandardPaths::standardLocations(QStandardPaths::GenericDataLocation);
-    dirs << QStringLiteral("/usr/local/share");
-    for (const QString &d : std::as_const(dirs))
-        if (QFile::exists(d + QStringLiteral("/xdg-desktop-portal/portals/wlr.portal"))) return true;
-    return !Distro::findHelper(QStringLiteral("xdg-desktop-portal-wlr"), { QStringLiteral("xdg-desktop-portal") }).isEmpty();
+    return !Distro::findHelper(QStringLiteral("xdg-desktop-portal"), {}).isEmpty();
+}
+
+bool SettingsBackend::kafelPortalInstalled() const
+{
+    // xdg-desktop-portal czyta pliki .portal tylko ze swojego katalogu (albo XDG_DESKTOP_PORTAL_DIR)
+    const QString dir = qEnvironmentVariable("XDG_DESKTOP_PORTAL_DIR", QStringLiteral("/usr/share/xdg-desktop-portal/portals"));
+    return QFile::exists(dir + QStringLiteral("/kafel.portal"));
 }
 
 QString SettingsBackend::installCommand(const QStringList &packages) const

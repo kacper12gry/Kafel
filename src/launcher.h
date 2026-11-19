@@ -66,7 +66,6 @@ public:
     // graphical-session.target na czas sesji (tylko jako jedyna sesja graficzna); stop także po awarii (kafel-session)
     static void startSessionTarget();
     static void stopSessionTarget();
-    static void ensureScreencastChooserConfig();
     QList<qint64> childPids() const;   // bezpieczne wątkowo
 
 signals:

@@ -4,6 +4,7 @@
 #   kroki (po jednym w linii):  sleep N | shot NAZWA | key KLAWISZ | type TEKST | click/rclick/dclick X Y
 #                               move X Y | drag X1 Y1 X2 Y2 | down X Y | glide X1 Y1 X2 Y2 | up
 #                               ctrlwheel 4|5 | keydown/keyup KLAWISZ | run POLECENIE (klient Wayland)
+#                               sh POLECENIE (powłoka w tle, z magistralą D-Bus Kafla – np. gdbus do portalu)
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
 OUT="$(readlink -f "$1")"; mkdir -p "$OUT"
@@ -17,6 +18,8 @@ chmod 700 "$XDG_RUNTIME_DIR"
 if [ -n "$KAFEL_TEST_SCHEME" ]; then mkdir -p "$HOME/.config/kafel"
     printf '{ "appearance": { "scheme": "%s" } }\n' "$KAFEL_TEST_SCHEME" > "$HOME/.config/kafel/system.json"; fi
 Xvfb :87 -screen 0 1366x768x24 -nolisten tcp >/dev/null 2>&1 & XPID=$!
+# prywatna magistrala sesji (portal udostępniania ekranu, powiadomienia…)
+DBUS_SESSION_BUS_ADDRESS=$(dbus-daemon --session --fork --print-address 2>/dev/null) && export DBUS_SESSION_BUS_ADDRESS
 sleep 1
 ./build/kafel >"$OUT/kafel.log" 2>&1 & KPID=$!
 sleep 3
@@ -43,6 +46,7 @@ while IFS= read -r line; do
           for i in 1 2 3 4 5 6 7 8; do xdotool mousemove $(( $2 + ($4-$2)*i/8 )) $(( $3 + ($5-$3)*i/8 )); sleep 0.05; done
           xdotool mouseup 1 ;;
     run) shift; WAYLAND_DISPLAY=$SOCK QT_QPA_PLATFORM=wayland setsid "$@" >>"$OUT/clients.log" 2>&1 & ;;
+    sh) shift; bash -c "$*" >>"$OUT/sh.log" 2>&1 & ;;
   esac
 done <<< "$STEPS"
 kill $KPID $XPID 2>/dev/null; wait 2>/dev/null

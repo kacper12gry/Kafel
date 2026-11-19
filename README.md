@@ -35,7 +35,8 @@ Windows 8.1 layout (own name, logo and artwork). Written in Qt 6/QML; the user i
   i akcent zmieniają się od razu, także w otwartych programach Qt. Wygląd obowiązuje tylko w sesji Kafla –
   po wylogowaniu Plasma czy GNOME wracają do swoich ustawień.
 - **Zgodność** – programy Wayland, programy X11 przez `xwayland-satellite`, przyspieszanie grafiki przez GPU
-  (dmabuf), udostępnianie ekranu dla OBS i przeglądarek (portal ScreenCast, zawsze z pytaniem o zgodę).
+  (dmabuf, także wideo YUV), udostępnianie całego ekranu albo jednego okna dla OBS i przeglądarek – własny
+  portal ScreenCast Kafla (obraz prosto do PipeWire), zawsze z wyborem w oknie Kafla.
 
 ## Instalacja
 
@@ -48,9 +49,9 @@ Fedora:
 ```bash
 sudo dnf install cmake gcc-c++ pkgconf qt6-qtbase-devel qt6-qtbase-private-devel qt6-qtdeclarative-devel \
     qt6-qtwayland-devel libdrm-devel wayland-devel wayland-protocols-devel libinput-devel libxkbcommon-devel \
-    mesa-libEGL-devel mesa-libgbm-devel libseat-devel systemd-devel
-# zalecane w czasie działania: programy X11, udostępnianie ekranu
-sudo dnf install xwayland-satellite xdg-desktop-portal-wlr
+    mesa-libEGL-devel mesa-libgbm-devel libseat-devel systemd-devel pipewire-devel
+# zalecane w czasie działania: programy X11, udostępnianie ekranu (pośrednik portali dla programów)
+sudo dnf install xwayland-satellite xdg-desktop-portal
 ```
 
 Inne dystrybucje – pełne listy pakietów są w [`scripts/build-distro.sh`](scripts/build-distro.sh), a
@@ -110,7 +111,7 @@ z innego terminala. Dziennik sesji: `~/.local/state/kafel/session.log`.
 ## Znane ograniczenia
 
 - Jeden monitor.
-- Udostępnianie ekranu obejmuje cały ekran (bez wyboru pojedynczego okna).
+- W udostępnianym obrazie nie widać kursora.
 - Klienci wymagający nowszych wersji `wl_seat`/`wl_data_device_manager` niż Qt 6.8 nie działają
   (np. terminale **foot**, **weston-terminal**); programy Qt/KDE i GTK działają.
 - Programy X11 wymagają `xwayland-satellite`; przy skalowaniu powyżej 100% mogą być rozmyte.

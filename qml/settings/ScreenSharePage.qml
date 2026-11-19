@@ -5,7 +5,8 @@ import KafelSettings.Core
 Page {
     id: page
     title: "Udostępnianie ekranu"
-    readonly property bool portal: Backend.screencastPortalInstalled()
+    readonly property bool frontend: Backend.portalFrontendInstalled()
+    readonly property bool portal: Backend.kafelPortalInstalled()
     readonly property bool pw: Backend.pipewireRunning()
 
     component Status: Row {
@@ -18,7 +19,7 @@ Page {
 
     Text {
         width: parent.width; wrapMode: Text.WordWrap
-        text: "Dzięki temu OBS, przeglądarki (Meet, Teams, Discord) i komunikatory mogą nagrywać lub transmitować ekran. Każde rozpoczęcie udostępniania wymaga Twojej zgody w oknie dialogowym, a w zasobniku świeci czerwona kropka, dopóki ekran jest udostępniany."
+        text: "Dzięki temu OBS, przeglądarki (Meet, Teams, Discord) i komunikatory mogą nagrywać lub transmitować ekran albo jedno okno. Przy każdym rozpoczęciu Kafel pyta, co udostępnić, a w zasobniku świeci czerwona kropka, dopóki coś jest udostępniane – kliknięcie jej kończy udostępnianie."
         color: Theme.subtext; font.family: Theme.font; font.pixelSize: 14
     }
 
@@ -28,17 +29,18 @@ Page {
         Column {
             id: st
             x: 16; y: 14; width: parent.width - 32; spacing: 12
-            Status { ok: page.portal; text: page.portal ? "Portal xdg-desktop-portal-wlr: zainstalowany" : "Portal xdg-desktop-portal-wlr: brak" }
+            Status { ok: page.frontend; text: page.frontend ? "xdg-desktop-portal: zainstalowany" : "xdg-desktop-portal: brak (przez niego programy pytają o ekran)" }
+            Status { ok: page.portal; text: page.portal ? "Portal Kafla: zainstalowany" : "Portal Kafla: brak pliku kafel.portal (uruchom scripts/install.sh)" }
             Status { ok: page.pw; text: page.pw ? "PipeWire: działa" : "PipeWire: nie działa (potrzebny do przekazywania obrazu)" }
             Text {
-                visible: !page.portal
+                visible: !page.frontend
                 width: parent.width; wrapMode: Text.WordWrap
-                text: Backend.installCommand(["xdg-desktop-portal-wlr"]) + "   (potem wyloguj się i zaloguj ponownie)"
+                text: Backend.installCommand(["xdg-desktop-portal"]) + "   (potem wyloguj się i zaloguj ponownie)"
                 color: Theme.accent; font.family: "monospace"; font.pixelSize: 14
             }
             Text {
                 width: parent.width; wrapMode: Text.WordWrap
-                text: "Kafel udostępnia portalowi protokół wlr-screencopy; bez pakietu portalu aplikacje nie zobaczą opcji udostępniania ekranu."
+                text: "Udostępnianie obsługuje sam Kafel: wybór w oknie Kafla, obraz prosto do PipeWire – bez dodatkowych pakietów portalu."
                 color: Theme.subtext; font.family: Theme.font; font.pixelSize: 13
             }
         }

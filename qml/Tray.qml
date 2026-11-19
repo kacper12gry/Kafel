@@ -145,13 +145,17 @@ Row {
                 NumberAnimation { to: 1; duration: 700 }
             }
         }
-        MouseArea { id: recArea; anchors.fill: parent; hoverEnabled: true }
+        MouseArea { id: recArea; anchors.fill: parent; hoverEnabled: true
+                    onClicked: ScreenCastPortal.stopAll() }
         Rectangle {
             visible: recArea.containsMouse
             y: -height - 6; x: (parent.width - width) / 2
             width: rt.implicitWidth + 16; height: rt.implicitHeight + 10
             color: KTheme.surface; border.color: KTheme.outline
-            Text { id: rt; anchors.centerIn: parent; text: "Ekran jest udostępniany"; font.family: KTheme.font; font.pixelSize: 12; color: KTheme.text }
+            Text { id: rt; anchors.centerIn: parent
+                   text: "Ekran jest udostępniany" + (tray.shell.screenSharingBy ? " (" + tray.shell.screenSharingBy + ")" : "")
+                         + (ScreenCastPortal.capturing ? " – kliknij, aby zakończyć" : "")
+                   font.family: KTheme.font; font.pixelSize: 12; color: KTheme.text }
         }
     }
 

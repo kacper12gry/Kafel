@@ -7,7 +7,7 @@
 #   scripts/test-vm.sh smoke-soft   to samo w trybie programowym (zapasowy tryb sesji: linuxfb, bez EGL/GBM)
 #   scripts/test-vm.sh setup|start|push|session|stop
 #   scripts/test-vm.sh shot PLIK.png | key COMBO (np. ctrl-alt-f2, meta_l-r, ret) | type "TEKST" | click X Y | rclick X Y
-#   scripts/test-vm.sh screencast   udostępnianie ekranu jak OBS: portal -> wlr -> zgoda w Kaflu -> klatka z PipeWire
+#   scripts/test-vm.sh screencast   udostępnianie ekranu jak OBS: portal -> Kafel (wybór w oknie) -> klatka z PipeWire
 #   scripts/test-vm.sh ssh POLECENIE | log
 set -uo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
@@ -43,7 +43,7 @@ users:
     ssh_authorized_keys: ["$(cat "$V/id_kafel.pub")"]
     sudo: "ALL=(ALL) NOPASSWD:ALL"
 packages: [qt6-qtbase, qt6-qtbase-gui, qt6-qtdeclarative, qt6-qtwayland, qt6-qtsvg, libseat, libinput, mesa-dri-drivers,
-           mesa-libgbm, mesa-libEGL, google-noto-sans-fonts, xkeyboard-config, glib2, dbus-daemon, libxkbcommon]
+           mesa-libgbm, mesa-libEGL, google-noto-sans-fonts, xkeyboard-config, pipewire-libs, glib2, dbus-daemon, libxkbcommon]
 write_files:
   - path: /etc/systemd/system/getty@tty1.service.d/autologin.conf
     content: |
@@ -82,6 +82,7 @@ start() {
 
 push() {
     [ -x build-host/kafel ] || scripts/build-host.sh >/dev/null
+    vssh "rpm -q pipewire-libs >/dev/null || sudo dnf -y -q install pipewire-libs >/dev/null"   # Kafel łączy się z PipeWire
     sed -e 's|^KAFEL_BIN=.*|KAFEL_BIN="/opt/kafel/kafel"|' build-host/kafel-session > "$V/kafel-session.vm"
     tar -C build-host -cf - kafel kafel-settings qt-plugins | vssh "tar -C /opt/kafel -xf -"
     vssh "cat > /opt/kafel/kafel-session && chmod +x /opt/kafel/kafel-session" < "$V/kafel-session.vm"
@@ -101,6 +102,9 @@ key() { hmp "sendkey $1"; }
 typetext() { local t="$1" c k i; for ((i = 0; i < ${#t}; i++)); do c="${t:$i:1}"
     case "$c" in " ") k=spc ;; ".") k=dot ;; "-") k=minus ;; "/") k=slash ;; *) k="$c" ;; esac; hmp "sendkey $k"; sleep 0.05; done; }
 click() { local b=${3:-left}
+    # najpierw piksel obok: ta sama pozycja co ostatnio (np. z poprzedniej sesji) nie daje zdarzenia ruchu,
+    # a świeżo uruchomiony Kafel nie zna stanu urządzenia absolutnego – kliknięcie trafiłoby w środek ekranu
+    qmp "{\"execute\":\"input-send-event\",\"arguments\":{\"events\":[$(abs "$(( $1 + 1 ))" "$(( $2 + 1 ))")]}}" >/dev/null; sleep 0.05
     qmp "{\"execute\":\"input-send-event\",\"arguments\":{\"events\":[$(abs "$1" "$2")]}}" >/dev/null; sleep 0.1
     qmp "{\"execute\":\"input-send-event\",\"arguments\":{\"events\":[{\"type\":\"btn\",\"data\":{\"down\":true,\"button\":\"$b\"}}]}}" >/dev/null; sleep 0.08
     qmp "{\"execute\":\"input-send-event\",\"arguments\":{\"events\":[{\"type\":\"btn\",\"data\":{\"down\":false,\"button\":\"$b\"}}]}}" >/dev/null; }
@@ -136,14 +140,16 @@ smoke() {   # $1 = software: tryb programowy
     return $fail
 }
 
-# Udostępnianie ekranu tak jak OBS/przeglądarka: portal (konfiguracja Kafla) -> xdg-desktop-portal-wlr ->
-# wlr-screencopy Kafla; okno zgody w Kaflu (klik „Zezwól”), na końcu klatka odebrana ze strumienia PipeWire.
+# Udostępnianie ekranu tak jak OBS/przeglądarka: xdg-desktop-portal -> portal Kafla (kafel.portal); okno wyboru
+# w Kaflu (klik „Udostępnij”), na końcu klatka odebrana ze strumienia PipeWire.
 screencast() {
     setup; start
-    vssh "rpm -q xdg-desktop-portal-wlr pipewire-gstreamer python3-gobject >/dev/null" || vssh "sudo dnf -y -q install \
-        xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk pipewire wireplumber python3-gobject \
+    vssh "rpm -q xdg-desktop-portal pipewire-gstreamer python3-gobject wireplumber >/dev/null" || vssh "sudo dnf -y -q install \
+        xdg-desktop-portal xdg-desktop-portal-gtk pipewire wireplumber python3-gobject \
         pipewire-gstreamer gstreamer1-plugins-base gstreamer1-plugins-good >/dev/null"
+    vssh "sudo dnf -y -q remove xdg-desktop-portal-wlr >/dev/null 2>&1; true"     # Kafel go nie potrzebuje
     vssh "sudo mkdir -p /usr/local/share/xdg-desktop-portal && sudo tee /usr/local/share/xdg-desktop-portal/kafel-portals.conf >/dev/null" < data/kafel-portals.conf
+    vssh "sudo tee /usr/share/xdg-desktop-portal/portals/kafel.portal >/dev/null" < data/kafel.portal
     vssh "cat > /tmp/sc.py" < tests/screencast-client.py
     push; session
     local out="$V/screencast"; mkdir -p "$out"; rm -f "$out"/*.png
@@ -151,12 +157,16 @@ screencast() {
     ok() { echo "OK    $1"; }
     bad() { echo "BŁĄD  $1"; fail=1; }
     vssh 'systemctl --user is-active graphical-session.target' | grep -qx active && ok "graphical-session.target aktywny (portale mogą wystartować)" || bad "graphical-session.target nieaktywny"
+    # klient jak OBS; Start czeka na wybór w oknie Kafla
     vssh 'rm -f /tmp/sc.node /tmp/frame.png; K=$(pgrep -x kafel); eval $(tr "\0" "\n" < /proc/$K/environ | grep -E "^(DBUS_SESSION_BUS_ADDRESS|XDG_RUNTIME_DIR|WAYLAND_DISPLAY|XDG_CURRENT_DESKTOP)=" | sed "s/^/export /")
-          nohup python3 /tmp/sc.py 40 40 > /tmp/sc.out 2>&1 & for i in $(seq 30); do [ -s /tmp/sc.node ] && break; sleep 0.5; done
+          nohup python3 /tmp/sc.py 40 40 > /tmp/sc.out 2>&1 &'
+    sleep 4; shot "$out/1-wybor.png"
+    click 413 436; sleep 2      # „Udostępnij” (domyślnie zaznaczony „Cały ekran”)
+    vssh 'K=$(pgrep -x kafel); eval $(tr "\0" "\n" < /proc/$K/environ | grep -E "^(XDG_RUNTIME_DIR)=" | sed "s/^/export /")
+          for i in $(seq 30); do [ -s /tmp/sc.node ] && break; sleep 0.5; done
           nohup timeout 30 gst-launch-1.0 -q pipewiresrc path=$(cat /tmp/sc.node) num-buffers=3 ! videoconvert ! pngenc snapshot=true ! filesink location=/tmp/frame.png > /tmp/gst.out 2>&1 &'
-    vssh "grep -q '^Start: odpowiedź 0' /tmp/sc.out" && ok "portal: CreateSession, SelectSources, Start → strumień PipeWire" || { bad "portal: $(vssh 'tail -3 /tmp/sc.out' | tr '\n' ' ')"; }
-    sleep 3; shot "$out/1-zgoda.png"
-    click 492 385; sleep 6
+    vssh "grep -q '^Start: odpowiedź 0' /tmp/sc.out" && ok "portal: CreateSession, SelectSources, wybór w Kaflu, Start → strumień PipeWire" || { bad "portal: $(vssh 'tail -3 /tmp/sc.out' | tr '\n' ' ')"; }
+    sleep 6
     vssh "test -s /tmp/frame.png" && { vssh "cat /tmp/frame.png" > "$out/2-klatka.png"; ok "klatka ekranu Kafla odebrana ze strumienia ($out/2-klatka.png)"; } || bad "brak klatki ze strumienia"
     vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel"; sleep 5
     [ "$(vssh 'systemctl --user is-active graphical-session.target xdg-desktop-portal' | tr '\n' ' ')" = "inactive inactive " ] \

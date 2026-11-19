@@ -14,7 +14,8 @@ i wejściem (tryb KMS), bez kompozytora pod spodem. Komentarze w kodzie i komuni
 | `src/dmabuf/` | wtyczka `kafel-dmabuf`: bufory GPU programów przez `zwp_linux_dmabuf_v1` v4 (import EGLImage bez kopiowania); wideo YUV (NV12, P010, YUV420/444…) – płaszczyzny jako osobne tekstury i własny shader YUV→RGB (`kafelyuv.*`, macierz BT.601/709/2020, zakres pełny/ograniczony); przestrzeń barw od programu przez własny `wp_color_representation_v1` (XML w `protocols/`) |
 | `src/globalversion.cpp` | podniesienie wersji globali Qt (`xdg_wm_base` 2, `wl_output` 4 z `name`/`description` przed pierwszym `done`) – wymagane przez xwayland-satellite |
 | `src/xwayland.*` | programy X11: rezerwacja ekranu `:N`, `xwayland-satellite` uruchamiany na żądanie |
-| `src/screencast.*` | serwer `wlr-screencopy` (dla `xdg-desktop-portal-wlr`), zgoda użytkownika na każdą sesję |
+| `src/portal/` | udostępnianie ekranu: własny backend portalu `org.freedesktop.impl.portal.ScreenCast` (v5) pod nazwą `org.freedesktop.impl.portal.desktop.kafel` (`screencastportal.*`, plik `data/kafel.portal`), wybór ekranu/okna w powłoce, klatki z kompozytora (`framegrabber.*`: odczyt bufora okna w wątku renderowania; okno – tekstura warstwy powierzchni, więc bez okien na wierzchu; tryb programowy – zrzut sceny), strumień PipeWire BGRx w pamięci współdzielonej (`pipewirestream.*`) |
+| `src/screencast.*` | serwer `wlr-screencopy` tylko dla narzędzi spoza portalu (grim…), po włączeniu w Ustawieniach; zgoda na każdą sesję |
 | `src/launcher.*` | uruchamianie programów, środowisko aktywacji D-Bus/systemd (z przywróceniem, nie obok innej sesji), `graphical-session.target` przez `kafel-session.target`, prywatna magistrala D-Bus obok innej sesji, autostart XDG, zasilanie |
 | `src/keyfilter.*` | skróty globalne przed programami (Super, Alt+Tab, Ctrl+Alt+Backspace…), śledzenie wskaźnika i dotyku dla okien z własną dekoracją, Caps Lock |
 | `src/gestures.*` | gesty od krawędzi i wielopalcowe (ekran dotykowy, gładzik) |
@@ -69,8 +70,8 @@ i wejściem (tryb KMS), bez kompozytora pod spodem. Komentarze w kodzie i komuni
   runtime, magazyny haseł i gvfs zablokowane; wspólne środowisko systemd nietknięte.
 - **Jako jedyna sesja:** środowisko aktywacji D-Bus/systemd wskazuje na Kafla (poprzednie wartości wracają przy
   wylogowaniu), `graphical-session.target` aktywny przez `kafel-session.target` (bez niego nie startują portale).
-- Udostępnianie ekranu: `xdg-desktop-portal-wlr` z `chooser_type=none` (`~/.config/xdg-desktop-portal-wlr/Kafel`),
-  zgoda w oknie Kafla; konfiguracja portali: `data/kafel-portals.conf`.
+- Udostępnianie ekranu: portal Kafla (`ScreenCast=kafel` w `data/kafel-portals.conf`); `kafel.portal` instaluje
+  się do `/usr/share/xdg-desktop-portal/portals` (tylko tam szuka go xdg-desktop-portal; `KAFEL_PORTAL_DIR`).
 - W trybie próbnym (`KAFEL_SAFE_POWER=1`) Kafel nie zmienia środowiska D-Bus/systemd, nie uruchamia agenta
   polkit ani autostartu i nie wyłącza komputera.
 
@@ -97,9 +98,10 @@ testowego; sesja Kafla żadnego innego kompozytora nie potrzebuje.
 | `scripts/test-shared-appearance.sh` | wygląd Kafla w sesji, a po wylogowaniu/awarii ustawienia sprzed sesji |
 | `scripts/test-vm.sh smoke` | prawdziwa sesja KMS w maszynie wirtualnej (QEMU, Fedora, logind na tty1) |
 | `scripts/test-vm.sh smoke-soft` | to samo w trybie programowym (linuxfb): start, program, przełączanie konsol, wylogowanie |
-| `scripts/test-vm.sh screencast` | udostępnianie ekranu jak OBS: portal → wlr → zgoda w Kaflu → klatka z PipeWire |
+| `scripts/test-vm.sh screencast` | udostępnianie ekranu jak OBS w prawdziwej sesji: xdg-desktop-portal → portal Kafla → klik „Udostępnij” → klatka z PipeWire |
 | `scripts/test-session.sh`, `scripts/test-xwayland.sh` | sesja w izolacji, programy X11 (Kafel w trybie headless: Qt offscreen) |
 | `scripts/test-output.sh` | zmiana rozdzielczości, gdy Kafel jest klientem innego kompozytora (cage headless) |
+| `scripts/test-screencast.sh [KATALOG]` | portal jak OBS: prawdziwy xdg-desktop-portal (`XDG_DESKTOP_PORTAL_DIR`) → Kafel (cage headless; `KAFEL_TEST_SOFT=1`: tryb programowy) → PipeWire: cały ekran i jedno okno, klatki odebrane przez GStreamer; `KAFEL_SCREENCAST_AUTO=screen;app_id` – wybory bez okna dialogowego |
 | `scripts/test-yuv.sh [OUT] [NV12\|I420\|YU24\|P010\|P012\|AR24\|shm] [SZERxWYS]` | wideo przez dmabuf na prawdziwym GPU (Kafel w cage headless, GStreamer VA-API → waylandsink): bufory przyjęte, paski SMPTE we właściwych kolorach na zrzucie ze screencopy cage (zrzut Qt pomija podpowierzchnie) |
 | `scripts/test-headless.sh OUT < kroki` | dowolne kroki (klawisze, kliknięcia, zrzuty) na Xvfb; `KAFEL_TEST_SCHEME=light\|dark` |
 

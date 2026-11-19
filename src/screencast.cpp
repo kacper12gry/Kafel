@@ -174,7 +174,9 @@ void ScreenCast::initialize()
 
 bool ScreenCast::isAllowedExe(const QString &exe) const
 {
-    return m_allowAny || exe == QLatin1String("xdg-desktop-portal-wlr") || exe == QLatin1String("xdg-desktop-portal-kafel");
+    // portal Kafla nie używa wlr-screencopy (src/portal/) – ten serwer jest tylko dla programów spoza portalu
+    // (grim, wf-recorder), gdy użytkownik na to pozwoli w Ustawieniach
+    return m_allowAny;
 }
 
 ScreenCast::Auth ScreenCast::authorize(ScreenCastFrame *frame, const QString &exe)

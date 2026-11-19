@@ -34,7 +34,7 @@ WaylandCompositor {
     // gniazdo istnieje po utworzeniu kompozytora – dopiero wtedy uruchamiamy programy sesji
     Component.onCompleted: Launcher.startSession()
 
-    // Udostępnianie ekranu (wlr-screencopy) dla xdg-desktop-portal-wlr: OBS, przeglądarki, komunikatory
+    // wlr-screencopy dla narzędzi spoza portalu (grim…), tylko po włączeniu w Ustawieniach; portal: ScreenCastPortal
     ScreenCast {
         id: screencast
         blocked: shell.locked

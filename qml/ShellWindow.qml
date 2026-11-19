@@ -676,7 +676,26 @@ Window {
                         "Program „" + exe + "” próbował nagrać ekran. Zezwól w Ustawieniach → Udostępnianie ekranu.")
         }
     }
-    readonly property bool screenSharing: screencast ? screencast.capturing : false
+    readonly property bool screenSharing: (screencast ? screencast.capturing : false) || ScreenCastPortal.capturing
+    readonly property string screenSharingBy: ScreenCastPortal.capturingBy
+
+    // portal Kafla: wybór, co udostępnić (cały ekran albo jedno okno)
+    Binding { target: ScreenCastPortal; property: "blocked"; value: shell.locked }
+    Connections {
+        target: ScreenCastPortal
+        function onChooseRequested(app, screen, windows) {
+            const auto = ScreenCastPortal.takeAutoChoice()     // tylko testy
+            if (auto === "screen" && screen) { ScreenCastPortal.choose(null); return }
+            if (auto && windows) {
+                const w = shell.windows.find(c => c.appId === auto)
+                if (w) { ScreenCastPortal.choose(w); return }
+            }
+            shareDialog.app = app; shareDialog.allowScreen = screen; shareDialog.allowWindows = windows
+            shareDialog.selected = screen ? null : undefined
+            shareDialog.open = true
+        }
+        function onChooseCancelled() { shareDialog.open = false }
+    }
 
     // --- „program nie odpowiada” (xdg-shell ping/pong) ---
     property double pingLast: Date.now()
@@ -1126,6 +1145,92 @@ Window {
                             Text { anchors.centerIn: parent; text: "Odmów"; color: KTheme.text; font.family: KTheme.font; font.pixelSize: 14 }
                             MouseArea { id: na; anchors.fill: parent; hoverEnabled: true
                                         onClicked: { consentDialog.open = false; shell.screencast.consent(false) } }
+                        }
+                    }
+                }
+            }
+
+            // portal Kafla: co udostępnić – cały ekran albo jedno okno
+            Rectangle {
+                id: shareDialog
+                property bool open: false
+                property string app: ""
+                property bool allowScreen: true
+                property bool allowWindows: true
+                property var selected: undefined          // null = cały ekran, WindowChrome = okno, undefined = nic
+                readonly property var candidates: shell.windows.filter(w => w.client && !w.minimized)
+                z: 276001
+                visible: open && !shell.locked
+                width: Math.min(620, parent.width - 40); height: scol.implicitHeight + 36
+                x: (parent.width - width) / 2
+                y: Math.max(20, (parent.height - height) / 2 - 40)
+                color: KTheme.surface
+                border.color: KTheme.accent; border.width: 2
+                function finish(ok) {
+                    open = false
+                    if (ok) ScreenCastPortal.choose(selected === null ? null : selected)
+                    else ScreenCastPortal.cancel()
+                }
+                Keys.onEscapePressed: finish(false)
+                Column {
+                    id: scol
+                    x: 18; y: 16; width: parent.width - 36; spacing: 12
+                    Text { text: "Udostępnianie ekranu"; color: KTheme.text; font.family: KTheme.font; font.pixelSize: 18; font.bold: true }
+                    Text { width: parent.width; wrapMode: Text.Wrap
+                           text: (shareDialog.app ? "„" + Apps.nameForAppId(shareDialog.app) + "”" : "Program")
+                                 + " chce nagrywać lub transmitować obraz. Wybierz, co zobaczy odbiorca."
+                           color: KTheme.subtext; font.family: KTheme.font; font.pixelSize: 14 }
+                    component Choice: Rectangle {
+                        id: choice
+                        property var target                // null = ekran
+                        property string label
+                        property string iconName
+                        readonly property bool chosen: shareDialog.selected === target
+                        width: scol.width; height: 44
+                        color: chosen ? KTheme.accent : (cm.containsMouse ? KTheme.hover : KTheme.surfaceAlt)
+                        Image { x: 10; anchors.verticalCenter: parent.verticalCenter; width: 24; height: 24
+                                sourceSize: Qt.size(24, 24); source: KTheme.icon(choice.iconName) }
+                        Text { x: 46; width: parent.width - 56; anchors.verticalCenter: parent.verticalCenter; elide: Text.ElideRight
+                               text: choice.label; color: choice.chosen ? "white" : KTheme.text
+                               font.family: KTheme.font; font.pixelSize: 14 }
+                        MouseArea { id: cm; anchors.fill: parent; hoverEnabled: true
+                                    onClicked: shareDialog.selected = choice.target
+                                    onDoubleClicked: { shareDialog.selected = choice.target; shareDialog.finish(true) } }
+                    }
+                    Choice { visible: shareDialog.allowScreen; target: null; label: "Cały ekran"; iconName: "video-display" }
+                    Text { visible: shareDialog.allowWindows && shareDialog.candidates.length > 0; text: "Jedno okno"
+                           color: KTheme.subtext; font.family: KTheme.font; font.pixelSize: 13 }
+                    Column {
+                        visible: shareDialog.allowWindows
+                        width: scol.width; spacing: 4
+                        Repeater {
+                            model: shareDialog.open ? shareDialog.candidates : []
+                            delegate: Choice { required property var modelData
+                                               target: modelData; label: modelData.title
+                                               iconName: modelData.icon || "application-x-executable" }
+                        }
+                    }
+                    Text { width: parent.width; wrapMode: Text.Wrap
+                           text: shareDialog.selected === null
+                                 ? "Odbiorca zobaczy wszystko, co jest na ekranie – także powiadomienia i inne okna."
+                                 : "Odbiorca zobaczy tylko wybrane okno, nawet gdy zasłonią je inne."
+                           visible: shareDialog.selected !== undefined
+                           color: KTheme.subtext; font.family: KTheme.font; font.pixelSize: 13 }
+                    Row {
+                        spacing: 10
+                        Rectangle {
+                            readonly property bool can: shareDialog.selected !== undefined
+                            width: 130; height: 34
+                            color: !can ? KTheme.surfaceAlt : (sya.containsMouse ? Qt.lighter(KTheme.accent, 1.2) : KTheme.accent)
+                            Text { anchors.centerIn: parent; text: "Udostępnij"; color: parent.can ? "white" : KTheme.subtext
+                                   font.family: KTheme.font; font.pixelSize: 14 }
+                            MouseArea { id: sya; anchors.fill: parent; hoverEnabled: true; enabled: parent.can
+                                        onClicked: shareDialog.finish(true) }
+                        }
+                        Rectangle {
+                            width: 110; height: 34; color: sna.containsMouse ? KTheme.hover : KTheme.surfaceAlt
+                            Text { anchors.centerIn: parent; text: "Anuluj"; color: KTheme.text; font.family: KTheme.font; font.pixelSize: 14 }
+                            MouseArea { id: sna; anchors.fill: parent; hoverEnabled: true; onClicked: shareDialog.finish(false) }
                         }
                     }
                 }

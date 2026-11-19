@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Klient portalu ScreenCast jak OBS/przeglądarka: CreateSession -> SelectSources(monitor) -> Start.
-Wypisuje wynik każdego kroku; kod 0, gdy portal zwrócił strumień PipeWire."""
-import sys, random
+Wypisuje wynik każdego kroku; kod 0, gdy portal zwrócił strumień PipeWire.
+Zmienne: SC_TYPES (1 = ekran, 2 = okno; domyślnie 1), SC_NODE_FILE (gdzie zapisać numer węzła; /tmp/sc.node)."""
+import os, sys, random
 from gi.repository import Gio, GLib
 
 bus = Gio.bus_get_sync(Gio.BusType.SESSION)
@@ -31,11 +32,11 @@ sig = {"CreateSession": "(a{sv})", "SelectSources": "(oa{sv})", "Start": "(osa{s
 code, res = call("CreateSession", [{"session_handle_token": GLib.Variant("s", "kafelsess")}], "CreateSession")
 if code != 0: sys.exit(1)
 session = res["session_handle"]
-code, _ = call("SelectSources", [session, {"types": GLib.Variant("u", 1), "multiple": GLib.Variant("b", False)}], "SelectSources")
+code, _ = call("SelectSources", [session, {"types": GLib.Variant("u", int(os.environ.get("SC_TYPES", "1"))), "multiple": GLib.Variant("b", False)}], "SelectSources")
 if code != 0: sys.exit(2)
 code, res = call("Start", [session, "", {}], "Start")
 if code != 0: sys.exit(3)
 print("strumienie PipeWire:", res.get("streams"), flush=True)
-open("/tmp/sc.node", "w").write(str(res["streams"][0][0]))
+open(os.environ.get("SC_NODE_FILE", "/tmp/sc.node"), "w").write(str(res["streams"][0][0]))
 if len(sys.argv) > 2: GLib.timeout_add_seconds(int(sys.argv[2]), loop.quit); loop.run()     # sesja otwarta (odbiór klatek)
 sys.exit(0)

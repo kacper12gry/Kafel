@@ -1,0 +1,4 @@
+[portal]
+DBusName=org.freedesktop.impl.portal.desktop.kafel
+Interfaces=org.freedesktop.impl.portal.ScreenCast;
+UseIn=Kafel
