@@ -1,26 +1,27 @@
 #!/bin/bash
-# Wideo YUV przez GPU bez kopiowania: Kafel w izolowanej sesji (kafel-host headless na prawdziwym GPU),
+# Wideo YUV przez GPU bez kopiowania: Kafel w izolacji jako klient cage (headless, prawdziwe GPU – cage służy
+# tu tylko za ekran testowy z GPU i zrzutem screencopy; sesja Kafla go nie używa),
 # w nim GStreamer wysyła klatki NV12/P010 jako dmabuf (VA-API → waylandsink). Sprawdza, że kafel-dmabuf
 # przyjął bufory YUV (bez „odrzucono bufor”) i że na wyjściu widać paski obrazu testowego we właściwych
 # kolorach (zrzut przez screencopy hosta – grabWindow Qt nie pokazuje podpowierzchni, a waylandsink ich używa).
 # Użycie: scripts/test-yuv.sh [WYJŚCIE.png] [format: NV12|I420|YU24|P010|P012|AR24|shm] [SZERxWYS]
 # (rozmiar < 720 linii: GStreamer koduje w BT.601, Kafel bez informacji od programu też tak zgaduje)
-# Wymaga: gst-launch-1.0 z waylandsink i vapostproc (gstreamer1-plugins-bad, sterownik VA-API).
+# Wymaga: cage, grim, gst-launch-1.0 z waylandsink i vapostproc (gstreamer1-plugins-bad, sterownik VA-API).
 # Uwaga: YV12 z vapostproc ma zamienione Cb/Cr (tak samo pokazuje go wlroots) – błąd GStreamera/VA, nie Kafla.
 set -uo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
 OUT="$(readlink -f "${1:-/tmp/kafel-yuv-test.png}")"; FMT="${2:-NV12}"; SIZE="${3:-1280x720}"; DELAY=12
 [ -x build-host/kafel ] || scripts/build-host.sh >/dev/null
+for t in cage grim; do command -v $t >/dev/null || { echo "POMINIĘTO: brak $t (narzędzie testowe)"; exit 77; }; done
 for el in waylandsink vapostproc; do
     gst-inspect-1.0 "$el" >/dev/null 2>&1 || { echo "POMINIĘTO: brak elementu GStreamer $el"; exit 77; }
 done
 RUN="$(mktemp -d "${XDG_CACHE_HOME:-$HOME/.cache}/kafel-yuv-test.XXXXXX")"; mkdir -p "$RUN/home"; chmod 700 "$RUN"
-sed -e "s|^KAFEL_BIN=.*|KAFEL_BIN=\"$PWD/build-host/kafel\"|" -e "s|^KAFEL_HOST_BIN=.*|KAFEL_HOST_BIN=\"$PWD/build-host/kafel-host\"|" build-host/kafel-session > "$RUN/kafel-session"; chmod +x "$RUN/kafel-session"
 cleanup() {
     for p in $(pgrep -u "$(id -u)"); do
         { tr '\0' '\n' < /proc/$p/environ | grep -q "^XDG_RUNTIME_DIR=$RUN$" && kill -9 "$p"; } 2>/dev/null
     done
-    cp "$RUN/home/.local/state/kafel/session.log" "${OUT%.png}.session.log" 2>/dev/null
+    cp "$RUN/kafel.log" "${OUT%.png}.session.log" 2>/dev/null
     cp "$RUN/gst.log" "${OUT%.png}.gst.log" 2>/dev/null
     rm -rf "$RUN"
 }
@@ -29,13 +30,13 @@ rm -f "$OUT"
 export XDG_RUNTIME_DIR="$RUN" HOME="$RUN/home" XDG_CONFIG_DIRS=/nonexistent XDG_CONFIG_HOME="$RUN/home/.config"
 export WLR_BACKENDS=headless WLR_RENDERER=gles2 WLR_HEADLESS_OUTPUTS=1
 export WLR_RENDER_DRM_DEVICE="$(ls /dev/dri/renderD* | head -1)"
-export KAFEL_SKIP_AGENT=1 KAFEL_GRAB="$OUT:$DELAY" KAFEL_DMABUF_DEBUG=1
-export KAFEL_SESSION_MODE=host     # nigdy KMS w teście: nie przejmujemy karty działającego pulpitu
+export KAFEL_SKIP_AGENT=1 KAFEL_GRAB="$OUT:$DELAY" KAFEL_DMABUF_DEBUG=1 KAFEL_SESSION=1 KAFEL_SAFE_POWER=1
+export QT_FORCE_STDERR_LOGGING=1
 unset WAYLAND_DISPLAY DISPLAY DBUS_SESSION_BUS_ADDRESS XDG_SESSION_ID XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP
-"$RUN/kafel-session" >/dev/null 2>&1 &
-LOG="$RUN/home/.local/state/kafel/session.log"
+LOG="$RUN/kafel.log"
+dbus-run-session -- env QT_QPA_PLATFORM=wayland cage -d -- "$PWD/build-host/kafel" >"$LOG" 2>&1 &
 
-# gniazdo Kafla (nie kafel-host): nazwa z logu sesji
+# gniazdo Kafla (nie cage): nazwa z logu
 SOCK=""
 for _ in $(seq 40); do
     SOCK="$(grep -oE 'gniazdo Wayland [^ ,]+' "$LOG" 2>/dev/null | tail -1 | awk '{print $NF}')"

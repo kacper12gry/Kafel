@@ -26,8 +26,6 @@ pkg() {   # nazwa logiczna -> nazwa pakietu w tej dystrybucji ("" = brak pakietu
         gsettings:debian) echo libglib2.0-bin ;; gsettings:suse) echo glib2-tools ;; gsettings:*) echo glib2 ;;
         pactl:arch) echo libpulse ;; pactl:*) echo pulseaudio-utils ;;
         nmcli:debian) echo network-manager ;; nmcli:arch) echo networkmanager ;; nmcli:*) echo NetworkManager ;;
-        wlroots-dev:fedora|wlroots-dev:suse) echo wlroots-devel ;; wlroots-dev:arch) echo wlroots0.20 ;;
-        wlroots-dev:debian) echo libwlroots-0.19-dev ;;
         libseat-dev:fedora) echo libseat-devel ;; libseat-dev:debian) echo libseat-dev ;;
         libseat-dev:arch) echo seatd ;; libseat-dev:suse) echo seatd-devel ;;
         qt-private:fedora) echo "qt6-qtbase-private-devel" ;; qt-private:debian) echo "qt6-base-private-dev qt6-wayland-private-dev" ;;
@@ -55,10 +53,10 @@ findhelper() {   # program pomocniczy w PATH albo w libexec/lib (także w podkat
 pamfile() { local d; for d in /etc/pam.d /usr/lib/pam.d /usr/etc/pam.d; do [ -f "$d/$1" ] && { echo "$d/$1"; return; }; done; }
 echo "Dystrybucja: $(. /etc/os-release 2>/dev/null; echo "${PRETTY_NAME:-nieznana}") (${fam:-nieznana rodzina – podpowiedzi ogólne})"
 
-if [ -x build-host/kafel ] && build-host/kafel --has-kms; then ok "tryb KMS: Kafel sam rysuje na karcie i czyta wejście (bez hosta sesji)"
-else warn "tryb KMS niezbudowany (libseat: $(inst libseat-dev), potem scripts/build-host.sh) – sesja użyje kafel-host/cage"; fi
-[ -x build-host/kafel-host ] && ok "kafel-host (zapasowy host sesji z gestami gładzika)" || warn "kafel-host niezbudowany (wlroots 0.19/0.20: $(inst wlroots-dev), potem scripts/build-host.sh) – sesja użyje cage"
-have cage && ok "cage (drugi zapasowy host sesji)" || { [ -x build-host/kafel-host ] && warn "brak cage (zapasowy host)" || fail "cage – $(inst cage)"; }
+if [ -x build-host/kafel ] && build-host/kafel --has-kms; then ok "tryb KMS: Kafel sam rysuje na karcie i czyta wejście; zapasowo tryb programowy"
+else fail "tryb KMS niezbudowany – bez niego sesja na sprzęcie nie wstanie (libseat: $(inst libseat-dev), potem scripts/build-host.sh)"; fi
+[ -n "$(ls "$(build-host/kafel --qt-plugin-dir 2>/dev/null)"/platforms/libqlinuxfb.so 2>/dev/null)" ] && ok "Qt linuxfb (tryb programowy sesji)" \
+    || warn "brak wtyczki Qt linuxfb – gdy tryb KMS na GPU się nie uruchomi, nie będzie trybu zapasowego"
 [ -x build-host/kafel ] && ok "build-host/kafel zbudowany" || fail "build-host/kafel – uruchom scripts/build-host.sh"
 [ -x build-host/kafel-settings ] && ok "build-host/kafel-settings (aplikacja Ustawienia)" || fail "build-host/kafel-settings – uruchom scripts/build-host.sh"
 if [ -x /usr/local/bin/kafel ] && [ -x /usr/local/bin/kafel-session ]; then ok "zainstalowano w /usr/local/bin"; else warn "jeszcze nie zainstalowano – scripts/install.sh"; fi
@@ -77,7 +75,7 @@ pa=$(findhelper polkit-kde-authentication-agent-1 kf6 kf5); [ -z "$pa" ] && pa=$
 [ -n "$(ls /usr/share/xdg-desktop-portal/portals/*.portal /usr/local/share/xdg-desktop-portal/portals/*.portal 2>/dev/null)" ] && ok "portale XDG (okna plików itp.)" || warn "brak portali XDG"
 have wpctl && ok "wpctl (głośność w zasobniku i klawisze)" || warn "brak wpctl (PipeWire) – bez wskaźnika głośności"
 if { ldconfig -p 2>/dev/null || /sbin/ldconfig -p 2>/dev/null; } | grep -q "libpam.so.0" && [ -n "$(pamfile kscreensaver)$(pamfile login)" ]; then ok "PAM (blokada ekranu: $(pamfile kscreensaver || true)$( [ -z "$(pamfile kscreensaver)" ] && pamfile login))"; else warn "brak libpam lub usługi PAM – blokada ekranu będzie wyłączona"; fi
-if [ -x build-host/kafel ] && build-host/kafel --has-kms || [ -x build-host/kafel-host ]; then ok "gesty gładzika: przez libseat/kafel-host (grupa input niepotrzebna)"; elif id -nG | tr ' ' '\n' | grep -qx input; then ok "grupa input (gesty gładzika przez libinput)"; else warn "gesty gładzika wymagają kafel-host albo grupy input; patrz Ustawienia → Gesty"; fi
+if [ -x build-host/kafel ] && build-host/kafel --has-kms; then ok "gesty gładzika: przez libseat (grupa input niepotrzebna)"; elif id -nG | tr ' ' '\n' | grep -qx input; then ok "grupa input (gesty gładzika przez libinput)"; else warn "gesty gładzika wymagają trybu KMS albo grupy input; patrz Ustawienia → Gesty"; fi
 [ -f protocols/wlr-output-management-unstable-v1.xml ] && ok "protokół zarządzania wyjściami (zmiana rozdzielczości)" || warn "brak protocols/wlr-output-management-unstable-v1.xml – bez zmiany rozdzielczości"
 if [ -e /usr/share/xdg-desktop-portal/portals/wlr.portal ] || [ -n "$(findhelper xdg-desktop-portal-wlr xdg-desktop-portal)" ]; then ok "xdg-desktop-portal-wlr (udostępnianie ekranu: OBS, Meet…)"; else warn "brak xdg-desktop-portal-wlr – bez udostępniania ekranu w OBS/przeglądarkach ($(inst xdg-desktop-portal-wlr))"; fi
 [ -f build-host/qt-plugins/styles/libkafel.so ] && ok "styl Qt „Kafel” zbudowany (motywy aplikacji)" || warn "brak stylu Qt „Kafel” (build-host/qt-plugins/styles/libkafel.so) – programy Qt użyją motywu KDE"

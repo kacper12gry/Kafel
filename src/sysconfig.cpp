@@ -160,7 +160,7 @@ void SystemConfig::save() const
     writeSessionEnv();
 }
 
-// Zmienne dla skryptu sesji (cage i Kafel potrzebują układu, zanim wstanie interfejs). Tylko bezpieczne znaki.
+// Zmienne dla skryptu sesji (Kafel potrzebuje układu, zanim wstanie interfejs). Tylko bezpieczne znaki.
 void SystemConfig::writeSessionEnv() const
 {
     auto safe = [](const QString &s) { static const QRegularExpression re(QStringLiteral("[^A-Za-z0-9_:,.+-]")); QString c = s; return c.remove(re); };

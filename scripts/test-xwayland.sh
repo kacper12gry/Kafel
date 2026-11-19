@@ -1,5 +1,5 @@
 #!/bin/bash
-# Test programów X11 bez ekranu: kafel-host (headless) + Kafel + xwayland-satellite + klienci X11.
+# Test programów X11 bez ekranu: Kafel (Qt offscreen, rysowanie programowe) + xwayland-satellite + klienci X11.
 # Nie rusza działającego pulpitu (prywatny D-Bus, czysty HOME, osobny XDG_RUNTIME_DIR).
 # Użycie: scripts/test-xwayland.sh [WYJŚCIE.png]
 #   KAFEL_XWAYLAND_SATELLITE=/ścieżka/xwayland-satellite – gdy satellite nie jest zainstalowany
@@ -7,7 +7,7 @@
 set -uo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
 OUT="$(readlink -f "${1:-/tmp/kafel-xwayland-test.png}")"
-[ -x build-host/kafel-host ] || { echo "brak build-host/kafel-host – uruchom scripts/build-host.sh"; exit 1; }
+[ -x build-host/kafel ] || { echo "brak build-host/kafel – uruchom scripts/build-host.sh"; exit 1; }
 RUN="$(mktemp -d "${XDG_CACHE_HOME:-$HOME/.cache}/kafel-xwayland-test.XXXXXX")"; mkdir -p "$RUN/home"; chmod 700 "$RUN"
 ours() { for p in $(pgrep -u "$(id -u)"); do
              { tr "\0" "\n" < /proc/$p/environ; } 2>/dev/null | grep -q "^XDG_RUNTIME_DIR=$RUN$" && echo "$p"; done; }
@@ -18,13 +18,12 @@ stop_all() {
 }
 trap 'stop_all; rm -rf "$RUN"' EXIT
 rm -f "$OUT"
-export XDG_RUNTIME_DIR="$RUN" HOME="$RUN/home" WLR_BACKENDS=headless WLR_RENDERER=gles2 WLR_HEADLESS_OUTPUTS=1
-export WLR_RENDER_DRM_DEVICE="$(ls /dev/dri/renderD* | head -1)" KAFEL_SESSION=1 KAFEL_SAFE_POWER=1 QT_FORCE_STDERR_LOGGING=1
+export XDG_RUNTIME_DIR="$RUN" HOME="$RUN/home" KAFEL_SESSION=1 KAFEL_SAFE_POWER=1 QT_FORCE_STDERR_LOGGING=1
 export KAFEL_GRAB="$OUT:9"
 unset WAYLAND_DISPLAY DISPLAY DBUS_SESSION_BUS_ADDRESS
 LOG="$RUN/kafel.log"
 dbus-run-session -- bash -c '
-    QT_QPA_PLATFORM=wayland ./build-host/kafel-host -d -- "$PWD/build-host/kafel" > "$XDG_RUNTIME_DIR/kafel.log" 2>&1 &
+    QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software "$PWD/build-host/kafel" > "$XDG_RUNTIME_DIR/kafel.log" 2>&1 &
     sleep 3
     D=$(grep -o "ekran :[0-9]*" "$XDG_RUNTIME_DIR/kafel.log" | head -1 | cut -d" " -f2)
     [ -n "$D" ] || exit 1
@@ -40,7 +39,7 @@ cp "$LOG" "${OUT%.png}.log"
 fail=0
 check() { if grep -qE "$2" "$LOG"; then echo "OK    $1"; else echo "BŁĄD  $1"; fail=1; fi; }
 check "ekran X zarezerwowany (${D:-brak})"   "XWayland: ekran :[0-9]+ czeka"
-check "xwayland-satellite uruchomiony"     "Connected to Xwayland"
+check "xwayland-satellite uruchomiony"     "uruchamiam xwayland-satellite"   # satellite 0.8+ nic nie wypisuje
 check "okno X11 (Qt/xcb) w Kaflu"          "okno zmapowane: kafel-settings"
 check "okno X11 (Xlib) w Kaflu"            "okno zmapowane: Xmessage"
 grep -qE "panicked|zakończony \(" "$LOG" && { echo "BŁĄD  satellite się zakończył:"; grep -A1 "panicked" "$LOG" | head -3; fail=1; }

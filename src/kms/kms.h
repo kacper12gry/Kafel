@@ -7,11 +7,15 @@
 class Gestures;
 class SystemConfig;
 
-// Tryb KMS: Kafel jest jedynym kompozytorem i rysuje prosto na karcie graficznej (bez kafel-host/cage).
-// Włączany przez KAFEL_KMS=1 (skrypt kafel-session).
+// Tryb KMS: Kafel jest jedynym kompozytorem i rysuje prosto na karcie graficznej (bez żadnego hosta sesji).
+// Włączany przez KAFEL_KMS=1 (skrypt kafel-session). KAFEL_KMS_SOFTWARE=1: tryb awaryjny – ta sama karta
+// i wejście, ale obraz liczy procesor (linuxfb na buforach DRM, Qt Quick „software”), bez EGL/GBM.
 namespace Kms {
 
 bool requested();                 // KAFEL_KMS=1
+bool software();                  // KAFEL_KMS_SOFTWARE=1 (softkms.cpp)
+// Tryb programowy: po powrocie na konsolę ponownie ustaw tryb ekranu z ostatnią klatką Kafla
+void restoreSoftwareMode();
 // Przed QGuiApplication: miejsce (libseat) i platforma eglfs z integracją kafel_kms. false = nie da się
 // (np. konsola w tle, brak logind/seatd) – Kafel kończy się kodem 3, skrypt sesji użyje hosta.
 bool prepare();

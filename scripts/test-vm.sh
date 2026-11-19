@@ -4,6 +4,7 @@
 # bez ryzyka dla działającego pulpitu. Wymaga: docker/podman, /dev/kvm, ok. 4 GB miejsca w ~/.cache/kafel-vm.
 #
 #   scripts/test-vm.sh smoke        całość: przygotowanie (raz), start VM, build-host -> VM, test, zrzuty
+#   scripts/test-vm.sh smoke-soft   to samo w trybie programowym (zapasowy tryb sesji: linuxfb, bez EGL/GBM)
 #   scripts/test-vm.sh setup|start|push|session|stop
 #   scripts/test-vm.sh shot PLIK.png | key COMBO (np. ctrl-alt-f2, meta_l-r, ret) | type "TEKST" | click X Y | rclick X Y
 #   scripts/test-vm.sh screencast   udostępnianie ekranu jak OBS: portal -> wlr -> zgoda w Kaflu -> klatka z PipeWire
@@ -42,7 +43,7 @@ users:
     ssh_authorized_keys: ["$(cat "$V/id_kafel.pub")"]
     sudo: "ALL=(ALL) NOPASSWD:ALL"
 packages: [qt6-qtbase, qt6-qtbase-gui, qt6-qtdeclarative, qt6-qtwayland, qt6-qtsvg, libseat, libinput, mesa-dri-drivers,
-           mesa-libgbm, mesa-libEGL, google-noto-sans-fonts, xkeyboard-config, wlroots, glib2, dbus-daemon, libxkbcommon]
+           mesa-libgbm, mesa-libEGL, google-noto-sans-fonts, xkeyboard-config, glib2, dbus-daemon, libxkbcommon]
 write_files:
   - path: /etc/systemd/system/getty@tty1.service.d/autologin.conf
     content: |
@@ -81,14 +82,15 @@ start() {
 
 push() {
     [ -x build-host/kafel ] || scripts/build-host.sh >/dev/null
-    sed -e 's|^KAFEL_BIN=.*|KAFEL_BIN="/opt/kafel/kafel"|' -e 's|^KAFEL_HOST_BIN=.*|KAFEL_HOST_BIN="/opt/kafel/kafel-host"|' \
-        build-host/kafel-session > "$V/kafel-session.vm"
-    tar -C build-host -cf - kafel kafel-settings $( [ -x build-host/kafel-host ] && echo kafel-host ) qt-plugins | vssh "tar -C /opt/kafel -xf -"
+    sed -e 's|^KAFEL_BIN=.*|KAFEL_BIN="/opt/kafel/kafel"|' build-host/kafel-session > "$V/kafel-session.vm"
+    tar -C build-host -cf - kafel kafel-settings qt-plugins | vssh "tar -C /opt/kafel -xf -"
     vssh "cat > /opt/kafel/kafel-session && chmod +x /opt/kafel/kafel-session" < "$V/kafel-session.vm"
 }
 
-session() {   # (ponowny) start sesji na tty1
-    vssh "pkill -x kafel; rm -f /tmp/kafel-stop; rm -rf ~/.config/kafel ~/.local/state/kafel; sudo systemctl restart getty@tty1"
+session() {   # (ponowny) start sesji na tty1; $1 = tryb z ~/.config/kafel/session-mode (np. software)
+    vssh "pkill -x kafel; rm -f /tmp/kafel-stop; rm -rf ~/.config/kafel ~/.local/state/kafel
+          if [ -n '${1:-}' ]; then mkdir -p ~/.config/kafel && echo '${1:-}' > ~/.config/kafel/session-mode; fi
+          sudo chvt 1; sudo systemctl restart getty@tty1"   # chvt: sesja dostanie kartę tylko na aktywnej konsoli
     # czekamy, aż Kafel zgłosi gotowość (po zimnym starcie maszyny trwa to dłużej)
     for _ in $(seq 1 60); do vssh "grep -q 'gniazdo Wayland' ~/.local/state/kafel/session.log" 2>/dev/null && break; sleep 2; done
     sleep 3
@@ -103,17 +105,23 @@ click() { local b=${3:-left}
     qmp "{\"execute\":\"input-send-event\",\"arguments\":{\"events\":[{\"type\":\"btn\",\"data\":{\"down\":true,\"button\":\"$b\"}}]}}" >/dev/null; sleep 0.08
     qmp "{\"execute\":\"input-send-event\",\"arguments\":{\"events\":[{\"type\":\"btn\",\"data\":{\"down\":false,\"button\":\"$b\"}}]}}" >/dev/null; }
 
-smoke() {
-    setup; start; push; session
-    local out="$V/smoke"; mkdir -p "$out"; rm -f "$out"/*.png
+smoke() {   # $1 = software: tryb programowy
+    local soft="${1:-}"
+    setup; start; push; session "$soft"
+    local out="$V/smoke${soft:+-$soft}"; mkdir -p "$out"; rm -f "$out"/*.png
     local fail=0
     ok() { echo "OK    $1"; }
     bad() { echo "BŁĄD  $1"; fail=1; }
     log() { vssh "cat ~/.local/state/kafel/session.log" 2>/dev/null; }
-    log | grep -q "tryb KMS (Kafel bez hosta" && ok "sesja w trybie KMS (Kafel bez hosta sesji)" || bad "nie wystartował tryb KMS"
+    if [ -n "$soft" ]; then
+        log | grep -q "kafel-session: tryb programowy" && ok "sesja w trybie programowym" || bad "nie wystartował tryb programowy"
+    else
+        log | grep -q "kafel-session: tryb KMS (GPU)" && ok "sesja w trybie KMS (GPU)" || bad "nie wystartował tryb KMS"
+    fi
     log | grep -q "miejsce .* otwarte (libseat)" && ok "miejsce (seat) z logind przez libseat" || bad "brak libseat"
     log | grep -q "KMS: urządzenie wejścia .*Keyboard" && ok "wejście: klawiatura przez libinput" || bad "brak klawiatury"
-    log | grep -q "gniazdo Wayland .*platforma eglfs" && ok "Kafel działa na eglfs (KMS)" || bad "Kafel nie wystartował na eglfs"
+    local plat=eglfs; [ -n "$soft" ] && plat=linuxfb
+    log | grep -q "gniazdo Wayland .*platforma $plat" && ok "Kafel działa na $plat" || bad "Kafel nie wystartował na $plat"
     shot "$out/1-start.png"
     typetext ustaw; sleep 1.5; shot "$out/2-szukaj.png"; key esc; sleep 1
     key meta_l-r; sleep 1.5; typetext /opt/kafel/kafel-settings; key ret; sleep 6; shot "$out/3-program.png"
@@ -157,7 +165,7 @@ screencast() {
 }
 
 case "${1:-}" in
-    setup) setup ;;  start) setup; start ;;  push) push ;;  session) session ;;  smoke) smoke ;;
+    setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;
     stop) "$ENGINE" rm -f kafel-vm >/dev/null ;;
     screencast) screencast ;;
     shot) shot "$2" ;;  key) key "$2" ;;  type) typetext "$2" ;;  click) click "$2" "$3" ;;  rclick) click "$2" "$3" right ;;

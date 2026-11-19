@@ -147,7 +147,7 @@ else()
     endforeach()
 endif()
 # Tryb KMS: Kafel jako jedyny kompozytor, rysuje prosto na karcie (eglfs_kms/GBM z otwieraniem karty przez libseat),
-# wejście przez libinput – bez kafel-host/cage. Wymaga prywatnych modułów eglfs Qt, libseat, libinput, xkbcommon.
+# wejście przez libinput, bez innego kompozytora; też tryb programowy (linuxfb). Wymaga prywatnych modułów eglfs Qt, libseat, libinput, xkbcommon.
 find_package(Qt6 QUIET OPTIONAL_COMPONENTS GuiPrivate)
 pkg_check_modules(LIBSEAT IMPORTED_TARGET libseat)
 pkg_check_modules(LIBUDEV IMPORTED_TARGET libudev)
@@ -171,7 +171,7 @@ find_library(QT_EGLFSKMSGBM_LIB Qt6EglFsKmsGbmSupport HINTS "${QT_LIBDIR}")
 if(TARGET Qt6::GuiPrivate AND KAFEL_EGLFS_OK AND QT_EGLFS_LIB AND QT_EGLFSKMS_LIB AND QT_EGLFSKMSGBM_LIB
    AND LIBSEAT_FOUND AND LIBINPUT_FOUND AND LIBUDEV_FOUND AND XKBCOMMON_KMS_FOUND AND GBM_KMS_FOUND AND LIBDRM_FOUND AND EGL_FOUND)
     target_sources(kafel PRIVATE src/kms/seat.h src/kms/seat.cpp src/kms/kmsinput.h src/kms/kmsinput.cpp
-                                 src/kms/kms.h src/kms/kms.cpp src/kms/kmsintegration.cpp
+                                 src/kms/kms.h src/kms/kms.cpp src/kms/kmsintegration.cpp src/kms/softkms.cpp
                                  src/kms/kmsoutputs.h src/kms/kmsoutputs.cpp)
     set_source_files_properties(src/kms/kmsintegration.cpp PROPERTIES
         INCLUDE_DIRECTORIES "${KAFEL_EGLFS_INCLUDES}"
@@ -181,7 +181,7 @@ if(TARGET Qt6::GuiPrivate AND KAFEL_EGLFS_OK AND QT_EGLFS_LIB AND QT_EGLFSKMS_LI
     target_compile_definitions(kafel PRIVATE KAFEL_HAVE_KMS)
     message(STATUS "Kafel: tryb KMS (bez hosta sesji) włączony")
 else()
-    message(STATUS "Kafel: tryb KMS wyłączony (potrzebne: libseat, libinput, libudev, xkbcommon, prywatne moduły eglfs Qt) – sesja przez kafel-host/cage")
+    message(STATUS "Kafel: tryb KMS wyłączony (potrzebne: libseat, libinput, libudev, xkbcommon, prywatne moduły eglfs Qt) – sesja na sprzęcie niemożliwa, tylko Kafel w oknie")
 endif()
 
 pkg_check_modules(WAYLAND_SERVER_WM REQUIRED IMPORTED_TARGET wayland-server)   # logger protokołu (PopupGrab)
@@ -203,7 +203,6 @@ target_include_directories(kafel PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 include(GNUInstallDirs)
 set(KAFEL_BIN "${CMAKE_INSTALL_FULL_BINDIR}/kafel")
 set(KAFEL_SESSION_BIN "${CMAKE_INSTALL_FULL_BINDIR}/kafel-session")
-set(KAFEL_HOST_BIN "${CMAKE_INSTALL_FULL_BINDIR}/kafel-host")
 configure_file(data/kafel-session.in kafel-session @ONLY)
 configure_file(data/kafel.desktop.in kafel.desktop @ONLY)
 
@@ -260,43 +259,6 @@ endif()
 install(TARGETS kafel-settings RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 configure_file(data/kafel-settings.desktop.in kafel-settings.desktop @ONLY)
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/kafel-settings.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
-
-
-# --- kafel-host: własny host sesji (kompozytor kioskowy na wlroots, wywodzi się z cage, licencja MIT) ---
-# Zastępuje cage: dodaje protokół gestów gładzika (zwp_pointer_gestures_v1) i tryb testowy gestów.
-# wlroots 0.20 (Fedora, Arch, openSUSE) albo 0.19 (Ubuntu 26.04) – różnice API w #if KAFEL_WLR_MINOR
-set(KAFEL_WLR_MINOR 20)
-pkg_check_modules(WLROOTS IMPORTED_TARGET wlroots-0.20)
-if(NOT WLROOTS_FOUND)
-    pkg_check_modules(WLROOTS IMPORTED_TARGET wlroots-0.19)
-    set(KAFEL_WLR_MINOR 19)
-endif()
-pkg_check_modules(WAYLAND_SERVER_HOST IMPORTED_TARGET wayland-server)
-pkg_check_modules(XKBCOMMON IMPORTED_TARGET xkbcommon)
-if(WLROOTS_FOUND AND WAYLAND_SERVER_HOST_FOUND AND XKBCOMMON_FOUND)
-    set(CAGE_VERSION "kafel-host ${PROJECT_VERSION} (na bazie cage 0.3.0)")
-    set(CAGE_HAS_XWAYLAND 0)
-    configure_file(host/config.h.in ${CMAKE_CURRENT_BINARY_DIR}/host-config/config.h @ONLY)
-    add_executable(kafel-host
-        host/cage.c host/idle_inhibit_v1.c host/output.c host/seat.c host/view.c host/xdg_shell.c host/selftest.c)
-    set_target_properties(kafel-host PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
-    target_include_directories(kafel-host PRIVATE host ${CMAKE_CURRENT_BINARY_DIR}/host-config)
-    # nagłówki wlroots (0.19) dołączają wygenerowany xdg-shell-protocol.h – generujemy go jak cage
-    set(HOST_GEN "${CMAKE_CURRENT_BINARY_DIR}/host-proto")
-    file(MAKE_DIRECTORY "${HOST_GEN}")
-    add_custom_command(OUTPUT "${HOST_GEN}/xdg-shell-protocol.h"
-        COMMAND "${WAYLAND_SCANNER_BIN}" server-header "${WAYLAND_PROTOCOLS_DIR}/stable/xdg-shell/xdg-shell.xml" "${HOST_GEN}/xdg-shell-protocol.h"
-        DEPENDS "${WAYLAND_PROTOCOLS_DIR}/stable/xdg-shell/xdg-shell.xml")
-    target_sources(kafel-host PRIVATE "${HOST_GEN}/xdg-shell-protocol.h")
-    target_include_directories(kafel-host PRIVATE "${HOST_GEN}")
-    target_compile_definitions(kafel-host PRIVATE WLR_USE_UNSTABLE KAFEL_WLR_MINOR=${KAFEL_WLR_MINOR})
-    target_compile_options(kafel-host PRIVATE -Wall -Wno-unused-parameter)
-    target_link_libraries(kafel-host PRIVATE PkgConfig::WLROOTS PkgConfig::WAYLAND_SERVER_HOST PkgConfig::XKBCOMMON m)
-    install(TARGETS kafel-host RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-    message(STATUS "kafel-host: wlroots-0.${KAFEL_WLR_MINOR} znaleziony – budowanie hosta sesji")
-else()
-    message(STATUS "kafel-host: brak wlroots 0.19/0.20 (pakiet deweloperski) – sesja użyje cage")
-endif()
 
 
 # --- narzędzie testowe wlr-screencopy (nie jest instalowane) ---

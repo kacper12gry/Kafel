@@ -48,7 +48,7 @@ Fedora:
 ```bash
 sudo dnf install cmake gcc-c++ pkgconf qt6-qtbase-devel qt6-qtbase-private-devel qt6-qtdeclarative-devel \
     qt6-qtwayland-devel libdrm-devel wayland-devel wayland-protocols-devel libinput-devel libxkbcommon-devel \
-    mesa-libEGL-devel mesa-libgbm-devel libseat-devel systemd-devel wlroots-devel
+    mesa-libEGL-devel mesa-libgbm-devel libseat-devel systemd-devel
 # zalecane w czasie działania: programy X11, udostępnianie ekranu
 sudo dnf install xwayland-satellite xdg-desktop-portal-wlr
 ```
@@ -62,7 +62,7 @@ Inne dystrybucje – pełne listy pakietów są w [`scripts/build-distro.sh`](sc
 | Arch Linux | 6.12 | wszystko z repozytorium |
 | openSUSE Tumbleweed | 6.12 | wszystko z repozytorium |
 | Ubuntu 26.04 LTS | 6.10 | `xwayland-satellite` ze źródeł (`cargo install`) |
-| Debian 13 | 6.8 | zapasowy host przez `cage` (wlroots 0.18), `xwayland-satellite` ze źródeł |
+| Debian 13 | 6.8 | `xwayland-satellite` ze źródeł |
 
 Minimum: Qt 6.5+ z modułem Qt Wayland Compositor, CMake 3.21+.
 
@@ -127,8 +127,5 @@ udostępnianie ekranu, motywy) – w [`docs/ROZWOJ.md`](docs/ROZWOJ.md).
 Kafel jest wolnym oprogramowaniem na licencji **GNU GPL w wersji 3 lub (według Twojego wyboru) dowolnej
 późniejszej** (`GPL-3.0-or-later`) – pełny tekst w pliku [`LICENSE`](LICENSE). Licencję wyznacza m.in. użyty
 moduł Qt Wayland Compositor (GPL-3.0).
-
-Wyjątek: kod w katalogu `host/` wywodzi się z kompozytora [cage](https://github.com/cage-kiosk/cage) i zachowuje
-licencję MIT (`host/LICENSE-cage`), zgodną z GPL.
 
 Windows jest znakiem towarowym firmy Microsoft. Kafel nie jest z nią związany i nie zawiera jej kodu ani grafik.

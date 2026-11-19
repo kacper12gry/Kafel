@@ -1,10 +1,10 @@
 #!/bin/sh
 # Sesja Kafel na sprzęcie – uruchamiana przez menedżer logowania (SDDM/GDM).
 #
-# Domyślnie Kafel sam rysuje na karcie graficznej (tryb KMS). Zapasowo: Kafel jako pełnoekranowy klient
-# hosta sesji (kafel-host albo kompozytor kioskowy „cage”, wlroots). Host przez logind przejmuje GPU i urządzenia wejścia (bez grupy „input”),
-# obsługuje przełączanie konsol (Ctrl+Alt+F*) i wiele GPU. Kafel zarządza oknami aplikacji.
-# Bez cage: zapasowo Qt eglfs/KMS (wymaga członkostwa w grupach video i input).
+# Kafel sam rysuje na karcie graficznej (tryb KMS): kartę i urządzenia wejścia dostaje od logind (libseat),
+# obsługuje przełączanie konsol (Ctrl+Alt+F*). Gdy tryb KMS na GPU się nie uruchomi (nietypowy sterownik, brak
+# EGL/GBM), ten sam Kafel startuje w trybie programowym: obraz liczy procesor, reszta działa tak samo.
+# Żadnego innego kompozytora pod spodem.
 
 # Bez magistrali D-Bus (rzadkie) – uruchom się ponownie wewnątrz dbus-run-session.
 if [ -z "$DBUS_SESSION_BUS_ADDRESS" ] && command -v dbus-run-session >/dev/null; then
@@ -12,7 +12,6 @@ if [ -z "$DBUS_SESSION_BUS_ADDRESS" ] && command -v dbus-run-session >/dev/null;
 fi
 
 KAFEL_BIN="@KAFEL_BIN@"
-KAFEL_HOST_BIN="@KAFEL_HOST_BIN@"
 
 # Kafel obok innej sesji graficznej tego konta (np. z konsoli, gdy działa Plasma): magistrala D-Bus konta jest
 # wspólna, a z nią portale – udostępnianie ekranu czy okna plików z programów w Kaflu trafiałyby do Plasmy.
@@ -44,7 +43,7 @@ export QT_FORCE_STDERR_LOGGING=1   # logi Qt do session.log zamiast journald
 
 # Ustawienia z aplikacji „Ustawienia” (układy klawiatury) – plik generowany przez Kafel, tylko bezpieczne znaki
 SETTINGS_ENV="${XDG_CONFIG_HOME:-$HOME/.config}/kafel/session.env"
-# pierwsze logowanie: wykryj układ klawiatury (np. z Plasmy) i motyw, zanim wstanie cage
+# pierwsze logowanie: wykryj układ klawiatury (np. z Plasmy) i motyw, zanim wstanie Kafel
 [ -r "$SETTINGS_ENV" ] || "$KAFEL_BIN" --init-config
 if [ -r "$SETTINGS_ENV" ]; then
     set -a; . "$SETTINGS_ENV"; set +a
@@ -76,7 +75,7 @@ if [ -z "$KAFEL_APP_QT_PLATFORMTHEME" ]; then
     fi
 fi
 
-# Motyw kursora (cage i aplikacje)
+# Motyw kursora (Kafel i aplikacje)
 if [ -z "$XCURSOR_THEME" ]; then
     for t in breeze_cursors Adwaita; do
         if [ -d "/usr/share/icons/$t/cursors" ]; then export XCURSOR_THEME=$t; break; fi
@@ -93,44 +92,35 @@ trap end_session EXIT
 trap 'exit 143' TERM HUP INT
 
 # Tryb KMS (domyślny): Kafel jest jedynym kompozytorem – sam rysuje na karcie graficznej (KMS/GBM) i czyta
-# wejście (libinput), sprzęt dostaje przez logind (libseat). Bez hosta sesji pod spodem.
-# KAFEL_SESSION_MODE=host wymusza stary układ (kafel-host/cage). Gdy tryb KMS padnie zaraz po starcie
-# (np. nietypowy sterownik), skrypt przechodzi do kafel-host.
-# Wybór na stałe: plik ~/.config/kafel/session-mode z treścią „host” (np. gdy sterownik źle znosi tryb KMS).
+# wejście (libinput), sprzęt dostaje przez logind (libseat). Gdy padnie zaraz po starcie (np. nietypowy sterownik),
+# skrypt uruchamia tryb programowy. Wybór na stałe: plik ~/.config/kafel/session-mode z treścią „software”
+# (albo KAFEL_SESSION_MODE=software) – od razu tryb programowy.
 MODE_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/kafel/session-mode"
 [ -z "$KAFEL_SESSION_MODE" ] && [ -r "$MODE_FILE" ] && KAFEL_SESSION_MODE=$(tr -dc 'a-z' < "$MODE_FILE")
-if [ "${KAFEL_SESSION_MODE:-kms}" = kms ] && "$KAFEL_BIN" --has-kms; then
-    echo "kafel-session: tryb KMS (Kafel bez hosta sesji)"
+# Tylko testy (scripts/test-*.sh): bez karty graficznej i ekranu – Qt „offscreen”, obraz liczy procesor.
+# KAFEL_HEADLESS_SIZE=SZERxWYS (domyślnie 1280x720).
+if [ "$KAFEL_SESSION_MODE" = headless ]; then
+    echo "kafel-session: tryb headless (test)"
+    size="${KAFEL_HEADLESS_SIZE:-1280x720}"
+    cfg="${XDG_RUNTIME_DIR:-/tmp}/kafel-headless.json"
+    printf '{"screens":[{"name":"KAFEL-1","x":0,"y":0,"width":%s,"height":%s,"logicalDpi":96,"logicalBaseDpi":96,"dpr":1}]}\n' \
+        "${size%x*}" "${size#*x}" > "$cfg"
+    QT_QPA_PLATFORM="offscreen:configfile=$cfg" QT_QUICK_BACKEND=software "$KAFEL_BIN" "$@"
+    exit $?
+fi
+if ! "$KAFEL_BIN" --has-kms; then
+    echo "kafel-session: ta wersja Kafla nie ma trybu KMS (zbudowana bez libseat/eglfs) – sesja niemożliwa"
+    exit 1
+fi
+if [ "${KAFEL_SESSION_MODE:-kms}" != software ]; then
+    echo "kafel-session: tryb KMS (GPU)"
     started=$(date +%s)
     KAFEL_KMS=1 "$KAFEL_BIN" "$@"
     rc=$?
     if [ "$rc" -eq 0 ] || [ $(( $(date +%s) - started )) -ge 5 ]; then exit "$rc"; fi
-    echo "kafel-session: tryb KMS zakończył się kodem $rc po <5 s – próbuję kafel-host"
+    echo "kafel-session: tryb KMS zakończył się kodem $rc po <5 s – tryb programowy"
 fi
 
-# Host sesji: kafel-host (własny kompozytor kioskowy na wlroots, z gestami gładzika) albo cage.
-# Host przejmuje GPU i wejście przez logind (bez grup input/video), Kafel jest jego pełnoekranowym klientem.
-if [ -x "$KAFEL_HOST_BIN" ]; then
-    echo "kafel-session: tryb kafel-host"
-    started=$(date +%s)
-    QT_QPA_PLATFORM=wayland "$KAFEL_HOST_BIN" -s -d -- "$KAFEL_BIN" "$@"
-    rc=$?
-    # awaria zaraz po starcie (np. brak sterownika/wlroots) – zapasowo cage; normalne zakończenie sesji kończy skrypt
-    if [ "$rc" -eq 0 ] || [ $(( $(date +%s) - started )) -ge 5 ]; then exit "$rc"; fi
-    echo "kafel-session: kafel-host zakończył się kodem $rc po <5 s – próbuję cage"
-fi
-
-if command -v cage >/dev/null; then
-    echo "kafel-session: tryb cage"
-    # -s: przełączanie konsol, -d: bez dekoracji po stronie klienta
-    QT_QPA_PLATFORM=wayland cage -s -d -- "$KAFEL_BIN" "$@"
-    exit $?
-fi
-
-echo "kafel-session: brak cage – tryb eglfs/KMS (wymaga grup video i input)"
-export QT_QPA_PLATFORM=eglfs
-export QT_QPA_EGLFS_INTEGRATION=eglfs_kms
-export QT_QPA_EGLFS_ALWAYS_SET_MODE=1
-export QT_QPA_EGLFS_HIDECURSOR=0
-"$KAFEL_BIN" "$@"
+echo "kafel-session: tryb programowy (obraz liczy procesor)"
+KAFEL_KMS=1 KAFEL_KMS_SOFTWARE=1 "$KAFEL_BIN" "$@"
 exit $?

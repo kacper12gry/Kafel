@@ -1,10 +1,11 @@
 #!/bin/bash
-# Test zmiany rozdzielczości bez ekranu: kafel-host (headless) + Kafel + wywołania D-Bus org.kafel.Output.
+# Test zmiany rozdzielczości, gdy Kafel jest klientem innego kompozytora (zwlr_output_manager_v1): cage
+# (headless, tylko narzędzie testowe) + Kafel + wywołania D-Bus org.kafel.Output.
 # Użycie: scripts/test-output.sh [WYJŚCIE.png]    (tryb „custom” – headless nie ma listy trybów)
 set -uo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
 OUT="$(readlink -f "${1:-/tmp/kafel-output-test.png}")"
-[ -x build-host/kafel-host ] || { echo "brak build-host/kafel-host"; exit 1; }
+command -v cage >/dev/null || { echo "POMINIĘTO: brak cage (narzędzie testowe)"; exit 77; }
 RUN="$(mktemp -d "${XDG_CACHE_HOME:-$HOME/.cache}/kafel-output-test.XXXXXX")"; mkdir -p "$RUN/home"; chmod 700 "$RUN"
 cleanup() {
     for p in $(pgrep -u "$(id -u)"); do
@@ -17,7 +18,7 @@ export XDG_RUNTIME_DIR="$RUN" HOME="$RUN/home" WLR_BACKENDS=headless WLR_RENDERE
 export WLR_RENDER_DRM_DEVICE="$(ls /dev/dri/renderD* | head -1)" KAFEL_SESSION=1 KAFEL_SAFE_POWER=1 QT_FORCE_STDERR_LOGGING=1
 unset WAYLAND_DISPLAY DISPLAY DBUS_SESSION_BUS_ADDRESS
 dbus-run-session -- bash -c '
-    QT_QPA_PLATFORM=wayland ./build-host/kafel-host -d -- ./build-host/kafel > "$XDG_RUNTIME_DIR/kafel.log" 2>&1 &
+    QT_QPA_PLATFORM=wayland cage -d -- ./build-host/kafel > "$XDG_RUNTIME_DIR/kafel.log" 2>&1 &
     sleep 4
     call() { gdbus call --session --dest org.kafel.Shell --object-path /org/kafel/Output --method "org.kafel.Output.$1" "${@:2}" 2>&1; }
     echo "== Describe (start)";  call Describe

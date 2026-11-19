@@ -21,8 +21,7 @@ trap cleanup EXIT
     export KAFEL_GRAB="$OUT:$DELAY"
     unset WAYLAND_DISPLAY DISPLAY DBUS_SESSION_BUS_ADDRESS
     # cage nie ma opcji rozdzielczości headless – ustawiamy ją przez wlr-randr, jeśli jest; inaczej 1280x720
-    HOSTBIN=cage; [ -x ./build-host/kafel-host ] && HOSTBIN=./build-host/kafel-host
-    QT_QPA_PLATFORM=wayland $HOSTBIN -d -- ./build-host/kafel > "$RUN/kafel.log" 2>&1 &
+    QT_QPA_PLATFORM=wayland cage -d -- ./build-host/kafel > "$RUN/kafel.log" 2>&1 &
     sleep $((DELAY + 2))
 )
 grep -E "zrzut|qrc:|TypeError|ReferenceError|screencast" "$RUN/kafel.log" | grep -v "^$"

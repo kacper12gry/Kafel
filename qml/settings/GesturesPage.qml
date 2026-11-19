@@ -75,10 +75,10 @@ Page {
             Text {
                 width: parent.width; wrapMode: Text.WordWrap
                 color: page.padOk ? Theme.text : Theme.subtext; font.family: Theme.font; font.pixelSize: 14
-                text: page.status === "ok-host" ? "Gesty gładzika działają: host sesji (kafel-host) przekazuje je Kaflowi. Trzy palce w górę/dół/lewo/prawo oraz cztery palce w lewo/prawo (jak powyżej), szczypanie na ekranie Start."
+                text: page.status === "ok-host" ? "Gesty gładzika działają: kompozytor, w którym działa Kafel, przekazuje je Kaflowi. Trzy palce w górę/dół/lewo/prawo oraz cztery palce w lewo/prawo (jak powyżej), szczypanie na ekranie Start."
                     : page.status === "ok" ? "Gesty gładzika działają (Kafel czyta gładzik bezpośrednio przez libinput)."
                     : page.status === "no-touchpad" ? "Nie wykryto gładzika z obsługą gestów wielopalcowych."
-                    : "Gesty gładzika są niedostępne w tej sesji: host sesji nie przekazuje gestów (cage ich nie obsługuje). Uruchom sesję przez kafel-host (scripts/install.sh instaluje go razem z Kaflem) albo – zastępczo – dodaj użytkownika do grupy „input”, aby Kafel czytał gładzik przez libinput."
+                    : "Gesty gładzika są niedostępne: Kafel nie działa jako sesja (tryb KMS czyta gładzik sam), a kompozytor, w którym go uruchomiono, nie przekazuje gestów. Wyloguj się i wybierz sesję „Kafel” albo – zastępczo – dodaj użytkownika do grupy „input”, aby Kafel czytał gładzik przez libinput."
             }
             Text {
                 visible: !page.padOk && page.status !== "no-touchpad"

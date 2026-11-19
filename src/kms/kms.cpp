@@ -28,9 +28,20 @@ bool prepare()
         return false;
     }
     Seat::instance()->setDrmCard(card);         // open() tej ścieżki w Qt pójdzie przez libseat
+    // plik konfiguracji czyta też linuxfb (wspólna obsługa KMS w Qt): karta i tryb z Ustawień
     if (!qEnvironmentVariableIsSet("QT_QPA_EGLFS_KMS_CONFIG"))
         qputenv("QT_QPA_EGLFS_KMS_CONFIG", writeEglfsConfig(card).toLocal8Bit());
     fprintf(stderr, "kafel: KMS: karta %s\n", qPrintable(card));
+    if (software()) {
+        // tryb awaryjny: bez GPU – Qt rysuje do bufora w pamięci, linuxfb kopiuje go do buforów DRM;
+        // kursor programowy linuxfb, wejście jak zawsze z KmsInput
+        qputenv("QT_QPA_PLATFORM", "linuxfb");
+        qputenv("QT_QPA_FB_DRM", "1");
+        qputenv("QT_QPA_FB_DISABLE_INPUT", "1");
+        qputenv("QT_QUICK_BACKEND", "software");
+        fprintf(stderr, "kafel: tryb programowy – obraz liczy procesor (bez EGL/GBM)\n");
+        return true;
+    }
     // kursor sprzętowy eglfs: obrazy z motywu kursorów systemu zamiast wbudowanych w Qt
     if (!qEnvironmentVariableIsSet("QT_QPA_EGLFS_CURSOR"))
         if (const QString atlas = writeCursorAtlas(); !atlas.isEmpty())
@@ -65,7 +76,10 @@ void start(Gestures *gestures, SystemConfig *config)
             if (w->isVisible()) { hidden << w; w->hide(); }
     });
     QObject::connect(Seat::instance(), &Seat::resumed, input, [input] {
-        resetModes();
+        if (software())
+            restoreSoftwareMode();
+        else
+            resetModes();
         for (const QPointer<QWindow> &w : std::as_const(hidden))
             if (w) w->showFullScreen();
         hidden.clear();

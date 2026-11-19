@@ -19,7 +19,7 @@ struct zwlr_output_mode_v1;
 struct zwlr_output_configuration_v1;
 #endif
 
-// Zmiana rozdzielczości i częstotliwości odświeżania przez zwlr_output_manager_v1 hosta sesji (kafel-host, cage).
+// Zmiana rozdzielczości i częstotliwości odświeżania przez zwlr_output_manager_v1 kompozytora, w którym Kafel działa jako klient (np. cage, sway).
 // Kafel jest klientem hosta, więc to on zmienia tryb wyjścia; Ustawienia wołają go przez D-Bus (org.kafel.Output).
 // Zmiana wymaga potwierdzenia w ciągu 20 s – inaczej wraca poprzedni tryb (ochrona przed czarnym ekranem).
 class OutputControl : public QObject, protected QDBusContext

@@ -56,9 +56,14 @@ i wejściem (tryb KMS), bez kompozytora pod spodem. Komentarze w kodzie i komuni
 - **Tryb KMS (domyślny):** Kafel jest jedynym kompozytorem – rysuje przez Qt `eglfs_kms` (GBM), wejście czyta
   z libinput, sprzęt dostaje od logind przez libseat (bez grup `video`/`input`), obsługuje przełączanie konsol.
   Wewnątrz innego pulpitu (`WAYLAND_DISPLAY`/`DISPLAY`) tryb KMS się nie włącza.
-- **Tryb zapasowy:** gdy Kafel w trybie KMS padnie w ciągu 5 s, skrypt uruchamia go jako klienta `kafel-host`
-  (kompozytor kioskowy na wlroots 0.19/0.20, katalog `host/`, z cage 0.3.0) albo `cage`. Na stałe:
-  `echo host > ~/.config/kafel/session-mode` (lub `KAFEL_SESSION_MODE=host`).
+- **Tryb programowy (zapasowy):** gdy Kafel w trybie KMS na GPU padnie w ciągu 5 s, skrypt uruchamia go ponownie
+  z `KAFEL_KMS_SOFTWARE=1`: ta sama karta (libseat) i wejście (libinput), ale obraz liczy procesor – Qt `linuxfb`
+  na buforach DRM i Qt Quick „software”, bez EGL/GBM. `src/kms/softkms.cpp` uzupełnia `linuxfb`: przywraca tryb
+  ekranu po powrocie na konsolę i nie pozwala mu zawisnąć w czekaniu na przełączenie bufora (karta od logind ma
+  `O_NONBLOCK`). Programy rysują wtedy przez `wl_shm`. Na stałe: `echo software > ~/.config/kafel/session-mode`
+  (lub `KAFEL_SESSION_MODE=software`). Żadnego innego kompozytora pod spodem.
+- **Tryb testowy** `KAFEL_SESSION_MODE=headless`: Qt `offscreen` + rysowanie programowe, bez karty i ekranu
+  (testy sesji, wyglądu, X11; `KAFEL_HEADLESS_SIZE=SZERxWYS`).
 - **Obok innej sesji graficznej tego konta** (np. `kafel-session` z konsoli, gdy działa Plasma): prywatna
   magistrala D-Bus z portalami Kafla (`kafel --private-bus-config`); portal dokumentów z własnym katalogiem
   runtime, magazyny haseł i gvfs zablokowane; wspólne środowisko systemd nietknięte.
@@ -81,7 +86,8 @@ scripts/build-distro.sh arch   # czysty kontener: budowanie + próba uruchomieni
 
 Testy nigdy nie dotykają działającego pulpitu: osobny `HOME`, osobny `XDG_RUNTIME_DIR` i prywatny D-Bus
 (drugi portal dokumentów na prawdziwym `/run/user/UID` odmontowałby katalog flatpaków), tryb KMS tylko w maszynie
-wirtualnej.
+wirtualnej. Testy potrzebujące GPU bez ekranu (`test-yuv`, `test-output`) używają `cage` – tylko jako narzędzia
+testowego; sesja Kafla żadnego innego kompozytora nie potrzebuje.
 
 | Polecenie | Co sprawdza |
 |---|---|
@@ -90,12 +96,14 @@ wirtualnej.
 | `scripts/test-theme-switch.sh` | akcent i jasny/ciemny w GTK, KDE i stylu Qt (zmiana na żywo), zrzuty Ustawień |
 | `scripts/test-shared-appearance.sh` | wygląd Kafla w sesji, a po wylogowaniu/awarii ustawienia sprzed sesji |
 | `scripts/test-vm.sh smoke` | prawdziwa sesja KMS w maszynie wirtualnej (QEMU, Fedora, logind na tty1) |
+| `scripts/test-vm.sh smoke-soft` | to samo w trybie programowym (linuxfb): start, program, przełączanie konsol, wylogowanie |
 | `scripts/test-vm.sh screencast` | udostępnianie ekranu jak OBS: portal → wlr → zgoda w Kaflu → klatka z PipeWire |
-| `scripts/test-session.sh`, `scripts/test-xwayland.sh`, `scripts/test-output.sh` | sesja w izolacji, programy X11, zmiana rozdzielczości |
-| `scripts/test-yuv.sh [OUT] [NV12\|I420\|YU24\|P010\|P012\|AR24\|shm] [SZERxWYS]` | wideo przez dmabuf na prawdziwym GPU (GStreamer VA-API → waylandsink): bufory przyjęte, paski SMPTE we właściwych kolorach na zrzucie ze screencopy hosta (zrzut Qt pomija podpowierzchnie) |
+| `scripts/test-session.sh`, `scripts/test-xwayland.sh` | sesja w izolacji, programy X11 (Kafel w trybie headless: Qt offscreen) |
+| `scripts/test-output.sh` | zmiana rozdzielczości, gdy Kafel jest klientem innego kompozytora (cage headless) |
+| `scripts/test-yuv.sh [OUT] [NV12\|I420\|YU24\|P010\|P012\|AR24\|shm] [SZERxWYS]` | wideo przez dmabuf na prawdziwym GPU (Kafel w cage headless, GStreamer VA-API → waylandsink): bufory przyjęte, paski SMPTE we właściwych kolorach na zrzucie ze screencopy cage (zrzut Qt pomija podpowierzchnie) |
 | `scripts/test-headless.sh OUT < kroki` | dowolne kroki (klawisze, kliknięcia, zrzuty) na Xvfb; `KAFEL_TEST_SCHEME=light\|dark` |
 
 Przydatne zmienne: `KAFEL_WM_STATE=plik.json` (stan okien dla testów), `KAFEL_GRAB=plik.png:s` (zrzut powłoki),
 `KAFEL_SETTINGS_GRAB=plik.png[:ms]` i `KAFEL_SETTINGS_SIZE=SZERxWYS` (zrzut Ustawień), `KAFEL_NO_DMABUF=1`,
-`KAFEL_XWAYLAND=0|1`, `KAFEL_SESSION_MODE=host`, `KAFEL_NO_YUV=1` (bez formatów YUV), `KAFEL_DMABUF_DEBUG=1`
+`KAFEL_XWAYLAND=0|1`, `KAFEL_SESSION_MODE=software|headless`, `KAFEL_NO_YUV=1` (bez formatów YUV), `KAFEL_DMABUF_DEBUG=1`
 (lista ogłaszanych formatów i modyfikatorów).

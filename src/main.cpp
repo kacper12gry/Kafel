@@ -75,7 +75,7 @@ static bool connectionAlive(int fd, ino_t inode)
 
 int main(int argc, char *argv[])
 {
-    // kafel --init-config: pierwsze uruchomienie sesji – zapisz wykryty układ klawiatury i motyw, zanim wstanie cage
+    // kafel --init-config: pierwsze uruchomienie sesji – zapisz wykryty układ klawiatury i motyw, zanim wstanie Kafel
     // (bez ekranu, więc QCoreApplication).
     for (int i = 1; i < argc; ++i) {
         if (qstrcmp(argv[i], "--init-config") == 0) {
@@ -134,7 +134,7 @@ int main(int argc, char *argv[])
         qputenv("QT_SCALE_FACTOR", qgetenv("KAFEL_SCALE"));
 #ifdef KAFEL_HAVE_KMS
     // Tryb KMS (KAFEL_KMS=1 z kafel-session): Kafel jedynym kompozytorem, bez hosta sesji. Gdy miejsca (seat)
-    // nie da się otworzyć, kod 3 – skrypt sesji uruchomi wtedy kafel-host.
+    // nie da się otworzyć, kod 3 – skrypt sesji spróbuje wtedy trybu programowego.
     if (Kms::requested() && !Kms::prepare())
         return 3;
 #else

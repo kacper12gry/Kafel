@@ -25,8 +25,8 @@ struct zwp_pointer_gesture_pinch_v1;
 // Gesty dotykowe i gładzika.
 //  * Ekran dotykowy (zdarzenia QTouchEvent z cage): przeciągnięcie od krawędzi ekranu (edgeSwipe) oraz przeciągnięcia
 //    3/4 palcami (swipe).
-//  * Gładzik: (1) protokół zwp_pointer_gestures_v1 hosta sesji (kafel-host przekazuje gesty z libinput – nie wymaga
-//    grupy „input”); (2) zapasowo, gdy host go nie ma (cage), bezpośrednio libinput – tylko z dostępem do /dev/input.
+//  * Gładzik: w sesji (tryb KMS) – KmsInput (libinput przez libseat); jako klient innego kompozytora – (1) jego
+//    protokół zwp_pointer_gestures_v1; (2) zapasowo, gdy go nie ma, bezpośrednio libinput – tylko z dostępem do /dev/input.
 class Gestures : public QObject
 {
     Q_OBJECT
