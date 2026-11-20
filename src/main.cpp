@@ -47,6 +47,7 @@ Q_IMPORT_PLUGIN(KafelDmabufPlugin)
 #include "screenpower.h"
 #include "nightlight.h"
 #include "clipboard.h"
+#include "osk.h"
 #include "portal/screencastportal.h"
 #include "wm/windowgeometry.h"
 #include "wm/popupgrab.h"
@@ -315,6 +316,7 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "NightLight", &nightLight);
     qmlRegisterType<KafelCompositor>("Kafel.Core", 1, 0, "KafelCompositor");     // kompozytor z zachowanym schowkiem
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Clipboard", ClipboardHistory::instance());
+    qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Osk", Osk::instance());
     if (const QString log = qEnvironmentVariable("KAFEL_TEST_GAMMA"); !log.isEmpty()) {
         // testy bez karty: zamiast krzywych zapis mnożników do pliku
         nightLight.setApplier([log](double r, double g, double b) {

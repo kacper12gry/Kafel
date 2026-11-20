@@ -38,7 +38,34 @@ Window {
     readonly property string avatarPath: settings.avatar || SysInfo.avatar()
     property var groups: []
 
-    readonly property rect workArea: Qt.rect(0, 0, width, height - KTheme.taskbarHeight)
+    // klawiatura ekranowa zakrywa pasek zadań; zmaksymalizowane okna mieszczą się nad nią
+    readonly property rect workArea: Qt.rect(0, 0, width, height - Math.max(KTheme.taskbarHeight, oskShown ? osk.height : 0))
+
+    // --- klawiatura ekranowa ---
+    // Sama: w trybie tabletu, gdy aktywne jest pole tekstowe programu albo powłoki; poza nim – gdy pole w programie
+    // dotknięto palcem. Ręcznie: przycisk klawiatury w zasobniku.
+    property bool oskShown: false
+    property bool oskAuto: false          // pokazana sama – sama też zniknie
+    readonly property real oskHeight: osk.height
+    readonly property bool shellFieldFocused: !!activeFocusItem && activeFocusItem.cursorPosition !== undefined
+                                              && activeFocusItem.insert !== undefined && activeFocusItem.visible
+    function oskShow(auto) { if (!oskShown) oskAuto = auto; oskShown = true }
+    function oskHide() { oskShown = false; oskAuto = false }
+    function oskEvaluate() {
+        const field = Osk.textFieldFocused || shellFieldFocused
+        if (field && !oskShown && ((Osk.tabletMode) || (Osk.textFieldFocused && Osk.lastInputTouch)))
+            oskShow(true)
+        else if (!field && oskShown && oskAuto)
+            oskHideLater.restart()
+        if (field) oskHideLater.stop()
+    }
+    Timer { id: oskHideLater; interval: 300; onTriggered: if (!(Osk.textFieldFocused || shell.shellFieldFocused) && shell.oskAuto) shell.oskHide() }
+    onShellFieldFocusedChanged: oskEvaluate()
+    Connections {
+        target: Osk
+        function onTextFieldFocusedChanged() { shell.oskEvaluate() }
+        function onTabletModeChanged() { if (!Osk.tabletMode && shell.oskAuto) shell.oskHide(); else shell.oskEvaluate() }
+    }
     // Ekran Start w pełni zasłania pulpit – nie rysujemy tego, czego nie widać (tapeta, okna, pasek).
     // Klienci pod spodem nie dostają wtedy sygnałów klatek i sami ograniczają rysowanie.
     readonly property bool desktopCovered: locked || (startOpen && startScreen.opacity >= 1 && startScreen.scale <= 1)
@@ -457,7 +484,7 @@ Window {
         return JSON.stringify({ screen: { w: width, h: height }, area: { w: workArea.width, h: workArea.height },
                                 taskbarVisible: taskbar.visible, fullscreenActive: fullscreenActive, grab: popupGrab.active,
                                 taskItems: taskItems.length, workspace: currentWorkspace,
-                                snapPreview: snapPreviewZone, idleInhibitors: idleInhibitors, locked: locked, blanked: ScreenPower.blanked, pointerOp: pointerOp !== null, cursor: shellCursor, clipboard: { open: clipboardPanel.opened, texts: Clipboard.entries.map(e => e.kind === "image" ? "[obraz " + e.size + "]" : e.text) }, nightLight: { temperature: NightLight.temperature, wanted: NightLight.wanted, available: NightLight.available }, accent: KTheme.accent + "", startScale: startScreen.k, startSize: [Math.round(startScreen.width), Math.round(startScreen.height)], windows: ws, popups: pops })
+                                snapPreview: snapPreviewZone, idleInhibitors: idleInhibitors, locked: locked, blanked: ScreenPower.blanked, pointerOp: pointerOp !== null, cursor: shellCursor, osk: { shown: shell.oskShown, auto: shell.oskAuto, tablet: Osk.tabletMode, textField: Osk.textFieldFocused, shellField: shell.shellFieldFocused, height: Math.round(osk.height) }, clipboard: { open: clipboardPanel.opened, texts: Clipboard.entries.map(e => e.kind === "image" ? "[obraz " + e.size + "]" : e.text) }, nightLight: { temperature: NightLight.temperature, wanted: NightLight.wanted, available: NightLight.available }, accent: KTheme.accent + "", startScale: startScreen.k, startSize: [Math.round(startScreen.width), Math.round(startScreen.height)], windows: ws, popups: pops })
     }
     Timer { interval: 150; repeat: true; running: Launcher.wmStateWanted(); onTriggered: Launcher.writeWmState(shell.wmState()) }
 
@@ -541,6 +568,7 @@ Window {
         switcherFinish(false)
         runDialog.close()
         clipboardPanel.close()
+        oskHide()
         taskManager.close()
         locked = true
         lockedAt = Date.now()
@@ -2014,6 +2042,15 @@ Window {
                 shell: shell
                 z: 900000
                 anchors.fill: parent
+            }
+
+            // klawiatura ekranowa – nad ekranem blokady (hasło w trybie tabletu)
+            OnScreenKeyboard {
+                id: osk
+                shell: shell
+                z: 920000
+                shown: shell.oskShown
+                onHideRequested: shell.oskHide()
             }
 
             // wygaszony ekran poza trybem KMS (Kafel w oknie, testy): czarna zasłona, pierwsze kliknięcie tylko budzi

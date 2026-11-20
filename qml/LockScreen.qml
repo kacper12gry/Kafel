@@ -154,7 +154,11 @@ Rectangle {
             id: box
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.verticalCenter: parent.verticalCenter
-            anchors.verticalCenterOffset: -30
+            // klawiatura ekranowa (tryb tabletu): pole hasła nad nią
+            anchors.verticalCenterOffset: lock.shell.oskShown
+                                          ? Math.min(-30, (lock.height - lock.shell.oskHeight) / 2 - lock.height / 2)
+                                          : -30
+            Behavior on anchors.verticalCenterOffset { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
             spacing: 14
             width: 340
 

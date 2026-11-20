@@ -1,4 +1,5 @@
 #include "kmsinput.h"
+#include "../osk.h"
 #include "seat.h"
 #include "kms.h"
 #include "../gestures.h"
@@ -152,6 +153,13 @@ void KmsInput::handle(libinput_event *ev)
     case LIBINPUT_EVENT_TOUCH_UP:
     case LIBINPUT_EVENT_TOUCH_FRAME:
     case LIBINPUT_EVENT_TOUCH_CANCEL: handleTouch(ev); break;
+    case LIBINPUT_EVENT_SWITCH_TOGGLE: {
+        // laptop 2 w 1: ekran odchylony (tryb tabletu) – klawiatura ekranowa pokazuje się sama
+        auto *sw = libinput_event_get_switch_event(ev);
+        if (libinput_event_switch_get_switch(sw) == LIBINPUT_SWITCH_TABLET_MODE)
+            Osk::instance()->setTabletMode(libinput_event_switch_get_switch_state(sw) == LIBINPUT_SWITCH_STATE_ON);
+        break;
+    }
     case LIBINPUT_EVENT_GESTURE_SWIPE_BEGIN:
         if (m_gestures) m_gestures->padSwipeBegin(libinput_event_gesture_get_finger_count(libinput_event_get_gesture_event(ev)));
         break;
@@ -196,6 +204,7 @@ void KmsInput::deviceChanged(libinput_event *ev, bool added)
         if (k & 2) ++keyboards;
         if (k & 4) ++touch;
     }
+    Osk::instance()->setTouchscreen(touch > 0);
     auto *mgr = QInputDeviceManagerPrivate::get(QGuiApplicationPrivate::inputDeviceManager());
     mgr->setDeviceCount(QInputDeviceManager::DeviceTypePointer, pointers);
     mgr->setDeviceCount(QInputDeviceManager::DeviceTypeKeyboard, keyboards);

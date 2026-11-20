@@ -40,6 +40,7 @@ qt_add_executable(kafel
     src/screenpower.h src/screenpower.cpp
     src/nightlight.h src/nightlight.cpp
     src/clipboard.h src/clipboard.cpp
+    src/osk.h src/osk.cpp
     src/keyfilter.h src/keyfilter.cpp
     src/cursortheme.h src/cursortheme.cpp
     src/autostart.h src/autostart.cpp
@@ -62,6 +63,7 @@ qt_add_qml_module(kafel
         qml/LockScreen.qml
         qml/RunDialog.qml
         qml/ClipboardPanel.qml
+        qml/OnScreenKeyboard.qml
         qml/TaskManager.qml
         qml/Tray.qml
         qml/StartScreen.qml
@@ -303,7 +305,7 @@ if(WAYLAND_SCANNER_BIN AND EXISTS "${WAYLAND_PROTOCOLS_DIR}/stable/xdg-shell/xdg
     set(II_GEN "${CMAKE_CURRENT_BINARY_DIR}/ii-proto")
     file(MAKE_DIRECTORY "${II_GEN}")
     set(II_SRCS "")
-    foreach(_x "stable/xdg-shell/xdg-shell" "unstable/idle-inhibit/idle-inhibit-unstable-v1")
+    foreach(_x "stable/xdg-shell/xdg-shell" "unstable/idle-inhibit/idle-inhibit-unstable-v1" "unstable/text-input/text-input-unstable-v3")
         get_filename_component(_n "${_x}" NAME)
         add_custom_command(
             OUTPUT "${II_GEN}/${_n}-client-protocol.h" "${II_GEN}/${_n}-client.c"
@@ -315,8 +317,9 @@ if(WAYLAND_SCANNER_BIN AND EXISTS "${WAYLAND_PROTOCOLS_DIR}/stable/xdg-shell/xdg
     add_executable(kafel-idle-inhibit-test tools/idle-inhibit-test.c ${II_SRCS})
     target_include_directories(kafel-idle-inhibit-test PRIVATE "${II_GEN}")
     target_link_libraries(kafel-idle-inhibit-test PRIVATE PkgConfig::WAYLAND_CLIENT)
-    # schowek: kopiowanie (źródło znika), okno do wklejania (Ctrl+V)
-    add_executable(kafel-clipboard-test tools/clipboard-test.c "${II_GEN}/xdg-shell-client-protocol.h" "${II_GEN}/xdg-shell-client.c")
+    # schowek: kopiowanie (źródło znika), okno do wklejania (Ctrl+V); pole tekstowe text-input-v3 (klawiatura ekranowa)
+    add_executable(kafel-clipboard-test tools/clipboard-test.c "${II_GEN}/xdg-shell-client-protocol.h" "${II_GEN}/xdg-shell-client.c"
+        "${II_GEN}/text-input-unstable-v3-client-protocol.h" "${II_GEN}/text-input-unstable-v3-client.c")
     target_include_directories(kafel-clipboard-test PRIVATE "${II_GEN}")
     target_link_libraries(kafel-clipboard-test PRIVATE PkgConfig::WAYLAND_CLIENT)
 endif()

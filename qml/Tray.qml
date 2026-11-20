@@ -27,6 +27,30 @@ Row {
         }
     }
 
+    // klawiatura ekranowa (ekran dotykowy / tryb tabletu): pokaż lub schowaj
+    Rectangle {
+        visible: Osk.touchscreen || Osk.tabletMode
+        width: visible ? 32 : 0
+        height: tray.height
+        color: oskMa.containsMouse || tray.shell.oskShown ? Qt.rgba(1, 1, 1, 0.15) : "transparent"
+        Rectangle {
+            anchors.centerIn: parent; width: 20; height: 13; radius: 2
+            color: "transparent"; border.color: "white"; border.width: 1.5
+            Row {
+                anchors.centerIn: parent; anchors.verticalCenterOffset: -2; spacing: 2
+                Repeater { model: 4; Rectangle { width: 2; height: 2; color: "white" } }
+            }
+            Rectangle { anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 3
+                        width: 10; height: 1.5; color: "white" }
+        }
+        MouseArea {
+            id: oskMa
+            anchors.fill: parent
+            hoverEnabled: true
+            onClicked: tray.shell.oskShown ? tray.shell.oskHide() : tray.shell.oskShow(false)
+        }
+    }
+
     // pulpity wirtualne
     Slot {
         panel: "workspaces"

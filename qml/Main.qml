@@ -59,6 +59,10 @@ KafelCompositor {
         onPopupCreated: (popup, xdgSurface) => shell.addPopup(popup, xdgSurface)
     }
 
+    // pola tekstowe programów (klawiatura ekranowa: pokazanie przy polu, wpisywanie dowolnych znaków)
+    TextInputManagerV3 {}
+    TextInputManager {}
+
     // wp_viewporter: skalowanie/przycinanie buforów – wymagane przez xwayland-satellite (programy X11)
     Viewporter {}
 

@@ -1,0 +1,34 @@
+sleep 2
+key Escape
+run build/kafel-clipboard-test target OUTFILE 60 tekst
+sleep 2.5
+shot 1-klawiatura
+click 949 577
+sleep 0.2
+click 1008 501
+sleep 0.2
+click 535 501
+sleep 0.2
+down 121 577
+sleep 0.9
+up
+sleep 0.2
+click 76 652
+sleep 0.2
+click 1068 577
+sleep 0.2
+down 1068 577
+sleep 0.9
+up
+sleep 0.2
+click 1275 501
+sleep 0.2
+click 1245 577
+sleep 0.3
+click 91 728
+sleep 0.4
+shot 2-symbole
+click 1275 728
+sleep 0.6
+shot 3-schowana
+sleep 0.5

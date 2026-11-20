@@ -2,9 +2,11 @@
  * Użycie:
  *   kafel-clipboard-test copy TEKST [sekundy] [secret]  – kopiuje (po otrzymaniu fokusu) i kończy się po czasie,
  *                                                          źródło znika; secret = x-kde-passwordManagerHint
- *   kafel-clipboard-test target PLIK [sekundy]          – okno do wklejania: zapisuje do PLIKU „start: …” (schowek
+ *   kafel-clipboard-test target PLIK [sekundy] [tekst]  – okno do wklejania: zapisuje do PLIKU „start: …” (schowek
  *                                                          zastany po otrzymaniu fokusu) i „wklejono: …” po Ctrl+V
- *                                                          lub Ctrl+Shift+V
+ *                                                          lub Ctrl+Shift+V; z „tekst” – także pole tekstowe
+ *                                                          (zwp_text_input_v3): „tekst: …” (commit_string) i
+ *                                                          „klawisz: N” (klawisze z kodem, np. Backspace = 14)
  * Kod wyjścia: 0 = w porządku, 1 = błąd. */
 #define _GNU_SOURCE
 #include <fcntl.h>
@@ -17,6 +19,7 @@
 #include <unistd.h>
 #include <wayland-client.h>
 #include "xdg-shell-client-protocol.h"
+#include "text-input-unstable-v3-client-protocol.h"
 
 #define MIME_UTF8 "text/plain;charset=utf-8"
 #define KEY_V 47            /* evdev */
@@ -27,6 +30,9 @@ static struct wl_shm *shm;
 static struct xdg_wm_base *wm;
 static struct wl_seat *seat;
 static struct wl_data_device_manager *ddm;
+static struct zwp_text_input_manager_v3 *tim;
+static struct zwp_text_input_v3 *ti;
+static int want_text;
 static struct wl_data_device *dd;
 static struct wl_display *dpy;
 static int configured, focused, done;
@@ -42,6 +48,7 @@ static void reg_global(void *d, struct wl_registry *r, uint32_t name, const char
 	else if (!strcmp(iface, "wl_shm")) shm = wl_registry_bind(r, name, &wl_shm_interface, 1);
 	else if (!strcmp(iface, "xdg_wm_base")) wm = wl_registry_bind(r, name, &xdg_wm_base_interface, 1);
 	else if (!strcmp(iface, "wl_seat") && !seat) seat = wl_registry_bind(r, name, &wl_seat_interface, 1);
+	else if (!strcmp(iface, "zwp_text_input_manager_v3")) tim = wl_registry_bind(r, name, &zwp_text_input_manager_v3_interface, 1);
 	else if (!strcmp(iface, "wl_data_device_manager")) ddm = wl_registry_bind(r, name, &wl_data_device_manager_interface, ver < 3 ? ver : 3);
 }
 static void reg_remove(void *d, struct wl_registry *r, uint32_t n) {}
@@ -116,6 +123,20 @@ static void src_send(void *d, struct wl_data_source *s, const char *mime, int32_
 static void src_cancelled(void *d, struct wl_data_source *s) {}
 static const struct wl_data_source_listener src_l = { src_target, src_send, src_cancelled };
 
+/* --- pole tekstowe (zwp_text_input_v3) --- */
+static void ti_enter(void *d, struct zwp_text_input_v3 *t, struct wl_surface *s)
+{
+	zwp_text_input_v3_enable(t);
+	zwp_text_input_v3_set_content_type(t, ZWP_TEXT_INPUT_V3_CONTENT_HINT_NONE, ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_NORMAL);
+	zwp_text_input_v3_commit(t);
+}
+static void ti_leave(void *d, struct zwp_text_input_v3 *t, struct wl_surface *s) { zwp_text_input_v3_disable(t); zwp_text_input_v3_commit(t); }
+static void ti_preedit(void *d, struct zwp_text_input_v3 *t, const char *text, int32_t b, int32_t e) {}
+static void ti_commit(void *d, struct zwp_text_input_v3 *t, const char *text) { if (text) append_line("tekst: ", text); }
+static void ti_delete(void *d, struct zwp_text_input_v3 *t, uint32_t before, uint32_t after) {}
+static void ti_done(void *d, struct zwp_text_input_v3 *t, uint32_t serial) {}
+static const struct zwp_text_input_v3_listener ti_l = { ti_enter, ti_leave, ti_preedit, ti_commit, ti_delete, ti_done };
+
 /* --- klawiatura --- */
 static void kb_keymap(void *d, struct wl_keyboard *k, uint32_t fmt, int32_t fd, uint32_t size) { close(fd); }
 static void kb_enter(void *d, struct wl_keyboard *k, uint32_t serial, struct wl_surface *s, struct wl_array *keys)
@@ -127,6 +148,11 @@ static void kb_leave(void *d, struct wl_keyboard *k, uint32_t serial, struct wl_
 static void kb_key(void *d, struct wl_keyboard *k, uint32_t serial, uint32_t time, uint32_t key, uint32_t state)
 {
 	fprintf(stderr, "klawisz %u %s, modyfikatory %u\n", key, state ? "wciśnięty" : "puszczony", mods);
+	if (want_text && out_path && state == WL_KEYBOARD_KEY_STATE_PRESSED) {
+		char num[16];
+		snprintf(num, sizeof num, "%u", key);
+		append_line("klawisz: ", num);
+	}
 	if (!out_path || state != WL_KEYBOARD_KEY_STATE_PRESSED || key != KEY_V || !(mods & MOD_CTRL)) return;
 	char *t = receive_text(selection);
 	append_line("wklejono: ", t ? t : "");
@@ -159,7 +185,7 @@ int main(int argc, char **argv)
 	if (argc < 3) { fprintf(stderr, "użycie: %s copy TEKST [s] [secret] | target PLIK [s]\n", argv[0]); return 1; }
 	const int copy = !strcmp(argv[1], "copy");
 	if (copy) { copy_text = argv[2]; secret = argc > 4 && !strcmp(argv[4], "secret"); }
-	else out_path = argv[2];
+	else { out_path = argv[2]; want_text = argc > 4 && !strcmp(argv[4], "tekst"); }
 	int seconds = argc > 3 ? atoi(argv[3]) : (copy ? 3 : 30);
 
 	dpy = wl_display_connect(NULL);
@@ -173,6 +199,11 @@ int main(int argc, char **argv)
 	wl_keyboard_add_listener(kb, &kb_l, NULL);
 	dd = wl_data_device_manager_get_data_device(ddm, seat);
 	wl_data_device_add_listener(dd, &dd_l, NULL);
+	if (want_text) {
+		if (!tim) { fprintf(stderr, "brak zwp_text_input_manager_v3\n"); return 1; }
+		ti = zwp_text_input_manager_v3_get_text_input(tim, seat);
+		zwp_text_input_v3_add_listener(ti, &ti_l, NULL);
+	}
 
 	struct wl_surface *surf = wl_compositor_create_surface(comp);
 	struct xdg_surface *xs = xdg_wm_base_get_xdg_surface(wm, surf);

@@ -1,4 +1,5 @@
 #include "clipboard.h"
+#include "osk.h"
 
 #include <QBuffer>
 #include <QKeyEvent>
@@ -250,6 +251,7 @@ void protocolLogger(void *, wl_protocol_logger_type type, const wl_protocol_logg
 void KafelCompositor::create()
 {
     QWaylandQuickCompositorQuickExtensionContainer::create();
+    Osk::instance()->setCompositor(this);         // klawiatura ekranowa: fokus, pola tekstowe, pisanie
     if (display())
         wl_display_add_protocol_logger(display(), protocolLogger, nullptr);
 }

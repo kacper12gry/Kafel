@@ -31,6 +31,9 @@ Windows 8.1 layout (own name, logo and artwork). Written in Qt 6/QML; the user i
 - **Ekran blokady** – kurtyna z zegarem i stanem komputera, logowanie hasłem konta (PAM), ostrzeżenie o Caps Lock.
   Wygaszanie ekranu po bezczynności (wyłączenie wyjścia); blokada i wygaszanie czekają, gdy oglądasz film
   (przeglądarka, mpv, VLC, programy we Flatpaku).
+- **Klawiatura ekranowa** – własna, w stylu Windows 8, z polskimi znakami (przytrzymaj literę: a→ą, l→ł…);
+  w trybie tabletu (laptop 2 w 1) pokazuje się sama przy polu tekstowym – także przy haśle na ekranie blokady;
+  przycisk w zasobniku na urządzeniach z ekranem dotykowym.
 - **Schowek** – skopiowany tekst czy obraz zostaje po zamknięciu programu; historia pod Super+V (tylko w
   pamięci, bez haseł z menedżerów haseł), wybrany wpis wkleja się do okna, także do terminala.
 - **Światło nocne** – cieplejsze barwy wieczorem według harmonogramu albo na stałe, z płynnym przejściem;
