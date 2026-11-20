@@ -55,6 +55,10 @@ private:
     QPointer<QObject> m_cropSource;
     void updateCrop();       // wątek główny albo renderowania przy wstrzymanym głównym
     mutable QMutex m_mutex;
+    // Wątek renderowania trzyma go przez cały odczyt klatki; destruktor (wątek główny) ustawia m_stopping pod nim,
+    // więc czeka na trwający odczyt i żaden nowy się nie zacznie – inaczej sygnał frame leciałby z usuwanego obiektu
+    QMutex m_renderMutex;
+    bool m_stopping = false;
     QElapsedTimer m_last;
     int m_minIntervalMs = 33;
     bool m_paused = false;

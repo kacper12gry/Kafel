@@ -54,6 +54,10 @@ FrameGrabber::FrameGrabber(QQuickWindow *window, QQuickItem *item, QObject *pare
 
 FrameGrabber::~FrameGrabber()
 {
+    {
+        QMutexLocker lock(&m_renderMutex);     // czeka na klatkę odczytywaną właśnie w wątku renderowania
+        m_stopping = true;
+    }
     disconnect(m_conn);
     disconnect(m_syncConn);
     disconnect(m_swapConn);
@@ -115,7 +119,8 @@ bool FrameGrabber::due()
 
 void FrameGrabber::afterRendering()
 {
-    if (!m_window || !due())
+    QMutexLocker renderLock(&m_renderMutex);
+    if (m_stopping || !m_window || !due())
         return;
     QOpenGLContext *ctx = QOpenGLContext::currentContext();
     if (!ctx)
