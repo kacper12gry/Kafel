@@ -92,6 +92,26 @@ Canvas {
             c.moveTo(w * 0.3, h * 0.2); c.lineTo(w * 0.75, h * 0.5); c.lineTo(w * 0.3, h * 0.8); c.closePath()
             c.fill()
             return
+        case "lock":
+            c.rect(w * 0.22, h * 0.45, w * 0.56, h * 0.42)
+            c.moveTo(w * 0.34, h * 0.45); c.lineTo(w * 0.34, h * 0.32)
+            c.arc(w / 2, h * 0.32, w * 0.16, Math.PI, 0)
+            c.lineTo(w * 0.66, h * 0.45)
+            break
+        case "sleep":      // księżyc
+            c.arc(w * 0.48, h * 0.52, w * 0.34, Math.PI * 0.32, Math.PI * 1.68)
+            c.arc(w * 0.66, h * 0.4, w * 0.24, Math.PI * 1.45, Math.PI * 0.55, true)
+            break
+        case "restart":    // strzałka w kółku
+            c.arc(w / 2, h / 2, w * 0.33, -Math.PI * 0.3, Math.PI * 1.5)
+            // grot na końcu łuku (u góry, zgodnie z ruchem wskazówek zegara – w prawo)
+            c.moveTo(w * 0.36, h * 0.04); c.lineTo(w * 0.5, h * 0.17); c.lineTo(w * 0.36, h * 0.3)
+            break
+        case "logout":     // drzwi i strzałka na zewnątrz
+            c.moveTo(w * 0.5, h * 0.15); c.lineTo(w * 0.18, h * 0.15); c.lineTo(w * 0.18, h * 0.85); c.lineTo(w * 0.5, h * 0.85)
+            c.moveTo(w * 0.4, h * 0.5); c.lineTo(w * 0.88, h * 0.5)
+            c.moveTo(w * 0.72, h * 0.34); c.lineTo(w * 0.88, h * 0.5); c.lineTo(w * 0.72, h * 0.66)
+            break
         case "user":
             c.arc(w / 2, h * 0.35, w * 0.2, 0, Math.PI * 2)
             c.moveTo(w * 0.15, h * 0.92); c.quadraticCurveTo(w / 2, h * 0.45, w * 0.85, h * 0.92)

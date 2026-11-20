@@ -25,6 +25,21 @@ Rectangle {
     color: Qt.darker(KTheme.accent, 1.18)
 
     function clearSearch() { searchInput.text = "" }
+    // otwarte menu (sortowanie, przypinanie) – Esc i klik obok najpierw zamykają je
+    function closeMenus() {
+        var was = sortMenu.visible || pinMenu.visible
+        sortMenu.visible = false; pinMenu.visible = false
+        return was
+    }
+    // nazwa z wyróżnionym dopasowaniem (pogrubione litery z zapytania)
+    function highlighted(app) {
+        function esc(s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") }
+        if (!query || app.matchStart === undefined || app.matchStart < 0) return esc(app.name)
+        var a = app.matchStart, b = a + app.matchLength
+        return esc(app.name.substring(0, a)) + "<b>" + esc(app.name.substring(a, b)) + "</b>" + esc(app.name.substring(b))
+    }
+    // indeks pierwszej aplikacji (bez nagłówków) – to ją uruchamia Enter w polu wyszukiwania
+    readonly property int firstAppIndex: entries.findIndex(e => !e.header)
     // Po zamknięciu widoku fokus nie może zostać w ukrytym polu/siatce – inaczej kolejne litery z klawiatury
     // wpadają do niewidocznego pola wyszukiwania, a ekran Start nie przełącza się na wyniki.
     function releaseFocus() {
@@ -40,7 +55,7 @@ Rectangle {
 
     // model z nagłówkami (litery albo kategorie)
     readonly property var entries: {
-        var apps = Apps.list(query)
+        var apps = Apps.list(query, start.shell.settings.usage || {})
         var out = []
         if (query !== "") {
             for (var k = 0; k < apps.length; ++k)
@@ -83,7 +98,7 @@ Rectangle {
         return out
     }
 
-    MouseArea { anchors.fill: parent; acceptedButtons: Qt.LeftButton | Qt.RightButton }
+    MouseArea { anchors.fill: parent; acceptedButtons: Qt.LeftButton | Qt.RightButton; onClicked: view.closeMenus() }
 
     Text {
         x: 120; y: 44
@@ -164,15 +179,22 @@ Rectangle {
             clip: true
             onTextChanged: view.query = text
             Keys.onEscapePressed: {
+                if (view.closeMenus()) return
                 if (text) text = ""
                 else view.start.allApps = false
                 view.start.forceActiveFocus()
             }
-            Keys.onReturnPressed: {
-                var first = view.entries.find(e => !e.header)
-                if (first) view.start.shell.launch(first.app.appId)
+            function launchFirst() {
+                var first = view.entries[view.firstAppIndex]
+                if (first) view.start.shell.launch(first.app.appId, grid.itemAtIndex(view.firstAppIndex))
             }
-            Keys.onDownPressed: grid.forceActiveFocus()
+            Keys.onReturnPressed: launchFirst()
+            Keys.onEnterPressed: launchFirst()
+            Keys.onDownPressed: {
+                if (view.firstAppIndex < 0) return
+                grid.currentIndex = view.firstAppIndex
+                grid.forceActiveFocus()
+            }
         }
         Text {
             anchors.left: parent.left; anchors.leftMargin: 10
@@ -228,8 +250,13 @@ Rectangle {
                 visible: !entry.modelData.header
                 anchors.fill: parent
                 anchors.rightMargin: 14
+                // pierwszy wynik podświetlony, gdy fokus jest w polu wyszukiwania: to on uruchomi się po Enter
+                readonly property bool isDefault: view.query !== "" && searchInput.activeFocus && entry.index === view.firstAppIndex
                 color: appArea.containsMouse || (grid.activeFocus && grid.currentIndex === entry.index)
-                       ? Qt.rgba(1, 1, 1, 0.15) : "transparent"
+                       ? Qt.rgba(1, 1, 1, 0.15) : isDefault ? Qt.rgba(1, 1, 1, 0.1) : "transparent"
+                border.width: isDefault ? 1 : 0
+                border.color: Qt.rgba(1, 1, 1, 0.45)
+                Behavior on color { ColorAnimation { duration: 90 } }
                 Rectangle {
                     id: iconBox
                     x: 2
@@ -252,7 +279,8 @@ Rectangle {
                     Text {
                         width: parent.width
                         elide: Text.ElideRight
-                        text: entry.modelData.header ? "" : entry.modelData.app.name
+                        text: entry.modelData.header ? "" : view.highlighted(entry.modelData.app)
+                        textFormat: Text.StyledText
                         color: "white"; font.family: KTheme.font; font.pixelSize: 14
                     }
                     Text {
@@ -282,9 +310,16 @@ Rectangle {
             }
         }
 
-        Keys.onReturnPressed: {
+        function launchCurrent() {
             var e = view.entries[currentIndex]
-            if (e && !e.header) view.start.shell.launch(e.app.appId)
+            if (e && !e.header) view.start.shell.launch(e.app.appId, currentItem)
+        }
+        Keys.onReturnPressed: launchCurrent()
+        Keys.onEnterPressed: launchCurrent()
+        // w górę z pierwszej pozycji: z powrotem do pola wyszukiwania
+        Keys.onUpPressed: {
+            if (currentIndex <= Math.max(0, view.firstAppIndex)) searchInput.forceActiveFocus()
+            else moveCurrentIndexUp()
         }
     }
     MouseArea {
@@ -297,11 +332,29 @@ Rectangle {
         }
     }
 
-    Text {
+    Column {
         anchors.centerIn: grid
         visible: view.query !== "" && view.entries.length === 0
-        text: "Brak wyników dla „" + view.query + "”"
-        color: "white"; font.family: KTheme.font; font.pixelSize: 18
+        spacing: 6
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: "Brak wyników dla „" + view.query + "”"
+            color: "white"; font.family: KTheme.font; font.pixelSize: 18
+        }
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: "Szukam w nazwach, opisach i słowach kluczowych programów"
+            color: Qt.rgba(1, 1, 1, 0.65); font.family: KTheme.font; font.pixelSize: 13
+        }
+    }
+    // podpowiedź pod wynikami
+    Text {
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 33
+        anchors.left: parent.left; anchors.leftMargin: 176
+        visible: view.query !== "" && view.firstAppIndex >= 0
+        text: "Enter – uruchom pierwszy wynik   ·   ↓ – wybierz z listy   ·   Esc – wyczyść"
+        color: Qt.rgba(1, 1, 1, 0.6); font.family: KTheme.font; font.pixelSize: 12
     }
 
     RoundButton {

@@ -38,7 +38,7 @@ i wejściem (tryb KMS), bez kompozytora pod spodem. Komentarze w kodzie i komuni
 | `qml/Charms.qml`, `qml/SidePane.qml`, `qml/PersonalizePane.qml` | pasek boczny i panele |
 | `qml/LockScreen.qml`, `src/authenticator.*` | ekran blokady (kurtyna + logowanie), PAM w osobnym wątku |
 | `qml/KTheme.qml` | paleta jasna/ciemna, akcent, siatka kafelków, czcionki |
-| `src/appmodel.*`, `src/startlayout.*` | aplikacje z plików `.desktop`, układ ekranu Start (`~/.config/kafel/start.json`) |
+| `src/appmodel.*`, `src/startlayout.*` | aplikacje z plików `.desktop` (wyszukiwanie z oceną trafności: początek nazwy, początek słowa, nazwa ogólna, `Keywords`, polecenie, opis; bez polskich znaków; częste użycie rozstrzyga remisy – testy `tests/tst_appsearch.cpp`), układ ekranu Start (`~/.config/kafel/start.json`) |
 | `src/idleinhibit.*` | wstrzymywanie automatycznej blokady: serwer `zwp_idle_inhibit_manager_v1` (Firefox, Chromium, mpv – liczy się tylko widoczne okno, ocenia `ShellWindow.idleInhibitors`), usługa `org.freedesktop.ScreenSaver` (Inhibit/UnInhibit z sprzątaniem po zniknięciu programu, Lock, GetActive) i portal `org.freedesktop.impl.portal.Inhibit` (Flatpak) na obiekcie portalu Kafla; lista programów w panelu baterii |
 | `src/screenpower.*` | wygaszanie ekranu: w trybie KMS okna ukryte (jak przy zmianie konsoli, `Kms::setBlanked` w `src/kms/kms.cpp`) i DPMS wyłączony (eglfs: `QKmsOutput::setPowerState`; tryb programowy: właściwość DPMS złączy z `softkms.cpp`); pierwsze zdarzenie wejścia tylko budzi (`KmsInput::handle`). Poza KMS – czarna zasłona w powłoce. Kiedy: `ShellWindow` (czas z Ustawień, wstrzymania jak przy blokadzie, ekran blokady – minuta od zablokowania) |
 | `src/sysstatus.*`, `src/powerprofiles.*` | bateria, głośność, sieć, jasność; tryb zasilania (API power-profiles-daemon) |
@@ -94,6 +94,7 @@ testowego; sesja Kafla żadnego innego kompozytora nie potrzebuje.
 
 | Polecenie | Co sprawdza |
 |---|---|
+| `build-host/tst_appsearch` | wyszukiwanie aplikacji (kolejność, polskie znaki, słowa kluczowe, użycie) |
 | `scripts/test-windows.sh` | zarządzanie oknami: 60 scenariuszy (Kafel na Xvfb, program testowy `tests/wm-client.qml`, xdotool) + testy jednostkowe geometrii |
 | `scripts/test-session-exit.sh` | zakończenie (Ctrl+Alt+Backspace, `kafel --quit`) i środowisko systemd – osobna przestrzeń PID i atrapy narzędzi |
 | `scripts/test-theme-switch.sh` | akcent i jasny/ciemny w GTK, KDE i stylu Qt (zmiana na żywo), zrzuty Ustawień |

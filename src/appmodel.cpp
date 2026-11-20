@@ -1,6 +1,7 @@
 #include "appmodel.h"
 
 #include <QCollator>
+#include <algorithm>
 #include <QDir>
 #include <QFile>
 #include <QColor>
@@ -84,6 +85,7 @@ bool parseDesktopFile(const QString &path, const QString &id, AppEntry &out)
     out.exec = kv.value("Exec");
     out.wmClass = kv.value("StartupWMClass");
     out.categories = kv.value("Categories").split(';', Qt::SkipEmptyParts);
+    out.keywords = localized("Keywords").split(';', Qt::SkipEmptyParts);
     out.terminal = isTrue("Terminal");
     return !out.name.isEmpty();
 }
@@ -180,17 +182,68 @@ bool AppModel::contains(const QString &id) const
     return find(id) != nullptr;
 }
 
-QVariantList AppModel::list(const QString &query) const
+QString AppModel::fold(const QString &s)
 {
-    QVariantList out;
-    const QString q = query.trimmed();
+    QString out(s.size(), QChar());
+    for (int i = 0; i < s.size(); ++i) {
+        QChar c = s.at(i);
+        if (c == QChar(0x0141) || c == QChar(0x0142)) c = QLatin1Char('l');           // Ł ł nie rozkładają się w NFD
+        else if (c.decompositionTag() == QChar::Canonical) c = c.decomposition().at(0); // ą → a, ż → z, ó → o
+        out[i] = c.toLower();
+    }
+    return out;
+}
+
+namespace {
+// Pozycja q w tekście: najpierw na początku, potem na początku słowa, potem gdziekolwiek; -1 = brak
+int findMatch(const QString &text, const QString &q, int *kind)
+{
+    if (text.startsWith(q)) { *kind = 0; return 0; }
+    for (int i = text.indexOf(q); i > 0; i = text.indexOf(q, i + 1))
+        if (!text.at(i - 1).isLetterOrNumber()) { *kind = 1; return i; }
+    const int i = text.indexOf(q);
+    *kind = 2;
+    return i;
+}
+}
+
+QVariantList AppModel::list(const QString &query, const QVariantMap &usage) const
+{
+    const QString q = fold(query.trimmed());
+    if (q.isEmpty()) {
+        QVariantList out;
+        for (const AppEntry &e : m_apps) out << toMap(e);
+        return out;
+    }
+    struct Hit { const AppEntry *e; int score; int start; };
+    QList<Hit> hits;
     for (const AppEntry &e : m_apps) {
-        if (!q.isEmpty() && !e.name.contains(q, Qt::CaseInsensitive)
-            && !e.genericName.contains(q, Qt::CaseInsensitive)
-            && !e.comment.contains(q, Qt::CaseInsensitive)
-            && !e.id.contains(q, Qt::CaseInsensitive))
-            continue;
-        out << toMap(e);
+        int kind = 0, score = 0;
+        const int inName = findMatch(fold(e.name), q, &kind);
+        if (inName >= 0) {
+            score = kind == 0 ? 100 : kind == 1 ? 80 : 60;
+        } else {
+            auto best = [&](const QString &text, int prefixScore, int containsScore) {
+                int k = 0;
+                if (findMatch(fold(text), q, &k) >= 0) score = qMax(score, k <= 1 ? prefixScore : containsScore);
+            };
+            best(e.genericName, 50, 35);
+            for (const QString &kw : e.keywords) best(kw, 45, 30);
+            best(e.exec.section(QLatin1Char(' '), 0, 0).section(QLatin1Char('/'), -1), 40, 20);   // nazwa programu
+            best(e.id, 25, 15);
+            best(e.comment, 10, 5);
+            if (!score) continue;
+        }
+        score = score * 10 + qMin(usage.value(e.id).toInt(), 9);      // częściej uruchamiane wyżej przy remisie
+        hits.append({ &e, score, inName });
+    }
+    std::stable_sort(hits.begin(), hits.end(), [](const Hit &a, const Hit &b) { return a.score > b.score; });
+    QVariantList out;
+    for (const Hit &h : hits) {
+        QVariantMap m = toMap(*h.e);
+        m.insert(QStringLiteral("matchStart"), h.start);
+        m.insert(QStringLiteral("matchLength"), h.start >= 0 ? q.size() : 0);
+        out << m;
     }
     return out;
 }

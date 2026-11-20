@@ -215,13 +215,24 @@ Item {
             }
         }
 
-        // ramka podświetlenia
+        // podświetlenie pod kursorem: lekkie rozjaśnienie i ramka, wchodzą płynnie
+        readonly property bool hovered: mouse.containsMouse && !tile.start.dragInfo && !tile.selected
+        Rectangle {
+            anchors.fill: parent
+            color: Qt.rgba(1, 1, 1, 0.07)
+            border.width: 2
+            border.color: Qt.rgba(1, 1, 1, 0.4)
+            opacity: face.hovered ? 1 : 0
+            visible: opacity > 0
+            Behavior on opacity { NumberAnimation { duration: 120 } }
+        }
+        // ramka zaznaczenia
         Rectangle {
             anchors.fill: parent
             color: "transparent"
-            border.width: tile.selected ? 3 : 2
-            border.color: tile.selected ? "white" : Qt.rgba(1, 1, 1, 0.35)
-            visible: tile.selected || (mouse.containsMouse && !tile.start.dragInfo)
+            border.width: 3
+            border.color: "white"
+            visible: tile.selected
         }
         // znacznik zaznaczenia (trójkąt w rogu)
         Canvas {

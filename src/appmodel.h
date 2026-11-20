@@ -15,6 +15,7 @@ struct AppEntry {
     QString exec;
     QString wmClass;     // StartupWMClass
     QStringList categories;
+    QStringList keywords;  // Keywords (zlokalizowane) – do wyszukiwania
     bool terminal = false;
 };
 
@@ -37,8 +38,13 @@ public:
     Q_INVOKABLE void refresh();
     Q_INVOKABLE QVariantMap get(const QString &id) const;
     Q_INVOKABLE bool contains(const QString &id) const;
-    // Lista wszystkich aplikacji (opcjonalnie przefiltrowana), posortowana po nazwie
-    Q_INVOKABLE QVariantList list(const QString &query = QString()) const;
+    // Bez zapytania: wszystkie aplikacje po nazwie. Z zapytaniem: dopasowane, od najlepszych (początek nazwy,
+    // początek słowa, reszta nazwy, nazwa ogólna i słowa kluczowe, opis), bez względu na wielkość liter i polskie
+    // znaki („lacz” = „łącz”); usage {appId: liczba uruchomień} rozstrzyga remisy. Wynik ma matchStart/matchLength
+    // (dopasowanie w nazwie, -1 = gdzie indziej) do wyróżnienia.
+    Q_INVOKABLE QVariantList list(const QString &query = QString(), const QVariantMap &usage = {}) const;
+    // Zapis do wyszukiwania: małe litery, bez znaków diakrytycznych (długość bez zmian – indeksy pasują do oryginału)
+    static QString fold(const QString &s);
     // Ikona dla app_id okna Wayland (dopasowanie po id, StartupWMClass, Exec)
     Q_INVOKABLE QString iconForAppId(const QString &appId) const;
     Q_INVOKABLE QString nameForAppId(const QString &appId) const;

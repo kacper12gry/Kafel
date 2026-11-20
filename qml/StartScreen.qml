@@ -32,6 +32,7 @@ FocusScope {
         if (shown) {
             allApps = false
             selection = null
+            powerMenu.visible = false
             zoomedOut = false
             kbFocus = null
             startBar = false
@@ -259,7 +260,8 @@ FocusScope {
 
     Keys.onPressed: (ev) => {
         if (ev.key === Qt.Key_Escape) {
-            if (personalizing) personalizing = false
+            if (powerMenu.visible) powerMenu.visible = false
+            else if (personalizing) personalizing = false
             else if (selection) selection = null
             else if (customizing || startBar) { customizing = false; startBar = false }
             else if (zoomedOut) zoomedOut = false
@@ -337,6 +339,7 @@ FocusScope {
         anchors.fill: parent
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         onClicked: (ev) => {
+            if (powerMenu.visible) { powerMenu.visible = false; return }
             if (ev.button === Qt.RightButton) {
                 screen.selection = null
                 screen.startBar = !screen.startBar
@@ -408,6 +411,15 @@ FocusScope {
         MouseArea { id: hb; anchors.fill: parent; hoverEnabled: true; onClicked: parent.clicked() }
     }
 
+    // klik obok otwartego menu zasilania zamyka je (kafelki pod spodem dostałyby ten klik)
+    MouseArea {
+        anchors.fill: parent
+        z: 9
+        visible: powerMenu.visible
+        acceptedButtons: Qt.AllButtons
+        onPressed: powerMenu.visible = false
+        onWheel: (wheel) => powerMenu.visible = false
+    }
     Rectangle {
         id: powerMenu
         visible: false
@@ -424,12 +436,15 @@ FocusScope {
             y: 4
             width: parent.width
             Repeater {
-                model: [["lock", "Zablokuj"], ["suspend", "Uśpij"], ["poweroff", "Zamknij"], ["reboot", "Uruchom ponownie"], ["logout", "Wyloguj"]]
+                model: [["lock", "Zablokuj", "lock"], ["suspend", "Uśpij", "sleep"], ["poweroff", "Zamknij", "power"],
+                        ["reboot", "Uruchom ponownie", "restart"], ["logout", "Wyloguj", "logout"]]
                 Rectangle {
                     required property var modelData
-                    width: powerCol.width; height: 34
+                    width: powerCol.width; height: 36
                     color: pm.containsMouse ? KTheme.hover : "transparent"
-                    Text { x: 14; anchors.verticalCenter: parent.verticalCenter; text: parent.modelData[1]; font.family: KTheme.font; font.pixelSize: 14; color: KTheme.text }
+                    CharmIcon { x: 14; anchors.verticalCenter: parent.verticalCenter; width: 16; height: 16
+                                name: parent.modelData[2]; color: KTheme.subtext; lineWidth: 1.5 }
+                    Text { x: 42; anchors.verticalCenter: parent.verticalCenter; text: parent.modelData[1]; font.family: KTheme.font; font.pixelSize: 14; color: KTheme.text }
                     MouseArea { id: pm; anchors.fill: parent; hoverEnabled: true; onClicked: screen.shell.powerAction(parent.modelData[0]) }
                 }
             }
