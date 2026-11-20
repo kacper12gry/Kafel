@@ -33,7 +33,7 @@ i wejściem (tryb KMS), bez kompozytora pod spodem. Komentarze w kodzie i komuni
 
 | Plik | Rola |
 |---|---|
-| `qml/StartScreen.qml`, `qml/Tile.qml`, `qml/LiveTile.qml`, `qml/AllApps.qml`, `qml/AppBar.qml` | ekran Start, kafelki i żywe kafelki, lista aplikacji, pasek poleceń |
+| `qml/StartScreen.qml`, `qml/Tile.qml`, `qml/LiveTile.qml`, `qml/AllApps.qml`, `qml/AppBar.qml` | ekran Start, kafelki i żywe kafelki, lista aplikacji, pasek poleceń; własna skala Start (`display.startScale`, 0 = jak reszta): w `ShellWindow` rozmiar logiczny ekranu / k i `Scale` k, gdzie k = skala Start / skala powłoki – zmiana od razu, bez ponownego logowania |
 | `qml/Taskbar.qml`, `qml/Tray.qml` | pasek zadań i zasobnik |
 | `qml/Charms.qml`, `qml/SidePane.qml`, `qml/PersonalizePane.qml` | pasek boczny i panele |
 | `qml/LockScreen.qml`, `src/authenticator.*` | ekran blokady (kurtyna + logowanie), PAM w osobnym wątku |
@@ -104,6 +104,7 @@ testowego; sesja Kafla żadnego innego kompozytora nie potrzebuje.
 | `scripts/test-idle-inhibit.sh` | wstrzymywanie blokady: okno z `zwp_idle_inhibitor_v1` (`tools/idle-inhibit-test.c`, też po minimalizacji), `org.freedesktop.ScreenSaver` (cudze ciasteczko, zniknięcie programu, Lock) i portal Inhibit – scenariusze `tests/idle_inhibit.py` (headless, prywatny D-Bus) |
 | `scripts/test-screen-blank.sh` | wygaszanie bez ekranu („minuta” = 1 s): czas z Ustawień, wstrzymanie przez wideo, „Nigdy”, ekran blokady, budzenie – `tests/screen_blank.py` |
 | `scripts/test-vm.sh blank [software]` | wygaszanie w prawdziwej sesji: DPMS z sysfs, klawisz budzi i nie trafia do programów, zmiana konsoli przy wygaszonym ekranie, wylogowanie |
+| `scripts/test-start-scale.sh [KATALOG]` | skala ekranu Start: „jak reszta”, 75 %, 150 %, powłoka 150 % + Start 100 %, zmiana na żywo; zrzuty do porównania |
 | `scripts/test-session.sh`, `scripts/test-xwayland.sh` | sesja w izolacji, programy X11 (Kafel w trybie headless: Qt offscreen) |
 | `scripts/test-output.sh` | zmiana rozdzielczości, gdy Kafel jest klientem innego kompozytora (cage headless) |
 | `scripts/test-screencast.sh [KATALOG]` | portal jak OBS: prawdziwy xdg-desktop-portal (`XDG_DESKTOP_PORTAL_DIR`) → Kafel (cage headless; `KAFEL_TEST_SOFT=1`: tryb programowy) → PipeWire: cały ekran i jedno okno, klatki odebrane przez GStreamer; `KAFEL_SCREENCAST_AUTO=screen;app_id` – wybory bez okna dialogowego |

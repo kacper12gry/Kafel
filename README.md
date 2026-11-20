@@ -21,7 +21,7 @@ Windows 8.1 layout (own name, logo and artwork). Written in Qt 6/QML; the user i
 
 ## Co potrafi
 
-- **Ekran Start** – grupy kafelków w czterech rozmiarach, żywe kafelki (zegar, kalendarz, komputer, miniatury
+- **Ekran Start** – własna skala niezależna od reszty pulpitu, grupy kafelków w czterech rozmiarach, żywe kafelki (zegar, kalendarz, komputer, miniatury
   okien), przeciąganie, widok grup (zoom semantyczny), lista wszystkich aplikacji, wyszukiwanie od pierwszej litery.
 - **Okna** – dekoracje rysowane przez Kafla, przyciąganie do połówek i ćwiartek ekranu (myszą i Super+strzałki),
   pulpity wirtualne, Alt+Tab z miniaturami, menedżer zadań, wykrywanie programów, które nie odpowiadają.

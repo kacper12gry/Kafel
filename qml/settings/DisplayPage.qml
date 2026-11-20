@@ -71,7 +71,7 @@ Page {
 
     Text {
         width: parent.width; wrapMode: Text.WordWrap
-        text: "Skalowanie interfejsu powiększa Kafla i aplikacje na ekranach o dużej rozdzielczości. Zmiana wchodzi w życie po ponownym zalogowaniu."
+        text: "Skalowanie powiększa Kafla i aplikacje na ekranach o dużej rozdzielczości. Ekran Start może mieć własną skalę."
         color: Theme.subtext; font.family: Theme.font; font.pixelSize: 14
     }
 
@@ -157,6 +157,11 @@ Page {
     }
 
     Text { text: "Skala interfejsu"; color: Theme.text; font.family: Theme.font; font.pixelSize: 18 }
+    Text {
+        width: parent.width; wrapMode: Text.WordWrap
+        text: "Pasek zadań, okna, panele i programy. Zmiana obowiązuje po ponownym zalogowaniu."
+        color: Theme.subtext; font.family: Theme.font; font.pixelSize: 13
+    }
     Flow {
         width: parent.width; spacing: 8
         Repeater {
@@ -166,6 +171,26 @@ Page {
                 text: Math.round(modelData * 100) + "%"
                 checked: Math.abs(SystemConfig.displayScale - modelData) < 0.01
                 onClicked: SystemConfig.setDisplayScale(modelData)
+            }
+        }
+    }
+
+    Text { text: "Skala ekranu Start"; color: Theme.text; font.family: Theme.font; font.pixelSize: 18 }
+    Text {
+        width: parent.width; wrapMode: Text.WordWrap
+        text: "Kafelki, lista aplikacji i wyszukiwanie – niezależnie od reszty. Mniejsza skala mieści więcej kafelków, "
+              + "większa ułatwia dotyk. Zmiana obowiązuje od razu."
+        color: Theme.subtext; font.family: Theme.font; font.pixelSize: 13
+    }
+    Flow {
+        width: parent.width; spacing: 8
+        Repeater {
+            model: [0, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0]
+            SButton {
+                required property real modelData
+                text: modelData === 0 ? "Jak reszta" : Math.round(modelData * 100) + "%"
+                checked: modelData === 0 ? SystemConfig.startScale === 0 : Math.abs(SystemConfig.startScale - modelData) < 0.01
+                onClicked: SystemConfig.setStartScale(modelData)
             }
         }
     }

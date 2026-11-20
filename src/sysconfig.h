@@ -29,6 +29,7 @@ class SystemConfig : public QObject
     Q_PROPERTY(double gesturesSensitivity READ gesturesSensitivity NOTIFY gesturesChanged)
     Q_PROPERTY(bool gesturesInvert READ gesturesInvert NOTIFY gesturesChanged)
     Q_PROPERTY(double displayScale READ displayScale NOTIFY displayChanged)        // 1.0 .. 2.0 (po ponownym zalogowaniu)
+    Q_PROPERTY(double startScale READ startScale NOTIFY startScaleChanged)         // ekran Start: 0 = jak reszta, 0.75 .. 2.0 (od razu)
     Q_PROPERTY(QString scheme READ scheme NOTIFY appearanceChanged)
     Q_PROPERTY(QString qtStyle READ qtStyle NOTIFY appearanceChanged)                  // "" = automatycznie | kafel | kde | nazwa stylu Qt
     Q_PROPERTY(QString iconTheme READ iconTheme NOTIFY appearanceChanged)              // "" = automatycznie | nazwa motywu ikon
@@ -78,6 +79,8 @@ public:
     Q_INVOKABLE void setDisplayMode(const QString &head, int w, int h, double hz);
     double displayScale() const { return m_scale; }
     Q_INVOKABLE void setDisplayScale(double scale);
+    double startScale() const { return m_startScale; }
+    Q_INVOKABLE void setStartScale(double scale);
     int lockMinutes() const { return m_lockMinutes; }
     bool lockOnSleep() const { return m_lockOnSleep; }
     Q_INVOKABLE void setPower(int lockMinutes, bool lockOnSleep);
@@ -127,6 +130,7 @@ signals:
     void appearanceChanged();
     void powerChanged();
     void displayChanged();
+    void startScaleChanged();
     void gesturesChanged();
     void workspacesChanged();
     void screencastChanged();
@@ -157,5 +161,6 @@ private:
     int m_lockMinutes = 10;
     bool m_lockOnSleep = true;
     int m_blankMinutes = 15;
+    double m_startScale = 0;
     QFileSystemWatcher m_watcher;
 };

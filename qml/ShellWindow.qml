@@ -457,7 +457,7 @@ Window {
         return JSON.stringify({ screen: { w: width, h: height }, area: { w: workArea.width, h: workArea.height },
                                 taskbarVisible: taskbar.visible, fullscreenActive: fullscreenActive, grab: popupGrab.active,
                                 taskItems: taskItems.length, workspace: currentWorkspace,
-                                snapPreview: snapPreviewZone, idleInhibitors: idleInhibitors, locked: locked, blanked: ScreenPower.blanked, pointerOp: pointerOp !== null, cursor: shellCursor, accent: KTheme.accent + "", windows: ws, popups: pops })
+                                snapPreview: snapPreviewZone, idleInhibitors: idleInhibitors, locked: locked, blanked: ScreenPower.blanked, pointerOp: pointerOp !== null, cursor: shellCursor, accent: KTheme.accent + "", startScale: startScreen.k, startSize: [Math.round(startScreen.width), Math.round(startScreen.height)], windows: ws, popups: pops })
     }
     Timer { interval: 150; repeat: true; running: Launcher.wmStateWanted(); onTriggered: Launcher.writeWmState(shell.wmState()) }
 
@@ -1751,8 +1751,15 @@ Window {
             StartScreen {
                 id: startScreen
                 shell: shell
-                anchors.fill: parent
                 z: 200000
+                // Własna skala ekranu Start (Ustawienia → Wyświetlacz), niezależna od reszty powłoki: ekran Start
+                // ma rozmiar logiczny ekranu / k i jest powiększany o k – kafelki, tekst i wyszukiwanie razem.
+                // Bezwzględna względem pikseli: 150 % to 150 % niezależnie od skali reszty (zmiana od razu).
+                readonly property real k: SystemConfig.startScale > 0
+                                          ? SystemConfig.startScale / Math.max(0.5, Screen.devicePixelRatio) : 1
+                width: parent.width / k
+                height: parent.height / k
+                transform: Scale { xScale: startScreen.k; yScale: startScreen.k }
             }
 
             // Animacja otwierania: kafelek rozwija się na cały ekran w swoim kolorze, aż pojawi się okno.

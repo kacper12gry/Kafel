@@ -42,6 +42,12 @@ QString SystemConfig::toggleOption(const QString &toggle)
     return {};
 }
 
+// Skala ekranu Start: 0 = taka jak reszta powłoki, inaczej 75–200 %
+static double normalizeStartScale(double s)
+{
+    return s <= 0 ? 0.0 : qBound(0.75, s, 2.0);
+}
+
 SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
 {
     load();
@@ -54,7 +60,7 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
         const auto oldLayouts = m_layouts; const auto oldToggle = m_toggle;
         const QStringList oldLook { m_scheme, m_qtStyle, m_gtkTheme, m_iconTheme, m_accent };
         const int oldLock = m_lockMinutes, oldBlank = m_blankMinutes; const bool oldSleep = m_lockOnSleep;
-        const int oldWs = m_workspaces; const bool oldSc = m_scAny;
+        const int oldWs = m_workspaces; const bool oldSc = m_scAny; const double oldStart = m_startScale;
         const bool oldGT = m_gTouch, oldGP = m_gTouchpad, oldInv = m_gInvert; const double oldSens = m_gSens;
         load();
         if (!QFile::exists(path())) return;
@@ -63,6 +69,7 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
         if (oldLook != QStringList { m_scheme, m_qtStyle, m_gtkTheme, m_iconTheme, m_accent }) emit appearanceChanged();
         if (oldLock != m_lockMinutes || oldSleep != m_lockOnSleep || oldBlank != m_blankMinutes) emit powerChanged();
         if (oldWs != m_workspaces) emit workspacesChanged();
+        if (!qFuzzyCompare(oldStart + 1, m_startScale + 1)) emit startScaleChanged();
         if (oldSc != m_scAny) emit screencastChanged();
         if (oldGT != m_gTouch || oldGP != m_gTouchpad || oldInv != m_gInvert || !qFuzzyCompare(oldSens, m_gSens)) emit gesturesChanged();
     };
@@ -129,6 +136,7 @@ void SystemConfig::load()
     const QVariantMap dp = root.value(QStringLiteral("display")).toMap();
     m_scale = qBound(1.0, dp.value(QStringLiteral("scale"), 1.0).toDouble(), 2.0);
     m_mode = dp.value(QStringLiteral("mode")).toMap();
+    m_startScale = normalizeStartScale(dp.value(QStringLiteral("startScale"), 0.0).toDouble());
     // KAFEL_SCALE (zmienna środowiska) ma pierwszeństwo – tak Kafel faktycznie wystartował
     if (!qEnvironmentVariableIsEmpty("KAFEL_SCALE")) m_scale = qBound(1.0, qEnvironmentVariable("KAFEL_SCALE").toDouble(), 2.0);
     const QVariantMap pw = root.value(QStringLiteral("power")).toMap();
@@ -149,7 +157,7 @@ void SystemConfig::save() const
 {
     QJsonObject kb{ { "layouts", QJsonArray::fromVariantList(m_layouts) }, { "toggle", m_toggle } };
     QJsonObject root{ { "keyboard", kb }, { "workspaces", m_workspaces }, { "screencast", QJsonObject{ { "allowAny", m_scAny } } }, { "appearance", QJsonObject{ { "scheme", m_scheme }, { "qtStyle", m_qtStyle }, { "gtkTheme", m_gtkTheme }, { "iconTheme", m_iconTheme }, { "accent", m_accent } } },
-                      { "display", QJsonObject{ { "scale", m_scale }, { "mode", QJsonObject::fromVariantMap(m_mode) } } },
+                      { "display", QJsonObject{ { "scale", m_scale }, { "startScale", m_startScale }, { "mode", QJsonObject::fromVariantMap(m_mode) } } },
                       { "gestures", QJsonObject{ { "touch", m_gTouch }, { "touchpad", m_gTouchpad }, { "sensitivity", m_gSens }, { "invertWorkspace", m_gInvert } } },
                       { "power", QJsonObject{ { "lockMinutes", m_lockMinutes }, { "lockOnSleep", m_lockOnSleep }, { "blankMinutes", m_blankMinutes } } } };
     QDir().mkpath(QFileInfo(path()).absolutePath());
@@ -235,6 +243,15 @@ void SystemConfig::setDisplayMode(const QString &head, int w, int h, double hz)
     m_mode = { { "head", head }, { "w", w }, { "h", h }, { "hz", hz } };
     save();
     emit displayChanged();
+}
+
+void SystemConfig::setStartScale(double scale)
+{
+    scale = normalizeStartScale(scale);
+    if (qFuzzyCompare(scale + 1, m_startScale + 1)) return;
+    m_startScale = scale;
+    save();
+    emit startScaleChanged();
 }
 
 void SystemConfig::setDisplayScale(double scale)
