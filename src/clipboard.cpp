@@ -1,0 +1,269 @@
+#include "clipboard.h"
+
+#include <QBuffer>
+#include <QKeyEvent>
+#include <QWaylandKeyboard>
+#include <QWaylandSeat>
+#include <QWaylandSurface>
+#include <QCryptographicHash>
+#include <QTimer>
+#include <cstring>
+#include <wayland-server-core.h>
+#include <QUrl>
+
+namespace {
+
+const char *const kTextFormats[] = { "text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "STRING", "TEXT" };
+
+QString textOf(const QMimeData *data)
+{
+    const QStringList formats = data->formats();
+    for (const char *f : kTextFormats)
+        if (formats.contains(QLatin1String(f)))
+            return QString::fromUtf8(data->data(QLatin1String(f)));
+    if (formats.contains(QStringLiteral("text/uri-list"))) {          // pliki z menedżera plików
+        QStringList paths;
+        for (const QByteArray &line : data->data(QStringLiteral("text/uri-list")).split('\n')) {
+            const QByteArray t = line.trimmed();
+            if (t.isEmpty() || t.startsWith('#')) continue;
+            const QUrl u = QUrl::fromEncoded(t);
+            paths << (u.isLocalFile() ? u.toLocalFile() : u.toString());
+        }
+        return paths.join(QLatin1Char('\n'));
+    }
+    return {};
+}
+
+QImage imageOf(const QMimeData *data, QByteArray *key)
+{
+    for (const QString &f : data->formats()) {
+        if (!f.startsWith(QLatin1String("image/"))) continue;
+        const QByteArray bytes = data->data(f);
+        QImage img = QImage::fromData(bytes);
+        if (!img.isNull()) {
+            *key = QCryptographicHash::hash(bytes, QCryptographicHash::Md5);
+            return img;
+        }
+    }
+    return {};
+}
+
+} // namespace
+
+ClipboardHistory *ClipboardHistory::instance()
+{
+    static ClipboardHistory history;
+    return &history;
+}
+
+QVariantList ClipboardHistory::entries() const
+{
+    QVariantList out;
+    for (const Entry &e : m_entries) {
+        QString preview = e.text;
+        if (preview.size() > 400) preview = preview.left(400) + QStringLiteral("…");
+        out << QVariantMap { { QStringLiteral("id"), e.id },
+                             { QStringLiteral("kind"), e.image.isNull() ? QStringLiteral("text") : QStringLiteral("image") },
+                             { QStringLiteral("text"), preview },
+                             { QStringLiteral("size"), e.image.isNull() ? QString() : QStringLiteral("%1 × %2").arg(e.image.width()).arg(e.image.height()) },
+                             { QStringLiteral("time"), e.time } };
+    }
+    return out;
+}
+
+void ClipboardHistory::received(const QMimeData *data)
+{
+    if (m_overriding || !data)
+        return;
+    const QStringList formats = data->formats();
+    // menedżery haseł (KeePassXC i inne) oznaczają hasła – bez historii i bez przejmowania: hasło zostaje
+    // u menedżera, który sam czyści schowek po czasie
+    if (formats.contains(QStringLiteral("x-kde-passwordManagerHint"))
+        && data->data(QStringLiteral("x-kde-passwordManagerHint")).trimmed() == "secret") {
+        ++m_receivedSeq;                 // wcześniejsze przejęcie (jeszcze w kolejce) nie nadpisze hasła
+        m_owned.reset();
+        return;
+    }
+    qsizetype total = 0;
+    for (const QString &f : formats) total += data->data(f).size();
+    // Kompozytor przejmuje schowek z odczytanymi danymi (jak Klipper): wklejanie działa po zamknięciu programu.
+    // Po bieżącym wywołaniu – Qt jest jeszcze w trakcie kończenia odczytu.
+    if (total <= kMaxEntryBytes && !formats.isEmpty()) {
+        auto all = std::make_shared<QMimeData>();
+        for (const QString &f : formats) all->setData(f, data->data(f));
+        const int seq = ++m_receivedSeq;
+        QTimer::singleShot(0, this, [this, data = all, seq] {
+            if (seq == m_receivedSeq) own(data);        // w międzyczasie nie skopiowano nic innego
+        });
+    }
+    Entry e;
+    e.text = textOf(data);
+    if (e.text.trimmed().isEmpty()) {
+        e.text.clear();
+        e.image = imageOf(data, &e.imageKey);
+        if (e.image.isNull())
+            return;                                   // nic, co dałoby się pokazać
+    }
+    e.mime = std::make_shared<QMimeData>();
+    for (const QString &f : formats) {
+        // za dużo danych (np. wiele formatów obrazu): tylko tekst i jeden obraz PNG
+        if (total > kMaxEntryBytes && !f.startsWith(QLatin1String("text/")) && f != QLatin1String("UTF8_STRING"))
+            continue;
+        e.mime->setData(f, data->data(f));
+    }
+    if (total > kMaxEntryBytes && !e.image.isNull()) {
+        QByteArray png;
+        QBuffer buf(&png);
+        buf.open(QIODevice::WriteOnly);
+        e.image.save(&buf, "PNG");
+        e.mime->setData(QStringLiteral("image/png"), png);
+    }
+    push(std::move(e));
+}
+
+void ClipboardHistory::addText(const QString &text)
+{
+    Entry e;
+    e.text = text;
+    e.mime = std::make_shared<QMimeData>();
+    e.mime->setData(QStringLiteral("text/plain;charset=utf-8"), text.toUtf8());
+    e.mime->setData(QStringLiteral("text/plain"), text.toUtf8());
+    push(std::move(e));
+}
+
+void ClipboardHistory::push(Entry e)
+{
+    // to samo skopiowane jeszcze raz: na górę zamiast drugiego wpisu
+    for (int i = 0; i < m_entries.size(); ++i) {
+        const Entry &o = m_entries.at(i);
+        if ((!e.text.isEmpty() && o.text == e.text) || (!e.imageKey.isEmpty() && o.imageKey == e.imageKey)) {
+            m_entries.removeAt(i);
+            break;
+        }
+    }
+    e.id = m_nextId++;
+    e.time = QDateTime::currentDateTime();
+    m_entries.prepend(std::move(e));
+    while (m_entries.size() > kMaxEntries)
+        m_entries.removeLast();
+    emit entriesChanged();
+}
+
+bool ClipboardHistory::activate(int id)
+{
+    for (int i = 0; i < m_entries.size(); ++i) {
+        if (m_entries.at(i).id != id) continue;
+        Entry e = m_entries.takeAt(i);
+        ++m_receivedSeq;
+        if (e.mime) own(e.mime);
+        m_entries.prepend(e);
+        emit entriesChanged();
+        return true;
+    }
+    return false;
+}
+
+void ClipboardHistory::own(std::shared_ptr<QMimeData> data)
+{
+    if (!m_compositor || !data) return;
+    m_owned = std::move(data);
+    m_overriding = true;                 // overrideSelection od razu oddaje nam te dane (retainedSelectionReceived)
+    m_compositor->overrideSelection(m_owned.get());
+    m_overriding = false;
+}
+
+void ClipboardHistory::reoffer()
+{
+    QTimer::singleShot(0, this, [this] {
+        if (!m_owned || !m_compositor) return;
+        own(m_owned);
+    });
+}
+
+void ClipboardHistory::clientSetSelection(bool hasSource)
+{
+    Q_UNUSED(hasSource);
+    // nowy schowek programu (odczytujemy go – przejmiemy po odczycie) albo wyczyszczony (np. menedżer haseł po
+    // czasie): nasze dane i zaplanowane przejęcie są już nieaktualne
+    m_owned.reset();
+    ++m_receivedSeq;
+}
+
+void ClipboardHistory::sendPasteKeys(bool shift)
+{
+    QWaylandSeat *seat = m_compositor ? m_compositor->defaultSeat() : nullptr;
+    if (!seat || !seat->keyboardFocus()) return;
+    // sendFullKeyEvent wysyła programowi stan modyfikatorów z QKeyEvent przed naciśnięciem
+    const Qt::KeyboardModifiers mods = Qt::ControlModifier | (shift ? Qt::ShiftModifier : Qt::NoModifier);
+    QKeyEvent press(QEvent::KeyPress, Qt::Key_V, mods, shift ? QStringLiteral("V") : QStringLiteral("v"));
+    QKeyEvent release(QEvent::KeyRelease, Qt::Key_V, mods, shift ? QStringLiteral("V") : QStringLiteral("v"));
+    seat->sendFullKeyEvent(&press);
+    seat->sendFullKeyEvent(&release);
+    // …i z powrotem prawdziwy stan (nic nie jest wciśnięte) – inaczej program uznałby Ctrl za trzymany
+    if (QWaylandKeyboard *kb = seat->keyboard())
+        kb->sendKeyModifiers(seat->keyboardFocus()->client(), m_compositor->nextSerial());
+}
+
+void ClipboardHistory::remove(int id)
+{
+    for (int i = 0; i < m_entries.size(); ++i)
+        if (m_entries.at(i).id == id) {
+            m_entries.removeAt(i);
+            emit entriesChanged();
+            return;
+        }
+}
+
+void ClipboardHistory::clear()
+{
+    if (m_entries.isEmpty()) return;
+    m_entries.clear();
+    emit entriesChanged();
+}
+
+QImage ClipboardHistory::image(int id) const
+{
+    for (const Entry &e : m_entries)
+        if (e.id == id) return e.image;
+    return {};
+}
+
+KafelCompositor::KafelCompositor(QObject *parent)
+{
+    setParent(parent);
+    setRetainedSelectionEnabled(true);
+    ClipboardHistory::instance()->setCompositor(this);
+}
+
+namespace {
+// Rejestrator protokołu libwayland: wl_data_device.set_selection widać od razu, zanim Qt odczyta dane
+void protocolLogger(void *, wl_protocol_logger_type type, const wl_protocol_logger_message *msg)
+{
+    if (type != WL_PROTOCOL_LOGGER_REQUEST || !msg->resource || std::strcmp(msg->message->name, "set_selection") != 0)
+        return;
+    if (std::strcmp(wl_resource_get_class(msg->resource), "wl_data_device") != 0)
+        return;
+    ClipboardHistory::instance()->clientSetSelection(msg->arguments_count > 0 && msg->arguments[0].o);
+}
+}
+
+void KafelCompositor::create()
+{
+    QWaylandQuickCompositorQuickExtensionContainer::create();
+    if (display())
+        wl_display_add_protocol_logger(display(), protocolLogger, nullptr);
+}
+
+void KafelCompositor::retainedSelectionReceived(QMimeData *mimeData)
+{
+    ClipboardHistory::instance()->received(mimeData);
+}
+
+QImage ClipImageProvider::requestImage(const QString &id, QSize *size, const QSize &requested)
+{
+    QImage img = ClipboardHistory::instance()->image(id.section(QLatin1Char('?'), 0, 0).toInt());
+    if (!img.isNull() && requested.isValid() && (img.width() > requested.width() || img.height() > requested.height()))
+        img = img.scaled(requested, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    if (size) *size = img.size();
+    return img;
+}

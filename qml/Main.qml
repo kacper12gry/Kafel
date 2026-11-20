@@ -3,8 +3,9 @@ import QtWayland.Compositor
 import QtWayland.Compositor.XdgShell
 import Kafel.Core
 
-// Kompozytor Wayland: protokoły + jedno wyjście, którego oknem jest powłoka.
-WaylandCompositor {
+// Kompozytor Wayland: protokoły + jedno wyjście, którego oknem jest powłoka. KafelCompositor = WaylandCompositor
+// z zachowanym schowkiem (wklejanie po zamknięciu programu, historia Super+V – src/clipboard.*).
+KafelCompositor {
     id: compositor
     socketName: Launcher.socketName
     // Nie podpowiadamy klientom Qt własnej integracji (nie mają wtyczki „kafel-dmabuf”) –
@@ -29,6 +30,12 @@ WaylandCompositor {
             xdgShell: xdg
             screencast: screencast
         }
+    }
+
+    // schowek przejęty przez kompozytor trafia też do okna, które dostaje fokus później (src/clipboard.*)
+    Connections {
+        target: compositor.defaultSeat
+        function onKeyboardFocusChanged() { Clipboard.reoffer() }
     }
 
     // gniazdo istnieje po utworzeniu kompozytora – dopiero wtedy uruchamiamy programy sesji

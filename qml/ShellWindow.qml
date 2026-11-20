@@ -457,7 +457,7 @@ Window {
         return JSON.stringify({ screen: { w: width, h: height }, area: { w: workArea.width, h: workArea.height },
                                 taskbarVisible: taskbar.visible, fullscreenActive: fullscreenActive, grab: popupGrab.active,
                                 taskItems: taskItems.length, workspace: currentWorkspace,
-                                snapPreview: snapPreviewZone, idleInhibitors: idleInhibitors, locked: locked, blanked: ScreenPower.blanked, pointerOp: pointerOp !== null, cursor: shellCursor, nightLight: { temperature: NightLight.temperature, wanted: NightLight.wanted, available: NightLight.available }, accent: KTheme.accent + "", startScale: startScreen.k, startSize: [Math.round(startScreen.width), Math.round(startScreen.height)], windows: ws, popups: pops })
+                                snapPreview: snapPreviewZone, idleInhibitors: idleInhibitors, locked: locked, blanked: ScreenPower.blanked, pointerOp: pointerOp !== null, cursor: shellCursor, clipboard: { open: clipboardPanel.opened, texts: Clipboard.entries.map(e => e.kind === "image" ? "[obraz " + e.size + "]" : e.text) }, nightLight: { temperature: NightLight.temperature, wanted: NightLight.wanted, available: NightLight.available }, accent: KTheme.accent + "", startScale: startScreen.k, startSize: [Math.round(startScreen.width), Math.round(startScreen.height)], windows: ws, popups: pops })
     }
     Timer { interval: 150; repeat: true; running: Launcher.wmStateWanted(); onTriggered: Launcher.writeWmState(shell.wmState()) }
 
@@ -540,6 +540,7 @@ Window {
         charms.close(); charms.pane = ""
         switcherFinish(false)
         runDialog.close()
+        clipboardPanel.close()
         taskManager.close()
         locked = true
         lockedAt = Date.now()
@@ -551,6 +552,24 @@ Window {
         locked = false
         ShellKeys.resetIdle()
         if (activeWindow) activate(activeWindow)
+    }
+    // Historia schowka: wybrany wpis staje się schowkiem i trafia do okna aktywnego przed otwarciem (Ctrl+V;
+    // terminale wklejają Ctrl+Shift+V)
+    function pasteClipboard(id, target) {
+        if (!Clipboard.activate(id) || !target || windows.indexOf(target) < 0) return
+        activate(target)
+        pasteTimer.target = target
+        pasteTimer.restart()
+    }
+    Timer {
+        id: pasteTimer
+        property var target: null
+        interval: 80           // okno dostaje fokus i ofertę schowka przed klawiszami
+        onTriggered: {
+            if (!target || shell.activeWindow !== target || shell.locked) return
+            const terminal = /konsole|kitty|alacritty|foot|terminal|xterm|wezterm|ptyxis|tilix|terminator|console/i.test(target.appId)
+            Clipboard.sendPasteKeys(terminal)
+        }
     }
     // zasilanie i sesja z menu (Start, pasek boczny, pulpit)
     function powerAction(name) {
@@ -926,6 +945,7 @@ Window {
             switch (name) {
             case "L": shell.lock(); break
             case "R": case "Alt+F2": runDialog.open(); break
+            case "V": clipboardPanel.opened ? clipboardPanel.close() : clipboardPanel.open(); break
             case "TaskManager": taskManager.opened ? taskManager.close() : taskManager.open(); break
             case "Ctrl+Left": case "Ctrl+Alt+Left": shell.switchWorkspace(shell.currentWorkspace - 1); break
             case "Ctrl+Right": case "Ctrl+Alt+Right": shell.switchWorkspace(shell.currentWorkspace + 1); break
@@ -1352,6 +1372,20 @@ Window {
                 id: runDialog
                 shell: shell
                 z: 270000
+            }
+
+            // historia schowka (Super+V); klik obok zamyka
+            MouseArea {
+                anchors.fill: parent
+                z: 270999
+                visible: clipboardPanel.opened
+                onClicked: clipboardPanel.close()
+            }
+            ClipboardPanel {
+                id: clipboardPanel
+                shell: shell
+                z: 271000
+                onPaste: (id, target) => shell.pasteClipboard(id, target)
             }
 
             // tło zamykające menu paska zadań

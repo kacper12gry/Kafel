@@ -1,0 +1,20 @@
+sleep 2
+key Escape
+run build/kafel-clipboard-test copy Pierwszy-wpis 2
+sleep 3
+run build/kafel-clipboard-test copy Drugi-wpis 2
+sleep 3
+run build/kafel-clipboard-test target OUTFILE 40
+sleep 2
+key super+v
+sleep 1
+shot 1-historia
+key Down
+key Return
+sleep 1.5
+shot 2-po-wklejeniu
+key super+v
+sleep 1
+shot 3-historia-po
+key Escape
+sleep 0.5

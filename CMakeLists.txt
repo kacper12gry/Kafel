@@ -39,6 +39,7 @@ qt_add_executable(kafel
     src/idleinhibit.h src/idleinhibit.cpp
     src/screenpower.h src/screenpower.cpp
     src/nightlight.h src/nightlight.cpp
+    src/clipboard.h src/clipboard.cpp
     src/keyfilter.h src/keyfilter.cpp
     src/cursortheme.h src/cursortheme.cpp
     src/autostart.h src/autostart.cpp
@@ -60,6 +61,7 @@ qt_add_qml_module(kafel
         qml/Taskbar.qml
         qml/LockScreen.qml
         qml/RunDialog.qml
+        qml/ClipboardPanel.qml
         qml/TaskManager.qml
         qml/Tray.qml
         qml/StartScreen.qml
@@ -313,6 +315,10 @@ if(WAYLAND_SCANNER_BIN AND EXISTS "${WAYLAND_PROTOCOLS_DIR}/stable/xdg-shell/xdg
     add_executable(kafel-idle-inhibit-test tools/idle-inhibit-test.c ${II_SRCS})
     target_include_directories(kafel-idle-inhibit-test PRIVATE "${II_GEN}")
     target_link_libraries(kafel-idle-inhibit-test PRIVATE PkgConfig::WAYLAND_CLIENT)
+    # schowek: kopiowanie (źródło znika), okno do wklejania (Ctrl+V)
+    add_executable(kafel-clipboard-test tools/clipboard-test.c "${II_GEN}/xdg-shell-client-protocol.h" "${II_GEN}/xdg-shell-client.c")
+    target_include_directories(kafel-clipboard-test PRIVATE "${II_GEN}")
+    target_link_libraries(kafel-clipboard-test PRIVATE PkgConfig::WAYLAND_CLIENT)
 endif()
 
 

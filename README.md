@@ -31,6 +31,8 @@ Windows 8.1 layout (own name, logo and artwork). Written in Qt 6/QML; the user i
 - **Ekran blokady** – kurtyna z zegarem i stanem komputera, logowanie hasłem konta (PAM), ostrzeżenie o Caps Lock.
   Wygaszanie ekranu po bezczynności (wyłączenie wyjścia); blokada i wygaszanie czekają, gdy oglądasz film
   (przeglądarka, mpv, VLC, programy we Flatpaku).
+- **Schowek** – skopiowany tekst czy obraz zostaje po zamknięciu programu; historia pod Super+V (tylko w
+  pamięci, bez haseł z menedżerów haseł), wybrany wpis wkleja się do okna, także do terminala.
 - **Światło nocne** – cieplejsze barwy wieczorem według harmonogramu albo na stałe, z płynnym przejściem;
   szybki przełącznik w zasobniku. Kafel ustawia krzywe gamma karty sam, bez dodatkowych programów.
 - **Aplikacja Ustawienia** – klawiatura i układy, wygląd (jasny/ciemny, kolor akcentu), motywy programów,
@@ -107,6 +109,7 @@ z innego terminala. Dziennik sesji: `~/.local/state/kafel/session.log`.
 | Przyciąganie okien | przeciągnij pasek tytułu do krawędzi lub narożnika, **Super+←/→/↑/↓** |
 | Pulpity wirtualne | **Ctrl+Alt+←/→**, okno na inny pulpit: **Super+Ctrl+Shift+←/→** |
 | Uruchom | **Super+R**, **Alt+F2** |
+| Historia schowka | **Super+V** (strzałki, Enter wkleja do okna, Delete usuwa) |
 | Menedżer zadań | **Ctrl+Shift+Esc** |
 | Blokada ekranu | **Super+L** |
 | Zrzut ekranu | **Print** (cały ekran), **Alt+Print** (okno) → `~/Obrazy/Zrzuty ekranu/` |
