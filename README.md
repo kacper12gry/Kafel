@@ -7,7 +7,7 @@ i gestami – w duchu Windows 8.1, ale z własną nazwą, logo i grafiką. To sa
 *Kafel is a Wayland desktop environment for Linux with a full-screen tiled Start screen, inspired by the
 Windows 8.1 layout (own name, logo and artwork). Written in Qt 6/QML; the user interface is in Polish.*
 
-> **Stan: wczesna wersja (0.1).** Codziennie używany i testowany na Fedorze 44 (laptop AMD z ekranem dotykowym),
+> **Stan: wczesna wersja (0.2).** Codziennie używany i testowany na Fedorze 44 (laptop AMD z ekranem dotykowym),
 > budowany też na Arch Linux, openSUSE Tumbleweed, Ubuntu 26.04 i Debianie 13. Spodziewaj się błędów –
 > [zgłoszenia](../../issues) są mile widziane.
 
