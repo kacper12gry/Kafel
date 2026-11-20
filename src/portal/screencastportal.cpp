@@ -173,10 +173,18 @@ uint ScreenCastPortal::selectSources(const QDBusObjectPath &session, const QVari
 void ScreenCastPortal::start(const QDBusObjectPath &session, const QString &appId, const QDBusMessage &message)
 {
     PortalSession *s = m_sessions.value(session.path());
-    if (!s || s->waiting || s->stream || m_blocked || !PipeWireStream::available()) {
+    const char *refusal = !s ? "nieznana sesja portalu"
+                        : s->waiting ? "wybór już trwa"
+                        : s->stream ? "sesja już udostępnia"
+                        : m_blocked ? "ekran zablokowany"
+                        : !PipeWireStream::available() ? "PipeWire niedostępny" : nullptr;
+    const QString who = !appId.isEmpty() ? appId : (s && !s->appId.isEmpty() ? s->appId : QStringLiteral("program"));
+    if (refusal) {
+        qWarning("kafel: udostępnianie ekranu dla %s odrzucone: %s", qPrintable(who), refusal);
         QDBusConnection::sessionBus().send(message.createReply(QVariantList { kResponseOther, QVariantMap() }));
         return;
     }
+    qInfo("kafel: %s prosi o udostępnienie ekranu – okno wyboru", qPrintable(who));
     if (!appId.isEmpty())
         s->appId = appId;
     s->pending = message;

@@ -20,6 +20,8 @@
 #include <QStandardPaths>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QDBusConnection>
+#include <QDBusConnectionInterface>
 
 Launcher::Launcher(AppModel *apps, QObject *parent)
     : QObject(parent)
@@ -148,7 +150,12 @@ void Launcher::startSession()
     if (!qtTheme.isEmpty())
         allVars << QStringLiteral("QT_QPA_PLATFORMTHEME=") + qtTheme;
     if (privateBus && !QStandardPaths::findExecutable("dbus-update-activation-environment").isEmpty()) {
-        QProcess::startDetached("dbus-update-activation-environment", allVars);      // bez --systemd: systemd jest wspólny
+        // bez --systemd: systemd jest wspólny. Synchronicznie – agent polkit i autostart (programy Qt/GTK pytają
+        // portal o ustawienia) zaraz uruchomią xdg-desktop-portal, który musi już widzieć XDG_CURRENT_DESKTOP=Kafel
+        QProcess upd;
+        upd.start(QStringLiteral("dbus-update-activation-environment"), allVars);
+        upd.waitForFinished(3000);
+        restartForeignPortal();
     } else if (shareEnv && !QStandardPaths::findExecutable("dbus-update-activation-environment").isEmpty()) {
         // zapamiętaj poprzednie wartości (przywrócenie przy końcu sesji, także po awarii przez kafel-session)
         QProcess show;
@@ -490,6 +497,24 @@ int Launcher::quitRunning()
         if (::kill(pid_t(p), SIGTERM) == 0) ++n;
     }
     return n;
+}
+
+// Prywatna magistrala: xdg-desktop-portal uruchomiony, zanim magistrala znała XDG_CURRENT_DESKTOP=Kafel (np. przez
+// program startujący razem z Kaflem), nie wybierze backendu Kafla – udostępnianie ekranu nie pokaże okna wyboru.
+// To nasz proces (dziecko prywatnej magistrali), więc zamykamy go; następne wywołanie portalu uruchomi go od nowa.
+void Launcher::restartForeignPortal()
+{
+    QDBusConnectionInterface *bus = QDBusConnection::sessionBus().interface();
+    if (!bus) return;
+    const QString name = QStringLiteral("org.freedesktop.portal.Desktop");
+    if (!bus->isServiceRegistered(name).value()) return;
+    const uint pid = bus->servicePid(name).value();
+    if (!pid) return;
+    QFile env(QStringLiteral("/proc/%1/environ").arg(pid));
+    if (!env.open(QIODevice::ReadOnly)) return;
+    if (env.readAll().split('\0').contains("XDG_CURRENT_DESKTOP=Kafel")) return;
+    qInfo("kafel: xdg-desktop-portal (pid %u) wystartował bez XDG_CURRENT_DESKTOP=Kafel – uruchomi się ponownie", pid);
+    ::kill(pid_t(pid), SIGTERM);
 }
 
 QStringList Launcher::privateBusBlocked()

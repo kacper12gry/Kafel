@@ -6,6 +6,13 @@
 # EGL/GBM), ten sam Kafel startuje w trybie programowym: obraz liczy procesor, reszta działa tak samo.
 # Żadnego innego kompozytora pod spodem.
 
+# Zmienne sesji ustawiamy przed dbus-run-session: usługi aktywowane przez nową magistralę (xdg-desktop-portal)
+# dziedziczą środowisko demona D-Bus. Bez XDG_CURRENT_DESKTOP=Kafel (start z konsoli, gdzie menedżer logowania
+# go nie ustawia) portal nie znajdzie backendu udostępniania ekranu i programy nie pokażą okna wyboru.
+export XDG_SESSION_TYPE=wayland
+export XDG_CURRENT_DESKTOP=Kafel
+export XDG_SESSION_DESKTOP=kafel
+
 # Bez magistrali D-Bus (rzadkie) – uruchom się ponownie wewnątrz dbus-run-session.
 if [ -z "$DBUS_SESSION_BUS_ADDRESS" ] && command -v dbus-run-session >/dev/null; then
     exec dbus-run-session -- "$0" "$@"
@@ -34,9 +41,6 @@ exec >"$STATE/session.log" 2>&1
 echo "kafel-session: start $(date)"
 
 export KAFEL_SESSION=1
-export XDG_SESSION_TYPE=wayland
-export XDG_CURRENT_DESKTOP=Kafel
-export XDG_SESSION_DESKTOP=kafel
 export QT_WAYLAND_DISABLE_WINDOWDECORATION=1
 export MOZ_ENABLE_WAYLAND=1
 export QT_FORCE_STDERR_LOGGING=1   # logi Qt do session.log zamiast journald

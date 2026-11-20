@@ -74,6 +74,8 @@ i wejściem (tryb KMS), bez kompozytora pod spodem. Komentarze w kodzie i komuni
   wylogowaniu), `graphical-session.target` aktywny przez `kafel-session.target` (bez niego nie startują portale).
 - Udostępnianie ekranu i wstrzymywanie blokady: portal Kafla (`ScreenCast=kafel`, `Inhibit=kafel` w `data/kafel-portals.conf`); `kafel.portal` instaluje
   się do `/usr/share/xdg-desktop-portal/portals` (tylko tam szuka go xdg-desktop-portal; `KAFEL_PORTAL_DIR`).
+  Portal wybiera backend po `XDG_CURRENT_DESKTOP` z chwili startu – `kafel-session` ustawia je przed `dbus-run-session`,
+  a na prywatnej magistrali Kafel restartuje xdg-desktop-portal uruchomiony wcześniej bez `Kafel` (start z konsoli).
 - W trybie próbnym (`KAFEL_SAFE_POWER=1`) Kafel nie zmienia środowiska D-Bus/systemd, nie uruchamia agenta
   polkit ani autostartu i nie wyłącza komputera.
 
@@ -108,7 +110,7 @@ testowego; sesja Kafla żadnego innego kompozytora nie potrzebuje.
 | `scripts/test-start-scale.sh [KATALOG]` | skala ekranu Start: „jak reszta”, 75 %, 150 %, powłoka 150 % + Start 100 %, zmiana na żywo; zrzuty do porównania |
 | `scripts/test-session.sh`, `scripts/test-xwayland.sh` | sesja w izolacji, programy X11 (Kafel w trybie headless: Qt offscreen) |
 | `scripts/test-output.sh` | zmiana rozdzielczości, gdy Kafel jest klientem innego kompozytora (cage headless) |
-| `scripts/test-screencast.sh [KATALOG]` | portal jak OBS: prawdziwy xdg-desktop-portal (`XDG_DESKTOP_PORTAL_DIR`) → Kafel (cage headless; `KAFEL_TEST_SOFT=1`: tryb programowy) → PipeWire: cały ekran i jedno okno, klatki odebrane przez GStreamer; `KAFEL_SCREENCAST_AUTO=screen;app_id` – wybory bez okna dialogowego |
+| `scripts/test-screencast.sh [KATALOG]` | portal jak OBS: prawdziwy xdg-desktop-portal (`XDG_DESKTOP_PORTAL_DIR`) → Kafel (cage headless; `KAFEL_TEST_SOFT=1`: tryb programowy) → PipeWire: cały ekran i jedno okno, klatki odebrane przez GStreamer; `KAFEL_SCREENCAST_AUTO=screen;app_id` – wybory bez okna dialogowego; `KAFEL_TEST_EARLY_PORTAL=1` – start jak z konsoli: portal aktywowany przed Kaflem, bez `XDG_CURRENT_DESKTOP` |
 | `scripts/test-yuv.sh [OUT] [NV12\|I420\|YU24\|P010\|P012\|AR24\|shm] [SZERxWYS]` | wideo przez dmabuf na prawdziwym GPU (Kafel w cage headless, GStreamer VA-API → waylandsink): bufory przyjęte, paski SMPTE we właściwych kolorach na zrzucie ze screencopy cage (zrzut Qt pomija podpowierzchnie) |
 | `scripts/test-headless.sh OUT < kroki` | dowolne kroki (klawisze, kliknięcia, zrzuty) na Xvfb; `KAFEL_TEST_SCHEME=light\|dark` |
 

@@ -77,6 +77,7 @@ private:
     static QString pickSocketName();
     static QString findPolkitAgent();
     static QString activationSnapshotPath();
+    static void restartForeignPortal();
 
     AppModel *m_apps;
     QString m_socketName;

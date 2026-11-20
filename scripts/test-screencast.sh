@@ -5,11 +5,14 @@
 #   klient tests/screencast-client.py: CreateSession → SelectSources → Start, odbiór klatki przez GStreamer.
 # Strumień trafia do PipeWire bieżącego konta (na chwilę widać węzeł „Kafel: …”); wybór robi KAFEL_SCREENCAST_AUTO.
 # Użycie: scripts/test-screencast.sh [KATALOG_WYNIKÓW]
+#   KAFEL_TEST_EARLY_PORTAL=1 – jak start z konsoli: magistrala bez XDG_CURRENT_DESKTOP, xdg-desktop-portal
+#   aktywowany przed Kaflem (prywatna magistrala Kafla musi go uruchomić ponownie, inaczej brak okna wyboru)
 # Wymaga: xdg-desktop-portal, python3-gobject, gst-launch-1.0 z pipewiresrc, cage (bez KAFEL_TEST_SOFT).
 set -uo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
 OUTDIR="$(readlink -f "${1:-/tmp/kafel-screencast-test}")"; mkdir -p "$OUTDIR"; rm -f "$OUTDIR"/*.png
 SOFT="${KAFEL_TEST_SOFT:-0}"
+EARLY="${KAFEL_TEST_EARLY_PORTAL:-0}"
 XDP=$(ls /usr/libexec/xdg-desktop-portal /usr/lib/xdg-desktop-portal /usr/lib/*/xdg-desktop-portal 2>/dev/null | head -1)
 [ -n "$XDP" ] || { echo "POMINIĘTO: brak xdg-desktop-portal"; exit 77; }
 gst-inspect-1.0 pipewiresrc >/dev/null 2>&1 || { echo "POMINIĘTO: brak pipewiresrc (GStreamer)"; exit 77; }
@@ -34,6 +37,11 @@ export KAFEL_SCREENCAST_AUTO="${KAFEL_SCREENCAST_AUTO-screen;kafel-settings}"   
 export KAFEL_SESSION=1 KAFEL_SAFE_POWER=1 KAFEL_SKIP_AGENT=1 KAFEL_XWAYLAND=0 QT_FORCE_STDERR_LOGGING=1
 export WLR_BACKENDS=headless WLR_RENDERER=gles2 WLR_HEADLESS_OUTPUTS=1 WLR_RENDER_DRM_DEVICE="$(ls /dev/dri/renderD* | head -1)"
 unset WAYLAND_DISPLAY DISPLAY DBUS_SESSION_BUS_ADDRESS XDG_SESSION_ID XDG_SESSION_DESKTOP
+if [ "$EARLY" = 1 ]; then
+    # prawdziwa ścieżka prywatnej magistrali (bez trybu bezpiecznego); autostart systemu wyłączony
+    unset XDG_CURRENT_DESKTOP KAFEL_SAFE_POWER
+    mkdir -p "$RUN/xdg"; export XDG_CONFIG_DIRS="$RUN/xdg" KAFEL_PRIVATE_BUS=1
+fi
 
 fail=0
 ok() { echo "OK    $1"; }
@@ -42,6 +50,9 @@ bad() { echo "BŁĄD  $1"; fail=1; }
 dbus-run-session -- bash -c '
     set -u
     LOG="$XDG_RUNTIME_DIR/kafel.log"
+    # portal aktywowany przez magistralę, zanim Kafel ustawi środowisko (jak program Qt pytający o ustawienia)
+    [ "'"$EARLY"'" = 1 ] && gdbus call --session -d org.freedesktop.portal.Desktop -o /org/freedesktop/portal/desktop \
+        -m org.freedesktop.DBus.Peer.Ping > /dev/null 2>&1
     if [ "'"$SOFT"'" = 1 ]; then
         QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software ./build-host/kafel > "$LOG" 2>&1 &
     else
@@ -49,7 +60,7 @@ dbus-run-session -- bash -c '
     fi
     for _ in $(seq 40); do grep -q "gniazdo Wayland" "$LOG" 2>/dev/null && break; sleep 0.25; done
     SOCK=$(grep -oE "gniazdo Wayland [^ ,]+" "$LOG" | tail -1 | cut -d" " -f3)
-    "'"$XDP"'" > "$XDG_RUNTIME_DIR/portal.log" 2>&1 &
+    [ "'"$EARLY"'" = 1 ] || "'"$XDP"'" > "$XDG_RUNTIME_DIR/portal.log" 2>&1 &
     sleep 2
     # okno do udostępnienia: Ustawienia Kafla
     WAYLAND_DISPLAY=$SOCK QT_QPA_PLATFORM=wayland ./build-host/kafel-settings > "$XDG_RUNTIME_DIR/settings.log" 2>&1 &
@@ -73,6 +84,8 @@ cp "$RUN"/*.png "$OUTDIR/" 2>/dev/null
 
 LOG="$RUN/kafel.log"
 grep -q "portal udostępniania ekranu Kafla" "$LOG" && ok "Kafel zarejestrował portal na D-Bus" || bad "portal Kafla nie wstał"
+[ "$EARLY" = 1 ] && { grep -q "wystartował bez XDG_CURRENT_DESKTOP=Kafel" "$LOG" \
+    && ok "portal uruchomiony przed Kaflem został uruchomiony ponownie" || bad "portal sprzed Kafla nie został uruchomiony ponownie"; }
 grep -q "PipeWire połączony" "$LOG" && ok "PipeWire połączony" || bad "brak połączenia z PipeWire"
 for kind in screen window; do
     if grep -q "^Start: odpowiedź 0" "$RUN/client-$kind.log" 2>/dev/null; then
