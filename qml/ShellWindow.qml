@@ -999,6 +999,22 @@ Window {
             id: mouseTracker
             anchors.fill: parent
             windowSystemCursorEnabled: true
+            // udostępnianie ekranu z kursorem w obrazie (cursor_mode=embedded): pozycja i kształt dla portalu
+            function pushPointer() {
+                if (ScreenCastPortal.capturing)
+                    ScreenCastPortal.setPointer(mouseX, mouseY, shell.shellCursor, shell.clientCursorShown)
+            }
+            onMouseXChanged: pushPointer()
+            onMouseYChanged: pushPointer()
+            Connections {
+                target: shell
+                function onShellCursorChanged() { mouseTracker.pushPointer() }
+                function onClientCursorShownChanged() { mouseTracker.pushPointer() }
+            }
+            Connections {
+                target: ScreenCastPortal
+                function onCapturingChanged() { mouseTracker.pushPointer() }
+            }
 
             // Kursor ustawiony przez klienta (strzałki zmiany rozmiaru, kursor tekstowy, rączka...). Gdy wskaźnik jest
             // nad oknem klienta, rysujemy jego kursor i chowamy kursor okna powłoki; poza oknami działa kursor powłoki.

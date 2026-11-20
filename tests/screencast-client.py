@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Klient portalu ScreenCast jak OBS/przeglądarka: CreateSession -> SelectSources(monitor) -> Start.
 Wypisuje wynik każdego kroku; kod 0, gdy portal zwrócił strumień PipeWire.
-Zmienne: SC_TYPES (1 = ekran, 2 = okno; domyślnie 1), SC_NODE_FILE (gdzie zapisać numer węzła; /tmp/sc.node)."""
+Zmienne: SC_TYPES (1 = ekran, 2 = okno; domyślnie 1), SC_CURSOR (cursor_mode: 1 ukryty, 2 w obrazie – jak Discord), SC_NODE_FILE (gdzie zapisać numer węzła; /tmp/sc.node)."""
 import os, sys, random
 from gi.repository import Gio, GLib
 
@@ -32,7 +32,8 @@ sig = {"CreateSession": "(a{sv})", "SelectSources": "(oa{sv})", "Start": "(osa{s
 code, res = call("CreateSession", [{"session_handle_token": GLib.Variant("s", "kafelsess")}], "CreateSession")
 if code != 0: sys.exit(1)
 session = res["session_handle"]
-code, _ = call("SelectSources", [session, {"types": GLib.Variant("u", int(os.environ.get("SC_TYPES", "1"))), "multiple": GLib.Variant("b", False)}], "SelectSources")
+code, _ = call("SelectSources", [session, {"types": GLib.Variant("u", int(os.environ.get("SC_TYPES", "1"))), "multiple": GLib.Variant("b", False),
+                                        "cursor_mode": GLib.Variant("u", int(os.environ.get("SC_CURSOR", "1")))}], "SelectSources")
 if code != 0: sys.exit(2)
 code, res = call("Start", [session, "", {}], "Start")
 if code != 0: sys.exit(3)

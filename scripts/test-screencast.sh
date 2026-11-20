@@ -66,9 +66,10 @@ dbus-run-session -- bash -c '
     WAYLAND_DISPLAY=$SOCK QT_QPA_PLATFORM=wayland ./build-host/kafel-settings > "$XDG_RUNTIME_DIR/settings.log" 2>&1 &
     sleep 3
     for kind in screen window; do
-        types=1; [ $kind = window ] && types=2
+        # ekran: kursor w obrazie (cursor_mode=2 – Discord prosi tylko o ten), okno: kursor ukryty
+        types=1; cursor=2; [ $kind = window ] && { types=2; cursor=1; }
         rm -f "$XDG_RUNTIME_DIR/node"
-        SC_TYPES=$types SC_NODE_FILE="$XDG_RUNTIME_DIR/node" timeout 40 python3 tests/screencast-client.py 20 8 \
+        SC_TYPES=$types SC_CURSOR=$cursor SC_NODE_FILE="$XDG_RUNTIME_DIR/node" timeout 40 python3 tests/screencast-client.py 20 8 \
             > "$XDG_RUNTIME_DIR/client-$kind.log" 2>&1 &
         CLIENT=$!
         for _ in $(seq 40); do [ -s "$XDG_RUNTIME_DIR/node" ] && break; sleep 0.5; done

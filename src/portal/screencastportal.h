@@ -12,6 +12,9 @@
 #include <QDBusMessage>
 #include <QDBusObjectPath>
 #include <QHash>
+#include <QImage>
+#include <QPointF>
+#include <QSize>
 #include <QList>
 #include <QObject>
 #include <QPointer>
@@ -49,6 +52,9 @@ public:
     Q_INVOKABLE void choose(QObject *chrome);
     Q_INVOKABLE void cancel();
     Q_INVOKABLE void stopAll();      // kropka w zasobniku: zakończ wszystkie udostępnienia
+    // Wskaźnik myszy (współrzędne sceny powłoki) dla trybu cursor_mode=embedded: shape = Qt::CursorShape kursora
+    // powłoki, clientCursor = kursor programu (rysowany w scenie, więc już jest na obrazie całego ekranu)
+    Q_INVOKABLE void setPointer(qreal x, qreal y, int shape, bool clientCursor);
 
     // wywołania z D-Bus (adaptor)
     uint createSession(const QDBusObjectPath &session, const QString &appId);
@@ -67,6 +73,13 @@ private:
     void nextRequest();
     void finishStart(PortalSession *s, uint response);
     void stopSession(PortalSession *s);
+    void deliver(PortalSession *s, QByteArray pixels, QSize size, int stride, bool bottomUp);
+    bool drawCursor(PortalSession *s, QByteArray &pixels, QSize size, int stride, bool bottomUp);
+
+    QPointF m_pointer { -1, -1 };
+    int m_pointerShape = 0;
+    bool m_clientCursor = false;
+    QHash<int, QPair<QImage, QPoint>> m_cursorCache;   // (kształt << 8 | rozmiar) → obraz, punkt aktywny
 
     bool m_registered = false;
     QObject *m_host = nullptr;
@@ -87,7 +100,7 @@ class ScreenCastAdaptor : public QDBusAbstractAdaptor
 public:
     ScreenCastAdaptor(QObject *host, ScreenCastPortal *portal);
     uint availableSourceTypes() const { return 1 | 2; }   // monitor | okno
-    uint availableCursorModes() const { return 1; }       // ukryty (kursor sprzętowy nie trafia do obrazu)
+    uint availableCursorModes() const { return 1 | 2; }   // ukryty | wrysowany w obraz (Discord prosi tylko o ten)
     uint version() const { return 5; }
 
 public slots:

@@ -6,6 +6,8 @@
 #include <QDBusConnection>
 #include <QDBusMetaType>
 #include <QGuiApplication>
+#include <QPainter>
+#include "../cursortheme.h"
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QTimer>
@@ -53,6 +55,7 @@ const QDBusArgument &operator>>(const QDBusArgument &arg, PortalStream &s)
 namespace {
 constexpr uint kResponseOk = 0, kResponseCancelled = 1, kResponseOther = 2;
 constexpr uint kSourceMonitor = 1, kSourceWindow = 2;
+constexpr uint kCursorEmbedded = 2;
 constexpr int kMaxFps = 30;
 
 QQuickWindow *shellWindow()
@@ -73,6 +76,7 @@ struct PortalSession {
     QDBusMessage pending;                    // Start czekający na wybór i strumień
     bool waiting = false;
     uint sourceType = kSourceMonitor;
+    bool embedCursor = false;                // cursor_mode=2: kursor wrysowany w klatki
     FrameGrabber *grabber = nullptr;
     PipeWireStream *stream = nullptr;
 };
@@ -167,6 +171,7 @@ uint ScreenCastPortal::selectSources(const QDBusObjectPath &session, const QVari
         return kResponseOther;
     const uint types = options.value(QStringLiteral("types"), kSourceMonitor).toUInt() & (kSourceMonitor | kSourceWindow);
     s->types = types ? types : kSourceMonitor;
+    s->embedCursor = options.value(QStringLiteral("cursor_mode")).toUInt() == kCursorEmbedded;
     return kResponseOk;
 }
 
@@ -234,7 +239,10 @@ void ScreenCastPortal::choose(QObject *chrome)
         finishStart(s, kResponseOther);
         return;
     }
-    connect(s->grabber, &FrameGrabber::frame, s->stream, &PipeWireStream::pushFrame);
+    // kontekst = strumień: klatki czekające w kolejce znikają razem z nim (sesja mogła już zostać usunięta)
+    connect(s->grabber, &FrameGrabber::frame, s->stream, [this, s](QByteArray pixels, QSize size, int stride, bool bottomUp) {
+        deliver(s, std::move(pixels), size, stride, bottomUp);
+    });
     connect(s->stream, &PipeWireStream::ready, this, [this, s] { if (s->waiting) finishStart(s, kResponseOk); });
     const QString path = s->path;
     auto end = [this, path] {
@@ -335,6 +343,85 @@ void ScreenCastPortal::closeSession(const QString &path)
         emit chooseCancelled();
         nextRequest();
     }
+}
+
+// ================= kursor w obrazie (cursor_mode=embedded) =================
+
+void ScreenCastPortal::setPointer(qreal x, qreal y, int shape, bool clientCursor)
+{
+    const QPointF p(x, y);
+    const bool changed = p != m_pointer || shape != m_pointerShape || clientCursor != m_clientCursor;
+    m_pointer = p;
+    m_pointerShape = shape < 0 ? int(Qt::ArrowCursor) : shape;
+    m_clientCursor = clientCursor;
+    if (!changed)
+        return;
+    // kursor sprzętowy nie przerysowuje sceny – bez tego strumień pokazywałby go dopiero przy innej zmianie
+    for (PortalSession *s : std::as_const(m_sessions))
+        if (s->embedCursor && s->grabber)
+            if (QQuickWindow *w = shellWindow()) { w->update(); break; }
+}
+
+void ScreenCastPortal::deliver(PortalSession *s, QByteArray pixels, QSize size, int stride, bool bottomUp)
+{
+    if (!s->stream)
+        return;
+    if (s->embedCursor)
+        drawCursor(s, pixels, size, stride, bottomUp);
+    s->stream->pushFrame(pixels, size, stride, bottomUp);
+}
+
+bool ScreenCastPortal::drawCursor(PortalSession *s, QByteArray &pixels, QSize size, int stride, bool bottomUp)
+{
+    QQuickWindow *window = shellWindow();
+    if (!window || m_pointer.x() < 0 || !s->grabber)
+        return false;
+    const qreal dpr = window->devicePixelRatio();
+    QPointF pos = m_pointer;                       // współrzędne sceny
+    int shape = m_pointerShape;
+    if (s->sourceType == kSourceMonitor) {
+        if (m_clientCursor)
+            return false;                          // kursor programu jest elementem sceny – już na obrazie
+    } else {
+        QQuickItem *item = s->grabber->sourceItem();
+        if (!item)
+            return false;
+        pos = item->mapFromScene(pos) - QPointF(s->grabber->crop().topLeft());
+        if (m_clientCursor)
+            shape = Qt::ArrowCursor;               // obrazu kursora programu nie mamy w warstwie okna
+    }
+    const int px = qMin(64, qRound(CursorTheme::baseSize() * dpr));
+    const int key = shape << 8 | px;
+    auto it = m_cursorCache.find(key);
+    if (it == m_cursorCache.end()) {
+        QImage img;
+        QPoint hot;
+        if (!CursorTheme::load(shape, px, &img, &hot) && !CursorTheme::load(Qt::ArrowCursor, px, &img, &hot)) {
+            // brak motywu: prosta strzałka
+            img = QImage(px * 2 / 3, px, QImage::Format_ARGB32_Premultiplied);
+            img.fill(Qt::transparent);
+            QPainter p(&img);
+            p.setRenderHint(QPainter::Antialiasing);
+            const qreal u = px / 24.0;
+            const QPointF arrow[] = { { 1 * u, 1 * u }, { 1 * u, 18 * u }, { 6 * u, 13 * u }, { 13 * u, 13 * u } };
+            p.setPen(QPen(Qt::white, 1.5 * u));
+            p.setBrush(Qt::black);
+            p.drawPolygon(arrow, 4);
+            hot = QPoint(1, 1);
+        }
+        it = m_cursorCache.insert(key, qMakePair(img, hot));
+    }
+    const QImage &cursor = it->first;
+    const QPoint topLeft = (pos * dpr).toPoint() - it->second;
+    if (!QRect(QPoint(0, 0), size).intersects(QRect(topLeft, cursor.size())))
+        return false;
+    QImage frame(reinterpret_cast<uchar *>(pixels.data()), size.width(), size.height(), stride, QImage::Format_RGB32);
+    QPainter p(&frame);
+    if (bottomUp)      // wiersze od dołu (bufor OpenGL): rysujemy w odbiciu
+        p.drawImage(QPoint(topLeft.x(), size.height() - topLeft.y() - cursor.height()), cursor.flipped(Qt::Vertical));
+    else
+        p.drawImage(topLeft, cursor);
+    return true;
 }
 
 // ================= adaptory D-Bus =================

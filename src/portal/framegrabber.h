@@ -15,7 +15,7 @@
 #include <QRect>
 #include <QSize>
 
-class QQuickItem;
+#include <QQuickItem>
 class QQuickWindow;
 class QSGTextureProvider;
 
@@ -34,6 +34,8 @@ public:
     void setMaxFps(int fps) { m_minIntervalMs = fps > 0 ? 1000 / fps : 0; }
     void setPaused(bool paused) { m_paused = paused; }   // np. ekran zablokowany
     QSize currentSize() const;                           // przewidywany rozmiar klatki (piksele)
+    QQuickItem *sourceItem() const { return m_item; }    // udostępniane okno (nullptr = cały ekran)
+    QRect crop() const { QMutexLocker lock(&m_mutex); return m_crop; }
 
 signals:
     void frame(QByteArray pixels, QSize size, int stride, bool bottomUp);

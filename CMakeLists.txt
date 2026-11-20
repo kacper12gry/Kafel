@@ -39,6 +39,7 @@ qt_add_executable(kafel
     src/idleinhibit.h src/idleinhibit.cpp
     src/screenpower.h src/screenpower.cpp
     src/keyfilter.h src/keyfilter.cpp
+    src/cursortheme.h src/cursortheme.cpp
     src/iconprovider.h
 )
 
