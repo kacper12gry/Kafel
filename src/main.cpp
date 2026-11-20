@@ -43,6 +43,7 @@ Q_IMPORT_PLUGIN(KafelDmabufPlugin)
 #include "outputcontrol.h"
 #include "screencast.h"
 #include "idleinhibit.h"
+#include "screenpower.h"
 #include "portal/screencastportal.h"
 #include "wm/windowgeometry.h"
 #include "wm/popupgrab.h"
@@ -303,6 +304,10 @@ int main(int argc, char *argv[])
     screenSaver.idleMs = [&keys] { return keys.idleMs(); };
     QObject::connect(&screenSaver, &ScreenSaverService::activity, &keys, &KeyFilter::resetIdle);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "ScreenSaver", &screenSaver);
+    ScreenPower screenPower;                // wygaszanie ekranu (DPMS w trybie KMS)
+    QObject::connect(&screenPower, &ScreenPower::woke, &keys, &KeyFilter::resetIdle);
+    QObject::connect(&screenSaver, &ScreenSaverService::activity, &screenPower, &ScreenPower::unblank);
+    qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "ScreenPower", &screenPower);
 
     // Zmiana rozdzielczości przez host sesji; zapisany tryb stosujemy zaraz po starcie
     outputControl.setSavedMode(sysconfig.displayMode());

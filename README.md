@@ -29,9 +29,10 @@ Windows 8.1 layout (own name, logo and artwork). Written in Qt 6/QML; the user i
   zasilania, powiadomienia (z „Nie przeszkadzaj”), ikony programów działających w tle.
 - **Pasek boczny i gesty** – gesty od krawędzi ekranu dotykowego, gesty 3 i 4 palcami na gładziku i ekranie.
 - **Ekran blokady** – kurtyna z zegarem i stanem komputera, logowanie hasłem konta (PAM), ostrzeżenie o Caps Lock.
-  Automatyczna blokada czeka, gdy oglądasz film (przeglądarka, mpv, VLC, programy we Flatpaku).
+  Wygaszanie ekranu po bezczynności (wyłączenie wyjścia); blokada i wygaszanie czekają, gdy oglądasz film
+  (przeglądarka, mpv, VLC, programy we Flatpaku).
 - **Aplikacja Ustawienia** – klawiatura i układy, wygląd (jasny/ciemny, kolor akcentu), motywy programów,
-  język, wyświetlacz, gesty, dźwięk, Bluetooth, sieć Wi-Fi, programy domyślne, blokada i tryb zasilania.
+  język, wyświetlacz, gesty, dźwięk, Bluetooth, sieć Wi-Fi, programy domyślne, blokada, wygaszanie ekranu i tryb zasilania.
 - **Spójny wygląd programów** – własny styl Qt „Kafel” i motyw GTK „Kafel” w kolorach akcentu; jasny/ciemny
   i akcent zmieniają się od razu, także w otwartych programach Qt. Wygląd obowiązuje tylko w sesji Kafla –
   po wylogowaniu Plasma czy GNOME wracają do swoich ustawień.

@@ -1,5 +1,6 @@
 #include "kmsinput.h"
 #include "seat.h"
+#include "kms.h"
 #include "../gestures.h"
 
 #include <QGuiApplication>
@@ -115,7 +116,20 @@ void KmsInput::dispatch()
 
 void KmsInput::handle(libinput_event *ev)
 {
-    switch (libinput_event_get_type(ev)) {
+    const auto type = libinput_event_get_type(ev);
+    if (Kms::blanked() && type != LIBINPUT_EVENT_DEVICE_ADDED && type != LIBINPUT_EVENT_DEVICE_REMOVED) {
+        // wygaszony ekran: zdarzenie tylko budzi (klawisz, przycisk, ruch, dotyk), puszczenia są pomijane
+        bool wakes = true;
+        if (type == LIBINPUT_EVENT_KEYBOARD_KEY)
+            wakes = libinput_event_keyboard_get_key_state(libinput_event_get_keyboard_event(ev)) == LIBINPUT_KEY_STATE_PRESSED;
+        else if (type == LIBINPUT_EVENT_POINTER_BUTTON)
+            wakes = libinput_event_pointer_get_button_state(libinput_event_get_pointer_event(ev)) == LIBINPUT_BUTTON_STATE_PRESSED;
+        else if (type == LIBINPUT_EVENT_TOUCH_UP || type == LIBINPUT_EVENT_TOUCH_FRAME || type == LIBINPUT_EVENT_TOUCH_CANCEL)
+            wakes = false;
+        if (wakes) Kms::wake();
+        return;
+    }
+    switch (type) {
     case LIBINPUT_EVENT_DEVICE_ADDED: deviceChanged(ev, true); break;
     case LIBINPUT_EVENT_DEVICE_REMOVED: deviceChanged(ev, false); break;
     case LIBINPUT_EVENT_TABLET_TOOL_PROXIMITY:

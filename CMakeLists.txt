@@ -37,6 +37,7 @@ qt_add_executable(kafel
     src/portal/framegrabber.h src/portal/framegrabber.cpp
     src/sessionevents.h src/sessionevents.cpp
     src/idleinhibit.h src/idleinhibit.cpp
+    src/screenpower.h src/screenpower.cpp
     src/keyfilter.h src/keyfilter.cpp
     src/iconprovider.h
 )

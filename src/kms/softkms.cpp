@@ -58,6 +58,24 @@ void restoreSoftwareMode()
         fprintf(stderr, "kafel: tryb programowy: nie udało się przywrócić trybu ekranu\n");
 }
 
+void setSoftwareOutputsPower(bool on)
+{
+    if (!g_crtc.valid)
+        return;
+    for (uint32_t conn : std::as_const(g_crtc.connectors)) {
+        drmModeObjectProperties *props = drmModeObjectGetProperties(g_crtc.fd, conn, DRM_MODE_OBJECT_CONNECTOR);
+        if (!props) continue;
+        for (uint32_t i = 0; i < props->count_props; ++i) {
+            drmModePropertyRes *p = drmModeGetProperty(g_crtc.fd, props->props[i]);
+            if (!p) continue;
+            if (qstrcmp(p->name, "DPMS") == 0)
+                drmModeConnectorSetProperty(g_crtc.fd, conn, p->prop_id, on ? DRM_MODE_DPMS_ON : DRM_MODE_DPMS_OFF);
+            drmModeFreeProperty(p);
+        }
+        drmModeFreeObjectProperties(props);
+    }
+}
+
 }
 
 extern "C" {

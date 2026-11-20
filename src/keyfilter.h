@@ -31,6 +31,8 @@ public:
     // Czas bez aktywności użytkownika (klawisze, mysz) w ms – do automatycznej blokady
     Q_INVOKABLE qint64 idleMs() const { return m_idle.elapsed(); }
     Q_INVOKABLE void resetIdle() { m_idle.restart(); }
+    // długość „minuty” czasów bezczynności (blokada, wygaszanie) – tylko testy skracają ją przez KAFEL_TEST_MINUTE_MS
+    Q_INVOKABLE int minuteMs() const { const int t = qEnvironmentVariableIntValue("KAFEL_TEST_MINUTE_MS"); return t > 0 ? t : 60000; }
 
     // Gdy włączone: pozycja kursora i puszczenie przycisku docierają do QML także wtedy, gdy mysz „trzyma”
     // klient Wayland (przesuwanie/zmiana rozmiaru okien z własną dekoracją – GTK, Firefox). Dotyk działa

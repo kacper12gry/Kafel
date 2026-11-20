@@ -75,6 +75,28 @@ Page {
         }
     }
 
+    Text { text: "Wyłącz ekran po bezczynności"; color: Theme.text; font.family: Theme.font; font.pixelSize: 18 }
+    Flow {
+        width: parent.width; spacing: 8
+        Repeater {
+            model: [ { m: 0, label: "Nigdy" }, { m: 1, label: "1 minuta" }, { m: 2, label: "2 minuty" }, { m: 5, label: "5 minut" },
+                     { m: 10, label: "10 minut" }, { m: 15, label: "15 minut" }, { m: 30, label: "30 minut" }, { m: 60, label: "1 godzina" } ]
+            SButton {
+                required property var modelData
+                text: modelData.label
+                checked: SystemConfig.blankMinutes === modelData.m
+                onClicked: SystemConfig.setBlankMinutes(modelData.m)
+            }
+        }
+    }
+    Text {
+        width: parent.width; wrapMode: Text.WordWrap
+        text: "Wyłączony ekran budzi dowolny klawisz, ruch myszą albo dotyk – to pierwsze zdarzenie nie trafia do programów. "
+              + "Zablokowany ekran gaśnie po minucie bez ruchu. Odtwarzane wideo (przeglądarka, mpv, VLC) wstrzymuje "
+              + "wygaszanie i blokadę, dopóki jego okno jest widoczne."
+        color: Theme.subtext; font.family: Theme.font; font.pixelSize: 13
+    }
+
     Row {
         spacing: 16
         SSwitch { anchors.verticalCenter: parent.verticalCenter; checked: SystemConfig.lockOnSleep
@@ -85,7 +107,7 @@ Page {
 
     Text {
         width: parent.width; wrapMode: Text.WordWrap
-        text: "Zmiany obowiązują od razu. Wygaszanie ekranu i zachowanie przycisku zasilania obsługuje logind (np. HandlePowerKey w logind.conf)."
+        text: "Zmiany obowiązują od razu. Zachowanie przycisku zasilania i zamknięcia pokrywy obsługuje logind (np. HandlePowerKey w logind.conf)."
         color: Theme.subtext; font.family: Theme.font; font.pixelSize: 13
     }
 }

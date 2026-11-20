@@ -20,6 +20,7 @@ class SystemConfig : public QObject
     Q_PROPERTY(QString layoutToggle READ layoutToggle NOTIFY keyboardChanged)         // alt_shift | ctrl_shift | win_space | caps | none
     Q_PROPERTY(int lockMinutes READ lockMinutes NOTIFY powerChanged)                  // 0 = nigdy
     Q_PROPERTY(bool lockOnSleep READ lockOnSleep NOTIFY powerChanged)
+    Q_PROPERTY(int blankMinutes READ blankMinutes NOTIFY powerChanged)                // wygaszenie ekranu; 0 = nigdy
     Q_PROPERTY(bool screencastAllowAny READ screencastAllowAny NOTIFY screencastChanged)   // pozwól każdemu programowi przechwytywać ekran
     Q_PROPERTY(int workspaces READ workspaces NOTIFY workspacesChanged)           // liczba pulpitów wirtualnych 1..8
     Q_PROPERTY(QVariantMap displayMode READ displayMode NOTIFY displayChanged)     // zapisany tryb wyjścia {head,w,h,hz}
@@ -80,6 +81,8 @@ public:
     int lockMinutes() const { return m_lockMinutes; }
     bool lockOnSleep() const { return m_lockOnSleep; }
     Q_INVOKABLE void setPower(int lockMinutes, bool lockOnSleep);
+    int blankMinutes() const { return m_blankMinutes; }
+    Q_INVOKABLE void setBlankMinutes(int minutes);
 
     // Układy jako lista {layout, variant}
     Q_INVOKABLE QVariantList layouts() const { return m_layouts; }
@@ -153,5 +156,6 @@ private:
     bool m_gInvert = false;
     int m_lockMinutes = 10;
     bool m_lockOnSleep = true;
+    int m_blankMinutes = 15;
     QFileSystemWatcher m_watcher;
 };

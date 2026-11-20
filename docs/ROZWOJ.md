@@ -40,6 +40,7 @@ i wejściem (tryb KMS), bez kompozytora pod spodem. Komentarze w kodzie i komuni
 | `qml/KTheme.qml` | paleta jasna/ciemna, akcent, siatka kafelków, czcionki |
 | `src/appmodel.*`, `src/startlayout.*` | aplikacje z plików `.desktop`, układ ekranu Start (`~/.config/kafel/start.json`) |
 | `src/idleinhibit.*` | wstrzymywanie automatycznej blokady: serwer `zwp_idle_inhibit_manager_v1` (Firefox, Chromium, mpv – liczy się tylko widoczne okno, ocenia `ShellWindow.idleInhibitors`), usługa `org.freedesktop.ScreenSaver` (Inhibit/UnInhibit z sprzątaniem po zniknięciu programu, Lock, GetActive) i portal `org.freedesktop.impl.portal.Inhibit` (Flatpak) na obiekcie portalu Kafla; lista programów w panelu baterii |
+| `src/screenpower.*` | wygaszanie ekranu: w trybie KMS okna ukryte (jak przy zmianie konsoli, `Kms::setBlanked` w `src/kms/kms.cpp`) i DPMS wyłączony (eglfs: `QKmsOutput::setPowerState`; tryb programowy: właściwość DPMS złączy z `softkms.cpp`); pierwsze zdarzenie wejścia tylko budzi (`KmsInput::handle`). Poza KMS – czarna zasłona w powłoce. Kiedy: `ShellWindow` (czas z Ustawień, wstrzymania jak przy blokadzie, ekran blokady – minuta od zablokowania) |
 | `src/sysstatus.*`, `src/powerprofiles.*` | bateria, głośność, sieć, jasność; tryb zasilania (API power-profiles-daemon) |
 | `src/trayhost.*`, `src/notifications.*` | StatusNotifierItem + dbusmenu, demon `org.freedesktop.Notifications` |
 
@@ -101,6 +102,8 @@ testowego; sesja Kafla żadnego innego kompozytora nie potrzebuje.
 | `scripts/test-vm.sh smoke-soft` | to samo w trybie programowym (linuxfb): start, program, przełączanie konsol, wylogowanie |
 | `scripts/test-vm.sh screencast` | udostępnianie ekranu jak OBS w prawdziwej sesji: xdg-desktop-portal → portal Kafla → klik „Udostępnij” → klatka z PipeWire |
 | `scripts/test-idle-inhibit.sh` | wstrzymywanie blokady: okno z `zwp_idle_inhibitor_v1` (`tools/idle-inhibit-test.c`, też po minimalizacji), `org.freedesktop.ScreenSaver` (cudze ciasteczko, zniknięcie programu, Lock) i portal Inhibit – scenariusze `tests/idle_inhibit.py` (headless, prywatny D-Bus) |
+| `scripts/test-screen-blank.sh` | wygaszanie bez ekranu („minuta” = 1 s): czas z Ustawień, wstrzymanie przez wideo, „Nigdy”, ekran blokady, budzenie – `tests/screen_blank.py` |
+| `scripts/test-vm.sh blank [software]` | wygaszanie w prawdziwej sesji: DPMS z sysfs, klawisz budzi i nie trafia do programów, zmiana konsoli przy wygaszonym ekranie, wylogowanie |
 | `scripts/test-session.sh`, `scripts/test-xwayland.sh` | sesja w izolacji, programy X11 (Kafel w trybie headless: Qt offscreen) |
 | `scripts/test-output.sh` | zmiana rozdzielczości, gdy Kafel jest klientem innego kompozytora (cage headless) |
 | `scripts/test-screencast.sh [KATALOG]` | portal jak OBS: prawdziwy xdg-desktop-portal (`XDG_DESKTOP_PORTAL_DIR`) → Kafel (cage headless; `KAFEL_TEST_SOFT=1`: tryb programowy) → PipeWire: cały ekran i jedno okno, klatki odebrane przez GStreamer; `KAFEL_SCREENCAST_AUTO=screen;app_id` – wybory bez okna dialogowego |
@@ -109,5 +112,5 @@ testowego; sesja Kafla żadnego innego kompozytora nie potrzebuje.
 
 Przydatne zmienne: `KAFEL_WM_STATE=plik.json` (stan okien dla testów), `KAFEL_GRAB=plik.png:s` (zrzut powłoki),
 `KAFEL_SETTINGS_GRAB=plik.png[:ms]` i `KAFEL_SETTINGS_SIZE=SZERxWYS` (zrzut Ustawień), `KAFEL_NO_DMABUF=1`,
-`KAFEL_XWAYLAND=0|1`, `KAFEL_SESSION_MODE=software|headless`, `KAFEL_NO_YUV=1` (bez formatów YUV), `KAFEL_DMABUF_DEBUG=1`
+`KAFEL_XWAYLAND=0|1`, `KAFEL_TEST_MINUTE_MS` (długość „minuty” blokady i wygaszania w testach), `KAFEL_SESSION_MODE=software|headless`, `KAFEL_NO_YUV=1` (bez formatów YUV), `KAFEL_DMABUF_DEBUG=1`
 (lista ogłaszanych formatów i modyfikatorów).

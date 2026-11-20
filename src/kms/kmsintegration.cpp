@@ -283,6 +283,13 @@ QString writeCursorAtlas()
     return json;
 }
 
+void setOutputsPower(bool on)
+{
+    for (QScreen *s : QGuiApplication::screens())
+        if (auto *ks = dynamic_cast<QEglFSKmsScreen *>(s->handle()))
+            ks->setPowerState(on ? QPlatformScreen::PowerStateOn : QPlatformScreen::PowerStateOff);
+}
+
 void resetModes()
 {
     for (QScreen *s : QGuiApplication::screens())

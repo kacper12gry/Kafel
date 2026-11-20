@@ -56,6 +56,56 @@ bool prepare()
     return true;
 }
 
+namespace {
+enum HideReason { Paused = 1, Blanked = 2 };
+int g_hideReasons = 0;
+QList<QPointer<QWindow>> g_hidden;
+std::function<void()> g_wake;
+
+// Ukryte okno = brak klatek i wywołań frame dla klientów (nic nie rysujemy i nie przełączamy buforów)
+void setHidden(int reason, bool on)
+{
+    const int before = g_hideReasons;
+    g_hideReasons = on ? (g_hideReasons | reason) : (g_hideReasons & ~reason);
+    if (!before && g_hideReasons) {
+        g_hidden.clear();
+        for (QWindow *w : QGuiApplication::topLevelWindows())
+            if (w->isVisible()) { g_hidden << w; w->hide(); }
+    } else if (before && !g_hideReasons) {
+        if (software())
+            restoreSoftwareMode();
+        else
+            resetModes();
+        for (const QPointer<QWindow> &w : std::as_const(g_hidden))
+            if (w) w->showFullScreen();
+        g_hidden.clear();
+    }
+}
+}
+
+bool blanked() { return g_hideReasons & Blanked; }
+void setWakeHandler(std::function<void()> handler) { g_wake = std::move(handler); }
+void wake() { if (g_wake) g_wake(); }
+
+void setBlanked(bool on)
+{
+    if (on == blanked()) return;
+    if (on) {
+        setHidden(Blanked, true);
+        // na innej konsoli karty nie mamy – wyłączymy tylko stan, ekran pokazuje wtedy tamtą konsolę
+        if (!(g_hideReasons & Paused)) {
+            if (software()) setSoftwareOutputsPower(false);
+            else setOutputsPower(false);
+        }
+    } else {
+        if (!(g_hideReasons & Paused)) {
+            if (software()) setSoftwareOutputsPower(true);
+            else setOutputsPower(true);
+        }
+        setHidden(Blanked, false);       // ustawienie trybu przy pierwszej klatce i tak włącza ekran
+    }
+}
+
 void start(Gestures *gestures, SystemConfig *config)
 {
     auto *input = new KmsInput(gestures, qApp);
@@ -68,21 +118,15 @@ void start(Gestures *gestures, SystemConfig *config)
     Seat::instance()->startNotifier();
 
     // Inna konsola: przestajemy rysować (okno ukryte – brak klatek i wywołań frame dla klientów) i zamykamy wejście
-    static QList<QPointer<QWindow>> hidden;
     QObject::connect(Seat::instance(), &Seat::paused, input, [input] {
         input->suspend();
-        hidden.clear();
-        for (QWindow *w : QGuiApplication::topLevelWindows())
-            if (w->isVisible()) { hidden << w; w->hide(); }
+        setHidden(Paused, true);
     });
     QObject::connect(Seat::instance(), &Seat::resumed, input, [input] {
-        if (software())
-            restoreSoftwareMode();
-        else
-            resetModes();
-        for (const QPointer<QWindow> &w : std::as_const(hidden))
-            if (w) w->showFullScreen();
-        hidden.clear();
+        // powrót na konsolę Kafla to aktywność użytkownika – wygaszony ekran się budzi
+        if (blanked()) wake();
+        setHidden(Blanked, false);
+        setHidden(Paused, false);
         input->resume();
     });
 }

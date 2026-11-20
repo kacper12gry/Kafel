@@ -3,6 +3,7 @@
 #include <QJsonArray>
 #include <QRectF>
 #include <QString>
+#include <functional>
 
 class Gestures;
 class SystemConfig;
@@ -21,6 +22,17 @@ void restoreSoftwareMode();
 bool prepare();
 // Po QGuiApplication: wejście (libinput), gesty, układ klawiatury, wstrzymanie/wznowienie przy zmianie konsoli
 void start(Gestures *gestures, SystemConfig *config);
+// Wygaszenie ekranu: okna ukryte (brak klatek), wyjścia wyłączone przez DPMS; włączenie – tryb ustawiany od nowa.
+// Działa razem z przełączaniem konsol (ekran ukryty, dopóki którykolwiek powód trwa).
+void setBlanked(bool on);
+bool blanked();
+// Wywoływane przez wejście, gdy użytkownik dotknie czegokolwiek przy wygaszonym ekranie (zdarzenie nie trafia
+// do programów), oraz po powrocie na konsolę Kafla
+void setWakeHandler(std::function<void()> handler);
+void wake();
+// DPMS wszystkich wyjść (kmsintegration.cpp: eglfs; softkms.cpp: tryb programowy)
+void setOutputsPower(bool on);
+void setSoftwareOutputsPower(bool on);
 // Po powrocie na konsolę: wymuś ustawienie trybu ekranu przy następnej klatce (inna konsola mogła go zmienić)
 void resetModes();
 QString pickCard();

@@ -457,7 +457,7 @@ Window {
         return JSON.stringify({ screen: { w: width, h: height }, area: { w: workArea.width, h: workArea.height },
                                 taskbarVisible: taskbar.visible, fullscreenActive: fullscreenActive, grab: popupGrab.active,
                                 taskItems: taskItems.length, workspace: currentWorkspace,
-                                snapPreview: snapPreviewZone, idleInhibitors: idleInhibitors, locked: locked, pointerOp: pointerOp !== null, cursor: shellCursor, accent: KTheme.accent + "", windows: ws, popups: pops })
+                                snapPreview: snapPreviewZone, idleInhibitors: idleInhibitors, locked: locked, blanked: ScreenPower.blanked, pointerOp: pointerOp !== null, cursor: shellCursor, accent: KTheme.accent + "", windows: ws, popups: pops })
     }
     Timer { interval: 150; repeat: true; running: Launcher.wmStateWanted(); onTriggered: Launcher.writeWmState(shell.wmState()) }
 
@@ -528,6 +528,7 @@ Window {
 
     // --- blokada ekranu ---
     property bool locked: false
+    property double lockedAt: 0
     function lock() {
         if (locked) return
         if (!Authenticator.available) {
@@ -541,6 +542,7 @@ Window {
         runDialog.close()
         taskManager.close()
         locked = true
+        lockedAt = Date.now()
         // żadne okno nie dostaje klawiszy, dopóki ekran jest zablokowany
         compositor.defaultSeat.keyboardFocus = null
     }
@@ -588,10 +590,28 @@ Window {
         onTriggered: {
             // wstrzymanie liczy się jak aktywność: po jego końcu pełny czas do blokady od nowa
             if (shell.idleInhibitors.length) ShellKeys.resetIdle()
-            else if (ShellKeys.idleMs() >= SystemConfig.lockMinutes * 60000) shell.lock()
+            else if (ShellKeys.idleMs() >= SystemConfig.lockMinutes * ShellKeys.minuteMs()) shell.lock()
         }
     }
     Binding { target: ScreenSaver; property: "locked"; value: shell.locked }
+    // Wygaszanie ekranu: po czasie z Ustawień (programy wstrzymujące blokadę wstrzymują też wygaszenie), a na
+    // ekranie blokady po minucie bez ruchu – licząc od zablokowania, nie od ostatniej aktywności przed nim.
+    readonly property int blankAfterMs: (locked ? 1 : SystemConfig.blankMinutes) * ShellKeys.minuteMs()
+    function blankIdleMs() { var i = ShellKeys.idleMs(); return locked ? Math.min(i, Date.now() - lockedAt) : i }
+    Timer {
+        interval: ScreenPower.blanked ? 250 : 2000
+        running: true
+        repeat: true
+        onTriggered: {
+            if (ScreenPower.blanked) {
+                // tryb KMS budzi się sam (wejście); w oknie/testach – po każdej aktywności widzianej przez ShellKeys
+                if (!ScreenPower.hardware && ShellKeys.idleMs() < 1000) ScreenPower.unblank()
+                return
+            }
+            if (!shell.locked && (SystemConfig.blankMinutes === 0 || shell.idleInhibitors.length)) return
+            if (shell.blankIdleMs() >= shell.blankAfterMs) ScreenPower.blank()
+        }
+    }
     Connections {
         target: SessionEvents
         function onLockRequested() { shell.lock() }
@@ -1893,6 +1913,15 @@ Window {
                 shell: shell
                 z: 900000
                 anchors.fill: parent
+            }
+
+            // wygaszony ekran poza trybem KMS (Kafel w oknie, testy): czarna zasłona, pierwsze kliknięcie tylko budzi
+            Rectangle {
+                z: 950000
+                anchors.fill: parent
+                color: "black"
+                visible: ScreenPower.blanked && !ScreenPower.hardware
+                MouseArea { anchors.fill: parent; enabled: parent.visible; hoverEnabled: true; onPressed: ScreenPower.unblank() }
             }
 
             // dymki powiadomień (prawy górny róg)

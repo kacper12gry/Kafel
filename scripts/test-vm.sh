@@ -7,6 +7,7 @@
 #   scripts/test-vm.sh smoke-soft   to samo w trybie programowym (zapasowy tryb sesji: linuxfb, bez EGL/GBM)
 #   scripts/test-vm.sh setup|start|push|session|stop
 #   scripts/test-vm.sh shot PLIK.png | key COMBO (np. ctrl-alt-f2, meta_l-r, ret) | type "TEKST" | click X Y | rclick X Y
+#   scripts/test-vm.sh blank [software]  wygaszanie ekranu: DPMS wyłączony/włączony, budzenie klawiszem, zmiana konsoli
 #   scripts/test-vm.sh screencast   udostępnianie ekranu jak OBS: portal -> Kafel (wybór w oknie) -> klatka z PipeWire
 #   scripts/test-vm.sh ssh POLECENIE | log
 set -uo pipefail
@@ -88,9 +89,10 @@ push() {
     vssh "cat > /opt/kafel/kafel-session && chmod +x /opt/kafel/kafel-session" < "$V/kafel-session.vm"
 }
 
-session() {   # (ponowny) start sesji na tty1; $1 = tryb z ~/.config/kafel/session-mode (np. software)
+session() {   # (ponowny) start sesji na tty1; $1 = tryb z ~/.config/kafel/session-mode (np. software), $2 = system.json
     vssh "pkill -x kafel; rm -f /tmp/kafel-stop; rm -rf ~/.config/kafel ~/.local/state/kafel
           if [ -n '${1:-}' ]; then mkdir -p ~/.config/kafel && echo '${1:-}' > ~/.config/kafel/session-mode; fi
+          if [ -n '${2:-}' ]; then mkdir -p ~/.config/kafel && echo '${2:-}' > ~/.config/kafel/system.json; fi
           sudo chvt 1; sudo systemctl restart getty@tty1"   # chvt: sesja dostanie kartę tylko na aktywnej konsoli
     # czekamy, aż Kafel zgłosi gotowość (po zimnym starcie maszyny trwa to dłużej)
     for _ in $(seq 1 60); do vssh "grep -q 'gniazdo Wayland' ~/.local/state/kafel/session.log" 2>/dev/null && break; sleep 2; done
@@ -140,6 +142,43 @@ smoke() {   # $1 = software: tryb programowy
     return $fail
 }
 
+# Wygaszanie ekranu w prawdziwej sesji: „minuta” = 2 s, wygaszenie po 3 „minutach” (6 s); stan wyjścia z sysfs (DPMS)
+blank() {   # $1 = software: tryb programowy
+    local soft="${1:-}"
+    setup; start; push
+    vssh "echo 'export KAFEL_TEST_MINUTE_MS=2000' | sudo tee /etc/profile.d/kafel-test.sh >/dev/null"
+    session "$soft" '{"power": {"lockMinutes": 0, "blankMinutes": 3}}'
+    vssh "sudo rm -f /etc/profile.d/kafel-test.sh"
+    local out="$V/blank${soft:+-$soft}"; mkdir -p "$out"; rm -f "$out"/*.png
+    local fail=0
+    ok() { echo "OK    $1"; }
+    bad() { echo "BŁĄD  $1"; fail=1; }
+    log() { vssh "cat ~/.local/state/kafel/session.log" 2>/dev/null; }
+    dpms() { vssh "cat /sys/class/drm/card*-*/dpms 2>/dev/null | head -1"; }
+    waitfor() { for _ in $(seq 1 "$2"); do [ "$(dpms)" = "$1" ] && return 0; sleep 1; done; return 1; }
+    [ "$(dpms)" = On ] && ok "ekran włączony po starcie" || bad "DPMS po starcie: $(dpms)"
+    shot "$out/1-start.png"
+    waitfor Off 20 && ok "po bezczynności wyjście wyłączone (DPMS Off)" || bad "ekran nie zgasł (DPMS: $(dpms))"
+    log | grep -q "kafel: ekran wygaszony" && ok "Kafel zgłasza wygaszenie" || bad "brak wpisu o wygaszeniu"
+    shot "$out/2-wygaszony.png"
+    key a; sleep 2
+    [ "$(dpms)" = On ] && ok "klawisz budzi ekran (DPMS On)" || bad "klawisz nie obudził ekranu (DPMS: $(dpms))"
+    shot "$out/3-obudzony.png"      # ekran Start bez wyszukiwania „a”: zdarzenie budzące nie trafia dalej
+    key b; sleep 1.5; shot "$out/4-pisanie.png"; key esc
+    # zmiana konsoli przy wygaszonym ekranie: po powrocie ekran włączony, obraz Kafla
+    waitfor Off 20 || bad "ekran nie zgasł drugi raz"
+    vssh "sudo chvt 2"; sleep 3; vssh "sudo chvt 1"; sleep 3
+    [ "$(dpms)" = On ] && ok "powrót na konsolę Kafla przy wygaszonym ekranie: ekran włączony" || bad "po powrocie DPMS: $(dpms)"
+    shot "$out/5-po-konsoli.png"
+    waitfor Off 20 && ok "…i znowu gaśnie po bezczynności" || bad "nie gaśnie po powrocie z konsoli"
+    vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel"; sleep 4
+    log | grep -q "kafel-session: koniec" && ok "wylogowanie przy wygaszonym ekranie" || bad "sesja nie zakończyła się"
+    [ "$(dpms)" = On ] && ok "po wylogowaniu konsola tekstowa z włączonym ekranem" || bad "po wylogowaniu DPMS: $(dpms)"
+    shot "$out/6-wylogowanie.png"
+    echo "zrzuty: $out/"
+    return $fail
+}
+
 # Udostępnianie ekranu tak jak OBS/przeglądarka: xdg-desktop-portal -> portal Kafla (kafel.portal); okno wyboru
 # w Kaflu (klik „Udostępnij”), na końcu klatka odebrana ze strumienia PipeWire.
 screencast() {
@@ -177,7 +216,7 @@ screencast() {
 case "${1:-}" in
     setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;
     stop) "$ENGINE" rm -f kafel-vm >/dev/null ;;
-    screencast) screencast ;;
+    screencast) screencast ;;  blank) blank "${2:-}" ;;
     shot) shot "$2" ;;  key) key "$2" ;;  type) typetext "$2" ;;  click) click "$2" "$3" ;;  rclick) click "$2" "$3" right ;;
     ssh) shift; vssh "$@" ;;  log) vssh "cat ~/.local/state/kafel/session.log" ;;
     *) sed -n '2,10p' "$0"; exit 2 ;;

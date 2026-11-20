@@ -53,7 +53,7 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
     auto reload = [this] {
         const auto oldLayouts = m_layouts; const auto oldToggle = m_toggle;
         const QStringList oldLook { m_scheme, m_qtStyle, m_gtkTheme, m_iconTheme, m_accent };
-        const int oldLock = m_lockMinutes; const bool oldSleep = m_lockOnSleep;
+        const int oldLock = m_lockMinutes, oldBlank = m_blankMinutes; const bool oldSleep = m_lockOnSleep;
         const int oldWs = m_workspaces; const bool oldSc = m_scAny;
         const bool oldGT = m_gTouch, oldGP = m_gTouchpad, oldInv = m_gInvert; const double oldSens = m_gSens;
         load();
@@ -61,7 +61,7 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
         if (!m_watcher.files().contains(path())) m_watcher.addPath(path());
         if (oldLayouts != m_layouts || oldToggle != m_toggle) emit keyboardChanged();
         if (oldLook != QStringList { m_scheme, m_qtStyle, m_gtkTheme, m_iconTheme, m_accent }) emit appearanceChanged();
-        if (oldLock != m_lockMinutes || oldSleep != m_lockOnSleep) emit powerChanged();
+        if (oldLock != m_lockMinutes || oldSleep != m_lockOnSleep || oldBlank != m_blankMinutes) emit powerChanged();
         if (oldWs != m_workspaces) emit workspacesChanged();
         if (oldSc != m_scAny) emit screencastChanged();
         if (oldGT != m_gTouch || oldGP != m_gTouchpad || oldInv != m_gInvert || !qFuzzyCompare(oldSens, m_gSens)) emit gesturesChanged();
@@ -134,6 +134,7 @@ void SystemConfig::load()
     const QVariantMap pw = root.value(QStringLiteral("power")).toMap();
     m_lockMinutes = qBound(0, pw.value(QStringLiteral("lockMinutes"), 10).toInt(), 24 * 60);
     m_lockOnSleep = pw.value(QStringLiteral("lockOnSleep"), true).toBool();
+    m_blankMinutes = qBound(0, pw.value(QStringLiteral("blankMinutes"), 15).toInt(), 24 * 60);
     const QVariantMap ap = root.value(QStringLiteral("appearance")).toMap();
     m_qtStyle = ap.value(QStringLiteral("qtStyle")).toString();
     m_gtkTheme = ap.value(QStringLiteral("gtkTheme")).toString();
@@ -150,7 +151,7 @@ void SystemConfig::save() const
     QJsonObject root{ { "keyboard", kb }, { "workspaces", m_workspaces }, { "screencast", QJsonObject{ { "allowAny", m_scAny } } }, { "appearance", QJsonObject{ { "scheme", m_scheme }, { "qtStyle", m_qtStyle }, { "gtkTheme", m_gtkTheme }, { "iconTheme", m_iconTheme }, { "accent", m_accent } } },
                       { "display", QJsonObject{ { "scale", m_scale }, { "mode", QJsonObject::fromVariantMap(m_mode) } } },
                       { "gestures", QJsonObject{ { "touch", m_gTouch }, { "touchpad", m_gTouchpad }, { "sensitivity", m_gSens }, { "invertWorkspace", m_gInvert } } },
-                      { "power", QJsonObject{ { "lockMinutes", m_lockMinutes }, { "lockOnSleep", m_lockOnSleep } } } };
+                      { "power", QJsonObject{ { "lockMinutes", m_lockMinutes }, { "lockOnSleep", m_lockOnSleep }, { "blankMinutes", m_blankMinutes } } } };
     QDir().mkpath(QFileInfo(path()).absolutePath());
     QSaveFile f(path());
     if (f.open(QIODevice::WriteOnly)) {
@@ -247,6 +248,13 @@ void SystemConfig::setPower(int lockMinutes, bool lockOnSleep)
 {
     m_lockMinutes = qBound(0, lockMinutes, 24 * 60);
     m_lockOnSleep = lockOnSleep;
+    save();
+    emit powerChanged();
+}
+
+void SystemConfig::setBlankMinutes(int minutes)
+{
+    m_blankMinutes = qBound(0, minutes, 24 * 60);
     save();
     emit powerChanged();
 }
