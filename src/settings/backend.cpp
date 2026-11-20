@@ -1,4 +1,5 @@
 #include "backend.h"
+#include "../autostart.h"
 #include "../distro.h"
 #include <QLibraryInfo>
 
@@ -725,4 +726,23 @@ void SettingsBackend::applyGtkTheme(const QString &id)
     SystemConfig cfg;
     cfg.setGtkTheme(id);
     SystemConfig::applySessionAppearance();
+}
+
+// ---------- autostart ----------
+
+QVariantList SettingsBackend::autostartEntries() const
+{
+    QVariantList out;
+    for (const Autostart::Entry &e : Autostart::entries())
+        out << QVariantMap { { QStringLiteral("file"), e.file }, { QStringLiteral("name"), e.name },
+                             { QStringLiteral("comment"), e.comment }, { QStringLiteral("icon"), e.icon },
+                             { QStringLiteral("exec"), e.exec }, { QStringLiteral("enabled"), e.enabled },
+                             { QStringLiteral("hiddenEverywhere"), e.hiddenEverywhere },
+                             { QStringLiteral("userEntry"), e.userEntry } };
+    return out;
+}
+
+bool SettingsBackend::setAutostartEnabled(const QString &file, bool on)
+{
+    return Autostart::setEnabled(file, on);
 }

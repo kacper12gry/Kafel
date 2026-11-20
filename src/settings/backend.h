@@ -71,6 +71,10 @@ public:
     Q_INVOKABLE void applyGtkTheme(const QString &id);         // zapis + zastosowanie (gsettings, settings.ini, gtk-4.0/gtk.css)
     Q_INVOKABLE QStringList accents() const;                   // kolory akcentu do wyboru (jak w Personalizuj)
 
+    // --- autostart (wyłączenie dotyczy tylko Kafla) ---
+    Q_INVOKABLE QVariantList autostartEntries() const;      // [{file, name, comment, icon, exec, enabled, hiddenEverywhere, userEntry}]
+    Q_INVOKABLE bool setAutostartEnabled(const QString &file, bool on);
+
     // --- udostępnianie ekranu ---
     Q_INVOKABLE bool portalFrontendInstalled() const;       // xdg-desktop-portal (pośrednik dla programów)
     Q_INVOKABLE bool kafelPortalInstalled() const;          // kafel.portal – udostępnianie ekranu przez Kafla

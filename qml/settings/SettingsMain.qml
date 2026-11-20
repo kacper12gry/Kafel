@@ -25,6 +25,7 @@ Window {
         { id: "bluetooth",  label: "Bluetooth",        glyph: "B", comp: "BluetoothPage.qml" },
         { id: "network",    label: "Sieć",             glyph: "⇄", comp: "NetworkPage.qml" },
         { id: "defaults",   label: "Domyślne aplikacje", glyph: "★", comp: "DefaultAppsPage.qml" },
+        { id: "autostart",  label: "Autostart",        glyph: "▶", comp: "AutostartPage.qml" },
         { id: "about",      label: "O systemie",       glyph: "i", comp: "AboutPage.qml" }
     ]
     property string current: "keyboard"

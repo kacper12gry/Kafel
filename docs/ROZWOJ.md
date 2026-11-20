@@ -16,6 +16,7 @@ i wejściem (tryb KMS), bez kompozytora pod spodem. Komentarze w kodzie i komuni
 | `src/xwayland.*` | programy X11: rezerwacja ekranu `:N`, `xwayland-satellite` uruchamiany na żądanie |
 | `src/portal/` | udostępnianie ekranu: własny backend portalu `org.freedesktop.impl.portal.ScreenCast` (v5) pod nazwą `org.freedesktop.impl.portal.desktop.kafel` (`screencastportal.*`, plik `data/kafel.portal`), wybór ekranu/okna w powłoce, klatki z kompozytora (`framegrabber.*`: odczyt bufora okna w wątku renderowania; okno – tekstura warstwy powierzchni, więc bez okien na wierzchu; tryb programowy – zrzut sceny), strumień PipeWire BGRx w pamięci współdzielonej (`pipewirestream.*`); tryby kursora: ukryty i wrysowany w obraz (`cursor_mode=2` – Discord prosi tylko o ten; kursor z motywu, `src/cursortheme.*`) |
 | `src/screencast.*` | serwer `wlr-screencopy` tylko dla narzędzi spoza portalu (grim…), po włączeniu w Ustawieniach; zgoda na każdą sesję |
+| `src/autostart.*` | programy startowe XDG (wspólne dla Kafla i Ustawień): lista bez wpisów innych pulpitów i niezainstalowanych; wyłączenie tylko w Kaflu = kopia w `~/.config/autostart` z `NotShowIn=Kafel` (Plasma dalej je uruchamia), włączenie usuwa zbędną kopię; Kafel pomija xwaylandvideobridge bez XWaylanda |
 | `src/launcher.*` | uruchamianie programów, środowisko aktywacji D-Bus/systemd (z przywróceniem, nie obok innej sesji), `graphical-session.target` przez `kafel-session.target`, prywatna magistrala D-Bus obok innej sesji, autostart XDG, zasilanie |
 | `src/keyfilter.*` | skróty globalne przed programami (Super, Alt+Tab, Ctrl+Alt+Backspace…), śledzenie wskaźnika i dotyku dla okien z własną dekoracją, Caps Lock |
 | `src/gestures.*` | gesty od krawędzi i wielopalcowe (ekran dotykowy, gładzik) |
@@ -96,6 +97,7 @@ testowego; sesja Kafla żadnego innego kompozytora nie potrzebuje.
 
 | Polecenie | Co sprawdza |
 |---|---|
+| `build-host/tst_autostart` | autostart: które wpisy widać, wyłączenie tylko w Kaflu, własne wpisy, wpis wyłączony we wszystkich pulpitach |
 | `build-host/tst_appsearch` | wyszukiwanie aplikacji (kolejność, polskie znaki, słowa kluczowe, użycie) |
 | `scripts/test-windows.sh` | zarządzanie oknami: 60 scenariuszy (Kafel na Xvfb, program testowy `tests/wm-client.qml`, xdotool) + testy jednostkowe geometrii |
 | `scripts/test-session-exit.sh` | zakończenie (Ctrl+Alt+Backspace, `kafel --quit`) i środowisko systemd – osobna przestrzeń PID i atrapy narzędzi |
@@ -108,7 +110,7 @@ testowego; sesja Kafla żadnego innego kompozytora nie potrzebuje.
 | `scripts/test-screen-blank.sh` | wygaszanie bez ekranu („minuta” = 1 s): czas z Ustawień, wstrzymanie przez wideo, „Nigdy”, ekran blokady, budzenie – `tests/screen_blank.py` |
 | `scripts/test-vm.sh blank [software]` | wygaszanie w prawdziwej sesji: DPMS z sysfs, klawisz budzi i nie trafia do programów, zmiana konsoli przy wygaszonym ekranie, wylogowanie |
 | `scripts/test-start-scale.sh [KATALOG]` | skala ekranu Start: „jak reszta”, 75 %, 150 %, powłoka 150 % + Start 100 %, zmiana na żywo; zrzuty do porównania |
-| `scripts/test-session.sh`, `scripts/test-xwayland.sh` | sesja w izolacji, programy X11 (Kafel w trybie headless: Qt offscreen) |
+| `scripts/test-session.sh`, `scripts/test-xwayland.sh` | sesja w izolacji (z autostartem: włączony, wyłączony w Kaflu, xwaylandvideobridge bez XWaylanda), programy X11 (Kafel w trybie headless: Qt offscreen) |
 | `scripts/test-output.sh` | zmiana rozdzielczości, gdy Kafel jest klientem innego kompozytora (cage headless) |
 | `scripts/test-screencast.sh [KATALOG]` | portal jak OBS: prawdziwy xdg-desktop-portal (`XDG_DESKTOP_PORTAL_DIR`) → Kafel (cage headless; `KAFEL_TEST_SOFT=1`: tryb programowy) → PipeWire: cały ekran (z kursorem w obrazie) i jedno okno, klatki odebrane przez GStreamer; `KAFEL_SCREENCAST_AUTO=screen;app_id` – wybory bez okna dialogowego; `KAFEL_TEST_EARLY_PORTAL=1` – start jak z konsoli: portal aktywowany przed Kaflem, bez `XDG_CURRENT_DESKTOP` |
 | `scripts/test-screencast-stop.sh [KATALOG]` | „Zakończ live”: program zamyka udostępnianie w trakcie przesyłania klatek (animowane wideo na ekranie, kursor w obrazie), `ITER` razy z rzędu – Kafel nie może paść |

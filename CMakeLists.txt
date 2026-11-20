@@ -40,6 +40,7 @@ qt_add_executable(kafel
     src/screenpower.h src/screenpower.cpp
     src/keyfilter.h src/keyfilter.cpp
     src/cursortheme.h src/cursortheme.cpp
+    src/autostart.h src/autostart.cpp
     src/iconprovider.h
 )
 
@@ -239,6 +240,7 @@ qt_add_executable(kafel-settings
     src/distro.h src/distro.cpp
     src/sysinfo.h src/sysinfo.cpp
     src/powerprofiles.h src/powerprofiles.cpp
+    src/autostart.h src/autostart.cpp
 )
 qt_add_qml_module(kafel-settings
     URI KafelSettings
@@ -258,6 +260,7 @@ qt_add_qml_module(kafel-settings
         qml/settings/SoundPage.qml
         qml/settings/PowerPage.qml
         qml/settings/DefaultAppsPage.qml
+        qml/settings/AutostartPage.qml
         qml/settings/BluetoothPage.qml
         qml/settings/DisplayPage.qml
         qml/settings/GesturesPage.qml
@@ -343,4 +346,7 @@ if(TARGET Qt6::Test)
     qt_add_executable(tst_appsearch tests/tst_appsearch.cpp src/appmodel.h src/appmodel.cpp)
     target_link_libraries(tst_appsearch PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
     add_test(NAME appsearch COMMAND tst_appsearch)
+    qt_add_executable(tst_autostart tests/tst_autostart.cpp src/autostart.h src/autostart.cpp)
+    target_link_libraries(tst_autostart PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME autostart COMMAND tst_autostart)
 endif()

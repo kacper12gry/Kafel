@@ -2,10 +2,13 @@
 #include "../sysconfig.h"
 #include "../sysinfo.h"
 #include "../powerprofiles.h"
+#include "../iconprovider.h"
 
 #include <QCommandLineParser>
 #include <QGuiApplication>
+#include <QDir>
 #include <QIcon>
+#include <QStandardPaths>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
@@ -21,6 +24,15 @@ int main(int argc, char *argv[])
     QGuiApplication::setApplicationDisplayName(QStringLiteral("Ustawienia"));
     QQuickStyle::setStyle(QStringLiteral("Basic"));
     if (const QString pd = SystemConfig::kafelQtPluginDir(); !pd.isEmpty()) QCoreApplication::addLibraryPath(pd);   // własny wygląd, niezależny od stylu KDE
+    // Platformy bez motywu (offscreen, minimalne) nie podają katalogów ikon – jak w Kaflu (tryb KMS)
+    if (QIcon::themeSearchPaths().size() <= 1) {
+        QStringList paths { QDir::homePath() + QStringLiteral("/.icons") };
+        for (const QString &d : QStandardPaths::standardLocations(QStandardPaths::GenericDataLocation))
+            paths << d + QStringLiteral("/icons");
+        QIcon::setThemeSearchPaths(paths + QIcon::themeSearchPaths());
+        QIcon::setFallbackSearchPaths(QIcon::fallbackSearchPaths() << QStringLiteral("/usr/share/pixmaps"));
+    }
+    QIcon::setFallbackThemeName(QStringLiteral("Adwaita"));
     {
         const QString cfgIcons = SystemConfig().iconTheme();
         const QString ic = SystemConfig::resolveIconTheme(cfgIcons.isEmpty() && !QIcon::themeName().isEmpty() && QIcon::themeName() != QLatin1String("hicolor") ? QIcon::themeName() : cfgIcons);
@@ -71,6 +83,7 @@ int main(int argc, char *argv[])
     });
 
     QQmlApplicationEngine engine;
+    engine.addImageProvider(QStringLiteral("icon"), new IconProvider);     // ikony programów (strona Autostart)
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
     engine.loadFromModule("KafelSettings", "SettingsMain");
     // Do testów: KAFEL_SETTINGS_GRAB=/ścieżka.png[:ms] – zapisuje zrzut okna po podanym czasie i kończy

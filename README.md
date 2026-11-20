@@ -32,7 +32,8 @@ Windows 8.1 layout (own name, logo and artwork). Written in Qt 6/QML; the user i
   Wygaszanie ekranu po bezczynności (wyłączenie wyjścia); blokada i wygaszanie czekają, gdy oglądasz film
   (przeglądarka, mpv, VLC, programy we Flatpaku).
 - **Aplikacja Ustawienia** – klawiatura i układy, wygląd (jasny/ciemny, kolor akcentu), motywy programów,
-  język, wyświetlacz, gesty, dźwięk, Bluetooth, sieć Wi-Fi, programy domyślne, blokada, wygaszanie ekranu i tryb zasilania.
+  język, wyświetlacz, gesty, dźwięk, Bluetooth, sieć Wi-Fi, programy domyślne, autostart (wyłączany tylko w Kaflu),
+  blokada, wygaszanie ekranu i tryb zasilania.
 - **Spójny wygląd programów** – własny styl Qt „Kafel” i motyw GTK „Kafel” w kolorach akcentu; jasny/ciemny
   i akcent zmieniają się od razu, także w otwartych programach Qt. Wygląd obowiązuje tylko w sesji Kafla –
   po wylogowaniu Plasma czy GNOME wracają do swoich ustawień.

@@ -6,6 +6,7 @@
 #include "sysconfig.h"
 #include "xwayland.h"
 #include "distro.h"
+#include "autostart.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -219,48 +220,22 @@ QString Launcher::findPolkitAgent()
 // XDG Autostart: ~/.config/autostart nadpisuje /etc/xdg/autostart. Pomijamy wpisy tylko dla innych środowisk.
 void Launcher::runAutostart()
 {
-    QStringList dirs { qEnvironmentVariable("XDG_CONFIG_HOME", QDir::homePath() + "/.config") + "/autostart" };
-    for (const QString &d : qEnvironmentVariable("XDG_CONFIG_DIRS", "/etc/xdg").split(':', Qt::SkipEmptyParts))
-        dirs << d + "/autostart";
-
-    QSet<QString> seen;
-    for (const QString &dir : dirs) {
-        const auto files = QDir(dir).entryInfoList({ "*.desktop" }, QDir::Files);
-        for (const QFileInfo &fi : files) {
-            if (seen.contains(fi.fileName()))
-                continue;
-            seen.insert(fi.fileName());
-
-            QFile f(fi.absoluteFilePath());
-            if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
-                continue;
-            QHash<QString, QString> kv;
-            bool inEntry = false;
-            for (const QByteArray &raw : f.readAll().split('\n')) {
-                const QString line = QString::fromUtf8(raw).trimmed();
-                if (line.startsWith('['))
-                    inEntry = (line == QLatin1String("[Desktop Entry]"));
-                else if (inEntry && line.contains('='))
-                    kv.insert(line.section('=', 0, 0).trimmed(), line.section('=', 1).trimmed());
-            }
-            auto isTrue = [&](const char *k) { return kv.value(k).compare("true", Qt::CaseInsensitive) == 0; };
-            if (isTrue("Hidden") || kv.value("X-GNOME-Autostart-enabled") == QLatin1String("false"))
-                continue;
-            if (kv.contains("OnlyShowIn") && !kv.value("OnlyShowIn").split(';').contains("Kafel"))
-                continue;
-            if (kv.value("NotShowIn").split(';').contains("Kafel"))
-                continue;
-            if (kv.contains("TryExec") && QStandardPaths::findExecutable(kv.value("TryExec")).isEmpty()
-                && !QFileInfo(kv.value("TryExec")).isExecutable())
-                continue;
-            static const QRegularExpression fieldCodes(QStringLiteral("%[fFuUdDnNickvm]"));
-            QString cmd = kv.value("Exec");
-            cmd.replace(fieldCodes, QString());
-            if (!cmd.trimmed().isEmpty()) {
-                qInfo("kafel: autostart %s", qPrintable(fi.fileName()));
-                run(cmd.simplified());
-            }
+    // Programy, które bez XWaylanda tylko padają (xwaylandvideobridge: okna Wayland dla programów X11 –
+    // udostępnianie ekranu robi i tak portal Kafla)
+    static const QStringList needsX11 { QStringLiteral("xwaylandvideobridge") };
+    const bool haveX11 = !x11Display().isEmpty();
+    for (const Autostart::Entry &e : Autostart::entries()) {
+        if (!e.enabled) {
+            qInfo("kafel: autostart %s – wyłączony%s", qPrintable(e.file), e.hiddenEverywhere ? "" : " w Kaflu");
+            continue;
         }
+        const QString program = QFileInfo(QProcess::splitCommand(e.exec).value(0)).fileName();
+        if (!haveX11 && needsX11.contains(program)) {
+            qInfo("kafel: autostart %s – pominięty (wymaga XWaylanda)", qPrintable(e.file));
+            continue;
+        }
+        qInfo("kafel: autostart %s", qPrintable(e.file));
+        run(e.exec);
     }
 }
 
