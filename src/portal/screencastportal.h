@@ -36,6 +36,8 @@ public:
     ~ScreenCastPortal() override;
 
     bool available() const { return m_registered; }
+    // obiekt /org/freedesktop/portal/desktop – inne interfejsy portalu Kafla (Inhibit) dokładają tu adaptory
+    QObject *dbusHost() const { return m_host; }
     bool blocked() const { return m_blocked; }
     void setBlocked(bool b);
     bool capturing() const;
@@ -67,6 +69,7 @@ private:
     void stopSession(PortalSession *s);
 
     bool m_registered = false;
+    QObject *m_host = nullptr;
     bool m_blocked = false;
     QHash<QString, PortalSession *> m_sessions;    // ścieżka sesji → sesja
     QList<QString> m_queue;                          // sesje czekające na okno wyboru (pierwsza = pokazana)

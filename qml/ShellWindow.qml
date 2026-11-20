@@ -457,7 +457,7 @@ Window {
         return JSON.stringify({ screen: { w: width, h: height }, area: { w: workArea.width, h: workArea.height },
                                 taskbarVisible: taskbar.visible, fullscreenActive: fullscreenActive, grab: popupGrab.active,
                                 taskItems: taskItems.length, workspace: currentWorkspace,
-                                snapPreview: snapPreviewZone, pointerOp: pointerOp !== null, cursor: shellCursor, accent: KTheme.accent + "", windows: ws, popups: pops })
+                                snapPreview: snapPreviewZone, idleInhibitors: idleInhibitors, locked: locked, pointerOp: pointerOp !== null, cursor: shellCursor, accent: KTheme.accent + "", windows: ws, popups: pops })
     }
     Timer { interval: 150; repeat: true; running: Launcher.wmStateWanted(); onTriggered: Launcher.writeWmState(shell.wmState()) }
 
@@ -555,17 +555,51 @@ Window {
         if (name === "lock") lock()
         else Launcher.power(name)
     }
+    // Programy wstrzymujące automatyczną blokadę: zwp_idle_inhibitor_v1 działa tylko, gdy okno jest widoczne
+    // (bieżący pulpit, nie zminimalizowane, nie pod ekranem Start); wstrzymania z D-Bus – zawsze, dopóki program żyje.
+    function windowShowing(w) { return !!w && w.mapped && !w.minimized && w.workspace === currentWorkspace && !startOpen }
+    function inhibitingWindow(surface) {
+        var same = null
+        for (var i = 0; i < windows.length; ++i) {
+            var w = windows[i]
+            if (w.xdgSurface && w.xdgSurface.surface === surface) return w
+            // podpowierzchnia (np. treść wideo w przeglądarce): okno tego samego programu
+            if (!same && w.client && w.client === surface.client && windowShowing(w)) same = w
+        }
+        return same
+    }
+    readonly property var idleInhibitors: {
+        var names = []
+        var surfs = idleInhibit.surfaces
+        for (var i = 0; i < surfs.length; ++i) {
+            var w = inhibitingWindow(surfs[i])
+            if (!windowShowing(w)) continue
+            var n = w.appName || w.title
+            if (names.indexOf(n) < 0) names.push(n)
+        }
+        ScreenSaver.apps.forEach(n => { if (names.indexOf(n) < 0) names.push(n) })
+        return names
+    }
     // automatyczna blokada po bezczynności
     Timer {
         interval: 5000
         running: SystemConfig.lockMinutes > 0 && !shell.locked
         repeat: true
-        onTriggered: if (ShellKeys.idleMs() >= SystemConfig.lockMinutes * 60000) shell.lock()
+        onTriggered: {
+            // wstrzymanie liczy się jak aktywność: po jego końcu pełny czas do blokady od nowa
+            if (shell.idleInhibitors.length) ShellKeys.resetIdle()
+            else if (ShellKeys.idleMs() >= SystemConfig.lockMinutes * 60000) shell.lock()
+        }
     }
+    Binding { target: ScreenSaver; property: "locked"; value: shell.locked }
     Connections {
         target: SessionEvents
         function onLockRequested() { shell.lock() }
         function onAboutToSleep() { if (SystemConfig.lockOnSleep) shell.lock() }
+    }
+    Connections {
+        target: ScreenSaver
+        function onLockRequested() { shell.lock() }
     }
     // --- centrum powiadomień: historia i tryb „nie przeszkadzać” ---
     ListModel { id: historyModel }
@@ -1572,6 +1606,12 @@ Window {
                         Text { visible: PowerProfiles.available; width: parent.width; wrapMode: Text.WordWrap
                                text: PowerProfiles.degraded ? PowerProfiles.degradedText(PowerProfiles.degraded) : PowerProfiles.description(PowerProfiles.active)
                                font.family: KTheme.font; font.pixelSize: 12; color: PowerProfiles.degraded ? KTheme.danger : KTheme.subtext }
+                        // programy, które wstrzymują automatyczną blokadę ekranu (np. odtwarzane wideo)
+                        Item { visible: inhibitText.visible; width: 1; height: 8 }
+                        Text { id: inhibitText; visible: SystemConfig.lockMinutes > 0 && shell.idleInhibitors.length > 0
+                               width: parent.width; wrapMode: Text.WordWrap
+                               text: "Automatyczna blokada wstrzymana: " + shell.idleInhibitors.join(", ")
+                               font.family: KTheme.font; font.pixelSize: 12; color: KTheme.subtext }
                     }
                 }
             }

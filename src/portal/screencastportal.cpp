@@ -85,7 +85,7 @@ ScreenCastPortal::ScreenCastPortal(QObject *parent) : QObject(parent)
     qDBusRegisterMetaType<PortalPair>();
     qDBusRegisterMetaType<PortalStream>();
     qDBusRegisterMetaType<QList<PortalStream>>();
-    auto *host = new QObject(this);
+    auto *host = m_host = new QObject(this);
     new ScreenCastAdaptor(host, this);
     QDBusConnection bus = QDBusConnection::sessionBus();
     m_registered = bus.registerObject(QStringLiteral("/org/freedesktop/portal/desktop"), host, QDBusConnection::ExportAdaptors)

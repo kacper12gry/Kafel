@@ -42,6 +42,7 @@ Q_IMPORT_PLUGIN(KafelDmabufPlugin)
 #include "gestures.h"
 #include "outputcontrol.h"
 #include "screencast.h"
+#include "idleinhibit.h"
 #include "portal/screencastportal.h"
 #include "wm/windowgeometry.h"
 #include "wm/popupgrab.h"
@@ -269,6 +270,7 @@ int main(int argc, char *argv[])
     }).detach();
 
     qmlRegisterType<ScreenCast>("Kafel.Core", 1, 0, "ScreenCast");
+    qmlRegisterType<IdleInhibit>("Kafel.Core", 1, 0, "IdleInhibit");
     static WindowGeometry windowGeometry;     // obliczenia geometrii okien (testy: tests/tst_windowgeometry.cpp)
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "WindowGeometry", &windowGeometry);
     qmlRegisterType<PopupGrab>("Kafel.Core", 1, 0, "PopupGrab");
@@ -296,6 +298,11 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "ShellKeys", &keys);
     ScreenCastPortal screenCastPortal;      // portal udostępniania ekranu (D-Bus + PipeWire)
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "ScreenCastPortal", &screenCastPortal);
+    // wstrzymywanie blokady ekranu przez D-Bus (org.freedesktop.ScreenSaver, portal Inhibit)
+    ScreenSaverService screenSaver(screenCastPortal.available() ? screenCastPortal.dbusHost() : nullptr);
+    screenSaver.idleMs = [&keys] { return keys.idleMs(); };
+    QObject::connect(&screenSaver, &ScreenSaverService::activity, &keys, &KeyFilter::resetIdle);
+    qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "ScreenSaver", &screenSaver);
 
     // Zmiana rozdzielczości przez host sesji; zapisany tryb stosujemy zaraz po starcie
     outputControl.setSavedMode(sysconfig.displayMode());

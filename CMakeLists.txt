@@ -36,6 +36,7 @@ qt_add_executable(kafel
     src/portal/pipewirestream.h src/portal/pipewirestream.cpp
     src/portal/framegrabber.h src/portal/framegrabber.cpp
     src/sessionevents.h src/sessionevents.cpp
+    src/idleinhibit.h src/idleinhibit.cpp
     src/keyfilter.h src/keyfilter.cpp
     src/iconprovider.h
 )
@@ -204,6 +205,9 @@ target_link_libraries(kafel PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::
 # Udostępnianie ekranu: serwer wlr-screencopy w kompozytorze Kafla (korzysta z niego xdg-desktop-portal-wlr dla OBS itp.)
 qt6_generate_wayland_protocol_server_sources(kafel
     FILES "${CMAKE_CURRENT_SOURCE_DIR}/protocols/wlr-screencopy-unstable-v1.xml")
+# Wstrzymywanie blokady ekranu przez programy (wideo): zwp_idle_inhibit_manager_v1
+qt6_generate_wayland_protocol_server_sources(kafel
+    FILES "${WAYLAND_PROTOCOLS_DIR}/unstable/idle-inhibit/idle-inhibit-unstable-v1.xml")
 target_include_directories(kafel PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 
 include(GNUInstallDirs)
@@ -284,6 +288,25 @@ if(WAYLAND_SCANNER_BIN)
     add_executable(kafel-screencopy-test tools/screencopy-test.c "${SC_GEN}/wlr-screencopy-unstable-v1-client.c")
     target_include_directories(kafel-screencopy-test PRIVATE "${SC_GEN}")
     target_link_libraries(kafel-screencopy-test PRIVATE PkgConfig::WAYLAND_CLIENT)
+endif()
+
+# --- narzędzie testowe zwp_idle_inhibit_manager_v1: okno z wstrzymaniem blokady (nie jest instalowane) ---
+if(WAYLAND_SCANNER_BIN AND EXISTS "${WAYLAND_PROTOCOLS_DIR}/stable/xdg-shell/xdg-shell.xml")
+    set(II_GEN "${CMAKE_CURRENT_BINARY_DIR}/ii-proto")
+    file(MAKE_DIRECTORY "${II_GEN}")
+    set(II_SRCS "")
+    foreach(_x "stable/xdg-shell/xdg-shell" "unstable/idle-inhibit/idle-inhibit-unstable-v1")
+        get_filename_component(_n "${_x}" NAME)
+        add_custom_command(
+            OUTPUT "${II_GEN}/${_n}-client-protocol.h" "${II_GEN}/${_n}-client.c"
+            COMMAND "${WAYLAND_SCANNER_BIN}" client-header "${WAYLAND_PROTOCOLS_DIR}/${_x}.xml" "${II_GEN}/${_n}-client-protocol.h"
+            COMMAND "${WAYLAND_SCANNER_BIN}" private-code "${WAYLAND_PROTOCOLS_DIR}/${_x}.xml" "${II_GEN}/${_n}-client.c"
+            DEPENDS "${WAYLAND_PROTOCOLS_DIR}/${_x}.xml")
+        list(APPEND II_SRCS "${II_GEN}/${_n}-client-protocol.h" "${II_GEN}/${_n}-client.c")
+    endforeach()
+    add_executable(kafel-idle-inhibit-test tools/idle-inhibit-test.c ${II_SRCS})
+    target_include_directories(kafel-idle-inhibit-test PRIVATE "${II_GEN}")
+    target_link_libraries(kafel-idle-inhibit-test PRIVATE PkgConfig::WAYLAND_CLIENT)
 endif()
 
 

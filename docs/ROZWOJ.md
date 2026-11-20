@@ -39,6 +39,7 @@ i wejściem (tryb KMS), bez kompozytora pod spodem. Komentarze w kodzie i komuni
 | `qml/LockScreen.qml`, `src/authenticator.*` | ekran blokady (kurtyna + logowanie), PAM w osobnym wątku |
 | `qml/KTheme.qml` | paleta jasna/ciemna, akcent, siatka kafelków, czcionki |
 | `src/appmodel.*`, `src/startlayout.*` | aplikacje z plików `.desktop`, układ ekranu Start (`~/.config/kafel/start.json`) |
+| `src/idleinhibit.*` | wstrzymywanie automatycznej blokady: serwer `zwp_idle_inhibit_manager_v1` (Firefox, Chromium, mpv – liczy się tylko widoczne okno, ocenia `ShellWindow.idleInhibitors`), usługa `org.freedesktop.ScreenSaver` (Inhibit/UnInhibit z sprzątaniem po zniknięciu programu, Lock, GetActive) i portal `org.freedesktop.impl.portal.Inhibit` (Flatpak) na obiekcie portalu Kafla; lista programów w panelu baterii |
 | `src/sysstatus.*`, `src/powerprofiles.*` | bateria, głośność, sieć, jasność; tryb zasilania (API power-profiles-daemon) |
 | `src/trayhost.*`, `src/notifications.*` | StatusNotifierItem + dbusmenu, demon `org.freedesktop.Notifications` |
 
@@ -70,7 +71,7 @@ i wejściem (tryb KMS), bez kompozytora pod spodem. Komentarze w kodzie i komuni
   runtime, magazyny haseł i gvfs zablokowane; wspólne środowisko systemd nietknięte.
 - **Jako jedyna sesja:** środowisko aktywacji D-Bus/systemd wskazuje na Kafla (poprzednie wartości wracają przy
   wylogowaniu), `graphical-session.target` aktywny przez `kafel-session.target` (bez niego nie startują portale).
-- Udostępnianie ekranu: portal Kafla (`ScreenCast=kafel` w `data/kafel-portals.conf`); `kafel.portal` instaluje
+- Udostępnianie ekranu i wstrzymywanie blokady: portal Kafla (`ScreenCast=kafel`, `Inhibit=kafel` w `data/kafel-portals.conf`); `kafel.portal` instaluje
   się do `/usr/share/xdg-desktop-portal/portals` (tylko tam szuka go xdg-desktop-portal; `KAFEL_PORTAL_DIR`).
 - W trybie próbnym (`KAFEL_SAFE_POWER=1`) Kafel nie zmienia środowiska D-Bus/systemd, nie uruchamia agenta
   polkit ani autostartu i nie wyłącza komputera.
@@ -99,6 +100,7 @@ testowego; sesja Kafla żadnego innego kompozytora nie potrzebuje.
 | `scripts/test-vm.sh smoke` | prawdziwa sesja KMS w maszynie wirtualnej (QEMU, Fedora, logind na tty1) |
 | `scripts/test-vm.sh smoke-soft` | to samo w trybie programowym (linuxfb): start, program, przełączanie konsol, wylogowanie |
 | `scripts/test-vm.sh screencast` | udostępnianie ekranu jak OBS w prawdziwej sesji: xdg-desktop-portal → portal Kafla → klik „Udostępnij” → klatka z PipeWire |
+| `scripts/test-idle-inhibit.sh` | wstrzymywanie blokady: okno z `zwp_idle_inhibitor_v1` (`tools/idle-inhibit-test.c`, też po minimalizacji), `org.freedesktop.ScreenSaver` (cudze ciasteczko, zniknięcie programu, Lock) i portal Inhibit – scenariusze `tests/idle_inhibit.py` (headless, prywatny D-Bus) |
 | `scripts/test-session.sh`, `scripts/test-xwayland.sh` | sesja w izolacji, programy X11 (Kafel w trybie headless: Qt offscreen) |
 | `scripts/test-output.sh` | zmiana rozdzielczości, gdy Kafel jest klientem innego kompozytora (cage headless) |
 | `scripts/test-screencast.sh [KATALOG]` | portal jak OBS: prawdziwy xdg-desktop-portal (`XDG_DESKTOP_PORTAL_DIR`) → Kafel (cage headless; `KAFEL_TEST_SOFT=1`: tryb programowy) → PipeWire: cały ekran i jedno okno, klatki odebrane przez GStreamer; `KAFEL_SCREENCAST_AUTO=screen;app_id` – wybory bez okna dialogowego |

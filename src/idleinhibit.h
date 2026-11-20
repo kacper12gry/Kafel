@@ -1,0 +1,157 @@
+#pragma once
+
+#include <QDBusAbstractAdaptor>
+#include <QDBusContext>
+#include <QDBusObjectPath>
+#include <functional>
+#include <QHash>
+#include <QPointer>
+#include <QVariantList>
+#include <QtWaylandCompositor/QWaylandCompositorExtensionTemplate>
+#include <QtWaylandCompositor/QWaylandSurface>
+
+#include "qwayland-server-idle-inhibit-unstable-v1.h"
+
+class QDBusServiceWatcher;
+class IdleInhibit;
+
+// Jeden zwp_idle_inhibitor_v1: dopóki istnieje, a jego powierzchnia jest widoczna, ekran się nie blokuje.
+class IdleInhibitor : public QObject, public QtWaylandServer::zwp_idle_inhibitor_v1
+{
+    Q_OBJECT
+public:
+    IdleInhibitor(IdleInhibit *owner, wl_client *client, uint32_t id, QWaylandSurface *surface);
+    QWaylandSurface *surface() const { return m_surface; }
+
+protected:
+    void zwp_idle_inhibitor_v1_destroy(Resource *resource) override;
+    void zwp_idle_inhibitor_v1_destroy_resource(Resource *resource) override;
+
+private:
+    IdleInhibit *m_owner;
+    QPointer<QWaylandSurface> m_surface;
+};
+
+// Serwer zwp_idle_inhibit_manager_v1 (Firefox, Chromium, mpv przy odtwarzaniu wideo).
+// O widoczności powierzchni decyduje powłoka (QML) – tu tylko lista powierzchni z aktywnym wstrzymaniem.
+class IdleInhibit : public QWaylandCompositorExtensionTemplate<IdleInhibit>,
+                    public QtWaylandServer::zwp_idle_inhibit_manager_v1
+{
+    Q_OBJECT
+    Q_PROPERTY(QVariantList surfaces READ surfaces NOTIFY surfacesChanged)
+public:
+    explicit IdleInhibit(QWaylandObject *container = nullptr);
+    void initialize() override;
+    static const struct wl_interface *interface() { return QtWaylandServer::zwp_idle_inhibit_manager_v1::interface(); }
+    static QByteArray interfaceName() { return QtWaylandServer::zwp_idle_inhibit_manager_v1::interfaceName(); }
+
+    QVariantList surfaces() const;
+    void remove(IdleInhibitor *inhibitor);
+
+signals:
+    void surfacesChanged();
+
+protected:
+    void zwp_idle_inhibit_manager_v1_create_inhibitor(Resource *resource, uint32_t id, wl_resource *surface) override;
+
+private:
+    QList<IdleInhibitor *> m_inhibitors;
+};
+
+// Wstrzymania z D-Bus: org.freedesktop.ScreenSaver (VLC, Kodi, starsze programy) i portal
+// org.freedesktop.impl.portal.Inhibit (programy we Flatpaku). Wstrzymanie znika razem z programem.
+class ScreenSaverService : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(QStringList apps READ apps NOTIFY appsChanged)        // programy wstrzymujące blokadę
+    Q_PROPERTY(bool locked READ locked WRITE setLocked NOTIFY lockedChanged)
+public:
+    // portalHost: obiekt /org/freedesktop/portal/desktop portalu Kafla (nullptr = bez portalu Inhibit)
+    explicit ScreenSaverService(QObject *portalHost, QObject *parent = nullptr);
+
+    QStringList apps() const;
+    bool locked() const { return m_locked; }
+    void setLocked(bool l);
+
+    // wywołania adaptorów
+    uint inhibit(const QString &owner, const QString &app, const QString &reason);
+    void uninhibit(const QString &owner, uint cookie);
+    void portalInhibit(const QDBusObjectPath &handle, const QString &appId, uint flags, const QString &reason);
+    void portalClose(const QString &handle);
+    uint activeSeconds() const;
+    std::function<qint64()> idleMs;     // czas bezczynności użytkownika (ShellKeys)
+
+signals:
+    void appsChanged();
+    void lockedChanged();
+    void lockRequested();       // ScreenSaver.Lock
+    void activity();            // ScreenSaver.SimulateUserActivity – jak ruch myszą
+
+private:
+    void ownerGone(const QString &owner);
+
+    struct Entry { QString owner; QString app; QString reason; };
+    QHash<uint, Entry> m_cookies;              // ScreenSaver.Inhibit
+    QHash<QString, Entry> m_portal;            // ścieżka żądania portalu → wstrzymanie
+    uint m_next = 1;
+    bool m_locked = false;
+    qint64 m_lockedSince = 0;
+    QDBusServiceWatcher *m_watcher = nullptr;
+};
+
+// org.freedesktop.ScreenSaver na /ScreenSaver i /org/freedesktop/ScreenSaver
+class ScreenSaverAdaptor : public QDBusAbstractAdaptor
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.freedesktop.ScreenSaver")
+public:
+    ScreenSaverAdaptor(QObject *host, ScreenSaverService *service);
+
+public slots:
+    uint Inhibit(const QString &applicationName, const QString &reasonForInhibit, const QDBusMessage &message);
+    void UnInhibit(uint cookie, const QDBusMessage &message);
+    void Lock();
+    void SimulateUserActivity();
+    bool GetActive();
+    bool SetActive(bool active);
+    uint GetActiveTime();
+    uint GetSessionIdleTime();
+
+signals:
+    void ActiveChanged(bool active);
+
+private:
+    ScreenSaverService *m_service;
+};
+
+// org.freedesktop.impl.portal.Inhibit na /org/freedesktop/portal/desktop (obok ScreenCast)
+class InhibitPortalAdaptor : public QDBusAbstractAdaptor
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.freedesktop.impl.portal.Inhibit")
+public:
+    InhibitPortalAdaptor(QObject *host, ScreenSaverService *service);
+
+public slots:
+    void Inhibit(const QDBusObjectPath &handle, const QString &appId, const QString &window, uint flags,
+                 const QVariantMap &options);
+
+private:
+    ScreenSaverService *m_service;
+};
+
+// org.freedesktop.impl.portal.Request na ścieżce żądania – Close kończy wstrzymanie
+class InhibitRequestAdaptor : public QDBusAbstractAdaptor
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.freedesktop.impl.portal.Request")
+public:
+    InhibitRequestAdaptor(QObject *host, ScreenSaverService *service, const QString &path);
+
+public slots:
+    void Close();
+
+private:
+    ScreenSaverService *m_service;
+    QString m_path;
+};

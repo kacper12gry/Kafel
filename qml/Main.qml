@@ -41,6 +41,11 @@ WaylandCompositor {
         allowAny: SystemConfig.screencastAllowAny
     }
 
+    // programy wstrzymujące automatyczną blokadę (wideo) – widoczność ocenia powłoka
+    IdleInhibit {
+        id: idleInhibit
+    }
+
     XdgShell {
         id: xdg
         onToplevelCreated: (toplevel, xdgSurface) => shell.addWindow(toplevel, xdgSurface)

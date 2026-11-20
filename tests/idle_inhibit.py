@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""Scenariusze wstrzymywania blokady ekranu (uruchamia scripts/test-idle-inhibit.sh na prywatnym D-Bus).
+
+Kafel już działa (headless, KAFEL_WM_STATE); argumenty: plik stanu, katalog build-host.
+"""
+import json
+import os
+import subprocess
+import sys
+import time
+
+from gi.repository import Gio, GLib
+
+STATE, BUILD = sys.argv[1], sys.argv[2]
+fail = 0
+
+
+def state():
+    try:
+        with open(STATE) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def expect(desc, key, want, timeout=3.0):
+    global fail
+    end = time.time() + timeout
+    while True:
+        got = state().get(key)
+        if got == want:
+            print(f"OK    {desc}")
+            return
+        if time.time() > end:
+            print(f"BŁĄD  {desc} (jest: {got!r}, oczekiwano: {want!r})")
+            fail = 1
+            return
+        time.sleep(0.15)
+
+
+def check(desc, cond):
+    global fail
+    print(("OK    " if cond else "BŁĄD  ") + desc)
+    if not cond:
+        fail = 1
+
+
+def conn():
+    """Nowe, osobne połączenie z magistralą – jak osobny program."""
+    addr = os.environ["DBUS_SESSION_BUS_ADDRESS"]
+    return Gio.DBusConnection.new_for_address_sync(
+        addr, Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION, None, None)
+
+
+def call(c, dest, path, iface, method, sig=None, args=None):
+    v = GLib.Variant(sig, args) if sig else None
+    return c.call_sync(dest, path, iface, method, v, None, Gio.DBusCallFlags.NONE, 3000, None).unpack()
+
+
+SS = ("org.freedesktop.ScreenSaver", "/org/freedesktop/ScreenSaver", "org.freedesktop.ScreenSaver")
+PORTAL = "org.freedesktop.impl.portal.desktop.kafel"
+
+expect("na starcie nic nie wstrzymuje blokady", "idleInhibitors", [])
+
+# 1. okno z zwp_idle_inhibitor_v1
+client = subprocess.Popen([f"{BUILD}/kafel-idle-inhibit-test", "Odtwarzacz", "30"],
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+expect("okno z inhibitorem wstrzymuje blokadę", "idleInhibitors", ["Odtwarzacz"])
+if fail:
+    client.kill()
+    print("      klient:", client.communicate()[0].strip())
+else:
+    client.kill(); client.wait()
+expect("zamknięcie programu kończy wstrzymanie", "idleInhibitors", [])
+
+# niewidoczne okno nie wstrzymuje blokady (protokół: tylko widoczna powierzchnia)
+client = subprocess.Popen([f"{BUILD}/kafel-idle-inhibit-test", "Ukryty", "30", "2"],
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+expect("okno przed minimalizacją wstrzymuje blokadę", "idleInhibitors", ["Ukryty"])
+expect("zminimalizowane okno nie wstrzymuje blokady", "idleInhibitors", [], timeout=5)
+client.kill(); client.wait()
+
+# 2. org.freedesktop.ScreenSaver
+vlc = conn()
+cookie = call(vlc, *SS, "Inhibit", "(ss)", ("VLC", "Odtwarzanie wideo"))[0]
+check(f"ScreenSaver.Inhibit zwraca ciasteczko ({cookie})", cookie > 0)
+expect("ScreenSaver.Inhibit wstrzymuje blokadę", "idleInhibitors", ["VLC"])
+other = conn()
+call(other, *SS, "UnInhibit", "(u)", (cookie,))
+time.sleep(0.5)
+expect("cudzy program nie zdejmie wstrzymania", "idleInhibitors", ["VLC"])
+call(vlc, *SS, "UnInhibit", "(u)", (cookie,))
+expect("ScreenSaver.UnInhibit kończy wstrzymanie", "idleInhibitors", [])
+
+kodi = conn()
+call(kodi, *SS, "Inhibit", "(ss)", ("Kodi", "film"))
+expect("wstrzymanie trwa, dopóki program działa", "idleInhibitors", ["Kodi"])
+kodi.close_sync(None)
+expect("program znika bez UnInhibit – wstrzymanie też", "idleInhibitors", [])
+
+# 3. portal org.freedesktop.impl.portal.Inhibit (jak woła go xdg-desktop-portal dla Flatpaka); 8 = INHIBIT_IDLE
+xdp = conn()
+H = "/org/freedesktop/portal/desktop/request/1_1/test"
+call(xdp, PORTAL, "/org/freedesktop/portal/desktop", "org.freedesktop.impl.portal.Inhibit", "Inhibit",
+     "(ossua{sv})", (H, "org.videolan.VLC", "", 4, {"reason": GLib.Variant("s", "wylogowanie")}))
+expect("portal: bez flagi INHIBIT_IDLE blokada nie jest wstrzymana", "idleInhibitors", [])
+call(xdp, PORTAL, "/org/freedesktop/portal/desktop", "org.freedesktop.impl.portal.Inhibit", "Inhibit",
+     "(ossua{sv})", (H, "org.videolan.VLC", "", 12, {"reason": GLib.Variant("s", "wideo")}))
+expect("portal Inhibit wstrzymuje blokadę", "idleInhibitors", ["org.videolan.VLC"])
+call(xdp, PORTAL, H, "org.freedesktop.impl.portal.Request", "Close")
+expect("portal Request.Close kończy wstrzymanie", "idleInhibitors", [])
+
+# 4. ScreenSaver.Lock / GetActive (KDE używa ścieżki /ScreenSaver)
+c = conn()
+check("GetActive: odblokowany", call(c, *SS, "GetActive") == (False,))
+call(c, SS[0], "/ScreenSaver", SS[2], "Lock")
+expect("ScreenSaver.Lock blokuje ekran", "locked", True)
+check("GetActive: zablokowany", call(c, *SS, "GetActive") == (True,))
+
+sys.exit(fail)
