@@ -33,6 +33,13 @@ void wake();
 // DPMS wszystkich wyjść (kmsintegration.cpp: eglfs; softkms.cpp: tryb programowy)
 void setOutputsPower(bool on);
 void setSoftwareOutputsPower(bool on);
+// Krzywe gamma (światło nocne): mnożniki kanałów 0..1; true = przynajmniej jedno wyjście je przyjęło.
+// Tylko gdy Kafel jest panem karty (aktywna konsola). setGamma wybiera tryb GPU albo programowy.
+bool setGamma(double r, double g, double b);
+bool setHardwareGamma(double r, double g, double b);
+bool setSoftwareGamma(double r, double g, double b);
+// Wywoływane przy przejściu na inną konsolę (przed oddaniem karty) i po powrocie – np. barwy neutralne/ponownie
+void setConsoleHandlers(std::function<void()> leaving, std::function<void()> back);
 // Po powrocie na konsolę: wymuś ustawienie trybu ekranu przy następnej klatce (inna konsola mogła go zmienić)
 void resetModes();
 QString pickCard();

@@ -6,6 +6,7 @@
 
 #include <QGuiApplication>
 #include <QPointer>
+#include <QTimer>
 #include <QWindow>
 
 #include <cstdio>
@@ -84,6 +85,19 @@ void setHidden(int reason, bool on)
 }
 
 bool blanked() { return g_hideReasons & Blanked; }
+
+namespace { std::function<void()> g_leaving, g_back; }
+void setConsoleHandlers(std::function<void()> leaving, std::function<void()> back)
+{
+    g_leaving = std::move(leaving);
+    g_back = std::move(back);
+}
+
+bool setGamma(double r, double g, double b)
+{
+    if (g_hideReasons & Paused) return false;          // kartę ma inna konsola
+    return software() ? setSoftwareGamma(r, g, b) : setHardwareGamma(r, g, b);
+}
 void setWakeHandler(std::function<void()> handler) { g_wake = std::move(handler); }
 void wake() { if (g_wake) g_wake(); }
 
@@ -119,6 +133,7 @@ void start(Gestures *gestures, SystemConfig *config)
 
     // Inna konsola: przestajemy rysować (okno ukryte – brak klatek i wywołań frame dla klientów) i zamykamy wejście
     QObject::connect(Seat::instance(), &Seat::paused, input, [input] {
+        if (g_leaving) g_leaving();          // jeszcze mamy kartę (libseat czeka na nas)
         input->suspend();
         setHidden(Paused, true);
     });
@@ -128,6 +143,8 @@ void start(Gestures *gestures, SystemConfig *config)
         setHidden(Blanked, false);
         setHidden(Paused, false);
         input->resume();
+        // po pierwszej klatce (tryb ustawiony od nowa) – inna konsola mogła zmienić krzywe
+        if (g_back) QTimer::singleShot(300, qApp, [] { if (g_back && !(g_hideReasons & Paused)) g_back(); });
     });
 }
 

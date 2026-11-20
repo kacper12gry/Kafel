@@ -31,6 +31,8 @@ Windows 8.1 layout (own name, logo and artwork). Written in Qt 6/QML; the user i
 - **Ekran blokady** – kurtyna z zegarem i stanem komputera, logowanie hasłem konta (PAM), ostrzeżenie o Caps Lock.
   Wygaszanie ekranu po bezczynności (wyłączenie wyjścia); blokada i wygaszanie czekają, gdy oglądasz film
   (przeglądarka, mpv, VLC, programy we Flatpaku).
+- **Światło nocne** – cieplejsze barwy wieczorem według harmonogramu albo na stałe, z płynnym przejściem;
+  szybki przełącznik w zasobniku. Kafel ustawia krzywe gamma karty sam, bez dodatkowych programów.
 - **Aplikacja Ustawienia** – klawiatura i układy, wygląd (jasny/ciemny, kolor akcentu), motywy programów,
   język, wyświetlacz, gesty, dźwięk, Bluetooth, sieć Wi-Fi, programy domyślne, autostart (wyłączany tylko w Kaflu),
   blokada, wygaszanie ekranu i tryb zasilania.

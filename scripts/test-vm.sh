@@ -8,6 +8,7 @@
 #   scripts/test-vm.sh setup|start|push|session|stop
 #   scripts/test-vm.sh shot PLIK.png | key COMBO (np. ctrl-alt-f2, meta_l-r, ret) | type "TEKST" | click X Y | rclick X Y
 #   scripts/test-vm.sh blank [software]  wygaszanie ekranu: DPMS wyłączony/włączony, budzenie klawiszem, zmiana konsoli
+#   scripts/test-vm.sh night [software]  światło nocne: krzywe gamma przez DRM, ponownie po zmianie konsoli
 #   scripts/test-vm.sh screencast   udostępnianie ekranu jak OBS: portal -> Kafel (wybór w oknie) -> klatka z PipeWire
 #   scripts/test-vm.sh ssh POLECENIE | log
 set -uo pipefail
@@ -179,6 +180,43 @@ blank() {   # $1 = software: tryb programowy
     return $fail
 }
 
+# Światło nocne na prawdziwej karcie (krzywe gamma przez DRM): włączone od startu, po zmianie konsoli ponownie
+night() {   # $1 = software: tryb programowy
+    local soft="${1:-}"
+    setup; start; push
+    session "$soft" '{"nightLight": {"mode": "always", "temperature": 3000}}'
+    local out="$V/night${soft:+-$soft}"; mkdir -p "$out"; rm -f "$out"/*.png
+    local fail=0
+    ok() { echo "OK    $1"; }
+    bad() { echo "BŁĄD  $1"; fail=1; }
+    log() { vssh "cat ~/.local/state/kafel/session.log" 2>/dev/null; }
+    sleep 3
+    shot "$out/1-cieplo.png"
+    if ! vssh "python3 -" < tests/drm_gamma_size.py | grep -q "gamma_size [1-9]"; then
+        # virtio-gpu nie ma krzywych gamma: Kafel ma to rozpoznać (bez przełącznika w zasobniku) i działać dalej
+        log | grep -q "światło nocne:" && bad "sterownik bez gamma, a Kafel zgłasza krzywe" \
+            || ok "sterownik bez krzywych gamma (gamma_size 0): Kafel nie zgłasza światła nocnego"
+        vssh "pgrep -x kafel >/dev/null" && ok "Kafel działa" || bad "Kafel nie działa"
+        vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel"; sleep 4
+        echo "POMINIĘTO: krzywe na karcie – ten sterownik ich nie ma (sprawdź na sprzęcie: dziennik „światło nocne: … K”)"
+        return $fail
+    fi
+    if log | grep -q "światło nocne: 3000 K"; then
+        ok "karta przyjęła krzywe gamma: 3000 K"
+    else
+        bad "brak krzywych gamma"; log | grep -i "nocne" | tail -3
+    fi
+    local n=$(log | grep -c "światło nocne: 3000 K")
+    vssh "sudo chvt 2"; sleep 3; vssh "sudo chvt 1"; sleep 4
+    [ "$(log | grep -c "światło nocne: 3000 K")" -gt "$n" ] && ok "po powrocie na konsolę krzywe ustawione ponownie" \
+        || bad "po powrocie z konsoli krzywe nie zostały ustawione"
+    shot "$out/2-po-konsoli.png"
+    vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel"; sleep 4
+    log | grep -q "kafel-session: koniec" && ok "wylogowanie" || bad "sesja nie zakończyła się"
+    echo "zrzuty: $out/"
+    return $fail
+}
+
 # Udostępnianie ekranu tak jak OBS/przeglądarka: xdg-desktop-portal -> portal Kafla (kafel.portal); okno wyboru
 # w Kaflu (klik „Udostępnij”), na końcu klatka odebrana ze strumienia PipeWire.
 screencast() {
@@ -216,7 +254,7 @@ screencast() {
 case "${1:-}" in
     setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;
     stop) "$ENGINE" rm -f kafel-vm >/dev/null ;;
-    screencast) screencast ;;  blank) blank "${2:-}" ;;
+    screencast) screencast ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
     shot) shot "$2" ;;  key) key "$2" ;;  type) typetext "$2" ;;  click) click "$2" "$3" ;;  rclick) click "$2" "$3" right ;;
     ssh) shift; vssh "$@" ;;  log) vssh "cat ~/.local/state/kafel/session.log" ;;
     *) sed -n '2,10p' "$0"; exit 2 ;;

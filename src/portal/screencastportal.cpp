@@ -417,8 +417,14 @@ bool ScreenCastPortal::drawCursor(PortalSession *s, QByteArray &pixels, QSize si
         return false;
     QImage frame(reinterpret_cast<uchar *>(pixels.data()), size.width(), size.height(), stride, QImage::Format_RGB32);
     QPainter p(&frame);
-    if (bottomUp)      // wiersze od dołu (bufor OpenGL): rysujemy w odbiciu
-        p.drawImage(QPoint(topLeft.x(), size.height() - topLeft.y() - cursor.height()), cursor.flipped(Qt::Vertical));
+    if (bottomUp) {    // wiersze od dołu (bufor OpenGL): rysujemy w odbiciu
+#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
+        const QImage flipped = cursor.flipped(Qt::Vertical);
+#else
+        const QImage flipped = cursor.mirrored(false, true);
+#endif
+        p.drawImage(QPoint(topLeft.x(), size.height() - topLeft.y() - cursor.height()), flipped);
+    }
     else
         p.drawImage(topLeft, cursor);
     return true;

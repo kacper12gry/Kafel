@@ -16,6 +16,7 @@ i wejściem (tryb KMS), bez kompozytora pod spodem. Komentarze w kodzie i komuni
 | `src/xwayland.*` | programy X11: rezerwacja ekranu `:N`, `xwayland-satellite` uruchamiany na żądanie |
 | `src/portal/` | udostępnianie ekranu: własny backend portalu `org.freedesktop.impl.portal.ScreenCast` (v5) pod nazwą `org.freedesktop.impl.portal.desktop.kafel` (`screencastportal.*`, plik `data/kafel.portal`), wybór ekranu/okna w powłoce, klatki z kompozytora (`framegrabber.*`: odczyt bufora okna w wątku renderowania; okno – tekstura warstwy powierzchni, więc bez okien na wierzchu; tryb programowy – zrzut sceny), strumień PipeWire BGRx w pamięci współdzielonej (`pipewirestream.*`); tryby kursora: ukryty i wrysowany w obraz (`cursor_mode=2` – Discord prosi tylko o ten; kursor z motywu, `src/cursortheme.*`) |
 | `src/screencast.*` | serwer `wlr-screencopy` tylko dla narzędzi spoza portalu (grim…), po włączeniu w Ustawieniach; zgoda na każdą sesję |
+| `src/nightlight.*` | światło nocne: harmonogram (przez północ, 20-minutowe przejścia), przełącznik z zasobnika do najbliższej zmiany harmonogramu, temperatura barwowa → mnożniki kanałów; krzywe gamma przez DRM (`Kms::setGamma`: eglfs i tryb programowy), neutralne przy zmianie konsoli i na końcu sesji, ponownie po powrocie |
 | `src/autostart.*` | programy startowe XDG (wspólne dla Kafla i Ustawień): lista bez wpisów innych pulpitów i niezainstalowanych; wyłączenie tylko w Kaflu = kopia w `~/.config/autostart` z `NotShowIn=Kafel` (Plasma dalej je uruchamia), włączenie usuwa zbędną kopię; Kafel pomija xwaylandvideobridge bez XWaylanda |
 | `src/launcher.*` | uruchamianie programów, środowisko aktywacji D-Bus/systemd (z przywróceniem, nie obok innej sesji), `graphical-session.target` przez `kafel-session.target`, prywatna magistrala D-Bus obok innej sesji, autostart XDG, zasilanie |
 | `src/keyfilter.*` | skróty globalne przed programami (Super, Alt+Tab, Ctrl+Alt+Backspace…), śledzenie wskaźnika i dotyku dla okien z własną dekoracją, Caps Lock |
@@ -97,6 +98,9 @@ testowego; sesja Kafla żadnego innego kompozytora nie potrzebuje.
 
 | Polecenie | Co sprawdza |
 |---|---|
+| `build-host/tst_nightlight` | światło nocne: harmonogram, przejścia, barwa dla temperatury, przełącznik (płynnie, bez skoku) |
+| `scripts/test-night-light.sh` | światło nocne w działającym Kaflu (headless, `KAFEL_TEST_GAMMA` – mnożniki do pliku): start „zawsze”, wyłączenie, harmonogram, zmiana barwy |
+| `scripts/test-vm.sh night [software]` | krzywe gamma na karcie w sesji KMS i ponownie po zmianie konsoli (virtio-gpu nie ma gamma – wtedy sprawdza, że Kafel to rozpoznaje) |
 | `build-host/tst_autostart` | autostart: które wpisy widać, wyłączenie tylko w Kaflu, własne wpisy, wpis wyłączony we wszystkich pulpitach |
 | `build-host/tst_appsearch` | wyszukiwanie aplikacji (kolejność, polskie znaki, słowa kluczowe, użycie) |
 | `scripts/test-windows.sh` | zarządzanie oknami: 60 scenariuszy (Kafel na Xvfb, program testowy `tests/wm-client.qml`, xdotool) + testy jednostkowe geometrii |
@@ -119,5 +123,5 @@ testowego; sesja Kafla żadnego innego kompozytora nie potrzebuje.
 
 Przydatne zmienne: `KAFEL_WM_STATE=plik.json` (stan okien dla testów), `KAFEL_GRAB=plik.png:s` (zrzut powłoki),
 `KAFEL_SETTINGS_GRAB=plik.png[:ms]` i `KAFEL_SETTINGS_SIZE=SZERxWYS` (zrzut Ustawień), `KAFEL_NO_DMABUF=1`,
-`KAFEL_XWAYLAND=0|1`, `KAFEL_TEST_MINUTE_MS` (długość „minuty” blokady i wygaszania w testach), `KAFEL_SESSION_MODE=software|headless`, `KAFEL_NO_YUV=1` (bez formatów YUV), `KAFEL_DMABUF_DEBUG=1`
+`KAFEL_XWAYLAND=0|1`, `KAFEL_TEST_MINUTE_MS` (długość „minuty” blokady i wygaszania w testach), `KAFEL_TEST_GAMMA=plik` (światło nocne bez karty), `KAFEL_SESSION_MODE=software|headless`, `KAFEL_NO_YUV=1` (bez formatów YUV), `KAFEL_DMABUF_DEBUG=1`
 (lista ogłaszanych formatów i modyfikatorów).

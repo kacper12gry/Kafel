@@ -457,7 +457,7 @@ Window {
         return JSON.stringify({ screen: { w: width, h: height }, area: { w: workArea.width, h: workArea.height },
                                 taskbarVisible: taskbar.visible, fullscreenActive: fullscreenActive, grab: popupGrab.active,
                                 taskItems: taskItems.length, workspace: currentWorkspace,
-                                snapPreview: snapPreviewZone, idleInhibitors: idleInhibitors, locked: locked, blanked: ScreenPower.blanked, pointerOp: pointerOp !== null, cursor: shellCursor, accent: KTheme.accent + "", startScale: startScreen.k, startSize: [Math.round(startScreen.width), Math.round(startScreen.height)], windows: ws, popups: pops })
+                                snapPreview: snapPreviewZone, idleInhibitors: idleInhibitors, locked: locked, blanked: ScreenPower.blanked, pointerOp: pointerOp !== null, cursor: shellCursor, nightLight: { temperature: NightLight.temperature, wanted: NightLight.wanted, available: NightLight.available }, accent: KTheme.accent + "", startScale: startScreen.k, startSize: [Math.round(startScreen.width), Math.round(startScreen.height)], windows: ws, popups: pops })
     }
     Timer { interval: 150; repeat: true; running: Launcher.wmStateWanted(); onTriggered: Launcher.writeWmState(shell.wmState()) }
 
@@ -1583,12 +1583,13 @@ Window {
                             }
                         }
                     }
-                    // jasność ekranu
+                    // jasność ekranu i światło nocne
                     Column {
                         visible: shell.trayPanel === "brightness"
                         width: parent.width; spacing: 8
-                        Text { text: "Jasność: " + Math.round(SysStatus.brightness * 100) + "%"; font.family: KTheme.font; font.pixelSize: 16; font.bold: true; color: KTheme.text }
+                        Text { visible: SysStatus.hasBrightness; text: "Jasność: " + Math.round(SysStatus.brightness * 100) + "%"; font.family: KTheme.font; font.pixelSize: 16; font.bold: true; color: KTheme.text }
                         Item {
+                            visible: SysStatus.hasBrightness
                             width: parent.width; height: 24
                             Rectangle { y: 10; width: parent.width; height: 4; color: KTheme.track }
                             Rectangle { y: 10; width: parent.width * SysStatus.brightness; height: 4; color: KTheme.accent }
@@ -1599,6 +1600,49 @@ Window {
                                 onPositionChanged: (m) => { if (pressed) SysStatus.setBrightness(m.x / width) }
                                 onWheel: (w) => SysStatus.setBrightness(SysStatus.brightness + (w.angleDelta.y > 0 ? 0.05 : -0.05))
                             }
+                        }
+                        Item { visible: SysStatus.hasBrightness && NightLight.available; width: 1; height: 4 }
+                        Rectangle {
+                            id: nightBtn
+                            visible: NightLight.available
+                            width: parent.width; height: 40
+                            color: NightLight.wanted ? KTheme.accent : nla.containsMouse ? KTheme.hover : KTheme.surfaceAlt
+                            // księżyc
+                            Canvas {
+                                id: moon
+                                x: 12; anchors.verticalCenter: parent.verticalCenter
+                                width: 16; height: 16
+                                property color ink: NightLight.wanted ? "white" : KTheme.text
+                                onInkChanged: requestPaint()
+                                onPaint: {
+                                    var c = getContext("2d"); c.reset()
+                                    c.fillStyle = ink
+                                    c.beginPath(); c.arc(8, 8, 7, 0, 2 * Math.PI); c.fill()
+                                    c.globalCompositeOperation = "destination-out"
+                                    c.beginPath(); c.arc(12, 5, 6, 0, 2 * Math.PI); c.fill()
+                                }
+                            }
+                            Column {
+                                anchors.left: moon.right; anchors.leftMargin: 10; anchors.verticalCenter: parent.verticalCenter
+                                Text { text: "Światło nocne"; font.family: KTheme.font; font.pixelSize: 13
+                                       color: NightLight.wanted ? "white" : KTheme.text }
+                                Text {
+                                    text: SystemConfig.nightMode === "schedule" ? "Harmonogram " + SystemConfig.nightFrom + "–" + SystemConfig.nightTo
+                                          : SystemConfig.nightMode === "always" ? "Zawsze" : "Bez harmonogramu"
+                                    font.family: KTheme.font; font.pixelSize: 11
+                                    color: NightLight.wanted ? Qt.rgba(1, 1, 1, 0.8) : KTheme.subtext
+                                }
+                            }
+                            Text { anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
+                                   text: NightLight.wanted ? "Wł." : "Wył."; font.family: KTheme.font; font.pixelSize: 13
+                                   color: NightLight.wanted ? "white" : KTheme.subtext }
+                            MouseArea { id: nla; anchors.fill: parent; hoverEnabled: true; onClicked: NightLight.toggle() }
+                        }
+                        Rectangle {
+                            visible: NightLight.available
+                            width: parent.width; height: 30; color: nls.containsMouse ? KTheme.hover : KTheme.surfaceAlt
+                            Text { anchors.centerIn: parent; text: "Ustawienia wyświetlacza"; font.family: KTheme.font; font.pixelSize: 13; color: KTheme.text }
+                            MouseArea { id: nls; anchors.fill: parent; hoverEnabled: true; onClicked: { shell.hideTrayPanel(); shell.openSettings("display") } }
                         }
                     }
                     // układ klawiatury

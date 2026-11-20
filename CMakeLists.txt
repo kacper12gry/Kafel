@@ -38,6 +38,7 @@ qt_add_executable(kafel
     src/sessionevents.h src/sessionevents.cpp
     src/idleinhibit.h src/idleinhibit.cpp
     src/screenpower.h src/screenpower.cpp
+    src/nightlight.h src/nightlight.cpp
     src/keyfilter.h src/keyfilter.cpp
     src/cursortheme.h src/cursortheme.cpp
     src/autostart.h src/autostart.cpp
@@ -349,4 +350,8 @@ if(TARGET Qt6::Test)
     qt_add_executable(tst_autostart tests/tst_autostart.cpp src/autostart.h src/autostart.cpp)
     target_link_libraries(tst_autostart PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME autostart COMMAND tst_autostart)
+    qt_add_executable(tst_nightlight tests/tst_nightlight.cpp src/nightlight.h src/nightlight.cpp src/sysconfig.h src/sysconfig.cpp
+        src/sharedconfig.h src/sharedconfig.cpp)
+    target_link_libraries(tst_nightlight PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
+    add_test(NAME nightlight COMMAND tst_nightlight)
 endif()

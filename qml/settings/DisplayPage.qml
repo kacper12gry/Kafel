@@ -195,6 +195,87 @@ Page {
         }
     }
 
+    // --- światło nocne ---
+    property int nightTemp: SystemConfig.nightTemperature
+    Connections { target: SystemConfig; function onNightLightChanged() { if (!tempSlider.dragging) page.nightTemp = SystemConfig.nightTemperature } }
+    function saveNight(mode, from, to) {
+        SystemConfig.setNightLight(mode === undefined ? SystemConfig.nightMode : mode, page.nightTemp,
+                                   from === undefined ? SystemConfig.nightFrom : from, to === undefined ? SystemConfig.nightTo : to)
+    }
+    // „HH:mm” przesunięte o minuty (w obrębie doby)
+    function shiftTime(t, minutes) {
+        const p = t.split(":"), m = ((parseInt(p[0]) * 60 + parseInt(p[1]) + minutes) % 1440 + 1440) % 1440
+        return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0")
+    }
+    // barwa podglądu (to samo przybliżenie co w Kaflu, znormalizowane do 6500 K)
+    function tint(k) {
+        const t = k / 100
+        const g = (99.4708025861 * Math.log(t) - 161.1195681661) / 254.1
+        const b = t <= 19 ? 0 : (138.5177312231 * Math.log(t - 10) - 305.0447927307) / 250.0
+        return Qt.rgba(1, Math.max(0, Math.min(1, g)), Math.max(0, Math.min(1, b)), 1)
+    }
+    Timer { id: nightSave; interval: 150; onTriggered: page.saveNight() }
+
+    Text { text: "Światło nocne"; color: Theme.text; font.family: Theme.font; font.pixelSize: 18 }
+    Text {
+        width: parent.width; wrapMode: Text.WordWrap
+        text: "Cieplejsze barwy wieczorem – mniej niebieskiego światła. Szybki przełącznik jest też w zasobniku "
+              + "(ikona jasności). Działa w sesji Kafla na karcie graficznej; zmiany widać od razu."
+        color: Theme.subtext; font.family: Theme.font; font.pixelSize: 13
+    }
+    Flow {
+        width: parent.width; spacing: 8
+        Repeater {
+            model: [{ id: "off", label: "Wyłączone" }, { id: "schedule", label: "Według harmonogramu" }, { id: "always", label: "Zawsze" }]
+            SButton {
+                required property var modelData
+                text: modelData.label
+                checked: SystemConfig.nightMode === modelData.id
+                onClicked: page.saveNight(modelData.id)
+            }
+        }
+    }
+    Row {
+        visible: SystemConfig.nightMode === "schedule"
+        spacing: 10
+        Repeater {
+            model: [{ key: "from", label: "Od" }, { key: "to", label: "Do" }]
+            Row {
+                id: timeRow
+                required property var modelData
+                readonly property string value: modelData.key === "from" ? SystemConfig.nightFrom : SystemConfig.nightTo
+                spacing: 4
+                Text { width: 30; height: 34; verticalAlignment: Text.AlignVCenter; text: timeRow.modelData.label
+                       color: Theme.subtext; font.family: Theme.font; font.pixelSize: 14 }
+                SButton { text: "−"; width: 34
+                          onClicked: timeRow.modelData.key === "from" ? page.saveNight(undefined, page.shiftTime(timeRow.value, -30))
+                                                                      : page.saveNight(undefined, undefined, page.shiftTime(timeRow.value, -30)) }
+                Rectangle {
+                    width: 64; height: 34; color: Theme.panel; border.color: Theme.line
+                    Text { anchors.centerIn: parent; text: timeRow.value; color: Theme.text; font.family: Theme.font; font.pixelSize: 15 }
+                }
+                SButton { text: "+"; width: 34
+                          onClicked: timeRow.modelData.key === "from" ? page.saveNight(undefined, page.shiftTime(timeRow.value, 30))
+                                                                      : page.saveNight(undefined, undefined, page.shiftTime(timeRow.value, 30)) }
+                Item { width: 14; height: 1 }
+            }
+        }
+    }
+    Row {
+        spacing: 14
+        opacity: SystemConfig.nightMode === "off" ? 0.6 : 1
+        Text { height: 26; verticalAlignment: Text.AlignVCenter; text: "Barwa"; color: Theme.subtext; font.family: Theme.font; font.pixelSize: 14 }
+        SSlider {
+            id: tempSlider
+            width: 260
+            value: (6000 - page.nightTemp) / 3500          // w prawo = cieplej
+            onMoved: v => { page.nightTemp = Math.round((6000 - v * 3500) / 100) * 100; nightSave.restart() }
+        }
+        Rectangle { width: 26; height: 26; color: page.tint(page.nightTemp); border.color: Theme.line }
+        Text { height: 26; verticalAlignment: Text.AlignVCenter; text: page.nightTemp + " K"
+               color: Theme.text; font.family: Theme.font; font.pixelSize: 14 }
+    }
+
     Rectangle {
         width: parent.width; height: info.implicitHeight + 28
         color: Theme.panel; border.color: Theme.line

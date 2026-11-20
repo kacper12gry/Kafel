@@ -19,8 +19,27 @@
 #include <QtEglFsKmsSupport/private/qeglfskmsscreen_p.h>
 #include <qpa/qplatformnativeinterface.h>
 #include <xf86drmMode.h>
+#include <QVector>
 
 namespace Kms {
+
+// Krzywa gamma jednego CRTC: liniowa z mnożnikiem kanału (rozmiar tablicy podaje sterownik)
+bool applyCrtcGamma(int fd, uint32_t crtcId, double r, double g, double b)
+{
+    drmModeCrtc *crtc = drmModeGetCrtc(fd, crtcId);
+    if (!crtc) return false;
+    const int size = crtc->gamma_size;
+    drmModeFreeCrtc(crtc);
+    if (size < 2) return false;
+    QVector<uint16_t> red(size), green(size), blue(size);
+    for (int i = 0; i < size; ++i) {
+        const double v = double(i) / (size - 1) * 65535.0;
+        red[i] = uint16_t(qBound(0.0, v * r, 65535.0));
+        green[i] = uint16_t(qBound(0.0, v * g, 65535.0));
+        blue[i] = uint16_t(qBound(0.0, v * b, 65535.0));
+    }
+    return drmModeCrtcSetGamma(fd, crtcId, uint32_t(size), red.data(), green.data(), blue.data()) == 0;
+}
 
 QString pickCard()
 {
@@ -186,6 +205,19 @@ QString writeCursorAtlas()
                                          { QStringLiteral("hotSpots"), hotSpots } }).toJson());
     qInfo("kafel: KMS: kursory z motywu %s (%d px, %d kształtów)", qPrintable(theme), size, found);
     return json;
+}
+
+bool setHardwareGamma(double r, double g, double b)
+{
+    // deskryptor karty eglfs (zasób „dri_fd” integracji KMS)
+    auto *native = QGuiApplication::platformNativeInterface();
+    const int fd = native ? int(reinterpret_cast<qintptr>(native->nativeResourceForIntegration("dri_fd"))) : 0;
+    if (fd <= 0) return false;
+    bool any = false;
+    for (QScreen *s : QGuiApplication::screens())
+        if (auto *ks = dynamic_cast<QEglFSKmsScreen *>(s->handle()))
+            if (applyCrtcGamma(fd, ks->output().crtc_id, r, g, b)) any = true;
+    return any;
 }
 
 void setOutputsPower(bool on)

@@ -1,4 +1,5 @@
 #include "sysconfig.h"
+#include <QTime>
 #include "sharedconfig.h"
 
 #include <QDir>
@@ -61,6 +62,7 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
         const QStringList oldLook { m_scheme, m_qtStyle, m_gtkTheme, m_iconTheme, m_accent };
         const int oldLock = m_lockMinutes, oldBlank = m_blankMinutes; const bool oldSleep = m_lockOnSleep;
         const int oldWs = m_workspaces; const bool oldSc = m_scAny; const double oldStart = m_startScale;
+        const QStringList oldNight { m_nightMode, QString::number(m_nightTemp), m_nightFrom, m_nightTo };
         const bool oldGT = m_gTouch, oldGP = m_gTouchpad, oldInv = m_gInvert; const double oldSens = m_gSens;
         load();
         if (!QFile::exists(path())) return;
@@ -70,6 +72,7 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
         if (oldLock != m_lockMinutes || oldSleep != m_lockOnSleep || oldBlank != m_blankMinutes) emit powerChanged();
         if (oldWs != m_workspaces) emit workspacesChanged();
         if (!qFuzzyCompare(oldStart + 1, m_startScale + 1)) emit startScaleChanged();
+        if (oldNight != QStringList { m_nightMode, QString::number(m_nightTemp), m_nightFrom, m_nightTo }) emit nightLightChanged();
         if (oldSc != m_scAny) emit screencastChanged();
         if (oldGT != m_gTouch || oldGP != m_gTouchpad || oldInv != m_gInvert || !qFuzzyCompare(oldSens, m_gSens)) emit gesturesChanged();
     };
@@ -137,6 +140,9 @@ void SystemConfig::load()
     m_scale = qBound(1.0, dp.value(QStringLiteral("scale"), 1.0).toDouble(), 2.0);
     m_mode = dp.value(QStringLiteral("mode")).toMap();
     m_startScale = normalizeStartScale(dp.value(QStringLiteral("startScale"), 0.0).toDouble());
+    const QVariantMap nl = root.value(QStringLiteral("nightLight")).toMap();
+    normalizeNight(nl.value(QStringLiteral("mode"), QStringLiteral("off")).toString(), nl.value(QStringLiteral("temperature"), 3500).toInt(),
+                   nl.value(QStringLiteral("from"), QStringLiteral("21:00")).toString(), nl.value(QStringLiteral("to"), QStringLiteral("07:00")).toString());
     // KAFEL_SCALE (zmienna środowiska) ma pierwszeństwo – tak Kafel faktycznie wystartował
     if (!qEnvironmentVariableIsEmpty("KAFEL_SCALE")) m_scale = qBound(1.0, qEnvironmentVariable("KAFEL_SCALE").toDouble(), 2.0);
     const QVariantMap pw = root.value(QStringLiteral("power")).toMap();
@@ -158,6 +164,7 @@ void SystemConfig::save() const
     QJsonObject kb{ { "layouts", QJsonArray::fromVariantList(m_layouts) }, { "toggle", m_toggle } };
     QJsonObject root{ { "keyboard", kb }, { "workspaces", m_workspaces }, { "screencast", QJsonObject{ { "allowAny", m_scAny } } }, { "appearance", QJsonObject{ { "scheme", m_scheme }, { "qtStyle", m_qtStyle }, { "gtkTheme", m_gtkTheme }, { "iconTheme", m_iconTheme }, { "accent", m_accent } } },
                       { "display", QJsonObject{ { "scale", m_scale }, { "startScale", m_startScale }, { "mode", QJsonObject::fromVariantMap(m_mode) } } },
+                      { "nightLight", QJsonObject{ { "mode", m_nightMode }, { "temperature", m_nightTemp }, { "from", m_nightFrom }, { "to", m_nightTo } } },
                       { "gestures", QJsonObject{ { "touch", m_gTouch }, { "touchpad", m_gTouchpad }, { "sensitivity", m_gSens }, { "invertWorkspace", m_gInvert } } },
                       { "power", QJsonObject{ { "lockMinutes", m_lockMinutes }, { "lockOnSleep", m_lockOnSleep }, { "blankMinutes", m_blankMinutes } } } };
     QDir().mkpath(QFileInfo(path()).absolutePath());
@@ -267,6 +274,24 @@ void SystemConfig::setPower(int lockMinutes, bool lockOnSleep)
     m_lockOnSleep = lockOnSleep;
     save();
     emit powerChanged();
+}
+
+void SystemConfig::normalizeNight(const QString &mode, int temperature, const QString &from, const QString &to)
+{
+    m_nightMode = (mode == QLatin1String("schedule") || mode == QLatin1String("always")) ? mode : QStringLiteral("off");
+    m_nightTemp = qBound(2500, temperature, 6000);
+    const QTime f = QTime::fromString(from, QStringLiteral("HH:mm")), t = QTime::fromString(to, QStringLiteral("HH:mm"));
+    m_nightFrom = f.isValid() ? f.toString(QStringLiteral("HH:mm")) : QStringLiteral("21:00");
+    m_nightTo = t.isValid() ? t.toString(QStringLiteral("HH:mm")) : QStringLiteral("07:00");
+}
+
+void SystemConfig::setNightLight(const QString &mode, int temperature, const QString &from, const QString &to)
+{
+    const QStringList before { m_nightMode, QString::number(m_nightTemp), m_nightFrom, m_nightTo };
+    normalizeNight(mode, temperature, from, to);
+    if (before == QStringList { m_nightMode, QString::number(m_nightTemp), m_nightFrom, m_nightTo }) return;
+    save();
+    emit nightLightChanged();
 }
 
 void SystemConfig::setBlankMinutes(int minutes)

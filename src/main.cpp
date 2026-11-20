@@ -1,3 +1,4 @@
+#include <QFile>
 #include <QFont>
 #include <QStandardPaths>
 #include <QDir>
@@ -44,6 +45,7 @@ Q_IMPORT_PLUGIN(KafelDmabufPlugin)
 #include "screencast.h"
 #include "idleinhibit.h"
 #include "screenpower.h"
+#include "nightlight.h"
 #include "portal/screencastportal.h"
 #include "wm/windowgeometry.h"
 #include "wm/popupgrab.h"
@@ -308,6 +310,26 @@ int main(int argc, char *argv[])
     QObject::connect(&screenPower, &ScreenPower::woke, &keys, &KeyFilter::resetIdle);
     QObject::connect(&screenSaver, &ScreenSaverService::activity, &screenPower, &ScreenPower::unblank);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "ScreenPower", &screenPower);
+    NightLight nightLight(&sysconfig);      // światło nocne (krzywe gamma karty w trybie KMS)
+    qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "NightLight", &nightLight);
+    if (const QString log = qEnvironmentVariable("KAFEL_TEST_GAMMA"); !log.isEmpty()) {
+        // testy bez karty: zamiast krzywych zapis mnożników do pliku
+        nightLight.setApplier([log](double r, double g, double b) {
+            QFile f(log);
+            if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
+            f.write(QStringLiteral("%1 %2 %3\n").arg(r, 0, 'f', 4).arg(g, 0, 'f', 4).arg(b, 0, 'f', 4).toUtf8());
+            return true;
+        });
+    }
+#ifdef KAFEL_HAVE_KMS
+    else if (Kms::requested()) {
+        nightLight.setApplier(&Kms::setGamma);
+        Kms::setConsoleHandlers([&nightLight] { nightLight.neutral(); }, [&nightLight] { nightLight.reapply(); });
+        // tryb programowy zna kartę dopiero po pierwszej klatce
+        QTimer::singleShot(1500, &nightLight, &NightLight::reapply);
+        QObject::connect(&app, &QCoreApplication::aboutToQuit, &nightLight, &NightLight::neutral);
+    }
+#endif
 
     // Zmiana rozdzielczości przez host sesji; zapisany tryb stosujemy zaraz po starcie
     outputControl.setSavedMode(sysconfig.displayMode());

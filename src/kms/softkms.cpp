@@ -58,6 +58,25 @@ void restoreSoftwareMode()
         fprintf(stderr, "kafel: tryb programowy: nie udało się przywrócić trybu ekranu\n");
 }
 
+bool setSoftwareGamma(double r, double g, double b)
+{
+    if (!g_crtc.valid)
+        return false;
+    drmModeCrtc *crtc = drmModeGetCrtc(g_crtc.fd, g_crtc.crtc);
+    if (!crtc) return false;
+    const int size = crtc->gamma_size;
+    drmModeFreeCrtc(crtc);
+    if (size < 2) return false;
+    QVector<uint16_t> red(size), green(size), blue(size);
+    for (int i = 0; i < size; ++i) {
+        const double v = double(i) / (size - 1) * 65535.0;
+        red[i] = uint16_t(qBound(0.0, v * r, 65535.0));
+        green[i] = uint16_t(qBound(0.0, v * g, 65535.0));
+        blue[i] = uint16_t(qBound(0.0, v * b, 65535.0));
+    }
+    return drmModeCrtcSetGamma(g_crtc.fd, g_crtc.crtc, uint32_t(size), red.data(), green.data(), blue.data()) == 0;
+}
+
 void setSoftwareOutputsPower(bool on)
 {
     if (!g_crtc.valid)

@@ -9,8 +9,9 @@ set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
 OUT="$(readlink -f "$1")"; mkdir -p "$OUT"
 STEPS="$(cat)"
-# KAFEL_TEST_SCHEME=light|dark – tryb wyglądu na starcie (system.json w czystym HOME)
-docker exec -i -u "$(id -u)" -e LANG=C.UTF-8 -e KAFEL_TEST_SCHEME="${KAFEL_TEST_SCHEME:-}" -w "$PWD" "${CONTAINER:-debian}" bash -s "$OUT" "$STEPS" <<'INNER'
+# KAFEL_TEST_SCHEME=light|dark – tryb wyglądu na starcie (system.json w czystym HOME); KAFEL_TEST_GAMMA=plik – światło
+# nocne bez karty (mnożniki krzywych do pliku)
+docker exec -i -u "$(id -u)" -e LANG=C.UTF-8 -e KAFEL_TEST_SCHEME="${KAFEL_TEST_SCHEME:-}" -e KAFEL_TEST_GAMMA="${KAFEL_TEST_GAMMA:-}" -w "$PWD" "${CONTAINER:-debian}" bash -s "$OUT" "$STEPS" <<'INNER'
 OUT=$1; STEPS=$2
 export DISPLAY=:87 XDG_RUNTIME_DIR=$(mktemp -d) HOME=$(mktemp -d) LIBGL_ALWAYS_SOFTWARE=1 \
        QT_QPA_PLATFORM=xcb XKB_DEFAULT_LAYOUT=pl LANG=pl_PL.UTF-8 LC_ALL=C.UTF-8

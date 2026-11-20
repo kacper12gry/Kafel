@@ -29,6 +29,11 @@ class SystemConfig : public QObject
     Q_PROPERTY(double gesturesSensitivity READ gesturesSensitivity NOTIFY gesturesChanged)
     Q_PROPERTY(bool gesturesInvert READ gesturesInvert NOTIFY gesturesChanged)
     Q_PROPERTY(double displayScale READ displayScale NOTIFY displayChanged)        // 1.0 .. 2.0 (po ponownym zalogowaniu)
+    // Światło nocne: tryb off | schedule | always, temperatura barwowa (K), godziny „HH:mm” (harmonogram)
+    Q_PROPERTY(QString nightMode READ nightMode NOTIFY nightLightChanged)
+    Q_PROPERTY(int nightTemperature READ nightTemperature NOTIFY nightLightChanged)
+    Q_PROPERTY(QString nightFrom READ nightFrom NOTIFY nightLightChanged)
+    Q_PROPERTY(QString nightTo READ nightTo NOTIFY nightLightChanged)
     Q_PROPERTY(double startScale READ startScale NOTIFY startScaleChanged)         // ekran Start: 0 = jak reszta, 0.75 .. 2.0 (od razu)
     Q_PROPERTY(QString scheme READ scheme NOTIFY appearanceChanged)
     Q_PROPERTY(QString qtStyle READ qtStyle NOTIFY appearanceChanged)                  // "" = automatycznie | kafel | kde | nazwa stylu Qt
@@ -80,6 +85,11 @@ public:
     double displayScale() const { return m_scale; }
     Q_INVOKABLE void setDisplayScale(double scale);
     double startScale() const { return m_startScale; }
+    QString nightMode() const { return m_nightMode; }
+    int nightTemperature() const { return m_nightTemp; }
+    QString nightFrom() const { return m_nightFrom; }
+    QString nightTo() const { return m_nightTo; }
+    Q_INVOKABLE void setNightLight(const QString &mode, int temperature, const QString &from, const QString &to);
     Q_INVOKABLE void setStartScale(double scale);
     int lockMinutes() const { return m_lockMinutes; }
     bool lockOnSleep() const { return m_lockOnSleep; }
@@ -131,6 +141,7 @@ signals:
     void powerChanged();
     void displayChanged();
     void startScaleChanged();
+    void nightLightChanged();
     void gesturesChanged();
     void workspacesChanged();
     void screencastChanged();
@@ -162,5 +173,9 @@ private:
     bool m_lockOnSleep = true;
     int m_blankMinutes = 15;
     double m_startScale = 0;
+    void normalizeNight(const QString &mode, int temperature, const QString &from, const QString &to);
+    QString m_nightMode = QStringLiteral("off");
+    int m_nightTemp = 3500;
+    QString m_nightFrom = QStringLiteral("21:00"), m_nightTo = QStringLiteral("07:00");
     QFileSystemWatcher m_watcher;
 };

@@ -162,7 +162,7 @@ Row {
     // jasność (laptopy)
     Slot {
         panel: "brightness"
-        visible: SysStatus.hasBrightness
+        visible: SysStatus.hasBrightness || NightLight.available
         width: visible ? 30 : 0
         Canvas {
             anchors.centerIn: parent
