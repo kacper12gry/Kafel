@@ -58,7 +58,8 @@ Zrzuty (poza ekranem Start) odtwarza `scripts/zrzuty.sh` – Kafel na Xvfb w kon
   (przeglądarka, mpv, VLC, programy we Flatpaku).
 - **Klawiatura ekranowa** – własna, w stylu Windows 8, z polskimi znakami (przytrzymaj literę: a→ą, l→ł…);
   w trybie tabletu (laptop 2 w 1) pokazuje się sama przy polu tekstowym – także przy haśle na ekranie blokady;
-  przycisk w zasobniku na urządzeniach z ekranem dotykowym.
+  przycisk w zasobniku na urządzeniach z ekranem dotykowym. Okna nie zmieniają rozmiaru: ekran podjeżdża tak, żeby
+  pole tekstowe było nad klawiaturą (jak w telefonie), a uchwyt nad klawiaturą przesuwa obszar w dół i w górę.
 - **Schowek** – skopiowany tekst czy obraz zostaje po zamknięciu programu; historia pod Super+V (tylko w
   pamięci, bez haseł z menedżerów haseł), wybrany wpis wkleja się do okna, także do terminala.
 - **Światło nocne** – cieplejsze barwy wieczorem według harmonogramu albo na stałe, z płynnym przejściem;

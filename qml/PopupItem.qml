@@ -31,7 +31,7 @@ WaylandQuickItem {
         // ekran okna, do którego należy menu (okno programu – WindowChrome – ma swojego gospodarza)
         var host = shell
         for (var it = parent; it; it = it.parent) if (it.host !== undefined && it.toplevel !== undefined) { host = it.host || shell; break }
-        var a = host === shell && shell.fullscreenActive ? Qt.rect(0, 0, shell.width, shell.height) : host.workArea
+        var a = host === shell && shell.fullscreenActive ? Qt.rect(0, 0, shell.width, shell.height) : host === shell ? shell.visibleArea : host.workArea
         var tl = parentSurfaceItem.mapToSurface(parentSurfaceItem.mapFromItem(null, a.x, a.y))
         var br = parentSurfaceItem.mapToSurface(parentSurfaceItem.mapFromItem(null, a.x + a.width, a.y + a.height))
         return Qt.rect(Math.round(tl.x - pg.x), Math.round(tl.y - pg.y), Math.round(br.x - tl.x), Math.round(br.y - tl.y))

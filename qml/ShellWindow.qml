@@ -122,8 +122,10 @@ Window {
     readonly property string avatarPath: settings.avatar || SysInfo.avatar()
     property var groups: []
 
-    // klawiatura ekranowa zakrywa pasek zadań; zmaksymalizowane okna mieszczą się nad nią
-    readonly property rect workArea: Qt.rect(0, 0, width, height - Math.max(KTheme.taskbarHeight, oskShown ? osk.height : 0))
+    // obszar dla okien (nad paskiem zadań). Klawiatura ekranowa go nie zmniejsza – okna zachowują rozmiar, a ekran
+    // przesuwa się nad klawiaturę (oskPan); panele powłoki mieszczą się w visibleArea (nad klawiaturą).
+    readonly property rect workArea: Qt.rect(0, 0, width, height - KTheme.taskbarHeight)
+    readonly property rect visibleArea: Qt.rect(0, 0, width, height - Math.max(KTheme.taskbarHeight, oskShown ? osk.height : 0))
 
     // --- klawiatura ekranowa ---
     // Sama: w trybie tabletu, gdy aktywne jest pole tekstowe programu albo powłoki; poza nim – gdy pole w programie
@@ -135,6 +137,58 @@ Window {
                                               && activeFocusItem.insert !== undefined && activeFocusItem.visible
     function oskShow(auto) { if (!oskShown) oskAuto = auto; oskShown = true }
     function oskHide() { oskShown = false; oskAuto = false }
+
+    // --- przesunięcie ekranu nad klawiaturę (jak w telefonie) ---
+    // Okna jadą w górę tyle, by kursor pola tekstowego był nad klawiaturą (bez znanego kursora – o całą
+    // klawiaturę). Uchwyt nad klawiaturą przesuwa obszar ręcznie: w dół – widać zakrytą górę, w górę – dół.
+    // górna krawędź klawiatury razem z uchwytem przesuwania (30 px nad nią)
+    readonly property real oskTop: oskShown ? height - osk.height - 30 : height
+    readonly property real oskMaxPan: oskShown ? Math.max(0, workArea.y + workArea.height - oskTop) : 0
+    property real oskPan: 0
+    property bool oskPanManual: false      // przesunięte uchwytem – nie poprawiamy samo, dopóki klawiatura jest
+    Behavior on oskPan { enabled: !oskHandle.dragging; NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+    function setOskPan(v) { oskPan = Math.max(0, Math.min(oskMaxPan, v)) }
+    function oskFitPan() {
+        if (!oskShown) { oskPan = 0; oskPanManual = false; return }
+        if (oskPanManual || shellFieldFocused) return          // pola powłoki (Start, Uruchom) są wysoko
+        var r = Qt.inputMethod.cursorRectangle
+        // prostokąt wysłany przy innym rozmiarze okna jest nieaktualny (Qt w programie nie ponawia go po zmianie
+        // rozmiaru, np. maksymalizacji w trybie tabletu) – wtedy ekran jedzie o całą klawiaturę
+        var w = activeWindow
+        var fresh = !!w && Math.abs(w.contentWidth - oskRectWin.width) < 1 && Math.abs(w.contentHeight - oskRectWin.height) < 1
+        if (Osk.textFieldFocused && r.height > 0 && fresh) {
+            // kursor w układzie okna powłoki – z bieżącym przesunięciem; wracamy do położenia bez przesunięcia
+            var bottom = r.y + r.height + oskPan
+            setOskPan(bottom + 24 - oskTop)
+        } else {
+            setOskPan(oskMaxPan)
+        }
+    }
+    onOskShownChanged: { oskPanManual = false; oskFitLater.restart() }
+    onOskMaxPanChanged: if (oskPan > oskMaxPan) oskPan = oskMaxPan
+    Timer { id: oskFitLater; interval: 400; onTriggered: shell.oskFitPan() }     // po ułożeniu okna i wysokości klawiatury
+    // Prostokąt kursora zmienia się też od naszego przesunięcia (o tyle samo co oskPan) – „od programu” jest
+    // tylko zmiana położenia bez przesunięcia; wtedy zapamiętujemy rozmiar okna, przy którym przyszedł
+    property real oskRectRawY: -1
+    property size oskRectWin: Qt.size(-1, -1)
+    Connections {
+        target: Qt.inputMethod
+        function onCursorRectangleChanged() {
+            var raw = Qt.inputMethod.cursorRectangle.y + shell.oskPan
+            if (Math.abs(raw - shell.oskRectRawY) > 0.5) {
+                shell.oskRectRawY = raw
+                var w = shell.activeWindow
+                shell.oskRectWin = w ? Qt.size(w.contentWidth, w.contentHeight) : Qt.size(-1, -1)
+                if (shell.oskShown && !shell.oskPanManual) oskFitLater.restart()
+            }
+        }
+    }
+    Connections {
+        target: shell.activeWindow
+        enabled: shell.oskShown && !shell.oskPanManual
+        function onContentHeightChanged() { oskFitLater.restart() }
+        function onContentWidthChanged() { oskFitLater.restart() }
+    }
     function oskEvaluate() {
         const field = Osk.textFieldFocused || shellFieldFocused
         if (field && !oskShown && ((Osk.tabletMode) || (Osk.textFieldFocused && Osk.lastInputTouch)))
@@ -593,7 +647,8 @@ Window {
                                 taskItems: taskItems.length, workspace: currentWorkspace,
                                 tablet: { on: tabletMode, front: tabletFront ? tabletFront.title : "", list: windowListOpen }, start: startOpen,
                                 windowMenu: windowMenuChrome !== null,
-                                snapPreview: snapPreviewZone, idleInhibitors: idleInhibitors, locked: locked, blanked: ScreenPower.blanked, pointerOp: pointerOp !== null, cursor: shellCursor, osk: { shown: shell.oskShown, auto: shell.oskAuto, tablet: Osk.tabletMode, textField: Osk.textFieldFocused, shellField: shell.shellFieldFocused, height: Math.round(osk.height) }, clipboard: { open: clipboardPanel.opened, texts: Clipboard.entries.map(e => e.kind === "image" ? "[obraz " + e.size + "]" : e.text) }, nightLight: { temperature: NightLight.temperature, wanted: NightLight.wanted, available: NightLight.available }, accent: KTheme.accent + "", startScale: startScreen.k, startSize: [Math.round(startScreen.width), Math.round(startScreen.height)], windows: ws, popups: pops })
+                                snapPreview: snapPreviewZone, idleInhibitors: idleInhibitors, locked: locked, blanked: ScreenPower.blanked, pointerOp: pointerOp !== null, cursor: shellCursor, osk: { shown: shell.oskShown, auto: shell.oskAuto, pan: Math.round(shell.oskPan), maxPan: Math.round(shell.oskMaxPan), manual: shell.oskPanManual,
+                                       cursor: [Math.round(Qt.inputMethod.cursorRectangle.y), Math.round(Qt.inputMethod.cursorRectangle.height)], tablet: Osk.tabletMode, textField: Osk.textFieldFocused, shellField: shell.shellFieldFocused, height: Math.round(osk.height) }, clipboard: { open: clipboardPanel.opened, texts: Clipboard.entries.map(e => e.kind === "image" ? "[obraz " + e.size + "]" : e.text) }, nightLight: { temperature: NightLight.temperature, wanted: NightLight.wanted, available: NightLight.available }, accent: KTheme.accent + "", startScale: startScreen.k, startSize: [Math.round(startScreen.width), Math.round(startScreen.height)], windows: ws, popups: pops })
     }
     Timer { interval: 150; repeat: true; running: Launcher.wmStateWanted(); onTriggered: Launcher.writeWmState(shell.wmState()) }
 
@@ -1216,7 +1271,7 @@ Window {
 
             Item {
                 id: primaryLayer
-                transform: Translate { id: wsShift }
+                transform: [ Translate { id: wsShift }, Translate { y: -shell.oskPan } ]
                 visible: !shell.desktopCovered
                 x: shell.workArea.x
                 y: shell.workArea.y
@@ -1721,6 +1776,34 @@ Window {
                 shell: shell
                 z: 900000
                 anchors.fill: parent
+            }
+
+            // uchwyt nad klawiaturą: przesuwanie ekranu w górę i w dół (gdy klawiatura coś zakrywa)
+            Rectangle {
+                id: oskHandle
+                z: 919000
+                visible: shell.oskShown && shell.oskMaxPan > 0 && !shell.locked && !shell.startOpen
+                width: parent.width; height: 30
+                y: osk.y - height          // (wysokość wliczona w shell.oskTop)
+                color: Qt.rgba(0.11, 0.11, 0.13, 0.92)
+                property bool dragging: handleArea.pressed
+                Rectangle { anchors.centerIn: parent; width: 56; height: 4; color: Qt.rgba(1, 1, 1, handleArea.containsMouse || handleArea.pressed ? 0.8 : 0.45) }
+                Text {
+                    anchors.left: parent.left; anchors.leftMargin: 14; anchors.verticalCenter: parent.verticalCenter
+                    text: shell.oskPan > 0 ? "Przeciągnij w dół, aby zobaczyć górę ekranu" : "Przeciągnij w górę, aby zobaczyć dół ekranu"
+                    color: Qt.rgba(1, 1, 1, 0.6); font.family: KTheme.font; font.pixelSize: 12
+                }
+                MouseArea {
+                    id: handleArea
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    preventStealing: true
+                    property real startY: 0
+                    property real startPan: 0
+                    onPressed: (m) => { startY = mapToItem(null, m.x, m.y).y; startPan = shell.oskPan; shell.oskPanManual = true }
+                    onPositionChanged: (m) => { if (pressed) shell.setOskPan(startPan - (mapToItem(null, m.x, m.y).y - startY)) }
+                    onWheel: (w) => { shell.oskPanManual = true; shell.setOskPan(shell.oskPan - w.angleDelta.y / 2) }
+                }
             }
 
             // klawiatura ekranowa – nad ekranem blokady (hasło w trybie tabletu)

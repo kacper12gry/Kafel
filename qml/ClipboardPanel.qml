@@ -39,9 +39,9 @@ Rectangle {
 
     visible: opened
     width: 380
-    height: Math.min(shell.workArea.height - 40, Math.max(150, col.implicitHeight + 24))
+    height: Math.min(shell.visibleArea.height - 40, Math.max(150, col.implicitHeight + 24))
     x: (parent.width - width) / 2
-    y: shell.workArea.height - height - 16
+    y: shell.visibleArea.height - height - 16
     color: KTheme.overlay
     border.color: KTheme.outline
     clip: true
@@ -88,7 +88,7 @@ Rectangle {
             id: list
             visible: panel.entries.length > 0
             width: parent.width
-            height: Math.min(contentHeight, panel.shell.workArea.height - 140)
+            height: Math.min(contentHeight, panel.shell.visibleArea.height - 140)
             spacing: 6
             clip: true
             boundsBehavior: Flickable.StopAtBounds
