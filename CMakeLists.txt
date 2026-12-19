@@ -4,7 +4,7 @@ project(kafel VERSION 0.2.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 WaylandCompositor DBus)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Qml Quick WaylandCompositor DBus)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(WAYLAND_CLIENT REQUIRED IMPORTED_TARGET wayland-client)
 pkg_check_modules(LIBINPUT IMPORTED_TARGET libinput)   # opcjonalnie: gesty gładzika
@@ -239,7 +239,38 @@ install(FILES data/kafel.portal DESTINATION ${KAFEL_PORTAL_DIR})
 
 
 # --- Ustawienia systemu (osobna aplikacja) ---
-set_source_files_properties(qml/settings/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+# --- Kafel.Ui: własny zestaw komponentów (styl Metro Kafla) – Ustawienia, a dalej powłoka ---
+qt_add_library(kafelui STATIC)
+set_source_files_properties(qml/ui/Style.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+qt_add_qml_module(kafelui
+    URI Kafel.Ui
+    VERSION 1.0
+    RESOURCE_PREFIX /qt/qml
+    QML_FILES
+        qml/ui/Style.qml
+        qml/ui/icons.js
+        qml/ui/Icon.qml
+        qml/ui/Label.qml
+        qml/ui/FocusRing.qml
+        qml/ui/Button.qml
+        qml/ui/Switch.qml
+        qml/ui/Slider.qml
+        qml/ui/Segmented.qml
+        qml/ui/Dropdown.qml
+        qml/ui/TextField.qml
+        qml/ui/ScrollBar.qml
+        qml/ui/Section.qml
+        qml/ui/SettingRow.qml
+        qml/ui/CardBlock.qml
+        qml/ui/InfoBar.qml
+        qml/ui/Badge.qml
+        qml/ui/Page.qml
+        qml/ui/NavItem.qml
+        qml/ui/SelectList.qml
+        qml/ui/Radio.qml
+)
+target_link_libraries(kafelui PRIVATE Qt6::Quick)
+
 qt_add_executable(kafel-settings
     src/settings/main.cpp
     src/settings/backend.h src/settings/backend.cpp
@@ -255,13 +286,6 @@ qt_add_qml_module(kafel-settings
     VERSION 1.0
     QML_FILES
         qml/settings/SettingsMain.qml
-        qml/settings/Theme.qml
-        qml/settings/Page.qml
-        qml/settings/SButton.qml
-        qml/settings/SSwitch.qml
-        qml/settings/SSlider.qml
-        qml/settings/NavItem.qml
-        qml/settings/SScrollBar.qml
         qml/settings/KeyboardPage.qml
         qml/settings/AppearancePage.qml
         qml/settings/LanguagePage.qml
@@ -276,9 +300,10 @@ qt_add_qml_module(kafel-settings
         qml/settings/ThemesPage.qml
         qml/settings/NetworkPage.qml
         qml/settings/AboutPage.qml
+        qml/settings/UiGalleryPage.qml
 )
 target_compile_definitions(kafel-settings PRIVATE KAFEL_VERSION="${PROJECT_VERSION}")
-target_link_libraries(kafel-settings PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::DBus)
+target_link_libraries(kafel-settings PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::DBus kafeluiplugin)
 find_package(Qt6 QUIET OPTIONAL_COMPONENTS Widgets)
 if(TARGET Qt6::Widgets)
     target_link_libraries(kafel-settings PRIVATE Qt6::Widgets)    # QStyleFactory – lista stylów Qt

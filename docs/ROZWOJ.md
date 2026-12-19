@@ -55,11 +55,30 @@ i wejściem (tryb KMS), bez kompozytora pod spodem. Komentarze w kodzie i komuni
 
 | Plik | Rola |
 |---|---|
-| `src/settings/*`, `qml/settings/*` | aplikacja **Ustawienia** (`kafel-settings`); polecenia systemowe (pactl, nmcli, bluetoothctl, xdg-mime) w tle |
+| `src/settings/*`, `qml/settings/*` | aplikacja **Ustawienia** (`kafel-settings`); polecenia systemowe (pactl, nmcli, bluetoothctl, xdg-mime) w tle; strony złożone wyłącznie z komponentów Kafel.Ui, wyszukiwanie stron w nawigacji (`keys` w `SettingsMain.qml`) |
+| `qml/ui/*` (moduł **Kafel.Ui**) | własny zestaw komponentów (bez Qt Quick Controls), styl Metro – zasady niżej |
 | `src/sysconfig.*` | `~/.config/kafel/system.json` (+ `session.env`): klawiatura, wygląd, akcent, zasilanie; obserwowany na żywo; wygląd stosowany w tle (`applyAppearance`) |
 | `src/sharedconfig.*` | wygląd tylko na czas sesji: migawka wspólnych ustawień (gsettings, `gtk-3.0/4.0`, kdeglobals) przy starcie, przywrócenie przy wylogowaniu i po awarii |
 | `src/qtstyle/` | styl Qt „Kafel” (nakładka na Fusion), zmiana palety na żywo; podgląd: `kafel-style-demo` |
 | `src/distro.*` | różnice dystrybucji: ścieżki programów pomocniczych, PAM, polecenia instalacji |
+
+## Kafel.Ui – zestaw komponentów
+
+Moduł QML `Kafel.Ui` (`qml/ui/`, biblioteka statyczna `kafelui`, w Ustawieniach `Q_IMPORT_QML_PLUGIN(Kafel_UiPlugin)`).
+Styl Metro: ostre narożniki, płasko, akcent; żadnych gotowych kontrolek Qt.
+
+- **`Style`** – jedyne źródło kolorów (jasny/ciemny), odstępów (siatka 4 px: `s1`…`s7`), rozmiarów, typografii i czasów
+  animacji. Aplikacja ustawia tylko `Style.dark` i `Style.accent` (Ustawienia: `Binding` z `SystemConfig`). Kolorów
+  i rozmiarów czcionek nie wpisuje się na stronach.
+- **Układ strony:** `Page` (tytuł, opis) → `Section` (nagłówek, opis, karta) → `SettingRow` (ikona, tytuł, opis po lewej,
+  kontrolka po prawej; `clickable`/`chevron`, `selected`, `below` – treść pod wierszem) albo `CardBlock` (dowolna treść).
+  W jednej karcie wszystkie wiersze mają ikonę albo żaden (wyrównanie tekstu). `Section { bare: true }` – bez karty.
+- **Wybór:** 2 opcje – `Switch`; 3–4 krótkie – `Segmented`; więcej – `Dropdown`; długie listy z wyszukiwaniem –
+  `SelectList` (+ `TextField`); jedna z wielu opisanych opcji – wiersze `SettingRow` z `Radio`.
+- **Komunikaty:** `InfoBar` (info/success/warning/error, z działaniem); małe etykiety – `Badge`.
+- **Ikony:** własne, liniowe, 24×24 w `icons.js` (`Icon { name }`); nowe dopisuje się tam. Katalog wszystkich
+  komponentów i ikon: `kafel-settings --page ui`.
+- Fokus klawiatury (Tab) pokazuje `FocusRing`; przyciski, przełączniki i listy obsługują Spację/Enter/strzałki.
 
 ## Sesja (`data/kafel-session.in`)
 
@@ -111,6 +130,7 @@ testowego; sesja Kafla żadnego innego kompozytora nie potrzebuje.
 | `build-host/tst_autostart` | autostart: które wpisy widać, wyłączenie tylko w Kaflu, własne wpisy, wpis wyłączony we wszystkich pulpitach |
 | `build-host/tst_appsearch` | wyszukiwanie aplikacji (kolejność, polskie znaki, słowa kluczowe, użycie) |
 | `scripts/test-windows.sh` | zarządzanie oknami: 60 scenariuszy (Kafel na Xvfb, program testowy `tests/wm-client.qml`, xdotool) + testy jednostkowe geometrii |
+| `scripts/test-settings-ui.sh` | Ustawienia na Kafel.Ui (`tests/settings_ui.py`, Xvfb): lista rozwijana, przełącznik, wyszukiwanie stron, przełącznik segmentowy – zapis w `system.json` |
 | `scripts/test-tablet.sh` | tryb tabletu (`tests/tablet.py`, Xvfb): włączenie z Ustawień w trakcie pracy, jedno okno na raz, prośby programu i przeciąganie nie zmieniają maksymalizacji, okno o stałym rozmiarze na środku, lista okien (przycisk, stuknięcie karty, Esc, „Zamknij wszystkie”), dialog z oknem, Start po zamknięciu ostatniego okna, powrót trybów po wyłączeniu |
 | `scripts/test-multimonitor.sh` | dwa monitory (`tests/multimonitor.py`): Xorg z atrapą karty i dwoma wyjściami RandR (`tests/xorg-dummy.conf`; Xvfb ma jedno) – nowe okno na ekranie z kursorem, klawiatura w oknie drugiego ekranu, Super+Shift+←/→, maksymalizacja/przyciąganie/pełny ekran w rozmiarze ekranu, przeciąganie przez granicę (pasek Kafla i własna dekoracja), blokada, odłączenie i podłączenie monitora. W kontenerze: `xserver-xorg-video-dummy`, `x11-xserver-utils` |
 | `scripts/test-vm.sh multi` | dwa monitory w prawdziwej sesji KMS: wirtualna karta vkms z dwoma wyjściami (configfs jądra; `KAFEL_KMS_CARD`), okno na drugi ekran, odłączenie i podłączenie złącza, zmiana konsoli |

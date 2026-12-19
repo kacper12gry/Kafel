@@ -1,100 +1,103 @@
 import QtQuick
+import Kafel.Ui
 import KafelSettings
 import KafelSettings.Core
 
 Page {
     id: page
     title: "Wygląd"
+    description: "Jasny lub ciemny motyw i kolor akcentu obowiązują w całym Kaflu: na pulpicie, w Ustawieniach i w programach Qt oraz GTK."
 
     // Zmiana zapisuje się od razu; wspólne ustawienia programów (GTK, KDE) stosowane są w tle
     function choose(fn) { fn(); SystemConfig.applyAppearance() }
     function cap(s) { return s === "kde" ? "KDE" : s ? s.charAt(0).toUpperCase() + s.slice(1) : "–" }
 
-    Text {
-        width: parent.width; wrapMode: Text.WordWrap
-        text: "Jasny lub ciemny motyw i kolor akcentu obowiązują w całym Kaflu: na pulpicie, w Ustawieniach i w programach Qt oraz GTK."
-        color: Theme.subtext; font.family: Theme.font; font.pixelSize: 14
-    }
-
-    Text { text: "Tryb"; color: Theme.text; font.family: Theme.font; font.pixelSize: 18 }
-    Row {
-        spacing: 24
-        Repeater {
-            model: [ { id: "light", label: "Jasny", bg: "#f3f3f6", bar: "#ffffff", fg: "#222" },
-                     { id: "dark",  label: "Ciemny", bg: "#1c1c20", bar: "#2b2b31", fg: "#eee" } ]
-            Column {
-                id: card
-                required property var modelData
-                readonly property bool cur: SystemConfig.scheme === modelData.id
-                spacing: 10
-                Rectangle {
-                    width: 250; height: 160
-                    color: card.modelData.bg
-                    border.width: card.cur ? 3 : 1
-                    border.color: card.cur ? Theme.accent : cardArea.containsMouse ? Theme.subtext : Theme.line
-                    Rectangle { x: 0; y: 0; width: parent.width; height: 26; color: card.modelData.bar }
-                    Text { x: 10; y: 4; text: "Okno"; color: card.modelData.fg; font.family: Theme.font; font.pixelSize: 13 }
-                    Rectangle { x: 16; y: 48; width: 120; height: 14; color: card.modelData.fg; opacity: 0.8 }
-                    Rectangle { x: 16; y: 72; width: 180; height: 8; color: card.modelData.fg; opacity: 0.4 }
-                    Rectangle { x: 16; y: 90; width: 150; height: 8; color: card.modelData.fg; opacity: 0.4 }
-                    Rectangle { x: 16; y: 120; width: 70; height: 24; color: Theme.accent }
+    Section {
+        title: "Tryb"
+        bare: true
+        Row {
+            spacing: Style.s4
+            Repeater {
+                model: [ { id: "light", label: "Jasny", bg: "#f2f2f5", bar: "#ffffff", fg: "#1b1b1f", line: "#e1e1e8" },
+                         { id: "dark",  label: "Ciemny", bg: "#1b1b1f", bar: "#26262c", fg: "#f2f2f4", line: "#37373f" } ]
+                Item {
+                    id: card
+                    required property var modelData
+                    readonly property bool cur: SystemConfig.scheme === modelData.id
+                    width: 240; height: 176
+                    Rectangle {
+                        width: parent.width; height: 140
+                        color: card.modelData.bg
+                        border.width: card.cur ? 3 : 1
+                        border.color: card.cur ? Style.accent : cardArea.containsMouse ? Style.subtext : Style.line
+                        // miniatura okna Ustawień w danym trybie
+                        Rectangle { x: 3; y: 3; width: 64; height: parent.height - 6; color: card.modelData.bar }
+                        Repeater { model: 4; Rectangle { x: 12; y: 16 + index * 18; width: 40; height: 6; color: card.modelData.fg; opacity: index === 1 ? 0.9 : 0.35 } }
+                        Rectangle { x: 78; y: 16; width: 90; height: 10; color: card.modelData.fg; opacity: 0.85 }
+                        Rectangle { x: 78; y: 38; width: 148; height: 40; color: card.modelData.bar; border.color: card.modelData.line }
+                        Rectangle { x: 86; y: 50; width: 70; height: 6; color: card.modelData.fg; opacity: 0.6 }
+                        Rectangle { x: 196; y: 52; width: 22; height: 12; color: Style.accent }
+                        Rectangle { x: 78; y: 88; width: 60; height: 20; color: Style.accent }
+                    }
+                    Row {
+                        y: 150; spacing: Style.s2
+                        Icon { visible: card.cur; name: "check"; size: 16; color: Style.accentInk; anchors.verticalCenter: parent.verticalCenter }
+                        Label { text: card.modelData.label; level: "subtitle" }
+                    }
                     MouseArea { id: cardArea; anchors.fill: parent; hoverEnabled: true
                                 onClicked: if (!card.cur) page.choose(() => SystemConfig.setScheme(card.modelData.id)) }
                 }
-                Text {
-                    text: (card.cur ? "✓ " : "") + card.modelData.label
-                    color: Theme.text; font.family: Theme.font; font.pixelSize: 15
+            }
+        }
+    }
+
+    Section {
+        title: "Kolor akcentu"
+        description: "Tło ekranu Start, tapetę i awatar zmienisz na ekranie Start: prawy przycisk myszy na pustym miejscu → Personalizuj."
+        CardBlock {
+            Flow {
+                width: parent.width; spacing: Style.s2
+                Repeater {
+                    model: Backend.accents()
+                    Rectangle {
+                        id: sw
+                        required property string modelData
+                        readonly property bool cur: Qt.colorEqual(SystemConfig.accent, modelData)
+                        width: 48; height: 48
+                        color: modelData
+                        border.width: cur ? 3 : swArea.containsMouse ? 2 : 0
+                        border.color: Style.text
+                        Icon { anchors.centerIn: parent; visible: sw.cur; name: "check"; color: "white"; size: 22; stroke: 2 }
+                        MouseArea { id: swArea; anchors.fill: parent; hoverEnabled: true
+                                    onClicked: if (!sw.cur) page.choose(() => SystemConfig.setAccent(sw.modelData)) }
+                    }
                 }
             }
         }
     }
 
-    Text { text: "Kolor akcentu"; color: Theme.text; font.family: Theme.font; font.pixelSize: 18 }
-    Flow {
-        width: parent.width; spacing: 8
-        Repeater {
-            model: Backend.accents()
-            Rectangle {
-                id: sw
-                required property string modelData
-                readonly property bool cur: Qt.colorEqual(SystemConfig.accent, modelData)
-                width: 52; height: 52
-                color: modelData
-                border.width: cur ? 3 : swArea.containsMouse ? 2 : 0
-                border.color: Theme.text
-                Text { anchors.centerIn: parent; visible: sw.cur; text: "✓"; color: "white"; font.pixelSize: 20 }
-                MouseArea { id: swArea; anchors.fill: parent; hoverEnabled: true
-                            onClicked: if (!sw.cur) page.choose(() => SystemConfig.setAccent(sw.modelData)) }
-            }
+    Section {
+        title: "Programy i pulpit"
+        SettingRow {
+            id: progs
+            icon: "themes"
+            title: "Motywy programów i ikony"
+            // odśwież po zmianie (funkcje Backend nie mają powiadomień)
+            property string dep: SystemConfig.qtStyle + SystemConfig.gtkTheme + SystemConfig.iconTheme
+            function summary() { return "Styl Qt: " + page.cap(Backend.effectiveQtStyle()) + "  ·  GTK: " + Backend.effectiveGtkTheme() + "  ·  Ikony: " + Backend.effectiveIconTheme() }
+            description: summary()
+            onDepChanged: description = summary()
+            clickable: true; chevron: true
+            onClicked: win.current = "themes"
         }
-    }
-    Text {
-        width: parent.width; wrapMode: Text.WordWrap
-        text: "Tło ekranu Start, tapetę i awatar zmienisz na ekranie Start: prawy przycisk myszy na pustym miejscu → Personalizuj."
-        color: Theme.subtext; font.family: Theme.font; font.pixelSize: 12
-    }
-
-    Text { text: "Programy"; color: Theme.text; font.family: Theme.font; font.pixelSize: 18 }
-    Text {
-        width: parent.width; wrapMode: Text.WordWrap
-        text: "Styl Qt: " + page.cap(Backend.effectiveQtStyle()) + "  ·  GTK: " + Backend.effectiveGtkTheme() + "  ·  Ikony: " + Backend.effectiveIconTheme()
-        color: Theme.subtext; font.family: Theme.font; font.pixelSize: 13
-        // odśwież po zmianie (funkcje nie mają powiadomień)
-        property string dep: SystemConfig.qtStyle + SystemConfig.gtkTheme + SystemConfig.iconTheme
-        onDepChanged: text = "Styl Qt: " + page.cap(Backend.effectiveQtStyle()) + "  ·  GTK: " + Backend.effectiveGtkTheme() + "  ·  Ikony: " + Backend.effectiveIconTheme()
-    }
-    SButton { text: "Motywy programów i ikony…"; onClicked: win.current = "themes" }
-
-    Text { text: "Pulpity wirtualne"; color: Theme.text; font.family: Theme.font; font.pixelSize: 18 }
-    Flow {
-        width: parent.width; spacing: 8
-        Repeater {
-            model: [1, 2, 3, 4, 5, 6, 8]
-            SButton {
-                required property int modelData
-                text: modelData + (modelData === 1 ? " pulpit" : modelData < 5 ? " pulpity" : " pulpitów")
-                checked: SystemConfig.workspaces === modelData
-                onClicked: SystemConfig.setWorkspaces(modelData)
+        SettingRow {
+            icon: "monitors"
+            title: "Pulpity wirtualne"
+            description: "Przełączanie: Ctrl+Alt+← / →, gest trzema palcami w bok."
+            Dropdown {
+                model: [1, 2, 3, 4, 5, 6, 8].map(n => ({ id: n, label: n + (n === 1 ? " pulpit" : n < 5 ? " pulpity" : " pulpitów") }))
+                current: SystemConfig.workspaces
+                onSelected: (id) => SystemConfig.setWorkspaces(id)
             }
         }
     }

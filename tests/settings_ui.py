@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""Ustawienia na komponentach Kafel.Ui (uruchamia scripts/test-settings-ui.sh w kontenerze): kliknięcia xdotool
+w listę rozwijaną, przełącznik, wyszukiwanie i przełącznik segmentowy – wynik sprawdzany w system.json."""
+import json, os, subprocess, sys, tempfile, time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BIN = os.path.join(ROOT, "build", "kafel-settings")
+OUT = sys.argv[1] if len(sys.argv) > 1 else tempfile.mkdtemp(prefix="kafel-setui-")
+DISPLAY = ":96"
+home = tempfile.mkdtemp(prefix="kafel-setui-home-")
+run = tempfile.mkdtemp(prefix="kafel-setui-run-"); os.chmod(run, 0o700)
+cfg = os.path.join(home, ".config", "kafel", "system.json")
+env = dict(os.environ, DISPLAY=DISPLAY, HOME=home, XDG_RUNTIME_DIR=run, LANG="C.UTF-8", KAFEL_SETTINGS_SIZE="1100x800")
+procs, failures, passed = [], [], 0
+
+
+def xdo(*a):
+    subprocess.run(["xdotool", *map(str, a)], env=env)
+
+
+def click(x, y, wait=0.5):
+    xdo("mousemove", x, y); time.sleep(0.1); xdo("click", 1); time.sleep(wait)
+
+
+def conf():
+    try:
+        with open(cfg) as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def wait(pred, timeout=4.0):
+    end = time.time() + timeout
+    while time.time() < end:
+        try:
+            if pred(conf()):
+                return True
+        except (KeyError, TypeError):
+            pass
+        time.sleep(0.1)
+    return False
+
+
+def check(name, cond, detail=""):
+    global passed
+    if cond:
+        passed += 1; print(f"OK    {name}")
+    else:
+        failures.append(name); print(f"BŁĄD  {name}  {detail}")
+
+
+def shot(name):
+    subprocess.run(["import", "-display", DISPLAY, "-window", "root", os.path.join(OUT, name + ".png")], env=env)
+
+
+def main():
+    procs.append(subprocess.Popen(["Xvfb", DISPLAY, "-screen", "0", "1100x800x24", "-nolisten", "tcp"],
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+    time.sleep(1)
+    os.makedirs(os.path.dirname(cfg), exist_ok=True)
+    with open(cfg, "w") as f:
+        json.dump({"appearance": {"scheme": "light"}, "power": {"lockMinutes": 10, "lockOnSleep": True, "blankMinutes": 15}}, f)
+    procs.append(subprocess.Popen([BIN, "--page", "power"], env=env, stdout=open(os.path.join(OUT, "settings.log"), "w"),
+                                  stderr=subprocess.STDOUT))
+    time.sleep(3)
+    shot("01-power")
+    # lista rozwijana „Blokuj ekran po bezczynności”: otwarta lista ma bieżącą opcję (10 minut, 5. pozycja)
+    # w miejscu przycisku – „5 minut” jest wiersz wyżej
+    click(960, 322)
+    shot("02-lista")
+    click(960, 322 - 36)
+    check("lista rozwijana: wybór „5 minut” zapisany", wait(lambda c: c["power"]["lockMinutes"] == 5), conf().get("power"))
+    # przełącznik „Blokuj ekran przy uśpieniu”
+    click(1028, 465)
+    check("przełącznik: blokada przy uśpieniu wyłączona", wait(lambda c: c["power"]["lockOnSleep"] is False), conf().get("power"))
+    # wyszukiwanie w nawigacji: „tablet” + Enter otwiera stronę Gesty i tablet
+    click(135, 87, 0.3)
+    xdo("type", "--delay", "40", "tablet"); time.sleep(0.4)
+    shot("03-szukaj")
+    xdo("key", "Return"); time.sleep(1.2)
+    shot("04-gesty")
+    # przełącznik segmentowy „Tryb tabletu”: Zawsze
+    click(940, 220)
+    check("przełącznik segmentowy: tryb tabletu „Zawsze”", wait(lambda c: c["tablet"]["mode"] == "on"), conf().get("tablet"))
+    shot("05-zawsze")
+    check("Ustawienia działają", procs[-1].poll() is None)
+
+
+try:
+    main()
+except Exception:
+    import traceback; traceback.print_exc(); failures.append("wyjątek")
+finally:
+    for p in reversed(procs):
+        p.terminate()
+    time.sleep(0.3)
+    print(f"\nwynik: {passed} OK, {len(failures)} BŁĄD – zrzuty: {OUT}")
+    sys.exit(1 if failures else 0)

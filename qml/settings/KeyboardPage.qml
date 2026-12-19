@@ -1,11 +1,12 @@
 import QtQuick
-import QtQuick.Controls.Basic
+import Kafel.Ui
 import KafelSettings
 import KafelSettings.Core
 
 Page {
     id: page
     title: "Klawiatura"
+    description: "Układy zmieniają się od razu we wszystkich aplikacjach. Pierwszy na liście jest domyślny."
 
     property var layouts: SystemConfig.layouts()
     property string toggle: SystemConfig.layoutToggle
@@ -34,133 +35,86 @@ Page {
         adding = false; pickLayout = ""; pickVariant = ""; search.text = ""
     }
 
-    Text {
-        width: parent.width; wrapMode: Text.WordWrap
-        text: "Układy zmieniają się od razu we wszystkich aplikacjach. Pierwszy na liście jest domyślny."
-        color: Theme.subtext; font.family: Theme.font; font.pixelSize: 14
-    }
-
-    // --- aktywne układy ---
-    Text { text: "Aktywne układy"; color: Theme.text; font.family: Theme.font; font.pixelSize: 18 }
-    Column {
-        width: parent.width; spacing: 1
+    Section {
+        title: "Aktywne układy"
         Repeater {
             model: page.layouts
-            Rectangle {
+            SettingRow {
                 id: row
                 required property var modelData
                 required property int index
-                width: parent.width; height: 52
-                color: Theme.panel; border.color: Theme.line
-                Rectangle {
-                    x: 12; anchors.verticalCenter: parent.verticalCenter; width: 40; height: 28; color: Theme.accent
-                    Text { anchors.centerIn: parent; text: row.modelData.layout.toUpperCase(); color: "white"; font.family: Theme.font; font.pixelSize: 13; font.bold: true }
-                }
-                Text {
-                    x: 66; width: parent.width - 66 - 190; anchors.verticalCenter: parent.verticalCenter
-                    elide: Text.ElideRight
-                    text: Backend.layoutName(row.modelData.layout, row.modelData.variant || "")
-                    color: Theme.text; font.family: Theme.font; font.pixelSize: 15
-                }
-                Row {
-                    anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter; spacing: 4
-                    SButton { text: "↑"; enabled: row.index > 0; onClicked: page.move(row.index, -1) }
-                    SButton { text: "↓"; enabled: row.index < page.layouts.length - 1; onClicked: page.move(row.index, 1) }
-                    SButton { text: "Usuń"; enabled: page.layouts.length > 1; onClicked: page.remove(row.index) }
-                }
+                icon: "keyboard"
+                title: Backend.layoutName(modelData.layout, modelData.variant || "")
+                description: index === 0 ? "Domyślny" : ""
+                Badge { text: row.modelData.layout.toUpperCase(); anchors.verticalCenter: parent.verticalCenter }
+                Button { icon: "arrow-up"; kind: "subtle"; enabled: row.index > 0; onClicked: page.move(row.index, -1) }
+                Button { icon: "arrow-down"; kind: "subtle"; enabled: row.index < page.layouts.length - 1; onClicked: page.move(row.index, 1) }
+                Button { icon: "delete"; kind: "subtle"; enabled: page.layouts.length > 1; onClicked: page.remove(row.index) }
             }
         }
-    }
-    SButton { text: page.adding ? "Anuluj" : "+ Dodaj układ"; onClicked: { page.adding = !page.adding; page.pickLayout = ""; page.pickVariant = "" } }
-
-    // --- wybór nowego układu ---
-    Rectangle {
-        visible: page.adding
-        width: parent.width; height: visible ? 360 : 0
-        color: Theme.panel; border.color: Theme.line
-        TextField {
-            id: search
-            x: 12; y: 12; width: parent.width - 24; height: 36
-            placeholderText: "Szukaj układu (np. polski, niemiecki, us)"
-            color: Theme.text; placeholderTextColor: Theme.subtext
-            font.family: Theme.font; font.pixelSize: 14
-            background: Rectangle { color: Theme.bg; border.color: Theme.line }
+        SettingRow {
+            icon: page.adding ? "close" : "plus"
+            title: page.adding ? "Anuluj dodawanie" : "Dodaj układ"
+            clickable: true
+            onClicked: { page.adding = !page.adding; page.pickLayout = ""; page.pickVariant = "" }
         }
-        ListView {
-            id: layoutList
-            x: 12; y: 56; width: (parent.width - 36) / 2; height: parent.height - 68
-            clip: true
-            ScrollBar.vertical: SScrollBar {}
-            model: {
-                var q = search.text.toLowerCase(), out = []
-                for (var i = 0; i < page.allLayouts.length; ++i) {
-                    var e = page.allLayouts[i]
-                    if (!q || e.name.toLowerCase().indexOf(q) >= 0 || e.code.indexOf(q) >= 0) out.push(e)
+        CardBlock {
+            visible: page.adding
+            TextField {
+                id: search
+                width: parent.width
+                placeholder: "Szukaj układu (np. polski, niemiecki, us)"
+            }
+            Row {
+                width: parent.width; spacing: Style.s3
+                SelectList {
+                    width: (parent.width - Style.s3) / 2; height: 280
+                    current: page.pickLayout
+                    model: {
+                        var q = search.text.toLowerCase(), out = []
+                        for (var i = 0; i < page.allLayouts.length; ++i) {
+                            var e = page.allLayouts[i]
+                            if (!q || e.name.toLowerCase().indexOf(q) >= 0 || e.code.indexOf(q) >= 0) out.push({ id: e.code, label: e.name })
+                        }
+                        return out
+                    }
+                    emptyText: "Nic nie pasuje"
+                    onSelected: (id) => { page.pickLayout = id; page.pickVariant = "" }
                 }
-                return out
-            }
-            delegate: Rectangle {
-                required property var modelData
-                width: ListView.view.width; height: 32
-                color: page.pickLayout === modelData.code ? Theme.accent : lma.containsMouse ? Theme.hover : "transparent"
-                Text { x: 8; width: parent.width - 16; anchors.verticalCenter: parent.verticalCenter; elide: Text.ElideRight
-                       text: modelData.name; font.family: Theme.font; font.pixelSize: 13
-                       color: page.pickLayout === modelData.code ? "white" : Theme.text }
-                MouseArea { id: lma; anchors.fill: parent; hoverEnabled: true; onClicked: { page.pickLayout = modelData.code; page.pickVariant = "" } }
-            }
-        }
-        Column {
-            x: layoutList.x + layoutList.width + 12; y: 56; width: layoutList.width; height: parent.height - 68; spacing: 8
-            Text { text: page.pickLayout ? "Odmiana" : "Wybierz układ z listy"; color: Theme.subtext; font.family: Theme.font; font.pixelSize: 13 }
-            ListView {
-                visible: page.pickLayout !== ""
-                width: parent.width; height: parent.height - 90
-                clip: true
-                ScrollBar.vertical: SScrollBar {}
-                model: page.pickLayout ? [ { code: "", name: "Podstawowa" } ].concat(Backend.variantsFor(page.pickLayout)) : []
-                delegate: Rectangle {
-                    required property var modelData
-                    width: ListView.view.width; height: 32
-                    color: page.pickVariant === modelData.code ? Theme.accent : vma.containsMouse ? Theme.hover : "transparent"
-                    Text { x: 8; width: parent.width - 16; anchors.verticalCenter: parent.verticalCenter; elide: Text.ElideRight
-                           text: modelData.name; font.family: Theme.font; font.pixelSize: 13
-                           color: page.pickVariant === modelData.code ? "white" : Theme.text }
-                    MouseArea { id: vma; anchors.fill: parent; hoverEnabled: true; onClicked: page.pickVariant = modelData.code }
+                SelectList {
+                    width: (parent.width - Style.s3) / 2; height: 280
+                    current: page.pickVariant
+                    model: page.pickLayout ? [{ id: "", label: "Podstawowa" }].concat(Backend.variantsFor(page.pickLayout).map(v => ({ id: v.code, label: v.name }))) : []
+                    emptyText: "Najpierw wybierz układ"
+                    onSelected: (id) => page.pickVariant = id
+                    onActivated: page.addPicked()
                 }
             }
-            SButton { text: "Dodaj"; primary: true; enabled: page.pickLayout !== ""; onClicked: page.addPicked() }
+            Button { text: "Dodaj układ"; kind: "accent"; enabled: page.pickLayout !== ""; onClicked: page.addPicked() }
         }
     }
 
-    // --- przełączanie ---
-    Text { text: "Przełączanie między układami"; color: Theme.text; font.family: Theme.font; font.pixelSize: 18; visible: page.layouts.length > 1 }
-    Flow {
+    Section {
+        title: "Przełączanie między układami"
         visible: page.layouts.length > 1
-        width: parent.width; spacing: 8
-        Repeater {
-            model: [ { id: "alt_shift", label: "Alt + Shift" }, { id: "ctrl_shift", label: "Ctrl + Shift" },
-                     { id: "win_space", label: "Super + Spacja" }, { id: "caps", label: "Caps Lock" }, { id: "none", label: "Brak" } ]
-            SButton {
-                required property var modelData
-                text: modelData.label
-                checked: page.toggle === modelData.id
-                onClicked: page.apply(page.layouts, modelData.id)
+        SettingRow {
+            icon: "keyboard"
+            title: "Skrót klawiszowy"
+            description: "Zmienia układ na następny z listy."
+            Dropdown {
+                model: [{ id: "alt_shift", label: "Alt + Shift" }, { id: "ctrl_shift", label: "Ctrl + Shift" },
+                        { id: "win_space", label: "Super + Spacja" }, { id: "caps", label: "Caps Lock" }, { id: "none", label: "Brak" }]
+                current: page.toggle
+                onSelected: (id) => page.apply(page.layouts, id)
             }
         }
     }
 
-    // --- test ---
-    Text { text: "Test pisania"; color: Theme.text; font.family: Theme.font; font.pixelSize: 18 }
-    TextField {
-        width: parent.width; height: 40
-        placeholderText: "Wpisz tutaj, np. zażółć gęślą jaźń (AltGr + litera)"
-        color: Theme.text; placeholderTextColor: Theme.subtext
-        font.family: Theme.font; font.pixelSize: 16
-        background: Rectangle { color: Theme.panel; border.color: Theme.line }
-    }
-    Text {
-        width: parent.width; wrapMode: Text.WordWrap
-        text: "Pole wyszukiwania na ekranie Start korzysta z układu zapisanego przy logowaniu – po zmianie układów zalogowanie się ponownie ustawi go także tam."
-        color: Theme.subtext; font.family: Theme.font; font.pixelSize: 13
+    Section {
+        title: "Test pisania"
+        description: "Pole wyszukiwania na ekranie Start korzysta z układu zapisanego przy logowaniu – po zmianie układów zalogowanie się ponownie ustawi go także tam."
+        CardBlock {
+            TextField { width: parent.width; placeholder: "Wpisz tutaj, np. zażółć gęślą jaźń (AltGr + litera)" }
+        }
     }
 }

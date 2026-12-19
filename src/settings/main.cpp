@@ -11,10 +11,13 @@
 #include <QStandardPaths>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
-#include <QQuickStyle>
 #include <QQuickWindow>
 #include <QTimer>
 #include <qqml.h>
+#include <QtQml/qqmlextensionplugin.h>
+
+// Kafel.Ui – statyczna biblioteka komponentów (qml/ui)
+Q_IMPORT_QML_PLUGIN(Kafel_UiPlugin)
 
 int main(int argc, char *argv[])
 {
@@ -22,7 +25,6 @@ int main(int argc, char *argv[])
     QGuiApplication::setApplicationName(QStringLiteral("kafel-settings"));
     QGuiApplication::setDesktopFileName(QStringLiteral("kafel-settings"));
     QGuiApplication::setApplicationDisplayName(QStringLiteral("Ustawienia"));
-    QQuickStyle::setStyle(QStringLiteral("Basic"));
     if (const QString pd = SystemConfig::kafelQtPluginDir(); !pd.isEmpty()) QCoreApplication::addLibraryPath(pd);   // własny wygląd, niezależny od stylu KDE
     // Platformy bez motywu (offscreen, minimalne) nie podają katalogów ikon – jak w Kaflu (tryb KMS)
     if (QIcon::themeSearchPaths().size() <= 1) {

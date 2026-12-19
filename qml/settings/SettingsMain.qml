@@ -1,34 +1,47 @@
 import QtQuick
 import QtQuick.Window
-import QtQuick.Controls.Basic
+import Kafel.Ui
 import KafelSettings
 import KafelSettings.Core
 
 Window {
     id: win
-    width: 1000; height: 660
-    minimumWidth: 720; minimumHeight: 480
+    width: 1060; height: 700
+    minimumWidth: 760; minimumHeight: 480
     visible: true
     title: "Ustawienia"
-    color: Theme.bg
+    color: Style.bg
 
+    // styl Kafel.Ui: tryb i akcent z ustawień systemu (zmiana od razu)
+    Binding { target: Style; property: "dark"; value: SystemConfig.scheme === "dark" }
+    Binding { target: Style; property: "accent"; value: SystemConfig.accent }
+
+    // keys – słowa do wyszukiwania w nawigacji (oprócz nazwy strony)
     readonly property var pages: [
-        { id: "keyboard",   label: "Klawiatura",       glyph: "⌨", comp: "KeyboardPage.qml" },
-        { id: "appearance", label: "Wygląd",           glyph: "◐", comp: "AppearancePage.qml" },
-        { id: "language",   label: "Język i region",   glyph: "A", comp: "LanguagePage.qml" },
-        { id: "themes",     label: "Motywy aplikacji", glyph: "◧", comp: "ThemesPage.qml" },
-        { id: "display",    label: "Wyświetlacz",      glyph: "▭", comp: "DisplayPage.qml" },
-        { id: "gestures",   label: "Gesty",            glyph: "☞", comp: "GesturesPage.qml" },
-        { id: "screenshare", label: "Udostępnianie ekranu", glyph: "●", comp: "ScreenSharePage.qml" },
-        { id: "sound",      label: "Dźwięk",           glyph: "♪", comp: "SoundPage.qml" },
-        { id: "power",      label: "Blokada i zasilanie", glyph: "⏻", comp: "PowerPage.qml" },
-        { id: "bluetooth",  label: "Bluetooth",        glyph: "B", comp: "BluetoothPage.qml" },
-        { id: "network",    label: "Sieć",             glyph: "⇄", comp: "NetworkPage.qml" },
-        { id: "defaults",   label: "Domyślne aplikacje", glyph: "★", comp: "DefaultAppsPage.qml" },
-        { id: "autostart",  label: "Autostart",        glyph: "▶", comp: "AutostartPage.qml" },
-        { id: "about",      label: "O systemie",       glyph: "i", comp: "AboutPage.qml" }
+        { id: "keyboard",   label: "Klawiatura",        icon: "keyboard",    comp: "KeyboardPage.qml",    keys: "układ pisanie polskie znaki" },
+        { id: "appearance", label: "Wygląd",            icon: "appearance",  comp: "AppearancePage.qml",  keys: "ciemny jasny akcent kolor pulpity wirtualne" },
+        { id: "language",   label: "Język i region",    icon: "language",    comp: "LanguagePage.qml",    keys: "locale format daty" },
+        { id: "themes",     label: "Motywy aplikacji",  icon: "themes",      comp: "ThemesPage.qml",      keys: "gtk qt kde ikony styl" },
+        { id: "display",    label: "Wyświetlacz",       icon: "display",     comp: "DisplayPage.qml",     keys: "rozdzielczość skala monitor ekrany światło nocne" },
+        { id: "gestures",   label: "Gesty i tablet",    icon: "gestures",    comp: "GesturesPage.qml",    keys: "dotyk gładzik tryb tabletu" },
+        { id: "screenshare", label: "Udostępnianie ekranu", icon: "screenshare", comp: "ScreenSharePage.qml", keys: "nagrywanie obs transmisja" },
+        { id: "sound",      label: "Dźwięk",            icon: "sound",       comp: "SoundPage.qml",       keys: "głośność głośniki mikrofon" },
+        { id: "power",      label: "Blokada i zasilanie", icon: "power",     comp: "PowerPage.qml",       keys: "bateria wygaszanie uśpienie hasło" },
+        { id: "bluetooth",  label: "Bluetooth",         icon: "bluetooth",   comp: "BluetoothPage.qml",   keys: "słuchawki urządzenia parowanie" },
+        { id: "network",    label: "Sieć",              icon: "network",     comp: "NetworkPage.qml",     keys: "wifi wi-fi internet hasło" },
+        { id: "defaults",   label: "Domyślne aplikacje", icon: "defaults",   comp: "DefaultAppsPage.qml", keys: "przeglądarka poczta otwieranie" },
+        { id: "autostart",  label: "Autostart",         icon: "autostart",   comp: "AutostartPage.qml",   keys: "uruchamianie programy startowe" },
+        { id: "about",      label: "O systemie",        icon: "about",       comp: "AboutPage.qml",       keys: "wersja komputer procesor pamięć" },
+        // katalog komponentów Kafel.Ui (dla twórców; tylko z --page ui)
+        { id: "ui",         label: "Komponenty",        icon: "themes",      comp: "UiGalleryPage.qml",   keys: "", hidden: true }
     ]
     property string current: "keyboard"
+    property string query: ""
+    readonly property var visiblePages: {
+        var q = query.trim().toLowerCase()
+        return pages.filter(p => (!p.hidden || p.id === current)
+                                 && (q === "" || (p.label + " " + p.keys).toLowerCase().indexOf(q) >= 0))
+    }
     Component.onCompleted: {
         for (var i = 0; i < pages.length; ++i)
             if (pages[i].id === Backend.initialPage) current = pages[i].id
@@ -36,44 +49,54 @@ Window {
 
     Rectangle {
         id: side
-        width: 230; height: parent.height
-        color: Theme.panel
-        Text {
-            x: 24; y: 22
-            text: "Ustawienia"; color: Theme.text; font.family: Theme.font; font.pixelSize: 22; font.weight: Font.Light
-        }
-        // wygląd stosowany w tle (gsettings, schemat KDE) – informacja, że jeszcze trwa
-        Text {
-            x: 24; y: parent.height - 36
-            visible: SystemConfig.applying
-            text: "Stosowanie wyglądu…"
-            color: Theme.subtext; font.family: Theme.font; font.pixelSize: 12
+        width: Style.navWidth; height: parent.height
+        color: Style.nav
+        Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Style.line }
+
+        Label { x: Style.s5; y: Style.s5; text: "Ustawienia"; level: "title"; font.pixelSize: 24; font.weight: Font.Light }
+        TextField {
+            id: search
+            x: Style.s4; y: 70; width: parent.width - 2 * Style.s4
+            placeholder: "Szukaj ustawienia"
+            onTextChanged: win.query = text
+            onAccepted: if (win.visiblePages.length) win.current = win.visiblePages[0].id
         }
         // lista stron przewijana: w małym oknie wszystkie zakładki zostają osiągalne (kółko, suwak, klawisze)
         ListView {
             id: nav
-            y: 78; width: parent.width
-            height: parent.height - y - (SystemConfig.applying ? 44 : 8)
+            y: search.y + search.height + Style.s3; width: parent.width - 1
+            height: parent.height - y - (SystemConfig.applying ? 44 : Style.s2)
             clip: true
             boundsBehavior: Flickable.StopAtBounds
-            model: win.pages
-            currentIndex: win.pages.findIndex(p => p.id === win.current)
+            model: win.visiblePages
+            currentIndex: win.visiblePages.findIndex(p => p.id === win.current)
             highlightFollowsCurrentItem: false
             // wybrana zakładka zawsze w widoku – też po zmianie rozmiaru okna
-            onCurrentIndexChanged: positionViewAtIndex(currentIndex, ListView.Contain)
-            onHeightChanged: Qt.callLater(() => positionViewAtIndex(currentIndex, ListView.Contain))
-            ScrollBar.vertical: SScrollBar {}
+            onCurrentIndexChanged: if (currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Contain)
+            onHeightChanged: Qt.callLater(() => { if (currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Contain) })
             keyNavigationEnabled: true
             focus: true
-            Keys.onUpPressed: if (currentIndex > 0) win.current = win.pages[currentIndex - 1].id
-            Keys.onDownPressed: if (currentIndex < count - 1) win.current = win.pages[currentIndex + 1].id
+            Keys.onUpPressed: if (currentIndex > 0) win.current = win.visiblePages[currentIndex - 1].id
+            Keys.onDownPressed: if (currentIndex < count - 1) win.current = win.visiblePages[currentIndex + 1].id
             delegate: NavItem {
                 required property var modelData
                 width: nav.width
-                text: modelData.label; glyph: modelData.glyph
+                text: modelData.label; icon: modelData.icon
                 current: win.current === modelData.id
                 onClicked: { win.current = modelData.id; nav.forceActiveFocus() }
             }
+            ScrollBar { flickable: nav; parent: side }
+        }
+        Label {
+            x: Style.s5; y: nav.y + Style.s2
+            visible: win.visiblePages.length === 0
+            text: "Nic nie znaleziono"; secondary: true
+        }
+        // wygląd stosowany w tle (gsettings, schemat KDE) – informacja, że jeszcze trwa
+        Label {
+            x: Style.s5; y: parent.height - 34
+            visible: SystemConfig.applying
+            text: "Stosowanie wyglądu…"; level: "caption"; secondary: true
         }
     }
 
