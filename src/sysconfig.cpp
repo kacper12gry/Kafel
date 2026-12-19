@@ -62,6 +62,7 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
         const QStringList oldLook { m_scheme, m_qtStyle, m_gtkTheme, m_iconTheme, m_accent };
         const int oldLock = m_lockMinutes, oldBlank = m_blankMinutes; const bool oldSleep = m_lockOnSleep;
         const int oldWs = m_workspaces; const bool oldSc = m_scAny; const double oldStart = m_startScale;
+        const QString oldTablet = m_tablet;
         const QStringList oldNight { m_nightMode, QString::number(m_nightTemp), m_nightFrom, m_nightTo };
         const bool oldGT = m_gTouch, oldGP = m_gTouchpad, oldInv = m_gInvert; const double oldSens = m_gSens;
         load();
@@ -71,6 +72,7 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
         if (oldLook != QStringList { m_scheme, m_qtStyle, m_gtkTheme, m_iconTheme, m_accent }) emit appearanceChanged();
         if (oldLock != m_lockMinutes || oldSleep != m_lockOnSleep || oldBlank != m_blankMinutes) emit powerChanged();
         if (oldWs != m_workspaces) emit workspacesChanged();
+        if (oldTablet != m_tablet) emit tabletModeChanged();
         if (!qFuzzyCompare(oldStart + 1, m_startScale + 1)) emit startScaleChanged();
         if (oldNight != QStringList { m_nightMode, QString::number(m_nightTemp), m_nightFrom, m_nightTo }) emit nightLightChanged();
         if (oldSc != m_scAny) emit screencastChanged();
@@ -130,6 +132,8 @@ void SystemConfig::load()
     if (m_layouts.isEmpty()) m_layouts = detectLayouts();
     m_toggle = kb.value(QStringLiteral("toggle"), QStringLiteral("alt_shift")).toString();
     m_workspaces = qBound(1, root.value(QStringLiteral("workspaces"), 4).toInt(), 8);
+    m_tablet = root.value(QStringLiteral("tablet")).toMap().value(QStringLiteral("mode"), QStringLiteral("auto")).toString();
+    if (m_tablet != QLatin1String("on") && m_tablet != QLatin1String("off")) m_tablet = QStringLiteral("auto");
     m_scAny = root.value(QStringLiteral("screencast")).toMap().value(QStringLiteral("allowAny"), false).toBool();
     const QVariantMap gs = root.value(QStringLiteral("gestures")).toMap();
     m_gTouch = gs.value(QStringLiteral("touch"), true).toBool();
@@ -170,7 +174,7 @@ void SystemConfig::load()
 void SystemConfig::save() const
 {
     QJsonObject kb{ { "layouts", QJsonArray::fromVariantList(m_layouts) }, { "toggle", m_toggle } };
-    QJsonObject root{ { "keyboard", kb }, { "workspaces", m_workspaces }, { "screencast", QJsonObject{ { "allowAny", m_scAny } } }, { "appearance", QJsonObject{ { "scheme", m_scheme }, { "qtStyle", m_qtStyle }, { "gtkTheme", m_gtkTheme }, { "iconTheme", m_iconTheme }, { "accent", m_accent } } },
+    QJsonObject root{ { "keyboard", kb }, { "workspaces", m_workspaces }, { "tablet", QJsonObject{ { "mode", m_tablet } } }, { "screencast", QJsonObject{ { "allowAny", m_scAny } } }, { "appearance", QJsonObject{ { "scheme", m_scheme }, { "qtStyle", m_qtStyle }, { "gtkTheme", m_gtkTheme }, { "iconTheme", m_iconTheme }, { "accent", m_accent } } },
                       { "display", QJsonObject{ { "scale", m_scale }, { "startScale", m_startScale }, { "mode", QJsonObject::fromVariantMap(m_mode) },
                                                 { "heads", QJsonObject::fromVariantMap(m_heads) }, { "order", QJsonArray::fromStringList(m_order) },
                                                 { "primary", m_primary }, { "off", QJsonArray::fromStringList(m_off) } } },
@@ -246,6 +250,15 @@ void SystemConfig::setWorkspaces(int n)
     m_workspaces = qBound(1, n, 8);
     save();
     emit workspacesChanged();
+}
+
+void SystemConfig::setTabletMode(const QString &mode)
+{
+    const QString m = (mode == QLatin1String("on") || mode == QLatin1String("off")) ? mode : QStringLiteral("auto");
+    if (m == m_tablet) return;
+    m_tablet = m;
+    save();
+    emit tabletModeChanged();
 }
 
 void SystemConfig::setGestures(bool touch, bool touchpad)

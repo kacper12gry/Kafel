@@ -98,7 +98,9 @@ Item {
     // zmapowane = ma zawartość; okno bez bufora (jeszcze albo już) nie jest widoczne ani na pasku zadań
     readonly property bool mapped: !!surfaceItem.surface && surfaceItem.surface.hasContent
     // przeciągane okno zostaje widoczne przy zmianie pulpitu (powłoka przenosi je na nowy pulpit)
+    // Tryb tabletu: na ekranie głównym widać tylko aktywne okno (z dialogami), reszta czeka na liście z boku
     visible: mapped && !minimized && (workspace === shell.currentWorkspace || interactiveMove)
+             && (!shell.tabletMode || host !== shell || shell.rootOf(chrome) === shell.tabletFront)
     z: 1
     // okno znika w trakcie przeciągania (minimalizacja, ekran Start, blokada, odmapowanie): koniec przeciągania
     onVisibleChanged: if (!visible && drag) cancelDrag()
@@ -198,6 +200,7 @@ Item {
             placedAt = Date.now()
             if (mode === "normal") placeNormal()
             console.info("kafel: okno zmapowane:", appId || title)
+            if (tabletManaged) Qt.callLater(applyTablet)
         } else if (mode === "normal" && !resizing && awaiting.width < 0 && toplevel && !toplevel.maximized && !toplevel.fullscreen) {
             // (w trakcie przesuwania tylko zapamiętujemy rozmiar – położenie ustali koniec przesuwania)
             if (!drag && (normalGeometry.width <= 0 || (placedAt > 0 && Date.now() - placedAt < 2000 && !parentChrome)))
@@ -246,6 +249,37 @@ Item {
         normalGeometry = Qt.rect(Math.round(q.x), Math.round(q.y), normalGeometry.width, normalGeometry.height)
     }
 
+    // ---------- tryb tabletu ----------
+    // Okno główne programu na ekranie głównym: zmaksymalizowane (pełny ekran programu zostaje); okno o stałym
+    // rozmiarze – na środku. Po wyjściu z trybu tabletu wraca tryb sprzed niego.
+    readonly property bool tabletManaged: !!shell && shell.tabletMode && host === shell && !parentChrome
+    property string tabletPrevMode: ""
+    property string tabletPrevZone: ""
+    onTabletManagedChanged: Qt.callLater(applyTablet)
+    onIsResizableChanged: Qt.callLater(applyTablet)
+    function applyTablet() {
+        if (!placed || !toplevel) return
+        if (tabletManaged) {
+            if (!isResizable) {
+                if (mode === "normal") {
+                    var fw = contentWidth + 2 * borderFor("normal"), fh = contentHeight + titleFor("normal") + borderFor("normal")
+                    normalGeometry = Qt.rect(Math.max(0, Math.round((area.width - fw) / 2)), Math.max(0, Math.round((area.height - fh) / 2)),
+                                             normalGeometry.width > 0 ? normalGeometry.width : contentWidth,
+                                             normalGeometry.height > 0 ? normalGeometry.height : contentHeight)
+                    relayout()
+                }
+            } else if (mode !== "maximized" && mode !== "fullscreen") {
+                tabletPrevMode = mode
+                tabletPrevZone = zone
+                setMode("maximized")
+            }
+        } else if (tabletPrevMode !== "") {
+            var m = tabletPrevMode, z = tabletPrevZone
+            tabletPrevMode = ""
+            if (mode === "maximized") setMode(m, z)
+        }
+    }
+
     // ---------- przejścia między trybami ----------
     // Zmiana trybu z zewnątrz (klawisze, program, menu) przerywa przeciąganie – inaczej okno zmaksymalizowane
     // dalej jechałoby za kursorem, a koniec przeciągania nadpisałby jego położenie.
@@ -256,6 +290,11 @@ Item {
     function applyMode(m, zn) {
         if (!toplevel) return
         if (m === "tiled" && zn === "max") m = "maximized"
+        // tryb tabletu: okno o zmiennym rozmiarze zostaje zmaksymalizowane (albo na pełnym ekranie)
+        if (tabletManaged && isResizable && (m === "normal" || m === "tiled")) {
+            m = "maximized"
+            if (mode === "maximized") { configure(); return }     // program prosił o zmianę – potwierdzamy stan
+        }
         if (m === mode && (m !== "tiled" || zn === zone)) return
         if ((m === "maximized" || m === "tiled") && !isResizable) return     // stały rozmiar okna
         if (m === "fullscreen") { fsReturnMode = mode; fsReturnZone = zone }
@@ -282,6 +321,7 @@ Item {
     // immediate (xdg_toplevel.move – program sam odmierzył próg): okno w trybie normalnym rusza od razu;
     // zmaksymalizowane/przyciągnięte odkleja się dopiero po faktycznym ruchu (samo kliknięcie paska nic nie zmienia)
     function moveBegin(p, immediate) {
+        if (tabletManaged) return          // tryb tabletu: okna stoją w miejscu
         drag = { kind: "move", pending: true, press: p, off: Qt.point(p.x - x, p.y - y) }
         if (immediate && mode === "normal") moveUpdate(p, true)
     }
@@ -595,7 +635,7 @@ Item {
                 }
 
                 Caption { glyph: "min"; visible: !chrome.parentChrome; onActivated: chrome.shell.minimize(chrome) }
-                Caption { glyph: chrome.maximized || chrome.snap ? "restore" : "max"; visible: chrome.isResizable
+                Caption { glyph: chrome.maximized || chrome.snap ? "restore" : "max"; visible: chrome.isResizable && !chrome.tabletManaged
                           onActivated: chrome.maximized || chrome.snap ? chrome.restore() : chrome.maximize() }
                 Caption { glyph: "close"; hoverColor: "#e81123"; onActivated: chrome.close() }
             }

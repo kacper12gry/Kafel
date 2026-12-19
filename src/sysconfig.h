@@ -23,6 +23,8 @@ class SystemConfig : public QObject
     Q_PROPERTY(int blankMinutes READ blankMinutes NOTIFY powerChanged)                // wygaszenie ekranu; 0 = nigdy
     Q_PROPERTY(bool screencastAllowAny READ screencastAllowAny NOTIFY screencastChanged)   // pozwól każdemu programowi przechwytywać ekran
     Q_PROPERTY(int workspaces READ workspaces NOTIFY workspacesChanged)           // liczba pulpitów wirtualnych 1..8
+    // Tryb tabletu (jedno okno na raz, lista okien z boku): auto = gdy laptop 2 w 1 jest złożony | on | off
+    Q_PROPERTY(QString tabletMode READ tabletMode NOTIFY tabletModeChanged)
     Q_PROPERTY(QVariantMap displayMode READ displayMode NOTIFY displayChanged)     // zapisany tryb wyjścia {head,w,h,hz}
     // Kilka ekranów: tryby wszystkich wyjść {nazwa: {w,h,hz}}, kolejność od lewej, ekran główny, wyjścia wyłączone
     Q_PROPERTY(QVariantMap displayHeads READ displayHeads NOTIFY displayChanged)
@@ -85,6 +87,8 @@ public:
     Q_INVOKABLE void setScreencastAllowAny(bool on);
     int workspaces() const { return m_workspaces; }
     Q_INVOKABLE void setWorkspaces(int n);
+    QString tabletMode() const { return m_tablet; }
+    Q_INVOKABLE void setTabletMode(const QString &mode);
     QVariantMap displayMode() const { return m_mode; }
     Q_INVOKABLE void setDisplayMode(const QString &head, int w, int h, double hz);
     QVariantMap displayHeads() const { return m_heads; }
@@ -154,6 +158,7 @@ signals:
     void nightLightChanged();
     void gesturesChanged();
     void workspacesChanged();
+    void tabletModeChanged();
     void screencastChanged();
     void applyingChanged();
 
@@ -173,6 +178,7 @@ private:
     bool m_applying = false;
     bool m_haveAppearance = false;
     int m_workspaces = 4;
+    QString m_tablet = QStringLiteral("auto");
     bool m_scAny = false;
     double m_scale = 1.0;
     QVariantMap m_mode;

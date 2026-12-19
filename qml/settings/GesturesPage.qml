@@ -25,6 +25,30 @@ Page {
         Text { width: parent.width - 282; text: parent.action; color: Theme.subtext; font.family: Theme.font; font.pixelSize: 14; wrapMode: Text.WordWrap }
     }
 
+    // --- tryb tabletu ---
+    Text { text: "Tryb tabletu"; color: Theme.text; font.family: Theme.font; font.pixelSize: 18 }
+    Text {
+        width: parent.width; wrapMode: Text.WordWrap
+        text: "Programy zajmują cały ekran i widać jeden na raz (okno o stałym rozmiarze – na środku). Pozostałe "
+              + "czekają na liście okien z boku: przeciągnij od lewej krawędzi albo stuknij przycisk obok Start na "
+              + "pasku zadań. Po zamknięciu ostatniego okna wraca ekran Start. „Automatycznie” włącza tryb tabletu, "
+              + "gdy laptop 2 w 1 zostanie złożony. Szybki przełącznik jest też w zasobniku."
+        color: Theme.subtext; font.family: Theme.font; font.pixelSize: 13
+    }
+    Flow {
+        width: parent.width; spacing: 8
+        Repeater {
+            model: [{ id: "auto", label: "Automatycznie" }, { id: "on", label: "Zawsze" }, { id: "off", label: "Nigdy" }]
+            SButton {
+                required property var modelData
+                text: modelData.label
+                checked: SystemConfig.tabletMode === modelData.id
+                onClicked: SystemConfig.setTabletMode(modelData.id)
+            }
+        }
+    }
+
+    Text { text: "Gesty"; color: Theme.text; font.family: Theme.font; font.pixelSize: 18 }
     Toggle { text: "Gesty ekranu dotykowego"; checked: SystemConfig.gesturesTouch
              onToggled: (v) => SystemConfig.setGestures(v, SystemConfig.gesturesTouchpad) }
     Toggle { text: "Gesty gładzika (wielopalcowe)"; checked: SystemConfig.gesturesTouchpad
@@ -54,7 +78,7 @@ Page {
             x: 16; y: 14; width: parent.width - 32; spacing: 10
             Text { text: "Ekran dotykowy"; color: Theme.text; font.family: Theme.font; font.pixelSize: 17 }
             Row2 { gesture: "Przeciągnięcie od prawej krawędzi"; action: "pasek boczny (Szukaj, Start, Ustawienia…)" }
-            Row2 { gesture: "Przeciągnięcie od lewej krawędzi"; action: "poprzednia aplikacja" }
+            Row2 { gesture: "Przeciągnięcie od lewej krawędzi"; action: "poprzednia aplikacja (w trybie tabletu: lista okien)" }
             Row2 { gesture: "Przeciągnięcie od dolnej krawędzi"; action: "ekran Start; na ekranie Start – pasek poleceń" }
             Row2 { gesture: "Przeciągnięcie od górnej krawędzi"; action: "krótko: menu okna; do połowy ekranu: zamknięcie okna" }
             Row2 { gesture: "Trzy palce w górę / w dół"; action: "ekran Start / pulpit" }

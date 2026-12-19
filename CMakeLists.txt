@@ -59,6 +59,7 @@ qt_add_qml_module(kafel
         qml/KTheme.qml
         qml/Wallpaper.qml
         qml/ExtraScreen.qml
+        qml/WindowList.qml
         qml/WindowChrome.qml
         qml/PopupItem.qml
         qml/Taskbar.qml

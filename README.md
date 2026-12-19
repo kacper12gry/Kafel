@@ -25,6 +25,10 @@ Windows 8.1 layout (own name, logo and artwork). Written in Qt 6/QML; the user i
   okien), przeciąganie, widok grup (zoom semantyczny), lista wszystkich aplikacji, wyszukiwanie od pierwszej litery.
 - **Okna** – dekoracje rysowane przez Kafla, przyciąganie do połówek i ćwiartek ekranu (myszą i Super+strzałki),
   pulpity wirtualne, Alt+Tab z miniaturami, menedżer zadań, wykrywanie programów, które nie odpowiadają.
+- **Tryb tabletu** – programy na całym ekranie, jeden na raz (okno o stałym rozmiarze – na środku); pozostałe
+  na liście okien z boku z podglądem (przeciągnięcie od lewej krawędzi albo przycisk obok Start), stuknięcie
+  przełącza, przesunięcie karty w bok zamyka program; po zamknięciu ostatniego okna wraca ekran Start. Włącza się
+  sam po złożeniu laptopa 2 w 1, ręcznie – przełącznikiem w zasobniku albo w Ustawieniach → Gesty.
 - **Kilka monitorów** – ekrany obok siebie, podłączanie i odłączanie w trakcie pracy (okna wracają wtedy na ekran
   główny); okno przechodzi na inny ekran przeciągnięciem albo Super+Shift+←/→ i dostaje jego rozmiar
   (maksymalizacja, przyciąganie, pełny ekran). W Ustawieniach: kolejność ekranów, ekran główny, wyłączenie ekranu
@@ -114,6 +118,7 @@ z innego terminala. Dziennik sesji: `~/.local/state/kafel/session.log`.
 | Pulpit | **Super+D** |
 | Przełączanie okien | **Alt+Tab**, **Super+Tab** (poprzednia aplikacja) |
 | Przyciąganie okien | przeciągnij pasek tytułu do krawędzi lub narożnika, **Super+←/→/↑/↓** |
+| Lista okien (tryb tabletu) | przeciągnięcie od lewej krawędzi, przycisk obok Start na pasku zadań |
 | Okno na inny monitor | przeciągnij je na drugi ekran, **Super+Shift+←/→** |
 | Pulpity wirtualne | **Ctrl+Alt+←/→**, okno na inny pulpit: **Super+Ctrl+Shift+←/→** |
 | Uruchom | **Super+R**, **Alt+F2** |

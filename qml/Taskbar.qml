@@ -45,8 +45,40 @@ Rectangle {
             }
         }
 
+        // tryb tabletu: zamiast ikon programów – przycisk listy okien (z liczbą otwartych okien)
+        Rectangle {
+            id: listButton
+            visible: bar.shell.tabletMode
+            width: visible ? 56 : 0
+            height: bar.height
+            readonly property int count: bar.shell.windows.filter(w => w.mapped && !w.parentChrome && w.workspace === bar.shell.currentWorkspace).length
+            color: listArea.containsMouse || bar.shell.windowListOpen ? Qt.rgba(1, 1, 1, 0.15) : "transparent"
+            Repeater {          // stos kart
+                model: 3
+                Rectangle {
+                    required property int index
+                    x: listButton.width / 2 - 9 + index * 3; y: bar.height / 2 - 9 + index * 3
+                    width: 14; height: 12
+                    color: index === 2 ? "white" : "transparent"
+                    border.color: "white"; border.width: 1
+                    opacity: 0.5 + index * 0.25
+                }
+            }
+            Text {
+                visible: listButton.count > 0
+                anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 4
+                text: listButton.count; color: "white"; font.family: KTheme.font; font.pixelSize: 10
+            }
+            MouseArea {
+                id: listArea
+                anchors.fill: parent
+                hoverEnabled: true
+                onClicked: bar.shell.windowListOpen ? bar.shell.windowListOpen = false : bar.shell.openWindowList()
+            }
+        }
+
         Repeater {
-            model: bar.shell.taskItems
+            model: bar.shell.tabletMode ? [] : bar.shell.taskItems
             delegate: Rectangle {
                 id: task
                 required property var modelData

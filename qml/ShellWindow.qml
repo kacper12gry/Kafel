@@ -62,6 +62,43 @@ Window {
         var h = n ? hostNamed(n) : null
         if (h) moveToHost(w, h)
     }
+    // --- tryb tabletu ---
+    // Jedno okno na raz (zmaksymalizowane; o stałym rozmiarze – na środku), pozostałe na liście okien z boku
+    // (przeciągnięcie od lewej krawędzi, przycisk na pasku zadań). Automatycznie po złożeniu laptopa 2 w 1.
+    readonly property bool tabletMode: SystemConfig.tabletMode === "on" || (SystemConfig.tabletMode === "auto" && Osk.tabletMode)
+    // okno główne, które teraz widać (aktywne – bez zminimalizowanych)
+    readonly property var tabletFront: {
+        var w = activeWindow
+        return w && !w.minimized ? rootOf(w) : null
+    }
+    property bool windowListOpen: false
+    function toggleTabletMode() { SystemConfig.setTabletMode(tabletMode ? "off" : "on") }
+    onTabletModeChanged: {
+        windowListOpen = false
+        toast(tabletMode ? "Tryb tabletu" : "Tryb pulpitu",
+              tabletMode ? "Programy na całym ekranie, jeden na raz. Lista okien: przeciągnij od lewej krawędzi."
+                         : "Okna wracają na pulpit.")
+    }
+    // Brak widocznego okna w trybie tabletu: ekran Start (jak „ekran główny” telefonu)
+    function tabletHomeIfEmpty() {
+        if (!tabletMode || locked) return
+        var w = activeWindow
+        if (!w || w.minimized || w.host !== shell) startOpen = true
+    }
+    function openWindowList() {
+        if (locked) return
+        var w = tabletFront
+        if (w) w.updateThumbnail()
+        startOpen = false
+        windowListOpen = true
+    }
+    // miniatura widocznego okna na listę (inne okna są ukryte – ich miniatury zostają z chwili, gdy były widoczne)
+    Timer {
+        interval: 2500; repeat: true
+        running: shell.tabletMode && !shell.startOpen && !shell.locked && !shell.windowListOpen && shell.tabletFront !== null
+        onTriggered: shell.tabletFront.updateThumbnail()
+    }
+
     // Klawiatura dla pól powłoki (Start, Uruchom, blokada…) – okno powłoki musi być oknem z fokusem
     function takeKeyboard() { if (!shell.active) shell.requestActivate() }
 
@@ -342,7 +379,7 @@ Window {
         var wasActive = activeWindow === chrome
         windows = windows.filter(w => w !== chrome)
         focusHistory = focusHistory.filter(w => w !== chrome)
-        if (wasActive) focusNext()
+        if (wasActive) { focusNext(); tabletHomeIfEmpty() }
     }
     // Następne okno do aktywacji na bieżącym pulpicie – nigdy zminimalizowane (zamknięcie okna nie przywraca innych)
     function focusNext() {
@@ -367,6 +404,8 @@ Window {
     function activate(chrome) {
         if (!chrome)
             return
+        windowListOpen = false
+        if (tabletMode && tabletFront && tabletFront !== rootOf(chrome)) tabletFront.updateThumbnail()
         // okno z otwartym dialogiem modalnym: aktywny jest dialog
         for (var guard = 0; guard < 16; ++guard) {
             var m = childrenOf(chrome).filter(w => w.modal)
@@ -393,6 +432,7 @@ Window {
         all.forEach(w => { w.updateThumbnail(); w.minimized = true })
         focusHistory = all.concat(focusHistory.filter(w => all.indexOf(w) < 0))
         focusNext()
+        tabletHomeIfEmpty()
     }
     function showDesktop() {
         startOpen = false
@@ -491,6 +531,7 @@ Window {
         return true
     }
     function beginPointerMove(chrome) {
+        if (chrome.tabletManaged) { activate(chrome); return }      // tryb tabletu: okna się nie przesuwa
         if (!takePointerOp(chrome)) return
         activate(chrome)
         var p = ShellKeys.pointer
@@ -548,6 +589,7 @@ Window {
                                 screens: hosts.map(h => ({ name: h.screenName, primary: h.isPrimary, w: h.width, h: h.height })),
                                 taskbarVisible: taskbar.visible, fullscreenActive: fullscreenActive, grab: popupGrab.active,
                                 taskItems: taskItems.length, workspace: currentWorkspace,
+                                tablet: { on: tabletMode, front: tabletFront ? tabletFront.title : "", list: windowListOpen }, start: startOpen,
                                 snapPreview: snapPreviewZone, idleInhibitors: idleInhibitors, locked: locked, blanked: ScreenPower.blanked, pointerOp: pointerOp !== null, cursor: shellCursor, osk: { shown: shell.oskShown, auto: shell.oskAuto, tablet: Osk.tabletMode, textField: Osk.textFieldFocused, shellField: shell.shellFieldFocused, height: Math.round(osk.height) }, clipboard: { open: clipboardPanel.opened, texts: Clipboard.entries.map(e => e.kind === "image" ? "[obraz " + e.size + "]" : e.text) }, nightLight: { temperature: NightLight.temperature, wanted: NightLight.wanted, available: NightLight.available }, accent: KTheme.accent + "", startScale: startScreen.k, startSize: [Math.round(startScreen.width), Math.round(startScreen.height)], windows: ws, popups: pops })
     }
     Timer { interval: 150; repeat: true; running: Launcher.wmStateWanted(); onTriggered: Launcher.writeWmState(shell.wmState()) }
@@ -762,7 +804,10 @@ Window {
             if (shell.locked || !SystemConfig.gesturesTouch) return
             switch (edge) {
             case "right": charms.open(); break
-            case "left": shell.startOpen = false; shell.switchToPrevious(); break
+            case "left":
+                if (shell.tabletMode) shell.openWindowList()
+                else { shell.startOpen = false; shell.switchToPrevious() }
+                break
             case "bottom":
                 if (shell.startOpen) startScreen.startBar = true
                 else shell.startOpen = true
@@ -977,7 +1022,7 @@ Window {
     // Esc zamyka nakładki powłoki (klawiatura zostaje przy programie, więc same jej nie dostają)
     Binding { target: ShellKeys; property: "escapeCloses"
               value: !shell.locked && (charms.opened || charms.pane !== "" || shell.trayPanel !== "" || shell.taskMenuEntry !== null
-                                       || shell.desktopMenuOpen || shell.windowMenuChrome !== null) }
+                                       || shell.desktopMenuOpen || shell.windowMenuChrome !== null || shell.windowListOpen) }
     function closeOverlays() {
         charms.close(); charms.pane = ""
         hideTrayPanel(); hideTaskMenu(); hideDesktopMenu(); hideWindowMenu()
@@ -1062,7 +1107,7 @@ Window {
             case "AltShiftTab": shell.switcherStep(-1); break
             case "AltRelease": shell.switcherFinish(true); break
             case "AltEscape": shell.switcherFinish(false); break
-            case "Escape": shell.closeOverlays(); break
+            case "Escape": shell.windowListOpen = false; shell.closeOverlays(); break
             case "VolumeUp": SysStatus.setVolume(SysStatus.volume + 0.05); shell.showOsd("volume"); break
             case "VolumeDown": SysStatus.setVolume(SysStatus.volume - 0.05); shell.showOsd("volume"); break
             case "VolumeMute": SysStatus.toggleMute(); shell.showOsd("volume"); break
@@ -1946,6 +1991,15 @@ Window {
                 height: KTheme.taskbarHeight
                 z: 100000
                 visible: !shell.desktopCovered && !shell.fullscreenActive
+            }
+
+            // tryb tabletu: lista okien z boku (nad oknami, pod paskiem zadań)
+            WindowList {
+                shell: shell
+                x: 0; y: 0
+                width: parent.width
+                height: shell.workArea.height
+                z: 99000
             }
 
             StartScreen {

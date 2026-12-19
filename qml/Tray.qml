@@ -51,6 +51,26 @@ Row {
         }
     }
 
+    // tryb tabletu: szybkie przełączenie (urządzenia z ekranem dotykowym; w Ustawieniach także „automatycznie”)
+    Rectangle {
+        visible: Osk.touchscreen || Osk.tabletMode || SystemConfig.tabletMode !== "auto"
+        width: visible ? 32 : 0
+        height: tray.height
+        color: tabMa.containsMouse || tray.shell.tabletMode ? Qt.rgba(1, 1, 1, 0.15) : "transparent"
+        Rectangle {
+            anchors.centerIn: parent; width: 12; height: 17; radius: 2
+            color: "transparent"; border.color: "white"; border.width: 1.5
+            Rectangle { anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 2
+                        width: 3; height: 1.5; color: "white" }
+        }
+        MouseArea {
+            id: tabMa
+            anchors.fill: parent
+            hoverEnabled: true
+            onClicked: tray.shell.toggleTabletMode()
+        }
+    }
+
     // pulpity wirtualne
     Slot {
         panel: "workspaces"
