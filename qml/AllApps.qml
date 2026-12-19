@@ -1,7 +1,9 @@
 import QtQuick
 import Kafel.Core
+import Kafel.Ui
 
 // Widok „Aplikacje”: wszystkie programy alfabetycznie (kolumny przewijane w poziomie) + wyszukiwanie.
+// Wyniki wyszukiwania w grupach: obliczenie (kalkulator), aplikacje, ustawienia, pliki, polecenie (Search).
 Rectangle {
     id: view
     property var start
@@ -38,8 +40,24 @@ Rectangle {
         var a = app.matchStart, b = a + app.matchLength
         return esc(app.name.substring(0, a)) + "<b>" + esc(app.name.substring(a, b)) + "</b>" + esc(app.name.substring(b))
     }
-    // indeks pierwszej aplikacji (bez nagłówków) – to ją uruchamia Enter w polu wyszukiwania
+    // indeks pierwszego wyniku (bez nagłówków) – to on działa po Enter w polu wyszukiwania
     readonly property int firstAppIndex: entries.findIndex(e => !e.header)
+    // Wynik: uruchom aplikację, otwórz stronę Ustawień albo plik, skopiuj wynik obliczenia, wykonaj polecenie
+    function activate(e, fromItem) {
+        if (!e || e.header) return
+        var sh = start.shell
+        switch (e.kind) {
+        case "app": sh.launch(e.app.appId, fromItem); break
+        case "setting": sh.openSettings(e.page); break
+        case "file": Launcher.openFile(e.path); sh.startOpen = false; break
+        case "command": Launcher.run(e.command); sh.startOpen = false; break
+        case "calc":
+            Clipboard.addText(e.value)
+            if (Clipboard.entries.length) Clipboard.activate(Clipboard.entries[0].id)
+            sh.toast("Skopiowano wynik", e.value)
+            break
+        }
+    }
     // Po zamknięciu widoku fokus nie może zostać w ukrytym polu/siatce – inaczej kolejne litery z klawiatury
     // wpadają do niewidocznego pola wyszukiwania, a ekran Start nie przełącza się na wyniki.
     function releaseFocus() {
@@ -58,8 +76,28 @@ Rectangle {
         var apps = Apps.list(query, start.shell.settings.usage || {})
         var out = []
         if (query !== "") {
+            var c = Search.calculate(query)
+            if (c.ok) {
+                out.push({ header: true, letter: "Wynik" })
+                out.push({ header: false, kind: "calc", title: "= " + c.text, detail: "Enter – kopiuj do schowka", value: c.text, vector: "calculator" })
+            }
+            if (apps.length) out.push({ header: true, letter: "Aplikacje" })
             for (var k = 0; k < apps.length; ++k)
-                out.push({ header: false, app: apps[k] })
+                out.push({ header: false, kind: "app", app: apps[k] })
+            var st = Search.settings(query)
+            if (st.length) out.push({ header: true, letter: "Ustawienia" })
+            for (var s2 = 0; s2 < st.length; ++s2)
+                out.push({ header: false, kind: "setting", title: st[s2].title, detail: "Ustawienia → " + st[s2].detail, page: st[s2].page, vector: st[s2].icon })
+            var dep = Search.fileCount        // wyniki odświeżają się, gdy indeks plików się zbuduje
+            var fl = Search.files(query, 8)
+            if (fl.length) out.push({ header: true, letter: "Pliki" })
+            for (var f2 = 0; f2 < fl.length; ++f2)
+                out.push({ header: false, kind: "file", title: fl[f2].name, detail: fl[f2].dir, path: fl[f2].path, icon: fl[f2].icon, fallbackIcon: fl[f2].fallbackIcon })
+            var cmd = Search.command(query)
+            if (cmd) {
+                out.push({ header: true, letter: "Polecenie" })
+                out.push({ header: false, kind: "command", title: query.trim(), detail: "Uruchom polecenie", command: query.trim(), vector: "autostart" })
+            }
             return out
         }
         if (sortMode === "category") {
@@ -73,7 +111,7 @@ Rectangle {
             for (var n = 0; n < names.length; ++n) {
                 out.push({ header: true, letter: names[n] })
                 for (var j = 0; j < groups[names[n]].length; ++j)
-                    out.push({ header: false, app: groups[names[n]][j] })
+                    out.push({ header: false, kind: "app", app: groups[names[n]][j] })
             }
             return out
         }
@@ -84,7 +122,7 @@ Rectangle {
         if (frequent.length) {
             out.push({ header: true, letter: "Najczęściej używane" })
             for (var f = 0; f < frequent.length; ++f)
-                out.push({ header: false, app: Apps.get(frequent[f]) })
+                out.push({ header: false, kind: "app", app: Apps.get(frequent[f]) })
         }
         var last = ""
         for (var a = 0; a < apps.length; ++a) {
@@ -93,7 +131,7 @@ Rectangle {
                 out.push({ header: true, letter: letter })
                 last = letter
             }
-            out.push({ header: false, app: apps[a] })
+            out.push({ header: false, kind: "app", app: apps[a] })
         }
         return out
     }
@@ -185,8 +223,7 @@ Rectangle {
                 view.start.forceActiveFocus()
             }
             function launchFirst() {
-                var first = view.entries[view.firstAppIndex]
-                if (first) view.start.shell.launch(first.app.appId, grid.itemAtIndex(view.firstAppIndex))
+                view.activate(view.entries[view.firstAppIndex], grid.itemAtIndex(view.firstAppIndex))
             }
             Keys.onReturnPressed: launchFirst()
             Keys.onEnterPressed: launchFirst()
@@ -257,19 +294,30 @@ Rectangle {
                 border.width: isDefault ? 1 : 0
                 border.color: Qt.rgba(1, 1, 1, 0.45)
                 Behavior on color { ColorAnimation { duration: 90 } }
+                readonly property bool isApp: entry.modelData.kind === "app"
                 Rectangle {
                     id: iconBox
                     x: 2
                     anchors.verticalCenter: parent.verticalCenter
                     width: 40; height: 40
                     color: entry.modelData.header ? "transparent"
-                         : (Apps.iconColor(entry.modelData.app.icon || "") || KTheme.tileColor(entry.modelData.app.appId))
+                         : parent.isApp ? (Apps.iconColor(entry.modelData.app.icon || "") || KTheme.tileColor(entry.modelData.app.appId))
+                         : entry.modelData.kind === "file" ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(1, 1, 1, 0.2)
                     Image {
+                        visible: !entry.modelData.vector
                         anchors.centerIn: parent
                         width: 30; height: 30
                         sourceSize: Qt.size(30, 30)
-                        source: entry.modelData.header ? "" : KTheme.icon(entry.modelData.app.icon || "application-x-executable")
-                                }
+                        source: entry.modelData.header || entry.modelData.vector ? ""
+                              : parent.parent.isApp ? KTheme.icon(entry.modelData.app.icon || "application-x-executable")
+                              : KTheme.icon(entry.modelData.icon || entry.modelData.fallbackIcon || "text-x-generic")
+                    }
+                    Icon {
+                        visible: !!entry.modelData.vector
+                        anchors.centerIn: parent
+                        name: entry.modelData.vector || "info"
+                        size: 24; color: "white"
+                    }
                 }
                 Column {
                     anchors.left: iconBox.right
@@ -279,15 +327,17 @@ Rectangle {
                     Text {
                         width: parent.width
                         elide: Text.ElideRight
-                        text: entry.modelData.header ? "" : view.highlighted(entry.modelData.app)
+                        text: entry.modelData.header ? "" : parent.parent.isApp ? view.highlighted(entry.modelData.app)
+                              : entry.modelData.title.replace(/&/g, "&amp;").replace(/</g, "&lt;")
                         textFormat: Text.StyledText
+                        font.bold: entry.modelData.kind === "calc"
                         color: "white"; font.family: KTheme.font; font.pixelSize: 14
                     }
                     Text {
                         width: parent.width
                         elide: Text.ElideRight
                         visible: text !== ""
-                        text: entry.modelData.header ? "" : (entry.modelData.app.genericName || "")
+                        text: entry.modelData.header ? "" : parent.parent.isApp ? (entry.modelData.app.genericName || "") : (entry.modelData.detail || "")
                         color: Qt.rgba(1, 1, 1, 0.65); font.family: KTheme.font; font.pixelSize: 11
                     }
                 }
@@ -298,22 +348,20 @@ Rectangle {
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                     onClicked: (ev) => {
                         if (ev.button === Qt.RightButton) {
+                            if (entry.modelData.kind !== "app") return
                             pinMenu.appId = entry.modelData.app.appId
                             var p = mapToItem(view, ev.x, ev.y)
                             pinMenu.x = p.x; pinMenu.y = p.y
                             pinMenu.visible = true
                         } else {
-                            view.start.shell.launch(entry.modelData.app.appId, iconBox)
+                            view.activate(entry.modelData, iconBox)
                         }
                     }
                 }
             }
         }
 
-        function launchCurrent() {
-            var e = view.entries[currentIndex]
-            if (e && !e.header) view.start.shell.launch(e.app.appId, currentItem)
-        }
+        function launchCurrent() { view.activate(view.entries[currentIndex], currentItem) }
         Keys.onReturnPressed: launchCurrent()
         Keys.onEnterPressed: launchCurrent()
         // w górę z pierwszej pozycji: z powrotem do pola wyszukiwania
@@ -343,7 +391,7 @@ Rectangle {
         }
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: "Szukam w nazwach, opisach i słowach kluczowych programów"
+            text: "Szukam w programach, ustawieniach i plikach w katalogu domowym" + (Search.indexing ? " (indeksowanie plików…)" : "")
             color: Qt.rgba(1, 1, 1, 0.65); font.family: KTheme.font; font.pixelSize: 13
         }
     }
@@ -353,7 +401,7 @@ Rectangle {
         anchors.bottomMargin: 33
         anchors.left: parent.left; anchors.leftMargin: 176
         visible: view.query !== "" && view.firstAppIndex >= 0
-        text: "Enter – uruchom pierwszy wynik   ·   ↓ – wybierz z listy   ·   Esc – wyczyść"
+        text: "Enter – pierwszy wynik   ·   ↓ – wybierz z listy   ·   Esc – wyczyść   ·   działania: 2+2*3, sqrt(2), 15%"
         color: Qt.rgba(1, 1, 1, 0.6); font.family: KTheme.font; font.pixelSize: 12
     }
 

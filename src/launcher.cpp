@@ -314,6 +314,12 @@ bool Launcher::launch(const QString &desktopId)
     return start(program, parts);
 }
 
+bool Launcher::openFile(const QString &path)
+{
+    if (path.isEmpty() || !QFileInfo::exists(path)) return false;
+    return start(QStringLiteral("xdg-open"), { path });
+}
+
 bool Launcher::run(const QString &commandLine)
 {
     QStringList parts = QProcess::splitCommand(commandLine);

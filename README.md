@@ -35,8 +35,11 @@ Zrzuty (poza ekranem Start) odtwarza `scripts/zrzuty.sh` – Kafel na Xvfb w kon
 
 ## Co potrafi
 
-- **Ekran Start** – własna skala niezależna od reszty pulpitu, grupy kafelków w czterech rozmiarach, żywe kafelki (zegar, kalendarz, komputer, miniatury
-  okien), przeciąganie, widok grup (zoom semantyczny), lista wszystkich aplikacji, wyszukiwanie od pierwszej litery.
+- **Ekran Start** – własna skala niezależna od reszty pulpitu, grupy kafelków w czterech rozmiarach, żywe kafelki (zegar, kalendarz, komputer,
+  multimedia – co gra, okładka i sterowanie odtwarzaczem, zdjęcia z folderu Obrazy, miniatury okien; „Dodaj kafelek” na pasku poleceń),
+  przeciąganie, widok grup (zoom semantyczny), lista wszystkich aplikacji.
+- **Wyszukiwanie** od pierwszej litery: aplikacje, pojedyncze ustawienia (otwierane na właściwej stronie), pliki z katalogu domowego,
+  polecenia i kalkulator (`2+3*4`, `sqrt(2)`, `15%` – Enter kopiuje wynik).
 - **Okna** – dekoracje rysowane przez Kafla, przyciąganie do połówek i ćwiartek ekranu (myszą i Super+strzałki),
   pulpity wirtualne, Alt+Tab z miniaturami, menedżer zadań, wykrywanie programów, które nie odpowiadają.
 - **Tryb tabletu** – programy na całym ekranie, jeden na raz (okno o stałym rozmiarze – na środku); pozostałe

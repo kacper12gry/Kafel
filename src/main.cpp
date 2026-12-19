@@ -41,6 +41,8 @@ Q_IMPORT_PLUGIN(KafelDmabufPlugin)
 #include "authenticator.h"
 #include "sessionevents.h"
 #include "displays.h"
+#include "search.h"
+#include "media.h"
 #include <QtQml/qqmlextensionplugin.h>
 
 // Kafel.Ui – własne komponenty (qml/ui), wspólne z Ustawieniami
@@ -284,6 +286,10 @@ int main(int argc, char *argv[])
 
     qmlRegisterType<ScreenCast>("Kafel.Core", 1, 0, "ScreenCast");
     qmlRegisterType<IdleInhibit>("Kafel.Core", 1, 0, "IdleInhibit");
+    static Media media;                       // odtwarzacze MPRIS (żywy kafelek „Multimedia”)
+    qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Media", &media);
+    static Search search;                     // wyszukiwanie na ekranie Start: kalkulator, ustawienia, pliki, polecenia
+    qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Search", &search);
     static Displays displays;                 // ekrany: główny (powłoka) i dodatkowe (Main.qml: ExtraScreen)
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Displays", &displays);
     static WindowGeometry windowGeometry;     // obliczenia geometrii okien (testy: tests/tst_windowgeometry.cpp)

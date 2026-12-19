@@ -660,7 +660,9 @@ Window {
         for (var i = 0; i < windows.length; ++i)
             windows[i].updateThumbnail()
     }
-    onStartOpenChanged: if (startOpen) { popupGrab.dismissAll(); refreshThumbnails(); takeKeyboard() }
+    // indeks plików do wyszukiwania: przy otwarciu Startu, jeśli starszy niż 5 minut (budowany w tle)
+    onStartOpenChanged: if (startOpen) { popupGrab.dismissAll(); refreshThumbnails(); takeKeyboard(); Search.refreshFiles(300) }
+    Timer { interval: 15000; running: true; onTriggered: Search.refreshFiles(0) }      // pierwszy indeks po starcie sesji
 
     // --- blokada ekranu ---
     property bool locked: false

@@ -34,6 +34,8 @@ public:
 
     Q_INVOKABLE bool launch(const QString &desktopId);
     Q_INVOKABLE bool run(const QString &commandLine);
+    // plik albo katalog w domyślnym programie (xdg-open – ten sam wybór co w Ustawieniach → Domyślne aplikacje)
+    Q_INVOKABLE bool openFile(const QString &path);
     // Ścieżka nowego zrzutu ekranu: ~/Obrazy/Zrzuty ekranu/Zrzut ekranu RRRR-MM-DD GG-MM-SS.png (tworzy katalog)
     Q_INVOKABLE QString screenshotPath() const;
     // Zakończenie programu klienta (SIGKILL) – tylko własne procesy użytkownika, nigdy Kafel ani PID 1

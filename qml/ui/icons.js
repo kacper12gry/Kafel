@@ -23,6 +23,13 @@ var paths = {
     "moon": "M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z",
     "battery": "M2.5 7.5h17v9h-17z M19.5 10.5h2v3h-2 M5 10h7v4h-7z",
     "microphone": "M9 5.5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0z M5.5 11.5a6.5 6.5 0 0 0 13 0 M12 18v3 M8.5 21h7",
+    "calculator": "M5 2.5h14v19h-14z M8 5.5h8v4h-8z M8.5 13h1 M11.5 13h1 M14.5 13h1 M8.5 16h1 M11.5 16h1 M14.5 16h1 M8.5 19h1 M11.5 19h1 M14.5 19h1",
+    "photo": "M3 5h18v14h-18z M3 16l5-5 4 4 3-3 6 6 M15.5 8.5a1.5 1.5 0 1 0 0.01 0z",
+    "music": "M9 18.5V5.5l11-2.5v13 M9 18.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z M20 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z",
+    "play": "fill:M7 4.5l13 7.5-13 7.5z",
+    "pause": "fill:M6 4.5h4v15h-4z M14 4.5h4v15h-4z",
+    "next": "fill:M5 4.5l10 7.5-10 7.5z M16.5 4.5h2.5v15h-2.5z",
+    "previous": "fill:M19 4.5l-10 7.5 10 7.5z M7.5 4.5h-2.5v15h2.5z",
     "monitors": "M2 5h11v8h-11z M11 9h11v8h-11z M5 16h4 M14 20h5",
 
     // działania i stany

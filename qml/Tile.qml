@@ -1,5 +1,6 @@
 import QtQuick
 import Kafel.Core
+import Kafel.Ui
 import "layout.js" as L
 
 // Kafelek ekranu Start (aplikacja lub żywy kafelek).
@@ -15,7 +16,8 @@ Item {
     readonly property bool isLive: tileData.id.indexOf("live:") === 0
     readonly property string liveKind: isLive ? tileData.id.substring(5) : ""
     readonly property var app: isLive ? ({}) : Apps.get(tileData.id)
-    readonly property string label: isLive ? ({ clock: "Zegar", calendar: "Kalendarz", system: "Ten komputer", desktop: "Pulpit" })[liveKind] || ""
+    readonly property string label: isLive ? ({ clock: "Zegar", calendar: "Kalendarz", system: "Ten komputer", desktop: "Pulpit",
+                                                media: Media.available ? Media.player || "Multimedia" : "Multimedia", photos: "Zdjęcia" })[liveKind] || ""
                                            : (app.name || tileData.id)
     readonly property var dims: L.SIZES[tileData.size] || L.SIZES.medium
     readonly property color tileColor: (!isLive && Apps.iconColor(app.icon || "")) || KTheme.tileColor(tileData.id)
@@ -132,9 +134,20 @@ Item {
             }
         }
 
+        MediaTile {
+            anchors.fill: parent
+            visible: tile.liveKind === "media"
+            size: tile.tileData.size
+        }
+        PhotosTile {
+            anchors.fill: parent
+            visible: tile.liveKind === "photos"
+            running: visible && tile.start.shown
+            size: tile.tileData.size
+        }
         LiveTile {
             anchors.fill: parent
-            visible: tile.isLive && tile.liveKind !== "desktop"
+            visible: tile.isLive && ["desktop", "media", "photos"].indexOf(tile.liveKind) < 0
             running: tile.isLive && tile.start.shown
             kind: tile.liveKind
             size: tile.tileData.size
@@ -286,5 +299,26 @@ Item {
         }
         onPressAndHold: tile.start.toggleSelection(tile.groupIndex, tile.tileIndex)
         onReleased: if (tile.start.dragItem === tile) tile.start.endDrag()
+    }
+
+    // sterowanie odtwarzaczem na kafelku „Multimedia” (nad obszarem przeciągania; nie przy dostosowywaniu)
+    Row {
+        visible: tile.liveKind === "media" && Media.available && tile.tileData.size !== "small"
+                 && !tile.start.customizing && !tile.start.selection
+        anchors.right: parent.right; anchors.rightMargin: 6
+        anchors.bottom: parent.bottom; anchors.bottomMargin: 6
+        spacing: 2
+        component MediaButton: Rectangle {
+            id: mb
+            property string icon
+            signal clicked()
+            width: 30; height: 30
+            color: mbm.pressed ? Qt.rgba(1, 1, 1, 0.35) : mbm.containsMouse ? Qt.rgba(1, 1, 1, 0.2) : "transparent"
+            Icon { anchors.centerIn: parent; name: mb.icon; size: 16; color: "white" }
+            MouseArea { id: mbm; anchors.fill: parent; hoverEnabled: true; onClicked: mb.clicked() }
+        }
+        MediaButton { icon: "previous"; visible: Media.canPrevious; onClicked: Media.previous() }
+        MediaButton { icon: Media.playing ? "pause" : "play"; onClicked: Media.playPause() }
+        MediaButton { icon: "next"; visible: Media.canNext; onClicked: Media.next() }
     }
 }

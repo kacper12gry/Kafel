@@ -1,4 +1,5 @@
 import QtQuick
+import QtCore
 import Kafel.Core
 import "layout.js" as L
 
@@ -59,6 +60,10 @@ FocusScope {
             }
             if (t.id === "live:system")
                 shell.showDesktop()
+            if (t.id === "live:media") {
+                if (Media.available) { Media.raise(); shell.startOpen = false }
+            }
+            if (t.id === "live:photos") Launcher.openFile(StandardPaths.writableLocation(StandardPaths.PicturesLocation).toString().replace("file://", ""))
             return
         }
         shell.launch(t.id, item)
@@ -107,6 +112,29 @@ FocusScope {
         editGroups(g => {
             if (!g.length) g.push({ name: "Przypięte", tiles: [] })
             g[g.length - 1].tiles.push({ id: appId, size: "medium" })
+        })
+    }
+    // żywe kafelki, które można dodać (na pasku ekranu Start: „Dodaj kafelek”)
+    readonly property var liveKinds: [
+        { id: "live:clock", label: "Zegar", icon: "about", size: "wide" },
+        { id: "live:calendar", label: "Kalendarz", icon: "about", size: "medium" },
+        { id: "live:media", label: "Multimedia", icon: "music", size: "wide" },
+        { id: "live:photos", label: "Zdjęcia", icon: "photo", size: "wide" },
+        { id: "live:system", label: "Ten komputer", icon: "display", size: "wide" },
+        { id: "live:desktop", label: "Pulpit", icon: "monitors", size: "wide" }
+    ]
+    function hasTile(id) {
+        for (var i = 0; i < shell.groups.length; ++i)
+            for (var j = 0; j < shell.groups[i].tiles.length; ++j)
+                if (shell.groups[i].tiles[j].id === id) return true
+        return false
+    }
+    function addLiveTile(id) {
+        var k = liveKinds.find(x => x.id === id)
+        if (!k || hasTile(id)) return
+        editGroups(g => {
+            if (!g.length) g.push({ name: "Przypięte", tiles: [] })
+            g[g.length - 1].tiles.push({ id: id, size: k.size })
         })
     }
     function renameGroup(gi, name) {

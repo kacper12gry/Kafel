@@ -12,17 +12,21 @@ Item {
     implicitWidth: size
     implicitHeight: size
     Shape {
+        id: shape
         anchors.centerIn: parent
         width: 24; height: 24
         scale: icon.size / 24
         preferredRendererType: Shape.CurveRenderer
+        // „fill:” na początku ścieżki (icons.js) – kształt wypełniony zamiast obrysu
+        readonly property string raw: Icons.path(icon.name)
+        readonly property bool filled: raw.indexOf("fill:") === 0
         ShapePath {
-            strokeColor: icon.color
-            strokeWidth: icon.stroke
-            fillColor: "transparent"
+            strokeColor: shape.filled ? "transparent" : icon.color
+            strokeWidth: shape.filled ? 0 : icon.stroke
+            fillColor: shape.filled ? icon.color : "transparent"
             capStyle: ShapePath.FlatCap
             joinStyle: ShapePath.MiterJoin
-            PathSvg { path: Icons.path(icon.name) }
+            PathSvg { path: shape.filled ? shape.raw.substring(5) : shape.raw }
         }
     }
 }

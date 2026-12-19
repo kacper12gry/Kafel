@@ -1,4 +1,5 @@
 import QtQuick
+import Kafel.Ui
 import "layout.js" as L
 
 // Dolny pasek poleceń dla zaznaczonego kafelka.
@@ -23,6 +24,13 @@ Rectangle {
             label: bar.start.customizing ? "Gotowe" : "Dostosuj"
             checked: bar.start.customizing
             onClicked: { bar.start.customizing = !bar.start.customizing; bar.start.startBar = bar.start.customizing }
+        }
+        RoundButton { ink: KTheme.text; inkInverse: KTheme.surface;
+            id: addTileButton
+            icon: "pin"
+            label: "Dodaj kafelek"
+            checked: liveMenu.visible
+            onClicked: liveMenu.visible = !liveMenu.visible
         }
         RoundButton { ink: KTheme.text; inkInverse: KTheme.surface;
             icon: "settings"
@@ -74,6 +82,18 @@ Rectangle {
     }
 
     onTileChanged: if (!tile) sizeMenu.visible = false
+    onVisibleChanged: if (!visible) liveMenu.visible = false
+
+    // żywe kafelki do dodania (te, których jeszcze nie ma na ekranie Start)
+    MenuList {
+        id: liveMenu
+        visible: false
+        width: 240
+        x: 40 + addTileButton.x
+        y: -height - 8
+        items: bar.start.liveKinds.map(k => ({ id: k.id, label: k.label, icon: k.icon, enabled: !bar.start.hasTile(k.id) }))
+        onTriggered: (item) => { bar.start.addLiveTile(item.id); liveMenu.visible = false }
+    }
 
     Rectangle {
         id: sizeMenu

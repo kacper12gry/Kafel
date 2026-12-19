@@ -37,6 +37,8 @@ qt_add_executable(kafel
     src/portal/framegrabber.h src/portal/framegrabber.cpp
     src/sessionevents.h src/sessionevents.cpp
     src/displays.h src/displays.cpp
+    src/search.h src/search.cpp
+    src/media.h src/media.cpp
     src/idleinhibit.h src/idleinhibit.cpp
     src/screenpower.h src/screenpower.cpp
     src/nightlight.h src/nightlight.cpp
@@ -61,6 +63,8 @@ qt_add_qml_module(kafel
         qml/ExtraScreen.qml
         qml/WindowList.qml
         qml/TrayFlyout.qml
+        qml/MediaTile.qml
+        qml/PhotosTile.qml
         qml/WindowChrome.qml
         qml/PopupItem.qml
         qml/Taskbar.qml
@@ -396,4 +400,7 @@ if(TARGET Qt6::Test)
         src/sharedconfig.h src/sharedconfig.cpp)
     target_link_libraries(tst_nightlight PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
     add_test(NAME nightlight COMMAND tst_nightlight)
+    qt_add_executable(tst_search tests/tst_search.cpp src/search.h src/search.cpp src/appmodel.h src/appmodel.cpp)
+    target_link_libraries(tst_search PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
+    add_test(NAME search COMMAND tst_search)
 endif()
