@@ -590,6 +590,7 @@ Window {
                                 taskbarVisible: taskbar.visible, fullscreenActive: fullscreenActive, grab: popupGrab.active,
                                 taskItems: taskItems.length, workspace: currentWorkspace,
                                 tablet: { on: tabletMode, front: tabletFront ? tabletFront.title : "", list: windowListOpen }, start: startOpen,
+                                windowMenu: windowMenuChrome !== null,
                                 snapPreview: snapPreviewZone, idleInhibitors: idleInhibitors, locked: locked, blanked: ScreenPower.blanked, pointerOp: pointerOp !== null, cursor: shellCursor, osk: { shown: shell.oskShown, auto: shell.oskAuto, tablet: Osk.tabletMode, textField: Osk.textFieldFocused, shellField: shell.shellFieldFocused, height: Math.round(osk.height) }, clipboard: { open: clipboardPanel.opened, texts: Clipboard.entries.map(e => e.kind === "image" ? "[obraz " + e.size + "]" : e.text) }, nightLight: { temperature: NightLight.temperature, wanted: NightLight.wanted, available: NightLight.available }, accent: KTheme.accent + "", startScale: startScreen.k, startSize: [Math.round(startScreen.width), Math.round(startScreen.height)], windows: ws, popups: pops })
     }
     Timer { interval: 150; repeat: true; running: Launcher.wmStateWanted(); onTriggered: Launcher.writeWmState(shell.wmState()) }
@@ -869,6 +870,8 @@ Window {
         case "hold-top": g.feedTouch(1, w / 2, 3, 0); for (var b = 1; b <= 10; ++b) g.feedTouch(1, w / 2, 3 + b * 28, 1); break
         case "hold-top-far": g.feedTouch(1, w / 2, 3, 0); for (var c2 = 1; c2 <= 14; ++c2) g.feedTouch(1, w / 2, 3 + c2 * 30, 1); break
         case "release": g.feedTouch(1, w / 2, h / 2, 2); break
+        case "press-top": g.feedTouch(1, w / 2, 3, 0); break                                      // palec na górnej krawędzi…
+        case "drag-down": for (var e = 1; e <= 10; ++e) g.feedTouch(1, w / 2, 3 + e * 25, 1); break     // …i w dół
         case "swipe3-up": seq([1, 2, 3], c, moved(0, -260), 8); break
         case "swipe3-down": seq([1, 2, 3], c, moved(0, 260), 8); break
         case "swipe3-left": seq([1, 2, 3], c, moved(-260, 0), 8); break

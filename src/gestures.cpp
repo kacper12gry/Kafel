@@ -83,6 +83,14 @@ bool Gestures::eventFilter(QObject *obj, QEvent *event)
 
 void Gestures::feedTouch(int id, qreal x, qreal y, int phase) { touchUpdate(id, QPointF(x, y), phase); }
 
+void Gestures::cancelEdge()
+{
+    if (m_edge.isEmpty()) return;
+    m_edge.clear();
+    m_topDistance = 0;
+    if (m_edgeShown) { m_edgeShown = false; emit edgeEnded(false); }
+}
+
 void Gestures::touchReset()
 {
     m_pos.clear(); m_maxPoints = 0; m_edge.clear(); m_fired = false; m_topDistance = 0; m_active = false;

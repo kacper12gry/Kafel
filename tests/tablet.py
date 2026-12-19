@@ -230,8 +230,49 @@ def main():
     check("Kafel działa", kafel.poll() is None)
 
 
+def edge_vs_drag():
+    """Gest od górnej krawędzi a przesuwanie okna dotykiem: kiedy palec przesuwa okno za pasek tytułu, ruch w dół
+    od krawędzi nie otwiera menu okna (ani go nie zamyka). Palec podaje samotest Kafla (Gestures.feedTouch), okno
+    przesuwa mysz xdotool – w tym samym czasie. Próba kontrolna: ten sam ruch palca bez przesuwania otwiera menu."""
+    global kafel2
+    steps = "touch:press-top@7000;touch:drag-down@7300;touch:release@7600;touch:press-top@11000;touch:drag-down@12600;touch:release@12900"
+    e = dict(env, KAFEL_SELFTEST=steps)
+    t0 = time.time()
+    k = subprocess.Popen([KAFEL], env=e, stdout=open(os.path.join(OUT, "kafel-edge.log"), "w"), stderr=subprocess.STDOUT)
+    procs.append(k)
+    if not wait(lambda s: s["area"]["w"] > 0, 15):
+        check("Kafel (próba gestu) wystartował", False)
+        return
+    set_tablet("off")
+    xdo("key", "Escape"); time.sleep(0.4)
+    client("title=G", "w=600", "h=400")
+    wait(lambda s: (w := win("G", s)) and w["cw"] == 600 and w["frame"]["x"] > 0)
+    xdo("key", "super+Up")
+    wait(lambda s: (w := win("G", s)) and w["mode"] == "maximized")
+    # próba kontrolna (7,0–7,6 s): sam palec od górnej krawędzi – menu okna
+    while time.time() - t0 < 8.2: time.sleep(0.05)
+    st = state()
+    check("kontrola: przeciągnięcie od górnej krawędzi otwiera menu okna", st["windowMenu"], st["windowMenu"])
+    xdo("key", "Escape"); time.sleep(0.5)
+    # 11 s: palec na krawędzi; 11,3–12,3 s: mysz przesuwa okno za pasek tytułu; 12,6 s: palec dalej w dół; puszczenie
+    while time.time() - t0 < 11.3: time.sleep(0.02)
+    xdo("mousemove", 500, 10); time.sleep(0.05); xdo("mousedown", 1); time.sleep(0.1)
+    for i in range(1, 9):
+        xdo("mousemove", 500 + i * 10, 10 + i * 30); time.sleep(0.05)
+    while time.time() - t0 < 13.3: time.sleep(0.02)
+    xdo("mouseup", 1); time.sleep(0.6)
+    st = state()
+    g = win("G", st)
+    check("przesuwanie okna wygrywa z gestem: menu okna się nie otwiera", not st["windowMenu"], st["windowMenu"])
+    check("…okno nie zamknięte, odklejone z maksymalizacji za palcem", g is not None and g["mode"] == "normal", g)
+
+
 try:
     main()
+    for p in procs[1:]:          # Kafel i programy z pierwszej części
+        p.terminate()
+    time.sleep(1)
+    edge_vs_drag()
 except Exception:
     import traceback
     traceback.print_exc()

@@ -42,6 +42,9 @@ public:
 
     // Zdarzenia dotyku „z zewnątrz” (testy, symulacja): phase 0 = dotknięcie, 1 = ruch, 2 = puszczenie
     Q_INVOKABLE void feedTouch(int id, qreal x, qreal y, int phase);
+    // Dotyk przejęła powłoka (palec przesuwa okno za pasek tytułu): przeciągnięcie od krawędzi nie zadziała
+    // do puszczenia palca – inaczej ruch w dół od górnej krawędzi otworzyłby menu okna albo je zamknął.
+    Q_INVOKABLE void cancelEdge();
 
     // Włączone źródła (ustawia powłoka z ustawień)
     Q_INVOKABLE void startTouchpad();

@@ -36,6 +36,9 @@ Item {
     property var drag: null
     readonly property bool interactiveMove: drag !== null && drag.kind === "move" && !drag.pending
     readonly property bool resizing: drag !== null && drag.kind === "resize"
+    // okno rusza się za palcem – gest od krawędzi ekranu (np. w dół od górnej) nie może zadziałać przy okazji
+    onInteractiveMoveChanged: if (interactiveMove) Gestures.cancelEdge()
+    onResizingChanged: if (resizing) Gestures.cancelEdge()
 
     // oczekiwany rozmiar po naszej konfiguracji – do czasu jego zatwierdzenia nie traktujemy zmian rozmiaru
     // jako „rozmiaru normalnego” (np. okno wraca z maksymalizacji i jeszcze ma duży bufor)
