@@ -1256,9 +1256,9 @@ Window {
                     { id: "right", icon: "arrow-right", label: "Przyciągnij do prawej", on: true },
                     { id: "sep2", separator: true },
                     { id: "ws0", icon: "monitors", label: "Przenieś na pulpit 1", on: c.workspace !== 0 },
-                    { id: "ws1", label: "Przenieś na pulpit 2", on: c.workspace !== 1 },
-                    { id: "ws2", label: "Przenieś na pulpit 3", on: c.workspace !== 2 },
-                    { id: "ws3", label: "Przenieś na pulpit 4", on: c.workspace !== 3 }
+                    { id: "ws1", icon: "monitors", label: "Przenieś na pulpit 2", on: c.workspace !== 1 },
+                    { id: "ws2", icon: "monitors", label: "Przenieś na pulpit 3", on: c.workspace !== 2 },
+                    { id: "ws3", icon: "monitors", label: "Przenieś na pulpit 4", on: c.workspace !== 3 }
                 ].concat(shell.hosts.length < 2 ? [] : [{ id: "sepS", separator: true }].concat(shell.hosts.filter(h => h !== c.host).map(h => ({
                     id: "scr:" + h.screenName, icon: "display", label: "Przenieś na ekran " + (h.isPrimary ? "główny" : h.screenName), on: true
                 })))).concat([

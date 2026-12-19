@@ -19,6 +19,20 @@ Windows 8.1 layout (own name, logo and artwork). Written in Qt 6/QML; the user i
 
 ![Ekran blokady](docs/zrzuty/blokada.png)
 
+| Zasobnik: jasność ekranu | Menu okna |
+|---|---|
+| ![Panel jasności w zasobniku nad paskiem zadań](docs/zrzuty/zasobnik.png) | ![Menu okna z przyciąganiem i pulpitami](docs/zrzuty/menu-okna.png) |
+| **Alt+Tab** | **Kalendarz w zasobniku** |
+| ![Przełączanie okien z miniaturami](docs/zrzuty/alttab.png) | ![Kalendarz po kliknięciu zegara](docs/zrzuty/kalendarz.png) |
+| **Tryb tabletu: lista okien** | **Klawiatura ekranowa** |
+| ![Tryb tabletu z listą otwartych okien z boku](docs/zrzuty/tablet-lista.png) | ![Klawiatura ekranowa przy polu tekstowym w trybie tabletu](docs/zrzuty/klawiatura.png) |
+
+![Ustawienia: Blokada i zasilanie](docs/zrzuty/ustawienia.png)
+
+![Dwa monitory: Ustawienia na ekranie głównym, program Qt na drugim](docs/zrzuty/monitory.png)
+
+Zrzuty (poza ekranem Start) odtwarza `scripts/zrzuty.sh` – Kafel na Xvfb w kontenerze.
+
 ## Co potrafi
 
 - **Ekran Start** – własna skala niezależna od reszty pulpitu, grupy kafelków w czterech rozmiarach, żywe kafelki (zegar, kalendarz, komputer, miniatury
