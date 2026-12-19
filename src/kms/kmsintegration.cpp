@@ -8,6 +8,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -43,6 +44,8 @@ bool applyCrtcGamma(int fd, uint32_t crtcId, double r, double g, double b)
 
 QString pickCard()
 {
+    // wybór ręczny (kilka kart; testy: wirtualna karta vkms z kilkoma wyjściami)
+    if (const QString forced = qEnvironmentVariable("KAFEL_KMS_CARD"); !forced.isEmpty() && QFile::exists(forced)) return forced;
     const QStringList cards = QDir(QStringLiteral("/sys/class/drm")).entryList({ QStringLiteral("card[0-9]*") }, QDir::Dirs | QDir::System, QDir::Name);
     QString withDisplay, any;
     for (const QString &c : cards) {
@@ -61,29 +64,100 @@ QString pickCard()
     return !withDisplay.isEmpty() ? withDisplay : any;
 }
 
-// Plik konfiguracji eglfs_kms (QT_QPA_EGLFS_KMS_CONFIG): karta, kursor sprzętowy i tryb zapisany w Ustawieniach
+// Nazwy wyjść jak w Qt (eglfs_kms): typ złącza bez myślnika + numer – „eDP1”, „HDMI1”, „DP2”. Jądro (sysfs,
+// libdrm) nazywa je „eDP-1”, „HDMI-A-1”. Konfiguracja eglfs i QScreen::name() używają nazw Qt.
+static const char *const qtConnectorTypes[] = { "None", "VGA", "DVI", "DVI", "DVI", "Composite", "TV", "LVDS", "CTV", "DIN",
+                                                "DP", "HDMI", "HDMI", "TV", "eDP", "Virtual", "DSI", "DPI", "Writeback", "SPI", "USB" };
+static const char *const kernelConnectorTypes[] = { "Unknown", "VGA", "DVI-I", "DVI-D", "DVI-A", "Composite", "SVIDEO", "LVDS",
+                                                    "Component", "DIN", "DP", "HDMI-A", "HDMI-B", "TV", "eDP", "Virtual", "DSI",
+                                                    "DPI", "Writeback", "SPI", "USB" };
+static QString qtConnectorName(uint32_t type, uint32_t typeId)
+{
+    const char *t = type < sizeof(qtConnectorTypes) / sizeof(*qtConnectorTypes) ? qtConnectorTypes[type] : "None";
+    return QString::fromLatin1(t) + QString::number(typeId);
+}
+static QString qtConnectorName(const QString &kernelName)        // „HDMI-A-1” -> „HDMI1”
+{
+    const int dash = int(kernelName.lastIndexOf(QLatin1Char('-')));
+    if (dash <= 0) return kernelName;
+    const QString type = kernelName.left(dash);
+    for (uint32_t i = 0; i < sizeof(kernelConnectorTypes) / sizeof(*kernelConnectorTypes); ++i)
+        if (type == QLatin1String(kernelConnectorTypes[i])) return qtConnectorName(i, kernelName.mid(dash + 1).toUInt());
+    return kernelName;
+}
+
+// Złącza karty z podłączonym ekranem (sysfs: cardN-HDMI-A-1/status), nazwy jak w Qt
+QStringList connectedHeads(const QString &card)
+{
+    QStringList out;
+    const QString base = QFileInfo(card).fileName();          // card1
+    for (const QString &conn : QDir(QStringLiteral("/sys/class/drm")).entryList({ base + QStringLiteral("-*") }, QDir::Dirs | QDir::System)) {
+        QFile st(QStringLiteral("/sys/class/drm/") + conn + QStringLiteral("/status"));
+        if (st.open(QIODevice::ReadOnly) && st.readAll().trimmed() == "connected") out << qtConnectorName(conn.mid(base.size() + 1));
+    }
+    return out;
+}
+
+// Plik konfiguracji eglfs_kms (QT_QPA_EGLFS_KMS_CONFIG): karta, kursor sprzętowy, układ ekranów i tryby z Ustawień.
+// Ekrany stoją obok siebie (od lewej według „order”, nieznane – na końcu), „primary” to ekran z powłoką.
 QString writeEglfsConfig(const QString &card)
 {
-    QJsonArray outputs;
+    QJsonObject dp;
     {
         QFile sys(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/kafel/system.json"));
-        if (sys.open(QIODevice::ReadOnly)) {
-            const QJsonObject m = QJsonDocument::fromJson(sys.readAll()).object().value(QStringLiteral("display")).toObject()
-                                      .value(QStringLiteral("mode")).toObject();
-            const QString head = m.value(QStringLiteral("head")).toString();
+        if (sys.open(QIODevice::ReadOnly)) dp = QJsonDocument::fromJson(sys.readAll()).object().value(QStringLiteral("display")).toObject();
+    }
+    QJsonObject heads = dp.value(QStringLiteral("heads")).toObject();
+    {   // dawny zapis: jeden tryb
+        const QJsonObject m = dp.value(QStringLiteral("mode")).toObject();
+        const QString head = m.value(QStringLiteral("head")).toString();
+        if (!head.isEmpty() && !heads.contains(head)) heads.insert(head, m);
+    }
+    const QJsonArray orderArr = dp.value(QStringLiteral("order")).toArray();
+    QStringList order;
+    for (const QJsonValue &v : orderArr) order << v.toString();
+    QString primary = dp.value(QStringLiteral("primary")).toString();
+    QStringList off;
+    for (const QJsonValue &v : dp.value(QStringLiteral("off")).toArray()) off << v.toString();
+
+    // Bezpiecznik: wyłączamy tylko wtedy, gdy zostaje włączony choć jeden podłączony ekran; ekran główny
+    // musi być podłączony – inaczej główny będzie pierwszy włączony (Qt)
+    const QStringList connected = connectedHeads(card);
+    QStringList lit;
+    for (const QString &c : connected) if (!off.contains(c)) lit << c;
+    if (lit.isEmpty()) off.clear();
+    if (!connected.contains(primary) || off.contains(primary)) primary.clear();
+    if (primary.isEmpty())        // domyślnie panel laptopa – tam jest dotyk i pasek zadań był do tej pory
+        for (const QString &c : std::as_const(lit))
+            if (c.startsWith(QLatin1String("eDP")) || c.startsWith(QLatin1String("LVDS")) || c.startsWith(QLatin1String("DSI"))) { primary = c; break; }
+
+    QStringList names = order;
+    for (const QString &h : heads.keys()) if (!names.contains(h)) names << h;
+    for (const QString &h : std::as_const(off)) if (!names.contains(h)) names << h;
+    if (!primary.isEmpty() && !names.contains(primary)) names << primary;
+
+    QJsonArray outputs;
+    for (const QString &name : std::as_const(names)) {
+        QJsonObject o { { QStringLiteral("name"), name } };
+        const int idx = order.indexOf(name);
+        if (idx >= 0) o.insert(QStringLiteral("virtualIndex"), idx);
+        if (off.contains(name)) {
+            o.insert(QStringLiteral("mode"), QStringLiteral("off"));
+        } else {
+            const QJsonObject m = heads.value(name).toObject();
             const int w = m.value(QStringLiteral("w")).toInt(), h = m.value(QStringLiteral("h")).toInt();
             const int hz = qRound(m.value(QStringLiteral("hz")).toDouble());
-            if (!head.isEmpty() && w > 0 && h > 0)
-                outputs.append(QJsonObject { { QStringLiteral("name"), head },
-                                             { QStringLiteral("mode"), hz > 0 ? QStringLiteral("%1x%2@%3").arg(w).arg(h).arg(hz)
-                                                                              : QStringLiteral("%1x%2").arg(w).arg(h) } });
+            if (w > 0 && h > 0)
+                o.insert(QStringLiteral("mode"), hz > 0 ? QStringLiteral("%1x%2@%3").arg(w).arg(h).arg(hz) : QStringLiteral("%1x%2").arg(w).arg(h));
         }
+        if (name == primary) o.insert(QStringLiteral("primary"), true);
+        outputs.append(o);
     }
     QString dir = qEnvironmentVariable("XDG_RUNTIME_DIR");
     if (dir.isEmpty()) dir = QDir::tempPath();
     const QString path = dir + QStringLiteral("/kafel-kms.json");
     QJsonObject cfg { { QStringLiteral("device"), card }, { QStringLiteral("hwcursor"), true },
-                      { QStringLiteral("pbuffers"), false } };
+                      { QStringLiteral("pbuffers"), false }, { QStringLiteral("virtualDesktopLayout"), QStringLiteral("horizontal") } };
     if (!outputs.isEmpty()) cfg.insert(QStringLiteral("outputs"), outputs);
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return {};
@@ -91,35 +165,80 @@ QString writeEglfsConfig(const QString &card)
     return path;
 }
 
+static bool internalName(const QString &n)
+{
+    return n.startsWith(QLatin1String("eDP")) || n.startsWith(QLatin1String("LVDS")) || n.startsWith(QLatin1String("DSI"));
+}
+
 static double modeHz(const drmModeModeInfo &m)
 {
     return (m.htotal && m.vtotal) ? double(m.clock) * 1000.0 / (double(m.htotal) * m.vtotal) : double(m.vrefresh);
 }
 
+static QJsonArray modeList(const QList<drmModeModeInfo> &list, int preferred)
+{
+    QJsonArray modes;
+    for (int i = 0; i < list.size(); ++i) {
+        const drmModeModeInfo &m = list.at(i);
+        modes.append(QJsonObject { { QStringLiteral("w"), m.hdisplay }, { QStringLiteral("h"), m.vdisplay },
+                                   { QStringLiteral("hz"), qRound(modeHz(m) * 100) / 100.0 },
+                                   { QStringLiteral("preferred"), i == preferred } });
+    }
+    return modes;
+}
+
+// Wyjścia dla Ustawień → Wyświetlacz: włączone ekrany (z położeniem w układzie) i podłączone, ale wyłączone złącza
 QJsonArray describeOutputs()
 {
     QJsonArray out;
+    QStringList seen;
     for (QScreen *s : QGuiApplication::screens()) {
         auto *ks = dynamic_cast<QEglFSKmsScreen *>(s->handle());
         if (!ks) continue;
         const QKmsOutput &o = ks->output();
-        QJsonArray modes;
-        for (int i = 0; i < o.modes.size(); ++i) {
-            const drmModeModeInfo &m = o.modes.at(i);
-            modes.append(QJsonObject { { QStringLiteral("w"), m.hdisplay }, { QStringLiteral("h"), m.vdisplay },
-                                       { QStringLiteral("hz"), qRound(modeHz(m) * 100) / 100.0 },
-                                       { QStringLiteral("preferred"), i == o.preferred_mode } });
-        }
+        seen << o.name;
         QJsonObject cur;
         if (o.mode >= 0 && o.mode < o.modes.size()) {
             const drmModeModeInfo &m = o.modes.at(o.mode);
             cur = { { QStringLiteral("w"), m.hdisplay }, { QStringLiteral("h"), m.vdisplay }, { QStringLiteral("hz"), qRound(modeHz(m) * 100) / 100.0 } };
         }
         out.append(QJsonObject { { QStringLiteral("name"), o.name }, { QStringLiteral("description"), s->model().isEmpty() ? o.name : s->manufacturer() + QLatin1Char(' ') + s->model() },
-                                 { QStringLiteral("enabled"), true }, { QStringLiteral("current"), cur }, { QStringLiteral("modes"), modes },
-                                 { QStringLiteral("applyOnLogin"), true } });
+                                 { QStringLiteral("enabled"), true }, { QStringLiteral("current"), cur }, { QStringLiteral("modes"), modeList(o.modes, o.preferred_mode) },
+                                 { QStringLiteral("x"), s->geometry().x() }, { QStringLiteral("y"), s->geometry().y() },
+                                 { QStringLiteral("primary"), s == QGuiApplication::primaryScreen() },
+                                 { QStringLiteral("internal"), internalName(o.name) }, { QStringLiteral("applyOnLogin"), true } });
     }
+    // złącza z monitorem, które Kafel ma wyłączone (Ustawienia) – żeby dało się je z powrotem włączyć
+    const int fd = int(reinterpret_cast<qintptr>(QGuiApplication::platformNativeInterface()->nativeResourceForIntegration("dri_fd")));
+    drmModeRes *res = fd > 0 ? drmModeGetResources(fd) : nullptr;
+    for (int i = 0; res && i < res->count_connectors; ++i) {
+        drmModeConnector *c = drmModeGetConnector(fd, res->connectors[i]);
+        if (!c) continue;
+        const QString name = qtConnectorName(c->connector_type, c->connector_type_id);
+        if (c->connection == DRM_MODE_CONNECTED && !seen.contains(name)) {
+            QList<drmModeModeInfo> modes;
+            int preferred = -1;
+            for (int m = 0; m < c->count_modes; ++m) {
+                if (c->modes[m].type & DRM_MODE_TYPE_PREFERRED) preferred = int(modes.size());
+                modes << c->modes[m];
+            }
+            out.append(QJsonObject { { QStringLiteral("name"), name }, { QStringLiteral("description"), name },
+                                     { QStringLiteral("enabled"), false }, { QStringLiteral("current"), QJsonObject() },
+                                     { QStringLiteral("modes"), modeList(modes, preferred) }, { QStringLiteral("primary"), false },
+                                     { QStringLiteral("internal"), internalName(name) }, { QStringLiteral("applyOnLogin"), true } });
+        }
+        drmModeFreeConnector(c);
+    }
+    if (res) drmModeFreeResources(res);
     return out;
+}
+
+QScreen *touchScreen()
+{
+    for (QScreen *s : QGuiApplication::screens())
+        if (auto *ks = dynamic_cast<QEglFSKmsScreen *>(s->handle()))
+            if (internalName(ks->output().name)) return s;
+    return QGuiApplication::primaryScreen();
 }
 
 QRectF panelImageArea()
@@ -127,7 +246,7 @@ QRectF panelImageArea()
     static QRectF area(0, 0, 1, 1);
     static bool known = false;
     if (known) return area;
-    QScreen *scr = QGuiApplication::primaryScreen();
+    QScreen *scr = touchScreen();
     auto *ks = scr ? dynamic_cast<QEglFSKmsScreen *>(scr->handle()) : nullptr;
     if (!ks) return area;
     known = true;
@@ -136,7 +255,7 @@ QRectF panelImageArea()
     const drmModeModeInfo &m = o.modes.at(o.mode), &n = o.modes.at(o.preferred_mode);
     if (m.hdisplay == n.hdisplay && m.vdisplay == n.vdisplay) return area;
     // tylko panel wbudowany: zewnętrzny monitor skaluje obraz sam (na cały ekran), a dotyk ma i tak tylko laptop
-    if (!o.name.startsWith(QLatin1String("eDP")) && !o.name.startsWith(QLatin1String("LVDS")) && !o.name.startsWith(QLatin1String("DSI")))
+    if (!internalName(o.name))
         return area;
 
     // właściwość złącza „scaling mode”: Full = rozciągnięcie, Center = 1:1 na środku, Full aspect/None = z zachowaniem proporcji

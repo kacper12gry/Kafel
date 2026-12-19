@@ -10,6 +10,8 @@
 #   scripts/test-vm.sh blank [software]  wygaszanie ekranu: DPMS wyłączony/włączony, budzenie klawiszem, zmiana konsoli
 #   scripts/test-vm.sh night [software]  światło nocne: krzywe gamma przez DRM, ponownie po zmianie konsoli
 #   scripts/test-vm.sh screencast   udostępnianie ekranu jak OBS: portal -> Kafel (wybór w oknie) -> klatka z PipeWire
+#   scripts/test-vm.sh multi        dwa monitory w trybie KMS: wirtualna karta vkms z dwoma wyjściami (configfs),
+#                                   okna na obu ekranach, odłączenie i podłączenie monitora w trakcie sesji
 #   scripts/test-vm.sh ssh POLECENIE | log
 set -uo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
@@ -29,7 +31,8 @@ crun() { "$ENGINE" run --rm --security-opt label=disable -v "$V:$V" -w "$V" kafe
 
 setup() {
     [ -n "$ENGINE" ] || { echo "potrzebny docker albo podman"; exit 1; }
-    [ -r /dev/kvm ] || { echo "brak dostępu do /dev/kvm"; exit 1; }
+    # docker otwiera urządzenie jako root; podman bez roota potrzebuje dostępu użytkownika
+    [ -r /dev/kvm ] || { [ "$(basename "$ENGINE")" = docker ] && [ -e /dev/kvm ]; } || { echo "brak dostępu do /dev/kvm"; exit 1; }
     "$ENGINE" image inspect kafel-qemu >/dev/null 2>&1 || \
         printf 'FROM fedora:44\nRUN dnf -y install qemu-system-x86 qemu-img genisoimage socat && dnf clean all\n' | "$ENGINE" build -q -t kafel-qemu -
     [ -s "$V/fedora44.qcow2" ] || { echo "== pobieranie obrazu Fedora Cloud"; curl -fL -o "$V/fedora44.qcow2" "$IMG_URL" || exit 1; }
@@ -251,10 +254,72 @@ screencast() {
     return $fail
 }
 
+# Dwa monitory w prawdziwej sesji KMS. virtio-gpu pokazuje drugie wyjście dopiero z interfejsem QEMU, więc Kafel
+# rysuje tu na wirtualnej karcie vkms (jądro: configfs), która ma dwa wyjścia 1024×768 i daje się „odłączać”.
+multi() {
+    setup; start; push
+    local out="$V/multi"; mkdir -p "$out"; rm -f "$out"/*
+    local fail=0
+    ok() { echo "OK    $1"; }
+    bad() { echo "BŁĄD  $1"; fail=1; }
+    log() { vssh "cat ~/.local/state/kafel/session.log" 2>/dev/null; }
+    st() { vssh "cat /tmp/kafel-wm.json" 2>/dev/null; }
+    local card
+    card=$(vssh 'set -e
+        mountpoint -q /sys/kernel/config || sudo mount -t configfs none /sys/kernel/config
+        D=/sys/kernel/config/vkms/kafel
+        if [ "$(cat $D/enabled 2>/dev/null)" != 1 ]; then
+        lsmod | grep -q "^vkms" || sudo modprobe vkms create_default_dev=0
+        sudo mkdir -p $D
+        for i in 0 1; do
+            sudo mkdir -p $D/crtcs/c$i $D/planes/p$i $D/planes/k$i $D/encoders/e$i $D/connectors/n$i
+            echo 1 | sudo tee $D/planes/p$i/type >/dev/null; echo 2 | sudo tee $D/planes/k$i/type >/dev/null
+            sudo ln -sf $D/crtcs/c$i $D/planes/p$i/possible_crtcs/
+            sudo ln -sf $D/crtcs/c$i $D/planes/k$i/possible_crtcs/
+            sudo ln -sf $D/crtcs/c$i $D/encoders/e$i/possible_crtcs/
+            sudo ln -sf $D/encoders/e$i $D/connectors/n$i/possible_encoders/
+            echo 1 | sudo tee $D/connectors/n$i/status >/dev/null
+        done
+        echo 1 | sudo tee $D/enabled >/dev/null
+        fi
+        for i in 0 1; do echo 1 | sudo tee $D/connectors/n$i/status >/dev/null; done
+        sleep 1
+        for c in /sys/class/drm/card[0-9]; do [ "$(readlink -f $c/device)" = /sys/devices/faux/kafel ] && echo /dev/dri/${c##*/}; done' | tail -1)
+    [ -n "$card" ] && ok "karta vkms z dwoma wyjściami: $card" || { bad "nie udało się utworzyć karty vkms"; return 1; }
+    vssh "printf 'export KAFEL_KMS_CARD=$card KAFEL_WM_STATE=/tmp/kafel-wm.json\n' | sudo tee /etc/profile.d/00-kafel-test.sh >/dev/null"
+    session
+    log | grep -q "kafel: KMS: karta $card" && ok "Kafel rysuje na karcie vkms" || bad "Kafel nie wybrał karty vkms"
+    log | grep -E "kafel: ekrany: .*\(główny\), " && ok "dwa ekrany w trybie KMS" || bad "Kafel nie widzi dwóch ekranów: $(log | grep 'kafel: ekrany')"
+    log | grep -q "gniazdo Wayland .*platforma eglfs" && ok "Kafel działa na eglfs" || bad "Kafel nie wystartował na eglfs"
+    st | grep -q '"screens":\[{[^]]*},{' && ok "powłoka ma okno na każdym ekranie" || bad "powłoka: $(st | grep -o '"screens":[^]]*]')"
+    # program: uruchomienie (Super+R) – otwiera się na ekranie z kursorem
+    key esc; sleep 1
+    key meta_l-r; sleep 1.5; typetext /opt/kafel/kafel-settings; key ret; sleep 6
+    log | grep -q "okno zmapowane: kafel-settings" && ok "program otwarty" || bad "program się nie otworzył"
+    # okno na drugi ekran i z powrotem (Super+Shift+→/←)
+    key meta_l-shift-right; sleep 2
+    local second; second=$(log | grep -o 'kafel: ekran dodatkowy [^ ]*' | head -1 | awk '{print $4}')
+    st | grep -q "\"screen\":\"$second\"" && ok "Super+Shift+→: okno na drugim ekranie ($second)" || bad "okno nie przeszło na drugi ekran: $(st | grep -o '"screen":"[^"]*"' | tr '\n' ' ')"
+    # odłączenie monitora: okna wracają na ekran główny
+    vssh 'echo 2 | sudo tee /sys/kernel/config/vkms/kafel/connectors/n1/status >/dev/null'; sleep 4
+    log | grep -q "kafel: ekran .* odłączony" && ok "odłączenie monitora wykryte" || bad "Kafel nie zauważył odłączenia"
+    vssh 'pgrep -x kafel >/dev/null' && ok "Kafel działa po odłączeniu monitora" || bad "Kafel padł po odłączeniu monitora"
+    st | grep -q "\"screen\":\"$second\"" && bad "okno zostało na odłączonym ekranie" || ok "okna wróciły na ekran główny"
+    vssh 'echo 1 | sudo tee /sys/kernel/config/vkms/kafel/connectors/n1/status >/dev/null'; sleep 4
+    [ "$(log | grep -c "kafel: ekran dodatkowy $second")" -ge 2 ] && ok "ponowne podłączenie: drugi ekran wraca" || bad "drugi ekran nie wrócił po podłączeniu"
+    key ctrl-alt-f2; sleep 3; key ctrl-alt-f1; sleep 3
+    [ "$(log | grep "kafel: konsola" | tail -1)" = "kafel: konsola aktywna" ] && ok "przełączenie VT z dwoma ekranami" || bad "przełączanie VT"
+    vssh 'pgrep -x kafel >/dev/null' && ok "Kafel działa po zmianie konsoli" || bad "Kafel padł po zmianie konsoli"
+    log > "$out/session.log"
+    vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel; sleep 3; sudo rm -f /etc/profile.d/00-kafel-test.sh" 2>/dev/null
+    echo "dziennik: $out/session.log"
+    return $fail
+}
+
 case "${1:-}" in
     setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;
     stop) "$ENGINE" rm -f kafel-vm >/dev/null ;;
-    screencast) screencast ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
+    screencast) screencast ;;  multi) multi ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
     shot) shot "$2" ;;  key) key "$2" ;;  type) typetext "$2" ;;  click) click "$2" "$3" ;;  rclick) click "$2" "$3" right ;;
     ssh) shift; vssh "$@" ;;  log) vssh "cat ~/.local/state/kafel/session.log" ;;
     *) sed -n '2,10p' "$0"; exit 2 ;;

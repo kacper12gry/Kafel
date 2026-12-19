@@ -583,6 +583,9 @@ static QDBusInterface *outputIface()
 
 QVariantList SettingsBackend::outputs() const
 {
+    // testy strony Wyświetlacz bez Kafla: KAFEL_TEST_OUTPUTS='[{"name":…}]' (format odpowiedzi Describe)
+    if (qEnvironmentVariableIsSet("KAFEL_TEST_OUTPUTS"))
+        return QJsonDocument::fromJson(qgetenv("KAFEL_TEST_OUTPUTS")).array().toVariantList();
     QDBusInterface *i = outputIface();
     if (!i->isValid()) return {};
     QDBusReply<QString> r = i->call(QStringLiteral("Describe"));

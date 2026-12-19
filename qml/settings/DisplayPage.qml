@@ -22,6 +22,8 @@ Page {
     readonly property var head: outs.length > outIndex ? outs[outIndex] : null
     function refreshOutputs() {
         outs = Backend.outputs()
+        if (outIndex >= outs.length) outIndex = 0
+        loadLayout()
         if (head) {
             var c = head.current
             if (c) { selW = c.w; selH = c.h; selHz = c.hz }
@@ -51,6 +53,47 @@ Page {
         return head && head.current && head.current.w === selW && head.current.h === selH && Math.abs(head.current.hz - selHz) < 0.5
     }
     Component.onCompleted: refreshOutputs()
+    function selectOutput(i) {
+        outIndex = i
+        var c = head ? head.current : null
+        if (c && c.w) { selW = c.w; selH = c.h; selHz = c.hz }
+        else if (head && head.modes.length) { var m = head.modes.find(x => x.preferred) || head.modes[0]; selW = m.w; selH = m.h; selHz = m.hz }
+    }
+
+    // --- układ kilku ekranów: kolejność od lewej, ekran główny, wyłączone (zapis w system.json, po zalogowaniu) ---
+    property var order: []
+    property string primaryName: ""
+    property var offList: []
+    property bool layoutSaved: false
+    function loadLayout() {
+        var on = outs.filter(o => o.enabled).slice().sort((a, b) => (a.x || 0) - (b.x || 0)).map(o => o.name)
+        var off = outs.filter(o => !o.enabled).map(o => o.name)
+        // zapisany, jeszcze niezastosowany układ ma pierwszeństwo przed bieżącym
+        var saved = SystemConfig.displayOrder.filter(n => outs.some(o => o.name === n))
+        order = saved.length === outs.length ? saved : on.concat(off)
+        var p = outs.find(o => o.primary)
+        primaryName = SystemConfig.displayPrimary && outs.some(o => o.name === SystemConfig.displayPrimary) ? SystemConfig.displayPrimary : (p ? p.name : "")
+        // wyłączone: zapisane w Ustawieniach i te, które teraz nie świecą
+        offList = SystemConfig.displayOff.filter(n => outs.some(o => o.name === n) && n !== primaryName)
+                      .concat(off.filter(n => SystemConfig.displayOff.indexOf(n) < 0))
+    }
+    function outNamed(n) { return outs.find(o => o.name === n) }
+    function moveSelected(d) {
+        if (!head) return
+        var i = order.indexOf(head.name), j = i + d
+        if (i < 0 || j < 0 || j >= order.length) return
+        var o = order.slice(); o[i] = o[j]; o[j] = head.name
+        order = o; layoutSaved = false
+    }
+    function toggleSelected() {
+        if (!head || head.name === primaryName) return
+        offList = offList.indexOf(head.name) >= 0 ? offList.filter(n => n !== head.name) : offList.concat([head.name])
+        layoutSaved = false
+    }
+    function saveLayout() {
+        SystemConfig.setDisplayLayout(order, primaryName, offList)
+        layoutSaved = true
+    }
     Connections {
         target: Backend
         function onOutputModeApplied(ok) {
@@ -75,8 +118,77 @@ Page {
         color: Theme.subtext; font.family: Theme.font; font.pixelSize: 14
     }
 
+    // --- kilka ekranów ---
+    Text { visible: page.outs.length > 1; text: "Ekrany"; color: Theme.text; font.family: Theme.font; font.pixelSize: 18 }
+    Text {
+        visible: page.outs.length > 1
+        width: parent.width; wrapMode: Text.WordWrap
+        text: "Ekrany stoją obok siebie od lewej do prawej. Na ekranie głównym są ekran Start i pasek zadań; "
+              + "okno przeniesiesz na inny ekran, przeciągając je albo klawiszami Super+Shift+← / →. "
+              + "Kliknij ekran, żeby go wybrać. Zmiany układu obowiązują po ponownym zalogowaniu."
+        color: Theme.subtext; font.family: Theme.font; font.pixelSize: 13
+    }
+    Item {
+        id: arrangement
+        visible: page.outs.length > 1
+        width: parent.width
+        readonly property real total: page.order.reduce((s, n) => s + ((page.outNamed(n) || {}).current || {}).w || 1920, 0)
+        readonly property real k: Math.min(0.12, (width - 10 * page.order.length) / Math.max(1, total))
+        height: 150
+        Row {
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 10
+            Repeater {
+                model: page.order
+                Rectangle {
+                    id: scr
+                    required property string modelData
+                    required property int index
+                    readonly property var o: page.outNamed(modelData) || {}
+                    readonly property var mode: (o.current && o.current.w) ? o.current : ((o.modes || [])[0] || { w: 1920, h: 1080 })
+                    readonly property bool off: page.offList.indexOf(modelData) >= 0
+                    readonly property bool chosen: page.head && page.head.name === modelData
+                    width: Math.max(90, mode.w * arrangement.k); height: Math.max(60, mode.h * arrangement.k)
+                    color: off ? Theme.panel : (chosen ? Theme.accent : Theme.hover)
+                    border.color: chosen ? Theme.accent : Theme.line; border.width: chosen ? 2 : 1
+                    opacity: off ? 0.6 : 1
+                    Column {
+                        anchors.centerIn: parent
+                        spacing: 2
+                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: String(scr.index + 1)
+                               color: scr.chosen && !scr.off ? "white" : Theme.text; font.family: Theme.font; font.pixelSize: 22 }
+                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: scr.modelData
+                               color: scr.chosen && !scr.off ? "white" : Theme.subtext; font.family: Theme.font; font.pixelSize: 11 }
+                        Text { anchors.horizontalCenter: parent.horizontalCenter
+                               text: scr.off ? "wyłączony" : (page.primaryName === scr.modelData ? "główny" : "")
+                               color: scr.chosen && !scr.off ? "white" : Theme.subtext; font.family: Theme.font; font.pixelSize: 11 }
+                    }
+                    MouseArea { anchors.fill: parent; onClicked: page.selectOutput(page.outs.indexOf(scr.o)) }
+                }
+            }
+        }
+    }
+    Flow {
+        visible: page.outs.length > 1 && !!page.head
+        width: parent.width; spacing: 8
+        SButton { text: "← W lewo"; enabled: !!page.head && page.order.indexOf(page.head.name) > 0; onClicked: page.moveSelected(-1) }
+        SButton { text: "W prawo →"; enabled: !!page.head && page.order.indexOf(page.head.name) < page.order.length - 1; onClicked: page.moveSelected(1) }
+        SButton { text: "Ustaw jako główny"; enabled: !!page.head && page.primaryName !== page.head.name && page.offList.indexOf(page.head.name) < 0
+                  onClicked: { page.primaryName = page.head.name; page.layoutSaved = false } }
+        SButton { text: !!page.head && page.offList.indexOf(page.head.name) >= 0 ? "Włącz ekran" : "Wyłącz ekran"
+                  enabled: !!page.head && page.primaryName !== page.head.name; onClicked: page.toggleSelected() }
+        SButton { text: "Zapisz układ"; primary: true; onClicked: page.saveLayout() }
+    }
+    Text {
+        visible: page.layoutSaved
+        width: parent.width; wrapMode: Text.WordWrap
+        text: "Zapisano układ ekranów. Zacznie obowiązywać po ponownym zalogowaniu."
+        color: Theme.accent; font.family: Theme.font; font.pixelSize: 14
+    }
+
     // --- rozdzielczość ekranu ---
-    Text { text: "Rozdzielczość"; color: Theme.text; font.family: Theme.font; font.pixelSize: 18 }
+    Text { text: page.outs.length > 1 && page.head ? "Rozdzielczość – ekran " + (page.order.indexOf(page.head.name) + 1) + " (" + page.head.name + ")" : "Rozdzielczość"
+           color: Theme.text; font.family: Theme.font; font.pixelSize: 18 }
     Text {
         visible: !page.head
         width: parent.width; wrapMode: Text.WordWrap
@@ -287,10 +399,5 @@ Page {
             Text { text: "Skala bieżącej sesji: " + Math.round(Screen.devicePixelRatio * 100) + "%"
                    color: Theme.text; font.family: Theme.font; font.pixelSize: 14 }
         }
-    }
-    Text {
-        width: parent.width; wrapMode: Text.WordWrap
-        text: "Układ wielu monitorów nie jest jeszcze dostępny."
-        color: Theme.subtext; font.family: Theme.font; font.pixelSize: 13
     }
 }

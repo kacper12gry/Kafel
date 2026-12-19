@@ -25,6 +25,10 @@ Windows 8.1 layout (own name, logo and artwork). Written in Qt 6/QML; the user i
   okien), przeciąganie, widok grup (zoom semantyczny), lista wszystkich aplikacji, wyszukiwanie od pierwszej litery.
 - **Okna** – dekoracje rysowane przez Kafla, przyciąganie do połówek i ćwiartek ekranu (myszą i Super+strzałki),
   pulpity wirtualne, Alt+Tab z miniaturami, menedżer zadań, wykrywanie programów, które nie odpowiadają.
+- **Kilka monitorów** – ekrany obok siebie, podłączanie i odłączanie w trakcie pracy (okna wracają wtedy na ekran
+  główny); okno przechodzi na inny ekran przeciągnięciem albo Super+Shift+←/→ i dostaje jego rozmiar
+  (maksymalizacja, przyciąganie, pełny ekran). W Ustawieniach: kolejność ekranów, ekran główny, wyłączenie ekranu
+  i rozdzielczość każdego z osobna.
 - **Pasek zadań i zasobnik** – przypinanie, grupy okien z podglądem, sieć, dźwięk, jasność, bateria i tryb
   zasilania, powiadomienia (z „Nie przeszkadzaj”), ikony programów działających w tle.
 - **Pasek boczny i gesty** – gesty od krawędzi ekranu dotykowego, gesty 3 i 4 palcami na gładziku i ekranie.
@@ -110,6 +114,7 @@ z innego terminala. Dziennik sesji: `~/.local/state/kafel/session.log`.
 | Pulpit | **Super+D** |
 | Przełączanie okien | **Alt+Tab**, **Super+Tab** (poprzednia aplikacja) |
 | Przyciąganie okien | przeciągnij pasek tytułu do krawędzi lub narożnika, **Super+←/→/↑/↓** |
+| Okno na inny monitor | przeciągnij je na drugi ekran, **Super+Shift+←/→** |
 | Pulpity wirtualne | **Ctrl+Alt+←/→**, okno na inny pulpit: **Super+Ctrl+Shift+←/→** |
 | Uruchom | **Super+R**, **Alt+F2** |
 | Historia schowka | **Super+V** (strzałki, Enter wkleja do okna, Delete usuwa) |
@@ -121,8 +126,10 @@ z innego terminala. Dziennik sesji: `~/.local/state/kafel/session.log`.
 
 ## Znane ograniczenia
 
-- Jeden monitor.
-- W udostępnianym obrazie nie widać kursora.
+- Kilka monitorów: ekran Start, pasek zadań i paski boczne są tylko na ekranie głównym; wspólna skala dla wszystkich
+  ekranów; układ ekranów i rozdzielczość zmieniają się po ponownym zalogowaniu. Udostępnianie „Cały ekran” pokazuje
+  ekran główny. Okno przeciągane przez granicę ekranów widać w danej chwili na jednym z nich. Tryb programowy
+  (zapasowy, bez GPU) obsługuje jeden ekran.
 - Klienci wymagający nowszych wersji `wl_seat`/`wl_data_device_manager` niż Qt 6.8 nie działają
   (np. terminale **foot**, **weston-terminal**); programy Qt/KDE i GTK działają.
 - Programy X11 wymagają `xwayland-satellite`; przy skalowaniu powyżej 100% mogą być rozmyte.

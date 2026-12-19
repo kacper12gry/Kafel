@@ -36,6 +36,7 @@ qt_add_executable(kafel
     src/portal/pipewirestream.h src/portal/pipewirestream.cpp
     src/portal/framegrabber.h src/portal/framegrabber.cpp
     src/sessionevents.h src/sessionevents.cpp
+    src/displays.h src/displays.cpp
     src/idleinhibit.h src/idleinhibit.cpp
     src/screenpower.h src/screenpower.cpp
     src/nightlight.h src/nightlight.cpp
@@ -57,6 +58,7 @@ qt_add_qml_module(kafel
         qml/ShellWindow.qml
         qml/KTheme.qml
         qml/Wallpaper.qml
+        qml/ExtraScreen.qml
         qml/WindowChrome.qml
         qml/PopupItem.qml
         qml/Taskbar.qml

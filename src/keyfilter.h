@@ -16,7 +16,7 @@ class KeyFilter : public QObject
     Q_OBJECT
     Q_PROPERTY(bool trackPointer READ trackPointer WRITE setTrackPointer NOTIFY trackPointerChanged)
     Q_PROPERTY(QString layoutToggle READ layoutToggle WRITE setLayoutToggle NOTIFY layoutToggleChanged)
-    Q_PROPERTY(QPointF pointer READ pointer)      // ostatnia pozycja kursora (współrzędne okna powłoki)
+    Q_PROPERTY(QPointF pointer READ pointer)      // ostatnia pozycja kursora (współrzędne globalne – wszystkie ekrany)
     // Otwarta nakładka powłoki (panel boczny, menu, panel zasobnika): Esc ją zamyka (shortcut("Escape")) i nie trafia do programu
     Q_PROPERTY(bool escapeCloses MEMBER m_escapeCloses)
     // Caps Lock włączony (ostrzeżenie przy haśle). KMS i X11: dokładnie ze stanu klawiatury przy każdym klawiszu,

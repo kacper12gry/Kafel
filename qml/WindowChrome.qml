@@ -17,6 +17,8 @@ Item {
     id: chrome
 
     property var shell
+    // ekran, na którym stoi okno: ShellWindow (główny) albo ExtraScreen – rodzicem okna jest jego windowLayer
+    property var host: shell
     property XdgToplevel toplevel
     property XdgSurface xdgSurface
 
@@ -90,7 +92,7 @@ Item {
     height: contentHeight + titleHeight + border
 
     // obszar roboczy w układzie warstwy okien (okna są jej dziećmi)
-    readonly property rect area: Qt.rect(0, 0, shell.workArea.width, shell.workArea.height)
+    readonly property rect area: Qt.rect(0, 0, host.workArea.width, host.workArea.height)
     readonly property size minContent: Qt.size(160, 80)
 
     // zmapowane = ma zawartość; okno bez bufora (jeszcze albo już) nie jest widoczne ani na pasku zadań
@@ -122,7 +124,7 @@ Item {
     function targetSize(m, z) {
         var dw = 2 * borderFor(m), dh = titleFor(m) + borderFor(m)
         if (m === "maximized") return Qt.size(area.width - dw, area.height - dh)
-        if (m === "fullscreen") return Qt.size(shell.width, shell.height)
+        if (m === "fullscreen") return Qt.size(host.width, host.height)
         if (m === "tiled") {
             var r = WindowGeometry.zoneRect(z, area)
             return Qt.size(r.width - dw, r.height - dh)
@@ -157,7 +159,7 @@ Item {
         var f = Qt.size(width, height), p
         if (d && d.kind === "resize") p = WindowGeometry.anchoredPosition(d.startFrame, f, d.edges)
         else if (mode === "maximized") p = Qt.point(0, 0)
-        else if (mode === "fullscreen") p = Qt.point(-shell.workArea.x, -shell.workArea.y)
+        else if (mode === "fullscreen") p = Qt.point(-host.workArea.x, -host.workArea.y)
         else if (mode === "tiled") p = WindowGeometry.tiledPosition(zone, f, area)
         else p = Qt.point(normalGeometry.x, normalGeometry.y)
         x = Math.round(p.x)
@@ -167,7 +169,7 @@ Item {
         var r = []
         var ws = shell.windowsOn(workspace)
         for (var i = 0; i < ws.length; ++i)
-            if (ws[i] !== chrome && ws[i].placed && !ws[i].minimized) r.push(Qt.rect(ws[i].x, ws[i].y, ws[i].width, ws[i].height))
+            if (ws[i] !== chrome && ws[i].host === host && ws[i].placed && !ws[i].minimized) r.push(Qt.rect(ws[i].x, ws[i].y, ws[i].width, ws[i].height))
         return r
     }
     function placeNormal() {
@@ -229,7 +231,7 @@ Item {
         function onHeightChanged() { Qt.callLater(chrome.frameSizeChanged) }
     }
     Connections {
-        target: chrome.shell
+        target: chrome.host
         // zmiana obszaru roboczego (rozdzielczość, pasek zadań): okna dopasowują się, normalne wracają na ekran
         function onWorkAreaChanged() {
             if (!chrome.placed) return
@@ -306,13 +308,14 @@ Item {
         d.last = p
         x = Math.round(p.x - d.off.x)
         y = Math.round(Math.max(0, p.y - d.off.y))
-        shell.showSnapPreview(isResizable ? WindowGeometry.zoneAt(p, area) : "")
+        host.showSnapPreview(isResizable ? WindowGeometry.zoneAt(p, area) : "")
     }
     function moveEnd(p) {
         var d = drag
         if (!d || d.kind !== "move") return
         drag = null
-        shell.showSnapPreview("")
+        host.showSnapPreview("")
+        if (handoff) shell.endPointerOp()
         if (d.pending) return
         var zn = isResizable ? WindowGeometry.zoneAt(p, area) : ""
         if (zn) { applyMode("tiled", zn); return }
@@ -331,7 +334,7 @@ Item {
         var d = drag
         if (!d) return
         drag = null
-        shell.showSnapPreview("")
+        host.showSnapPreview("")
         if (shell.pointerOp && shell.pointerOp.chrome === chrome) shell.endPointerOp()
         if (d.kind === "move") {
             if (!d.pending && mode === "normal") storeMovedPosition()
@@ -346,6 +349,59 @@ Item {
             keepNormalOnScreen()
         }
         relayout()
+    }
+
+    // ---------- inny ekran ----------
+    // Okno przechodzi na ekran target (rodzicem zostaje jego warstwa okien). W trakcie przeciągania (dragging)
+    // zostaje w tym samym miejscu względem kursora; inaczej położenie w obszarze roboczym – proporcjonalnie,
+    // a maksymalizacja, przyciągnięcie i pełny ekran dostają rozmiar nowego ekranu.
+    function layerOrigin(h) { return h.windowLayer.mapToGlobal(0, 0) }
+    function transferTo(target, dragging) {
+        if (!target || target === host) return
+        var oldArea = area
+        var o = layerOrigin(host), n = layerOrigin(target)
+        var dx = o.x - n.x, dy = o.y - n.y
+        host.showSnapPreview("")
+        host = target
+        parent = target.windowLayer
+        if (dragging && drag) {
+            var d = drag
+            d.press = Qt.point(d.press.x + dx, d.press.y + dy)
+            if (d.last) d.last = Qt.point(d.last.x + dx, d.last.y + dy)
+            x += dx
+            y += dy
+            if (normalGeometry.width > 0) normalGeometry = Qt.rect(normalGeometry.x + dx, normalGeometry.y + dy, normalGeometry.width, normalGeometry.height)
+            return
+        }
+        if (normalGeometry.width > 0) {
+            var fw = normalGeometry.width + 2 * borderFor("normal"), fh = normalGeometry.height + titleFor("normal") + borderFor("normal")
+            var fx = oldArea.width > fw ? normalGeometry.x / (oldArea.width - fw) : 0
+            var fy = oldArea.height > fh ? normalGeometry.y / (oldArea.height - fh) : 0
+            normalGeometry = Qt.rect(Math.round(Math.max(0, fx) * Math.max(0, area.width - fw)),
+                                     Math.round(Math.max(0, fy) * Math.max(0, area.height - fh)), normalGeometry.width, normalGeometry.height)
+            keepNormalOnScreen()
+        }
+        if (mode !== "normal") configure()
+        relayout()
+    }
+    // Przesuwanie: kursor wszedł na inny ekran – okno idzie za nim. Przeciąganie paskiem Kafla przejmuje wtedy
+    // śledzenie wskaźnika powłoki (MouseArea zostaje w oknie poprzedniego ekranu i traci przytrzymanie).
+    property bool handoff: false
+    function followPointer(gx, gy) {
+        var d = drag
+        if (!d || d.kind !== "move" || d.pending || shell.hosts.length < 2) return false
+        var target = shell.hostAt(gx, gy)
+        if (!target || target === host) return false
+        var viaShell = shell.pointerOp && shell.pointerOp.chrome === chrome
+        if (!viaShell) {
+            handoff = true
+            shell.pointerOp = { kind: "move", chrome: chrome }
+            ShellKeys.trackPointer = true
+        }
+        transferTo(target, true)
+        shell.activate(chrome)
+        moveUpdate(target.windowLayer.mapFromGlobal(gx, gy), false)
+        return true
     }
 
     // ---------- zmiana rozmiaru (uchwyty Kafla albo xdg_toplevel.resize) ----------
@@ -473,9 +529,13 @@ Item {
                     }
                     if (mouse.button === Qt.LeftButton) chrome.moveBegin(layerPos(mouse), false)
                 }
-                onPositionChanged: (mouse) => { if (mouse.buttons & Qt.LeftButton) chrome.moveUpdate(layerPos(mouse), false) }
-                onReleased: (mouse) => { if (mouse.button === Qt.LeftButton) chrome.moveEnd(layerPos(mouse)) }
-                onCanceled: chrome.cancelDrag()
+                onPositionChanged: (mouse) => {
+                    if (!(mouse.buttons & Qt.LeftButton) || chrome.handoff) return
+                    var g = mapToGlobal(mouse.x, mouse.y)
+                    if (!chrome.followPointer(g.x, g.y)) chrome.moveUpdate(layerPos(mouse), false)
+                }
+                onReleased: (mouse) => { if (mouse.button === Qt.LeftButton && !chrome.handoff) chrome.moveEnd(layerPos(mouse)) }
+                onCanceled: if (!chrome.handoff) chrome.cancelDrag()
                 onDoubleClicked: (mouse) => { if (mouse.button === Qt.LeftButton && chrome.isResizable) chrome.toggleMaximize() }
                 onClicked: (mouse) => { if (mouse.button === Qt.MiddleButton) chrome.shell.minimize(chrome) }
             }
@@ -550,6 +610,8 @@ Item {
         x: chrome.border - (chrome.hasGeo ? chrome.geo.x : 0)
         y: chrome.titleHeight - (chrome.hasGeo ? chrome.geo.y : 0)
         surface: chrome.xdgSurface ? chrome.xdgSurface.surface : null
+        // wyjście ekranu okna: wywołania frame po klatce tamtego ekranu, wl_surface.enter (skala ekranu)
+        output: chrome.host ? chrome.host.output : null
         focusOnClick: true
         onSurfaceDestroyed: chrome.gone()
     }

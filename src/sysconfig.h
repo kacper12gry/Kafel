@@ -24,6 +24,11 @@ class SystemConfig : public QObject
     Q_PROPERTY(bool screencastAllowAny READ screencastAllowAny NOTIFY screencastChanged)   // pozwól każdemu programowi przechwytywać ekran
     Q_PROPERTY(int workspaces READ workspaces NOTIFY workspacesChanged)           // liczba pulpitów wirtualnych 1..8
     Q_PROPERTY(QVariantMap displayMode READ displayMode NOTIFY displayChanged)     // zapisany tryb wyjścia {head,w,h,hz}
+    // Kilka ekranów: tryby wszystkich wyjść {nazwa: {w,h,hz}}, kolejność od lewej, ekran główny, wyjścia wyłączone
+    Q_PROPERTY(QVariantMap displayHeads READ displayHeads NOTIFY displayChanged)
+    Q_PROPERTY(QStringList displayOrder READ displayOrder NOTIFY displayChanged)
+    Q_PROPERTY(QString displayPrimary READ displayPrimary NOTIFY displayChanged)
+    Q_PROPERTY(QStringList displayOff READ displayOff NOTIFY displayChanged)
     Q_PROPERTY(bool gesturesTouch READ gesturesTouch NOTIFY gesturesChanged)
     Q_PROPERTY(bool gesturesTouchpad READ gesturesTouchpad NOTIFY gesturesChanged)
     Q_PROPERTY(double gesturesSensitivity READ gesturesSensitivity NOTIFY gesturesChanged)
@@ -82,6 +87,11 @@ public:
     Q_INVOKABLE void setWorkspaces(int n);
     QVariantMap displayMode() const { return m_mode; }
     Q_INVOKABLE void setDisplayMode(const QString &head, int w, int h, double hz);
+    QVariantMap displayHeads() const { return m_heads; }
+    QStringList displayOrder() const { return m_order; }
+    QString displayPrimary() const { return m_primary; }
+    QStringList displayOff() const { return m_off; }
+    Q_INVOKABLE void setDisplayLayout(const QStringList &order, const QString &primary, const QStringList &off);
     double displayScale() const { return m_scale; }
     Q_INVOKABLE void setDisplayScale(double scale);
     double startScale() const { return m_startScale; }
@@ -166,6 +176,10 @@ private:
     bool m_scAny = false;
     double m_scale = 1.0;
     QVariantMap m_mode;
+    QVariantMap m_heads;
+    QStringList m_order;
+    QString m_primary;
+    QStringList m_off;
     bool m_gTouch = true, m_gTouchpad = true;
     double m_gSens = 1.0;
     bool m_gInvert = false;

@@ -8,6 +8,7 @@ import Kafel.Core
 KafelCompositor {
     id: compositor
     socketName: Launcher.socketName
+    readonly property var kafelCompositor: compositor      // dla delegatów, w których „compositor” to ich właściwość
     // Nie podpowiadamy klientom Qt własnej integracji (nie mają wtyczki „kafel-dmabuf”) –
     // używają standardowego wayland-egl z Mesy, który sam korzysta z linux-dmabuf.
     useHardwareIntegrationExtension: false
@@ -19,6 +20,10 @@ KafelCompositor {
     WaylandOutput {
         id: output
         sizeFollowsWindow: true
+        // położenie w układzie wszystkich ekranów (programy widzą wl_output obok siebie)
+        position: Qt.point(Displays.primaryGeometry.x, Displays.primaryGeometry.y)
+        manufacturer: "Kafel"
+        model: Displays.primaryName || "Kafel"
         // klienci rysują w skali całkowitej (kompozytor zmniejsza do skali ułamkowej)
         scaleFactor: Math.max(1, Math.ceil(SystemConfig.displayScale))
         // obszar dla zmaksymalizowanych okien (bez paska zadań)
@@ -30,6 +35,32 @@ KafelCompositor {
             xdgShell: xdg
             screencast: screencast
         }
+    }
+
+    // Dodatkowe ekrany: wyjście Wayland i okno z tapetą i oknami programów dla każdego monitora poza głównym.
+    // Przed zniknięciem ekranu (odłączenie monitora) jego okna wracają na ekran główny.
+    Instantiator {
+        model: Displays
+        delegate: WaylandOutput {
+            id: extraOutput
+            required property string name
+            required property rect geometry
+            // wewnątrz WaylandOutput „compositor”, a wewnątrz ExtraScreen „shell” to ich własne właściwości
+            readonly property var mainShell: shell
+            compositor: kafelCompositor
+            sizeFollowsWindow: true
+            position: Qt.point(geometry.x, geometry.y)
+            scaleFactor: output.scaleFactor
+            manufacturer: "Kafel"
+            model: name
+            window: ExtraScreen {
+                shell: extraOutput.mainShell
+                screenName: extraOutput.name
+                output: extraOutput
+            }
+        }
+        onObjectAdded: (index, object) => shell.addScreen(object.window)
+        onObjectRemoved: (index, object) => shell.removeScreen(object.window)
     }
 
     // schowek przejęty przez kompozytor trafia też do okna, które dostaje fokus później (src/clipboard.*)

@@ -196,7 +196,7 @@ KafelDmabufBuffer::~KafelDmabufBuffer()
         if (t)
             m_integration->orphanTexture(t);
     if (m_fbo)
-        m_integration->orphanFramebuffer(m_fbo);
+        m_integration->orphanFramebuffer(m_fbo, m_fboCtx);
     if (m_image != EGL_NO_IMAGE_KHR)
         m_integration->destroyImage(m_image);
     for (EGLImageKHR image : m_planeImages)
@@ -277,6 +277,12 @@ QOpenGLTexture *KafelDmabufBuffer::yuvTexture(const KafelYuvLayout &layout)
                                         m_planeTex[1] ? m_planeTex[1]->textureId() : 0,
                                         m_planeTex[2] ? m_planeTex[2]->textureId() : 0 };
         const uint32_t color = m_attrs.color ? m_attrs.color->key.load(std::memory_order_relaxed) : 0;
+        QOpenGLContext *ctx = QOpenGLContext::currentContext();
+        if (m_fbo && m_fboCtx != ctx) {          // okno przeszło na inny ekran (inny kontekst GL)
+            m_integration->orphanFramebuffer(m_fbo, m_fboCtx);
+            m_fbo = 0;
+        }
+        m_fboCtx = ctx;
         m_integration->yuvConverter().convert(layout, planes, color, m_texture->textureId(), m_fbo, size);
     }
     return m_texture;
@@ -288,6 +294,12 @@ KafelDmabufIntegration::KafelDmabufIntegration() = default;
 
 KafelDmabufIntegration::~KafelDmabufIntegration()
 {
+    {
+        QMutexLocker lock(&m_yuvMutex);
+        for (const QMetaObject::Connection &c : std::as_const(m_yuvWatch)) QObject::disconnect(c);
+        qDeleteAll(m_yuv);
+        m_yuv.clear();
+    }
     m_colorRep.reset();
     if (m_tableFd >= 0)
         ::close(m_tableFd);
@@ -500,10 +512,27 @@ void KafelDmabufIntegration::orphanTexture(QOpenGLTexture *texture)
     m_orphans.append(texture);
 }
 
-void KafelDmabufIntegration::orphanFramebuffer(unsigned int fbo)
+void KafelDmabufIntegration::orphanFramebuffer(unsigned int fbo, QOpenGLContext *ctx)
 {
     QMutexLocker lock(&m_orphansMutex);
-    m_orphanFbos.append(fbo);
+    if (ctx) m_orphanFbos.append({ QPointer<QOpenGLContext>(ctx), fbo });     // kontekst zniknął = FBO razem z nim
+}
+
+KafelYuvConverter &KafelDmabufIntegration::yuvConverter()
+{
+    QOpenGLContext *ctx = QOpenGLContext::currentContext();
+    QMutexLocker lock(&m_yuvMutex);
+    KafelYuvConverter *&c = m_yuv[ctx];
+    if (!c) {
+        c = new KafelYuvConverter;
+        // obiekty GL konwertera giną z kontekstem (ekran odłączony, okno powłoki zamknięte)
+        if (ctx)
+            m_yuvWatch << QObject::connect(ctx, &QOpenGLContext::aboutToBeDestroyed, ctx, [this, ctx] {
+                QMutexLocker l(&m_yuvMutex);
+                delete m_yuv.take(ctx);
+            }, Qt::DirectConnection);
+    }
+    return *c;
 }
 
 void KafelDmabufIntegration::deleteOrphanedTextures()
@@ -514,9 +543,12 @@ void KafelDmabufIntegration::deleteOrphanedTextures()
         return;
     qDeleteAll(m_orphans);
     m_orphans.clear();
-    if (!m_orphanFbos.isEmpty()) {
-        ctx->functions()->glDeleteFramebuffers(int(m_orphanFbos.size()), m_orphanFbos.constData());
-        m_orphanFbos.clear();
+    for (qsizetype i = m_orphanFbos.size() - 1; i >= 0; --i) {
+        const auto &o = m_orphanFbos.at(i);
+        if (!o.first) { m_orphanFbos.removeAt(i); continue; }           // kontekst już zniszczony
+        if (o.first != ctx) continue;                                   // usunie go wątek tamtego ekranu
+        ctx->functions()->glDeleteFramebuffers(1, &o.second);
+        m_orphanFbos.removeAt(i);
     }
 }
 

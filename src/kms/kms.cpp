@@ -52,6 +52,8 @@ bool prepare()
     qputenv("QT_QPA_EGLFS_INTEGRATION", "eglfs_kms");
     qputenv("QT_QPA_EGLFS_DISABLE_INPUT", "1");        // wejście: KmsInput (libinput przez libseat)
     qputenv("QT_QPA_EGLFS_ALWAYS_SET_MODE", "1");
+    // podłączenie/odłączenie monitora w trakcie pracy: Qt dodaje/usuwa ekran (powłoka tworzy dla niego okno)
+    if (!qEnvironmentVariableIsSet("QT_QPA_EGLFS_HOTPLUG_ENABLED")) qputenv("QT_QPA_EGLFS_HOTPLUG_ENABLED", "1");
     if (!qEnvironmentVariableIsSet("QT_QPA_EGLFS_KMS_ATOMIC")) qputenv("QT_QPA_EGLFS_KMS_ATOMIC", "0");
     fprintf(stderr, "kafel: tryb KMS – Kafel rysuje bezpośrednio (bez hosta sesji)\n");
     return true;

@@ -19,6 +19,52 @@ Window {
     property WaylandCompositor compositor
     property WaylandOutput output
 
+    // --- ekrany ---
+    // Okno powłoki stoi na ekranie głównym. Każdy dodatkowy monitor ma okno ExtraScreen (Main.qml); okno programu
+    // (WindowChrome) stoi na jednym z nich – chrome.host. Wspólne dla gospodarzy: screenName, isPrimary, workArea,
+    // windowLayer, contentRoot, showSnapPreview(), zoneRect().
+    readonly property bool isPrimary: true
+    readonly property string screenName: Displays.primaryName
+    readonly property alias contentRoot: root
+    readonly property alias windowLayer: primaryLayer
+    property var hosts: [shell]
+    function addScreen(h) {
+        if (!h || hosts.indexOf(h) >= 0) return
+        hosts = hosts.concat([h])
+    }
+    // monitor znika: jego okna wracają na ekran główny (w tym samym trybie)
+    function removeScreen(h) {
+        windows.filter(w => w.host === h).forEach(w => moveToHost(w, shell))
+        hosts = hosts.filter(x => x !== h)
+    }
+    function hostNamed(name) {
+        for (var i = 0; i < hosts.length; ++i) if (hosts[i].screenName === name) return hosts[i]
+        return null
+    }
+    // gospodarz pod punktem (współrzędne globalne); null = poza ekranami
+    function hostAt(gx, gy) { var n = Displays.screenAt(gx, gy); return n ? hostNamed(n) : null }
+    function pointerHost() { var p = ShellKeys.pointer; return hostAt(p.x, p.y) || shell }
+    // Okno (z dialogami) na inny ekran: położenie względem obszaru roboczego zostaje proporcjonalnie, tryb
+    // (maksymalizacja, przyciągnięcie, pełny ekran) – dostaje rozmiar nowego ekranu
+    function moveToHost(chrome, target) {
+        if (!chrome || !target) return
+        var root = rootOf(chrome)
+        var all = [root]
+        for (var i = 0; i < all.length; ++i) all = all.concat(childrenOf(all[i]))
+        all.forEach(w => { if (w.host !== target) w.transferTo(target, null) })
+        if (activeWindow === root || all.indexOf(activeWindow) >= 0) activate(activeWindow)
+    }
+    // Super+Shift+←/→: aktywne okno na sąsiedni ekran
+    function moveActiveToScreen(direction) {
+        var w = activeWindow
+        if (!w || w.minimized || startOpen || hosts.length < 2) return
+        var n = Displays.neighbour(w.host.screenName, direction)
+        var h = n ? hostNamed(n) : null
+        if (h) moveToHost(w, h)
+    }
+    // Klawiatura dla pól powłoki (Start, Uruchom, blokada…) – okno powłoki musi być oknem z fokusem
+    function takeKeyboard() { if (!shell.active) shell.requestActivate() }
+
     // Kursor okna powłoki (Qt::CursorShape; -1 = strzałka) ustawiany przez uchwyty zmiany rozmiaru itp.
     property int shellCursor: -1
     property var cursorOwner: null     // uchwyt, który ustawił shellCursor (zdejmuje go tylko on)
@@ -100,6 +146,7 @@ Window {
     readonly property var activeWindow: lastOnWorkspace(focusHistory, currentWorkspace)
     // aktywne okno na pełnym ekranie (film, gra): pasek zadań nie może go przykrywać
     readonly property bool fullscreenActive: !!activeWindow && activeWindow.fullscreen && !activeWindow.minimized && !startOpen
+                                             && activeWindow.host === shell
 
     // --- trwałość ---
     function loadState() {
@@ -264,9 +311,15 @@ Window {
     }
 
     function addWindow(toplevel, xdgSurface) {
-        var chrome = chromeComponent.createObject(windowLayer, {
-            shell: shell, toplevel: toplevel, xdgSurface: xdgSurface, workspace: currentWorkspace
+        // nowe okno na ekranie z kursorem, dialog – na ekranie rodzica
+        var parent = toplevel.parentToplevel ? chromeFor(toplevel.parentToplevel) : null
+        var host = parent ? parent.host : pointerHost()
+        // właścicielem (rodzicem QObject) jest zawsze warstwa ekranu głównego – okno dodatkowego ekranu ginie
+        // przy odłączeniu monitora, a okna programów mają przeżyć; na swój ekran trafiają zmianą rodzica wizualnego
+        var chrome = chromeComponent.createObject(primaryLayer, {
+            shell: shell, host: host, toplevel: toplevel, xdgSurface: xdgSurface, workspace: currentWorkspace
         })
+        if (host !== shell) chrome.parent = host.windowLayer
         // dialog dziedziczy pulpit rodzica
         if (chrome.parentChrome) chrome.workspace = chrome.parentChrome.workspace
         windows = windows.concat([chrome])
@@ -326,6 +379,8 @@ Window {
         childrenOf(chrome).forEach(w => w.minimized = false)
         raise(chrome)
         popupGrab.dismissUnlessClientOf(chrome.xdgSurface)
+        // klawiatura trafia do okna Qt z fokusem: okno programu na innym ekranie – fokus na tamto okno powłoki
+        if (chrome.host && !chrome.host.active) chrome.host.requestActivate()
         chrome.takeFocus()
         focusHistory = focusHistory.filter(w => w !== chrome).concat([chrome])
     }
@@ -386,7 +441,7 @@ Window {
     function toggleStart() {
         startOpen = !startOpen
     }
-    onLockedChanged: if (locked) popupGrab.dismissAll()
+    onLockedChanged: if (locked) { popupGrab.dismissAll(); takeKeyboard() }
     function openSearch() {
         startScreen.openSearch()
     }
@@ -423,7 +478,11 @@ Window {
     // Prośbę przyjmujemy tylko przy wciśniętym przycisku (albo palcu na ekranie): spóźniona prośba po
     // puszczeniu przycisku przykleiłaby okno do kursora aż do następnego kliknięcia.
     property var pointerOp: null
-    function layerPoint(px, py) { return windowLayer.mapFromItem(null, px, py) }
+    // pozycja wskaźnika (globalna, ShellKeys) w układzie warstwy okien ekranu danego okna
+    function layerPoint(px, py, chrome) {
+        var layer = chrome && chrome.host ? chrome.host.windowLayer : primaryLayer
+        return layer.mapFromGlobal(px, py)
+    }
     function takePointerOp(chrome) {
         if (pointerOp && pointerOp.chrome) pointerOp.chrome.cancelDrag()
         endPointerOp()
@@ -435,7 +494,7 @@ Window {
         if (!takePointerOp(chrome)) return
         activate(chrome)
         var p = ShellKeys.pointer
-        chrome.moveBegin(layerPoint(p.x, p.y), true)
+        chrome.moveBegin(layerPoint(p.x, p.y, chrome), true)
         pointerOp = { kind: "move", chrome: chrome }
         ShellKeys.trackPointer = true
     }
@@ -443,12 +502,13 @@ Window {
         if (!takePointerOp(chrome)) return
         activate(chrome)
         var p = ShellKeys.pointer
-        chrome.resizeBegin(edges, layerPoint(p.x, p.y))
+        chrome.resizeBegin(edges, layerPoint(p.x, p.y, chrome))
         if (!chrome.drag) return
         pointerOp = { kind: "resize", chrome: chrome }
         ShellKeys.trackPointer = true
     }
     function endPointerOp() {
+        if (pointerOp && pointerOp.chrome) pointerOp.chrome.handoff = false
         pointerOp = null
         ShellKeys.trackPointer = false
     }
@@ -458,7 +518,8 @@ Window {
         function onPointerMoved(px, py) {
             var op = shell.pointerOp
             if (!op || !op.chrome) return
-            var p = shell.layerPoint(px, py)
+            if (op.kind === "move" && op.chrome.followPointer(px, py)) return     // przeszło na inny ekran
+            var p = shell.layerPoint(px, py, op.chrome)
             if (op.kind === "move") op.chrome.moveUpdate(p, false)
             else op.chrome.resizeUpdate(p)
         }
@@ -466,22 +527,25 @@ Window {
             var op = shell.pointerOp
             shell.endPointerOp()
             if (!op || !op.chrome) return
-            if (op.kind === "move") op.chrome.moveEnd(shell.layerPoint(px, py))
+            if (op.kind === "move") op.chrome.moveEnd(shell.layerPoint(px, py, op.chrome))
             else op.chrome.resizeEnd()
         }
     }
 
     // --- stan okien dla testów (scripts/test-windows.sh; tylko z KAFEL_WM_STATE) ---
     function wmState() {
-        function rect(it) { var p = it.mapToItem(null, 0, 0); return { x: Math.round(p.x), y: Math.round(p.y), w: Math.round(it.width), h: Math.round(it.height) } }
+        // x, y – w oknie ekranu; gx, gy – globalnie (wszystkie ekrany)
+        function rect(it) { var p = it.mapToItem(null, 0, 0), g = it.mapToGlobal(0, 0)
+                            return { x: Math.round(p.x), y: Math.round(p.y), w: Math.round(it.width), h: Math.round(it.height), gx: Math.round(g.x), gy: Math.round(g.y) } }
         var ws = windows.map(w => ({ title: w.title, mode: w.mode, zone: w.zone, frame: rect(w), cw: Math.round(w.contentWidth),
                                      ch: Math.round(w.contentHeight), normal: { x: w.normalGeometry.x, y: w.normalGeometry.y,
                                      w: w.normalGeometry.width, h: w.normalGeometry.height }, minimized: w.minimized,
                                      workspace: w.workspace, active: w === activeWindow, visible: w.visible, z: w.z,
                                      parent: w.parentChrome ? w.parentChrome.title : "", modal: w.modal, resizable: w.isResizable,
-                                     decorated: w.decorated, alive: !!w.toplevel, dragging: w.drag !== null, mapped: w.mapped, min: w.toplevel ? [w.toplevel.minSize.width, w.toplevel.minSize.height] : [], max: w.toplevel ? [w.toplevel.maxSize.width, w.toplevel.maxSize.height] : [] }))
+                                     decorated: w.decorated, alive: !!w.toplevel, screen: w.host ? w.host.screenName : "", dragging: w.drag !== null, mapped: w.mapped, min: w.toplevel ? [w.toplevel.minSize.width, w.toplevel.minSize.height] : [], max: w.toplevel ? [w.toplevel.maxSize.width, w.toplevel.maxSize.height] : [] }))
         var pops = popupItems.filter(p => p && p.visible).map(p => rect(p))
         return JSON.stringify({ screen: { w: width, h: height }, area: { w: workArea.width, h: workArea.height },
+                                screens: hosts.map(h => ({ name: h.screenName, primary: h.isPrimary, w: h.width, h: h.height })),
                                 taskbarVisible: taskbar.visible, fullscreenActive: fullscreenActive, grab: popupGrab.active,
                                 taskItems: taskItems.length, workspace: currentWorkspace,
                                 snapPreview: snapPreviewZone, idleInhibitors: idleInhibitors, locked: locked, blanked: ScreenPower.blanked, pointerOp: pointerOp !== null, cursor: shellCursor, osk: { shown: shell.oskShown, auto: shell.oskAuto, tablet: Osk.tabletMode, textField: Osk.textFieldFocused, shellField: shell.shellFieldFocused, height: Math.round(osk.height) }, clipboard: { open: clipboardPanel.opened, texts: Clipboard.entries.map(e => e.kind === "image" ? "[obraz " + e.size + "]" : e.text) }, nightLight: { temperature: NightLight.temperature, wanted: NightLight.wanted, available: NightLight.available }, accent: KTheme.accent + "", startScale: startScreen.k, startSize: [Math.round(startScreen.width), Math.round(startScreen.height)], windows: ws, popups: pops })
@@ -551,7 +615,7 @@ Window {
         for (var i = 0; i < windows.length; ++i)
             windows[i].updateThumbnail()
     }
-    onStartOpenChanged: if (startOpen) { popupGrab.dismissAll(); refreshThumbnails() }
+    onStartOpenChanged: if (startOpen) { popupGrab.dismissAll(); refreshThumbnails(); takeKeyboard() }
 
     // --- blokada ekranu ---
     property bool locked: false
@@ -606,7 +670,7 @@ Window {
     }
     // Programy wstrzymujące automatyczną blokadę: zwp_idle_inhibitor_v1 działa tylko, gdy okno jest widoczne
     // (bieżący pulpit, nie zminimalizowane, nie pod ekranem Start); wstrzymania z D-Bus – zawsze, dopóki program żyje.
-    function windowShowing(w) { return !!w && w.mapped && !w.minimized && w.workspace === currentWorkspace && !startOpen }
+    function windowShowing(w) { return !!w && w.mapped && !w.minimized && w.workspace === currentWorkspace && !(startOpen && w.host === shell) }
     function inhibitingWindow(surface) {
         var same = null
         for (var i = 0; i < windows.length; ++i) {
@@ -847,16 +911,17 @@ Window {
     SequentialAnimation {
         id: wsSlide
         property int dir: 1
-        ScriptAction { script: { wsShift.x = wsSlide.dir * 160; windowLayer.opacity = 0.2 } }
+        ScriptAction { script: { wsShift.x = wsSlide.dir * 160; primaryLayer.opacity = 0.2 } }
         ParallelAnimation {
             NumberAnimation { target: wsShift; property: "x"; to: 0; duration: 220; easing.type: Easing.OutCubic }
-            NumberAnimation { target: windowLayer; property: "opacity"; to: 1; duration: 220 }
+            NumberAnimation { target: primaryLayer; property: "opacity"; to: 1; duration: 220 }
         }
     }
 
     // --- zrzut ekranu ---
     function screenshot(windowOnly) {
-        var target = (windowOnly && activeWindow && !activeWindow.minimized) ? activeWindow : shell.contentItem
+        // cały ekran = ekran z kursorem
+        var target = (windowOnly && activeWindow && !activeWindow.minimized) ? activeWindow : pointerHost().contentItem
         target.grabToImage(function (result) {
             var path = Launcher.screenshotPath()
             if (result.saveToFile(path)) toast("Zapisano zrzut ekranu", path)
@@ -875,6 +940,8 @@ Window {
     property point windowMenuPos: Qt.point(0, 0)
     function showWindowMenu(chrome, x, y) {
         hideTaskMenu(); hideTrayPanel(); hideDesktopMenu()
+        // menu w oknie ekranu, na którym stoi okno (x, y – współrzędne tamtego okna)
+        windowMenu.parent = chrome.host ? chrome.host.contentRoot : root
         windowMenuChrome = chrome
         windowMenuPos = Qt.point(x, y)
     }
@@ -989,6 +1056,8 @@ Window {
             case "I": charms.openPane("settings"); break
             case "Tab": shell.switchToPrevious(); break
             case "Left": case "Right": case "Up": case "Down": shell.snapActive(name); break
+            case "Shift+Left": shell.moveActiveToScreen(-1); break
+            case "Shift+Right": shell.moveActiveToScreen(1); break
             case "AltTab": shell.switcherStep(1); break
             case "AltShiftTab": shell.switcherStep(-1); break
             case "AltRelease": shell.switcherFinish(true); break
@@ -1033,6 +1102,8 @@ Window {
     }
 
     Component.onCompleted: {
+        // testy na Xvfb z kilkoma monitorami: okno powłoki na ekranie głównym, nie na całym ekranie X
+        if (Displays.count > 1 && Launcher.nested) Displays.place(shell, "")
         startSelftest()
         loadState()
         startOpen = !settings.bootToDesktop
@@ -1091,7 +1162,7 @@ Window {
             }
 
             Item {
-                id: windowLayer
+                id: primaryLayer
                 transform: Translate { id: wsShift }
                 visible: !shell.desktopCovered
                 x: shell.workArea.x
@@ -1136,10 +1207,13 @@ Window {
                     { id: "ws0", label: "Przenieś na pulpit 1", on: c.workspace !== 0 },
                     { id: "ws1", label: "Przenieś na pulpit 2", on: c.workspace !== 1 },
                     { id: "ws2", label: "Przenieś na pulpit 3", on: c.workspace !== 2 },
-                    { id: "ws3", label: "Przenieś na pulpit 4", on: c.workspace !== 3 },
+                    { id: "ws3", label: "Przenieś na pulpit 4", on: c.workspace !== 3 }
+                ].concat(shell.hosts.length < 2 ? [] : [{ id: "sepS" }].concat(shell.hosts.filter(h => h !== c.host).map(h => ({
+                    id: "scr:" + h.screenName, label: "Przenieś na ekran " + (h.isPrimary ? "główny" : h.screenName), on: true
+                })))).concat([
                     { id: "sep3" },
                     { id: "close", label: "Zamknij", on: true }
-                ]
+                ])
                 function run(id) {
                     var w = c
                     shell.hideWindowMenu()
@@ -1153,12 +1227,13 @@ Window {
                     case "close": w.close(); break
                     default:
                         if (id.indexOf("ws") === 0) shell.moveToWorkspace(w, parseInt(id.slice(2)), false)
+                        else if (id.indexOf("scr:") === 0) shell.moveToHost(w, shell.hostNamed(id.slice(4)))
                     }
                 }
                 width: 220
                 height: wmCol.height + 8
-                x: Math.min(shell.windowMenuPos.x, shell.width - width)
-                y: Math.min(shell.windowMenuPos.y, shell.height - KTheme.taskbarHeight - height)
+                x: Math.min(shell.windowMenuPos.x, parent.width - width)
+                y: Math.min(shell.windowMenuPos.y, parent.height - (parent === root ? KTheme.taskbarHeight : 0) - height)
                 color: KTheme.surface; border.color: KTheme.outline
                 Column {
                     id: wmCol
@@ -1392,12 +1467,14 @@ Window {
 
             TaskManager {
                 id: taskManager
+                onOpenedChanged: if (opened) shell.takeKeyboard()
                 shell: shell
                 z: 272000
             }
 
             RunDialog {
                 id: runDialog
+                onOpenedChanged: if (opened) shell.takeKeyboard()
                 shell: shell
                 z: 270000
             }
@@ -1411,6 +1488,7 @@ Window {
             }
             ClipboardPanel {
                 id: clipboardPanel
+                onOpenedChanged: if (opened) shell.takeKeyboard()
                 shell: shell
                 z: 271000
                 onPaste: (id, target) => shell.pasteClipboard(id, target)

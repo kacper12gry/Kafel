@@ -40,6 +40,7 @@ Q_IMPORT_PLUGIN(KafelDmabufPlugin)
 #include "sharedconfig.h"
 #include "authenticator.h"
 #include "sessionevents.h"
+#include "displays.h"
 #include "gestures.h"
 #include "outputcontrol.h"
 #include "screencast.h"
@@ -153,6 +154,9 @@ int main(int argc, char *argv[])
     // Kompozytor sam rysuje dekoracje; nie chcemy, by Qt dekorował nasze okno w trybie zagnieżdżonym.
     qputenv("QT_WAYLAND_DISABLE_WINDOWDECORATION", "1");
 
+    // Kilka ekranów = kilka okien powłoki, każde z własnym kontekstem GL. Tekstury okien programów muszą być
+    // wspólne – okno przeniesione na inny ekran rysuje się tą samą teksturą (atrybut tylko przed aplikacją).
+    QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
     QGuiApplication app(argc, argv);
 
 #ifdef KAFEL_HAVE_DMABUF
@@ -276,6 +280,8 @@ int main(int argc, char *argv[])
 
     qmlRegisterType<ScreenCast>("Kafel.Core", 1, 0, "ScreenCast");
     qmlRegisterType<IdleInhibit>("Kafel.Core", 1, 0, "IdleInhibit");
+    static Displays displays;                 // ekrany: główny (powłoka) i dodatkowe (Main.qml: ExtraScreen)
+    qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Displays", &displays);
     static WindowGeometry windowGeometry;     // obliczenia geometrii okien (testy: tests/tst_windowgeometry.cpp)
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "WindowGeometry", &windowGeometry);
     qmlRegisterType<PopupGrab>("Kafel.Core", 1, 0, "PopupGrab");

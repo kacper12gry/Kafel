@@ -11,14 +11,34 @@ OUT="$(readlink -f "$1")"; mkdir -p "$OUT"
 STEPS="$(cat)"
 # KAFEL_TEST_SCHEME=light|dark – tryb wyglądu na starcie (system.json w czystym HOME); KAFEL_TEST_GAMMA=plik – światło
 # nocne bez karty (mnożniki krzywych do pliku)
-docker exec -i -u "$(id -u)" -e LANG=C.UTF-8 -e KAFEL_TEST_SCHEME="${KAFEL_TEST_SCHEME:-}" -e KAFEL_TEST_GAMMA="${KAFEL_TEST_GAMMA:-}" -e KAFEL_TEST_TABLET="${KAFEL_TEST_TABLET:-}" -w "$PWD" "${CONTAINER:-debian}" bash -s "$OUT" "$STEPS" <<'INNER'
+docker exec -i -u "$(id -u)" -e LANG=C.UTF-8 -e KAFEL_TEST_SCHEME="${KAFEL_TEST_SCHEME:-}" -e KAFEL_TEST_GAMMA="${KAFEL_TEST_GAMMA:-}" -e KAFEL_TEST_TABLET="${KAFEL_TEST_TABLET:-}" -e KAFEL_TEST_MONITORS="${KAFEL_TEST_MONITORS:-}" -e KAFEL_WM_STATE="${KAFEL_WM_STATE:-}" -w "$PWD" "${CONTAINER:-debian}" bash -s "$OUT" "$STEPS" <<'INNER'
 OUT=$1; STEPS=$2
 export DISPLAY=:87 XDG_RUNTIME_DIR=$(mktemp -d) HOME=$(mktemp -d) LIBGL_ALWAYS_SOFTWARE=1 \
        QT_QPA_PLATFORM=xcb XKB_DEFAULT_LAYOUT=pl LANG=pl_PL.UTF-8 LC_ALL=C.UTF-8
 chmod 700 "$XDG_RUNTIME_DIR"
 if [ -n "$KAFEL_TEST_SCHEME" ]; then mkdir -p "$HOME/.config/kafel"
     printf '{ "appearance": { "scheme": "%s" } }\n' "$KAFEL_TEST_SCHEME" > "$HOME/.config/kafel/system.json"; fi
+# KAFEL_TEST_MONITORS="1366x768,1024x768": kilka monitorów obok siebie (od lewej; pierwszy główny) – Xorg z atrapą
+# karty (tests/xorg-dummy.conf), bo Xvfb ma tylko jedno wyjście RandR
+if [ -n "$KAFEL_TEST_MONITORS" ]; then
+  /usr/lib/xorg/Xorg :87 -config tests/xorg-dummy.conf -configdir /nonexistent -noreset -nolisten tcp \
+      -logfile "$OUT/xorg.log" >/dev/null 2>&1 & XPID=$!
+  sleep 2
+  setxkbmap -rules evdev -model pc105 -layout us     # jak w Xvfb (Xorg bez urządzeń: reguły „base”)
+  IFS=, read -ra MONS <<< "$KAFEL_TEST_MONITORS"; X=0; i=0; H=0; ARGS=()
+  for m in "${MONS[@]}"; do
+    w=${m%x*}; h=${m#*x}
+    # tryb CVT dla rozmiaru (atrapa przyjmie dowolny)
+    xrandr --newmode "k$i" $(cvt "$w" "$h" | sed -n 's/^Modeline "[^"]*" //p') 2>>"$OUT/xrandr.log"
+    xrandr --addmode "DUMMY$i" "k$i" 2>>"$OUT/xrandr.log"
+    ARGS+=(--output "DUMMY$i" --mode "k$i" --pos "${X}x0"); [ $i = 0 ] && ARGS+=(--primary)
+    X=$((X + w)); [ "$h" -gt "$H" ] && H=$h; i=$((i + 1))
+  done
+  xrandr --fb "${X}x${H}" "${ARGS[@]}" 2>>"$OUT/xrandr.log"
+  xrandr --listmonitors >>"$OUT/xrandr.log" 2>&1
+else
 Xvfb :87 -screen 0 1366x768x24 -nolisten tcp >/dev/null 2>&1 & XPID=$!
+fi
 # prywatna magistrala sesji (portal udostępniania ekranu, powiadomienia…)
 DBUS_SESSION_BUS_ADDRESS=$(dbus-daemon --session --fork --print-address 2>/dev/null) && export DBUS_SESSION_BUS_ADDRESS
 sleep 1

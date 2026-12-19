@@ -31,7 +31,7 @@ bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
         // mysz syntetyzowana z dotyku: pozycję podaje już śledzenie dotyku
         if (me->source() != Qt::MouseEventNotSynthesized && m_touchId >= 0)
             return false;
-        m_pointer = me->position();
+        m_pointer = me->globalPosition();         // globalnie: okna powłoki są na kilku ekranach
         if (m_track && event->type() != QEvent::MouseButtonPress) {
             if (event->type() == QEvent::MouseMove && me->buttons() != Qt::NoButton) emit pointerMoved(m_pointer.x(), m_pointer.y());
             else if (event->type() == QEvent::MouseButtonRelease ? me->buttons() == Qt::NoButton : m_touchId < 0)
@@ -51,7 +51,7 @@ bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
         for (const QEventPoint &p : te->points()) {
             if (m_touchId < 0 && p.state() == QEventPoint::Pressed) m_touchId = p.id();
             if (p.id() != m_touchId) continue;
-            m_pointer = p.position();
+            m_pointer = p.globalPosition();
             if (p.state() == QEventPoint::Released) {
                 m_touchId = -1;
                 if (m_track) emit pointerReleased(m_pointer.x(), m_pointer.y());

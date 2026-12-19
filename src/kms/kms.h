@@ -6,6 +6,7 @@
 #include <functional>
 
 class Gestures;
+class QScreen;
 class SystemConfig;
 
 // Tryb KMS: Kafel jest jedynym kompozytorem i rysuje prosto na karcie graficznej (bez żadnego hosta sesji).
@@ -48,6 +49,8 @@ QJsonArray describeOutputs();
 // Część panelu (współrzędne 0..1) zajęta przez obraz: przy trybie o innych proporcjach niż panel wbudowany
 // sterownik dodaje pasy (zachowanie proporcji) albo wyśrodkowuje obraz – dotyk i rysik trzeba przeliczyć.
 QRectF panelImageArea();
+// Ekran, który pokrywa ekran dotykowy i rysik: panel wbudowany (eDP/LVDS/DSI), inaczej główny
+QScreen *touchScreen();
 // Atlas kursorów eglfs z motywu kursorów systemu (np. Breeze) – przed QGuiApplication; ścieżka JSON albo ""
 QString writeCursorAtlas();
 QString writeEglfsConfig(const QString &card);

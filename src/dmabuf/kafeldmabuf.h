@@ -17,7 +17,10 @@
 
 #include <QByteArray>
 #include <QList>
+#include <QHash>
 #include <QMutex>
+#include <QOpenGLContext>
+#include <QPointer>
 #include <QHash>
 #include <QSize>
 
@@ -81,7 +84,10 @@ private:
     // YUV: płaszczyzny jako osobne obrazy/tekstury i bufor ramki konwersji
     EGLImageKHR m_planeImages[3] = { EGL_NO_IMAGE_KHR, EGL_NO_IMAGE_KHR, EGL_NO_IMAGE_KHR };
     QOpenGLTexture *m_planeTex[3] = {};
+    // bufor ramki konwersji: FBO nie są wspólne między kontekstami GL – każdy ekran ma swój kontekst, więc FBO
+    // tworzymy w kontekście, w którym okno jest rysowane, i odtwarzamy po przejściu okna na inny ekran
     unsigned int m_fbo = 0;
+    QPointer<QOpenGLContext> m_fboCtx;
 };
 
 class KafelDmabufIntegration : public QtWayland::ClientBufferIntegration,
@@ -97,12 +103,13 @@ public:
     bool supports(uint32_t format, uint64_t modifier) const;
     EGLImageKHR createImage(const KafelDmabufAttributes &attrs) const;
     EGLImageKHR createPlaneImage(const KafelDmabufAttributes &attrs, int plane, uint32_t fourcc, QSize size) const;
-    KafelYuvConverter &yuvConverter() { return m_yuv; }
+    // Konwerter YUV bieżącego kontekstu GL (VAO nie są wspólne, a każdy ekran rysuje w swoim wątku)
+    KafelYuvConverter &yuvConverter();
     void destroyImage(EGLImageKHR image) const;
     void bindTexture(unsigned int target, EGLImageKHR image) const;
     // Tekstury buforów zniszczonych poza wątkiem renderującym – usuwane, gdy kontekst GL jest aktywny.
     void orphanTexture(QOpenGLTexture *texture);
-    void orphanFramebuffer(unsigned int fbo);
+    void orphanFramebuffer(unsigned int fbo, QOpenGLContext *ctx);
     void deleteOrphanedTextures();
 
     int formatTableFd() const { return m_tableFd; }
@@ -136,8 +143,10 @@ private:
 
     QMutex m_orphansMutex;
     QList<QOpenGLTexture *> m_orphans;
-    QList<unsigned int> m_orphanFbos;
-    KafelYuvConverter m_yuv;   // tylko w wątku renderowania
+    QList<QPair<QPointer<QOpenGLContext>, unsigned int>> m_orphanFbos;   // FBO usuwamy w kontekście, który je utworzył
+    QMutex m_yuvMutex;
+    QHash<QOpenGLContext *, KafelYuvConverter *> m_yuv;   // po jednym na kontekst (wątek renderowania ekranu)
+    QList<QMetaObject::Connection> m_yuvWatch;
 
     std::unique_ptr<KafelColorRepresentation> m_colorRep;
 };

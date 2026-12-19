@@ -215,7 +215,8 @@ void KmsInput::deviceChanged(libinput_event *ev, bool added)
 // obraz zajmuje tylko część panelu (pasy) – Kms::panelImageArea() mówi którą; tu przeliczamy na ekran.
 QPointF KmsInput::panelToScreen(double nx, double ny) const
 {
-    const QRectF g = screenGeometry();
+    const QScreen *ts = Kms::touchScreen();
+    const QRectF g = ts ? QRectF(ts->geometry()) : screenGeometry();
     const QRectF a = Kms::panelImageArea();
     const double x = qBound(0.0, (nx - a.x()) / a.width(), 1.0);
     const double y = qBound(0.0, (ny - a.y()) / a.height(), 1.0);
@@ -227,6 +228,22 @@ QRectF KmsInput::screenGeometry() const
     QRect r;
     for (const QScreen *s : QGuiApplication::screens()) r |= s->geometry();
     return r.isEmpty() ? QRectF(0, 0, 1024, 768) : QRectF(r);
+}
+
+// Ruch myszy przy kilku ekranach: punkt poza wszystkimi ekranami (np. obok niższego monitora) zostaje na brzegu
+// ekranu, z którego przyszedł
+QPointF KmsInput::clampToScreens(const QPointF &from, const QPointF &to) const
+{
+    const QList<QScreen *> screens = QGuiApplication::screens();
+    if (screens.isEmpty()) return to;
+    for (const QScreen *s : screens)
+        if (QRectF(s->geometry()).contains(to)) return to;
+    const QScreen *src = nullptr;
+    for (const QScreen *s : screens)
+        if (QRectF(s->geometry()).contains(from)) { src = s; break; }
+    if (!src) src = QGuiApplication::primaryScreen() ? QGuiApplication::primaryScreen() : screens.first();
+    const QRectF g = src->geometry();
+    return QPointF(qBound(g.left(), to.x(), g.left() + g.width() - 1), qBound(g.top(), to.y(), g.top() + g.height() - 1));
 }
 
 QWindow *KmsInput::targetWindow(const QPointF &global) const
@@ -289,17 +306,22 @@ void KmsInput::sendKey(uint32_t code, bool pressed, bool autoRepeat)
 // ---------- wskaźnik ----------
 void KmsInput::sendMouse(Qt::MouseButton button, QEvent::Type type)
 {
-    QWindow *w = targetWindow(m_pos);
+    // przycisk wciśnięty: wszystko do okna, w którym go wciśnięto (przeciąganie okna na drugi ekran)
+    QWindow *w = m_grab ? m_grab.data() : targetWindow(m_pos);
     if (!w) return;
+    if (type == QEvent::MouseButtonPress) {
+        if (!m_grab) m_grab = w;
+        // klawiatura idzie do okna z fokusem – kliknięcie na innym ekranie przenosi fokus do jego okna
+        if (QGuiApplication::focusWindow() != w) QWindowSystemInterface::handleFocusWindowChanged(w, Qt::MouseFocusReason);
+    }
+    if (type == QEvent::MouseButtonRelease && m_buttons == Qt::NoButton) m_grab = nullptr;
     const QPointF local = m_pos - QPointF(w->geometry().topLeft());
     QWindowSystemInterface::handleMouseEvent(w, local, m_pos, m_buttons, button, type, modifiers());
 }
 
 void KmsInput::handlePointerMotion(double dx, double dy)
 {
-    const QRectF g = screenGeometry();
-    m_pos.setX(qBound(g.left(), m_pos.x() + dx, g.right() - 1));
-    m_pos.setY(qBound(g.top(), m_pos.y() + dy, g.bottom() - 1));
+    m_pos = clampToScreens(m_pos, m_pos + QPointF(dx, dy));
     sendMouse(Qt::NoButton, QEvent::MouseMove);
 }
 
@@ -361,10 +383,12 @@ void KmsInput::handleTouch(libinput_event *ev)
 {
     const auto type = libinput_event_get_type(ev);
     auto *t = libinput_event_get_touch_event(ev);
-    const QRectF g = screenGeometry();
+    const QScreen *ts = Kms::touchScreen();
+    const QRectF g = ts ? QRectF(ts->geometry()) : screenGeometry();
     if (type == LIBINPUT_EVENT_TOUCH_CANCEL) {
-        if (QWindow *w = targetWindow(m_pos)) QWindowSystemInterface::handleTouchCancelEvent(w, m_touchDevice, modifiers());
+        if (QWindow *w = m_touchWindow ? m_touchWindow.data() : targetWindow(m_pos)) QWindowSystemInterface::handleTouchCancelEvent(w, m_touchDevice, modifiers());
         m_touch.clear();
+        m_touchWindow = nullptr;
         return;
     }
     if (type != LIBINPUT_EVENT_TOUCH_FRAME) {
@@ -390,13 +414,18 @@ void KmsInput::handleTouch(libinput_event *ev)
         tp.normalPosition = QPointF((it->pos.x() - g.left()) / g.width(), (it->pos.y() - g.top()) / g.height());
         tp.pressure = tp.state == QEventPoint::State::Released ? 0 : 1;
         points << tp;
-        if (!w) w = targetWindow(it->pos);
+        if (!w) w = m_touchWindow ? m_touchWindow.data() : targetWindow(it->pos);
+    }
+    if (w && !m_touchWindow) {
+        m_touchWindow = w;
+        if (QGuiApplication::focusWindow() != w) QWindowSystemInterface::handleFocusWindowChanged(w, Qt::OtherFocusReason);
     }
     if (w && !points.isEmpty()) QWindowSystemInterface::handleTouchEvent(w, m_touchDevice, points, modifiers());
     for (auto it = m_touch.begin(); it != m_touch.end();) {
         if (it->state == int(QEventPoint::State::Released)) it = m_touch.erase(it);
         else { it->state = int(QEventPoint::State::Stationary); ++it; }
     }
+    if (m_touch.isEmpty()) m_touchWindow = nullptr;
 }
 
 // ---------- rysik (tablet) ----------

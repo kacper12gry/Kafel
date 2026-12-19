@@ -139,6 +139,14 @@ void SystemConfig::load()
     const QVariantMap dp = root.value(QStringLiteral("display")).toMap();
     m_scale = qBound(1.0, dp.value(QStringLiteral("scale"), 1.0).toDouble(), 2.0);
     m_mode = dp.value(QStringLiteral("mode")).toMap();
+    m_heads = dp.value(QStringLiteral("heads")).toMap();
+    // dawny zapis: jeden tryb jednego wyjścia
+    if (m_heads.isEmpty() && !m_mode.value(QStringLiteral("head")).toString().isEmpty())
+        m_heads.insert(m_mode.value(QStringLiteral("head")).toString(),
+                       QVariantMap { { "w", m_mode.value("w") }, { "h", m_mode.value("h") }, { "hz", m_mode.value("hz") } });
+    m_order = dp.value(QStringLiteral("order")).toStringList();
+    m_primary = dp.value(QStringLiteral("primary")).toString();
+    m_off = dp.value(QStringLiteral("off")).toStringList();
     m_startScale = normalizeStartScale(dp.value(QStringLiteral("startScale"), 0.0).toDouble());
     const QVariantMap nl = root.value(QStringLiteral("nightLight")).toMap();
     normalizeNight(nl.value(QStringLiteral("mode"), QStringLiteral("off")).toString(), nl.value(QStringLiteral("temperature"), 3500).toInt(),
@@ -163,7 +171,9 @@ void SystemConfig::save() const
 {
     QJsonObject kb{ { "layouts", QJsonArray::fromVariantList(m_layouts) }, { "toggle", m_toggle } };
     QJsonObject root{ { "keyboard", kb }, { "workspaces", m_workspaces }, { "screencast", QJsonObject{ { "allowAny", m_scAny } } }, { "appearance", QJsonObject{ { "scheme", m_scheme }, { "qtStyle", m_qtStyle }, { "gtkTheme", m_gtkTheme }, { "iconTheme", m_iconTheme }, { "accent", m_accent } } },
-                      { "display", QJsonObject{ { "scale", m_scale }, { "startScale", m_startScale }, { "mode", QJsonObject::fromVariantMap(m_mode) } } },
+                      { "display", QJsonObject{ { "scale", m_scale }, { "startScale", m_startScale }, { "mode", QJsonObject::fromVariantMap(m_mode) },
+                                                { "heads", QJsonObject::fromVariantMap(m_heads) }, { "order", QJsonArray::fromStringList(m_order) },
+                                                { "primary", m_primary }, { "off", QJsonArray::fromStringList(m_off) } } },
                       { "nightLight", QJsonObject{ { "mode", m_nightMode }, { "temperature", m_nightTemp }, { "from", m_nightFrom }, { "to", m_nightTo } } },
                       { "gestures", QJsonObject{ { "touch", m_gTouch }, { "touchpad", m_gTouchpad }, { "sensitivity", m_gSens }, { "invertWorkspace", m_gInvert } } },
                       { "power", QJsonObject{ { "lockMinutes", m_lockMinutes }, { "lockOnSleep", m_lockOnSleep }, { "blankMinutes", m_blankMinutes } } } };
@@ -248,6 +258,18 @@ void SystemConfig::setGestures(bool touch, bool touchpad)
 void SystemConfig::setDisplayMode(const QString &head, int w, int h, double hz)
 {
     m_mode = { { "head", head }, { "w", w }, { "h", h }, { "hz", hz } };
+    m_heads.insert(head, QVariantMap { { "w", w }, { "h", h }, { "hz", hz } });
+    save();
+    emit displayChanged();
+}
+
+void SystemConfig::setDisplayLayout(const QStringList &order, const QString &primary, const QStringList &off)
+{
+    if (order == m_order && primary == m_primary && off == m_off) return;
+    m_order = order;
+    m_primary = primary;
+    m_off = off;
+    m_off.removeAll(primary);           // ekran główny zawsze włączony
     save();
     emit displayChanged();
 }
