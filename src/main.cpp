@@ -41,6 +41,10 @@ Q_IMPORT_PLUGIN(KafelDmabufPlugin)
 #include "authenticator.h"
 #include "sessionevents.h"
 #include "displays.h"
+#include <QtQml/qqmlextensionplugin.h>
+
+// Kafel.Ui – własne komponenty (qml/ui), wspólne z Ustawieniami
+Q_IMPORT_QML_PLUGIN(Kafel_UiPlugin)
 #include "gestures.h"
 #include "outputcontrol.h"
 #include "screencast.h"

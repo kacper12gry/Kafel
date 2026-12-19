@@ -1,0 +1,253 @@
+import QtQuick
+import Kafel.Core
+import Kafel.Ui
+
+// Panel zasobnika nad paskiem zadań (ShellWindow.trayPanel): pulpity, powiadomienia, kalendarz, sieć, głośność,
+// menu programu z zasobnika, jasność i światło nocne, układ klawiatury, bateria i tryb zasilania. Komponenty Kafel.Ui.
+Flyout {
+    id: fly
+    property var shell
+    readonly property string panel: shell ? shell.trayPanel : ""
+    visible: panel !== "" && panel !== "menu"
+    width: panel === "calendar" ? 290 : panel === "notifications" ? 380 : 300
+    title: panel === "workspaces" ? "Pulpity" : panel === "notifications" ? "Powiadomienia" : panel === "network" ? "Sieć"
+         : panel === "volume" ? "Głośność" : panel === "brightness" ? (SysStatus.hasBrightness ? "Jasność ekranu" : "Ekran")
+         : panel === "layout" ? "Układ klawiatury" : panel === "battery" ? (SysStatus.hasBattery ? "Bateria" : "Zasilanie") : ""
+    x: shell ? Math.max(0, Math.min(shell.width - width, shell.trayPanelX - width / 2)) : 0
+    y: shell ? shell.height - KTheme.taskbarHeight - height - 2 : 0
+
+    // wiersz-przycisk w panelu: ikona, tekst, opis, zaznaczenie
+    component PanelRow: Rectangle {
+        id: pr
+        property string icon
+        property string text
+        property string detail
+        property bool chosen: false
+        signal clicked()
+        width: parent ? parent.width : 200
+        height: detail !== "" ? 48 : 38
+        color: chosen ? Style.accent : pma.pressed ? Style.controlPressed : pma.containsMouse ? Style.controlHover : Style.control
+        Icon { visible: pr.icon !== ""; x: Style.s3; anchors.verticalCenter: parent.verticalCenter; name: pr.icon; size: 18
+               color: pr.chosen ? Style.accentText : Style.text }
+        Column {
+            x: pr.icon !== "" ? Style.s3 + 18 + Style.s3 : Style.s3
+            width: parent.width - x - Style.s3
+            anchors.verticalCenter: parent.verticalCenter
+            Label { width: parent.width; text: pr.text; wrapMode: Text.NoWrap; elide: Text.ElideRight; color: pr.chosen ? Style.accentText : Style.text }
+            Label { width: parent.width; visible: pr.detail !== ""; text: pr.detail; level: "caption"; wrapMode: Text.NoWrap; elide: Text.ElideRight
+                    color: pr.chosen ? Qt.rgba(1, 1, 1, 0.8) : Style.subtext }
+        }
+        MouseArea { id: pma; anchors.fill: parent; hoverEnabled: true; onClicked: pr.clicked() }
+    }
+
+    // --- pulpity wirtualne ---
+    Column {
+        visible: fly.panel === "workspaces"
+        width: parent.width; spacing: Style.s1
+        Repeater {
+            model: fly.panel === "workspaces" ? fly.shell.workspaceCount : 0
+            PanelRow {
+                required property int index
+                icon: "monitors"
+                text: "Pulpit " + (index + 1)
+                detail: { var n = fly.shell.windowsOn(index).length; return n === 0 ? "pusty" : n + (n === 1 ? " okno" : n < 5 ? " okna" : " okien") }
+                chosen: index === fly.shell.currentWorkspace
+                onClicked: { fly.shell.hideTrayPanel(); fly.shell.switchWorkspace(index) }
+            }
+        }
+        Label { width: parent.width; topPadding: Style.s1; level: "caption"; secondary: true
+                text: "Ctrl+Alt+←/→ przełącza, Ctrl+Shift+←/→ przenosi okno." }
+    }
+
+    // --- centrum powiadomień ---
+    Column {
+        visible: fly.panel === "notifications"
+        width: parent.width; spacing: Style.s2
+        Item {
+            width: parent.width; height: dnd.height
+            Label { anchors.verticalCenter: parent.verticalCenter; text: "Nie przeszkadzaj" }
+            Switch { id: dnd; anchors.right: parent.right; checked: fly.shell.dnd; onToggled: (v) => fly.shell.dnd = v }
+        }
+        ListView {
+            width: parent.width
+            height: Math.min(contentHeight, 380)
+            clip: true
+            spacing: Style.s1
+            model: fly.shell.notificationHistory
+            delegate: Rectangle {
+                required property string app
+                required property string icon
+                required property string summary
+                required property string body
+                required property double when
+                width: ListView.view.width
+                height: Math.max(56, nc.implicitHeight + 2 * Style.s2)
+                color: Style.control
+                Rectangle { width: 3; height: parent.height; color: Style.accent }
+                Image { x: Style.s3; y: Style.s2 + 2; width: 28; height: 28; sourceSize: Qt.size(28, 28); visible: icon !== ""
+                        source: icon !== "" ? KTheme.icon(icon) : "" }
+                Column {
+                    id: nc
+                    x: icon !== "" ? Style.s3 + 28 + Style.s3 : Style.s3; y: Style.s2
+                    width: parent.width - x - Style.s3; spacing: 2
+                    Item {
+                        width: parent.width; height: st.height
+                        Label { id: st; width: parent.width - tm.width - Style.s2; text: summary; font.weight: Font.DemiBold; wrapMode: Text.NoWrap; elide: Text.ElideRight }
+                        Label { id: tm; anchors.right: parent.right; text: Qt.formatTime(new Date(when), "HH:mm"); level: "caption"; color: Style.faint }
+                    }
+                    Label { width: parent.width; visible: body !== ""; text: body; textFormat: Text.StyledText; maximumLineCount: 3
+                            elide: Text.ElideRight; level: "caption"; secondary: true }
+                    Label { visible: app !== ""; text: app; level: "caption"; color: Style.faint }
+                }
+            }
+        }
+        Label { visible: fly.shell.notificationHistory.count === 0; text: "Brak powiadomień"; secondary: true }
+        Button { visible: fly.shell.notificationHistory.count > 0; width: parent.width; text: "Wyczyść wszystko"; onClicked: fly.shell.clearHistory() }
+    }
+
+    // --- kalendarz ---
+    Column {
+        visible: fly.panel === "calendar"
+        width: parent.width; spacing: Style.s2
+        Item {
+            width: parent.width; height: Style.controlHeight
+            Button { icon: "chevron-left"; kind: "subtle"; onClicked: fly.shell.calShift(-1) }
+            Label { anchors.centerIn: parent; level: "subtitle"; font.weight: Font.DemiBold
+                    text: { var m = Qt.locale("pl_PL").standaloneMonthName(fly.shell.calMonth); return m.charAt(0).toUpperCase() + m.slice(1) + " " + fly.shell.calYear } }
+            Button { anchors.right: parent.right; icon: "chevron-right"; kind: "subtle"; onClicked: fly.shell.calShift(1) }
+        }
+        Grid {
+            anchors.horizontalCenter: parent.horizontalCenter
+            columns: 7; spacing: 2
+            Repeater { model: ["Pn", "Wt", "Śr", "Cz", "Pt", "So", "Nd"]
+                Label { required property string modelData; width: 34; height: 24; horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter; text: modelData; level: "caption"; color: Style.faint } }
+            Repeater {
+                model: fly.panel === "calendar" ? fly.shell.calCells() : []
+                Rectangle {
+                    required property var modelData
+                    width: 34; height: 32
+                    color: modelData.today ? Style.accent : "transparent"
+                    Label { anchors.centerIn: parent; text: modelData.day > 0 ? modelData.day : ""
+                            color: modelData.today ? Style.accentText : Style.text }
+                }
+            }
+        }
+        Label { width: parent.width; horizontalAlignment: Text.AlignHCenter; secondary: true
+                text: Qt.locale("pl_PL").toString(new Date(), "dddd, d MMMM yyyy") }
+    }
+
+    // --- sieć ---
+    Column {
+        visible: fly.panel === "network"
+        width: parent.width; spacing: Style.s3
+        PanelRow {
+            icon: "network"
+            text: SysStatus.networkKind === "none" ? "Brak połączenia" : SysStatus.networkName || "Połączono"
+            detail: SysStatus.networkKind === "wifi" ? "Wi-Fi" : SysStatus.networkKind === "none" ? "" : "Kabel"
+            chosen: SysStatus.networkKind !== "none"
+            onClicked: { fly.shell.hideTrayPanel(); fly.shell.openSettings("network") }
+        }
+        Button { width: parent.width; text: "Ustawienia sieci"; onClicked: { fly.shell.hideTrayPanel(); fly.shell.openSettings("network") } }
+    }
+
+    // --- głośność ---
+    Column {
+        visible: fly.panel === "volume"
+        width: parent.width; spacing: Style.s3
+        Item {
+            width: parent.width; height: Style.controlHeight
+            Button { id: muteBtn; icon: "sound"; kind: "subtle"; checked: SysStatus.muted; onClicked: SysStatus.toggleMute() }
+            Slider {
+                x: muteBtn.width + Style.s2; width: parent.width - x - pct.width - Style.s2
+                anchors.verticalCenter: parent.verticalCenter
+                value: SysStatus.volume
+                onMoved: (v) => SysStatus.setVolume(v)
+                MouseArea { anchors.fill: parent; acceptedButtons: Qt.NoButton
+                            onWheel: (w) => SysStatus.setVolume(SysStatus.volume + (w.angleDelta.y > 0 ? 0.05 : -0.05)) }
+            }
+            Label { id: pct; width: 44; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                    horizontalAlignment: Text.AlignRight; text: SysStatus.muted ? "wycisz." : Math.round(SysStatus.volume * 100) + "%" }
+        }
+        Button { width: parent.width; text: SysStatus.muted ? "Włącz dźwięk" : "Wycisz"; onClicked: SysStatus.toggleMute() }
+    }
+
+    // --- jasność i światło nocne ---
+    Column {
+        visible: fly.panel === "brightness"
+        width: parent.width; spacing: Style.s3
+        Item {
+            visible: SysStatus.hasBrightness
+            width: parent.width; height: Style.controlHeight
+            Icon { id: sun; anchors.verticalCenter: parent.verticalCenter; name: "display"; size: 18 }
+            Slider {
+                x: sun.width + Style.s3; width: parent.width - x - bpct.width - Style.s2
+                anchors.verticalCenter: parent.verticalCenter
+                value: SysStatus.brightness
+                onMoved: (v) => SysStatus.setBrightness(v)
+                MouseArea { anchors.fill: parent; acceptedButtons: Qt.NoButton
+                            onWheel: (w) => SysStatus.setBrightness(SysStatus.brightness + (w.angleDelta.y > 0 ? 0.05 : -0.05)) }
+            }
+            Label { id: bpct; width: 44; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                    horizontalAlignment: Text.AlignRight; text: Math.round(SysStatus.brightness * 100) + "%" }
+        }
+        PanelRow {
+            visible: NightLight.available
+            icon: "moon"
+            text: "Światło nocne"
+            detail: SystemConfig.nightMode === "schedule" ? "Harmonogram " + SystemConfig.nightFrom + "–" + SystemConfig.nightTo
+                  : SystemConfig.nightMode === "always" ? "Zawsze" : "Bez harmonogramu"
+            chosen: NightLight.wanted
+            onClicked: NightLight.toggle()
+        }
+        Button { width: parent.width; text: "Ustawienia wyświetlacza"; onClicked: { fly.shell.hideTrayPanel(); fly.shell.openSettings("display") } }
+    }
+
+    // --- układ klawiatury ---
+    Column {
+        visible: fly.panel === "layout"
+        width: parent.width; spacing: Style.s3
+        PanelRow {
+            icon: "keyboard"
+            text: fly.shell.layoutCode
+            detail: "Przełączanie: " + ({ alt_shift: "Alt+Shift", ctrl_shift: "Ctrl+Shift", win_space: "Super+Spacja", caps: "Caps Lock" }[SystemConfig.layoutToggle] || "–")
+            chosen: true
+        }
+        Button { width: parent.width; text: "Ustawienia klawiatury"; onClicked: { fly.shell.hideTrayPanel(); fly.shell.openSettings("keyboard") } }
+    }
+
+    // --- bateria i tryb zasilania ---
+    Column {
+        visible: fly.panel === "battery"
+        width: parent.width; spacing: Style.s2
+        Item {
+            visible: SysStatus.hasBattery
+            width: parent.width; height: 40
+            Icon { id: bat; anchors.verticalCenter: parent.verticalCenter; name: "battery"; size: 22 }
+            Column {
+                x: bat.width + Style.s3; anchors.verticalCenter: parent.verticalCenter
+                Label { text: SysStatus.batteryPercent + "%"; level: "title" }
+                Label { text: SysStatus.charging ? "Ładowanie / zasilanie sieciowe" : "Na baterii"; level: "caption"; secondary: true }
+            }
+        }
+        Label { visible: PowerProfiles.available; topPadding: SysStatus.hasBattery ? Style.s2 : 0; text: "Tryb zasilania"; font.weight: Font.DemiBold }
+        Repeater {
+            model: PowerProfiles.available ? PowerProfiles.profiles : []
+            PanelRow {
+                required property string modelData
+                icon: "power"
+                text: PowerProfiles.label(modelData)
+                chosen: PowerProfiles.active === modelData
+                opacity: PowerProfiles.busy && !chosen ? 0.6 : 1
+                onClicked: if (!PowerProfiles.busy) PowerProfiles.setActive(modelData)
+            }
+        }
+        Label { visible: PowerProfiles.available; width: parent.width; level: "caption"
+                text: PowerProfiles.degraded ? PowerProfiles.degradedText(PowerProfiles.degraded) : PowerProfiles.description(PowerProfiles.active)
+                color: PowerProfiles.degraded ? Style.danger : Style.subtext }
+        // programy, które wstrzymują automatyczną blokadę ekranu (np. odtwarzane wideo)
+        Label { visible: SystemConfig.lockMinutes > 0 && fly.shell.idleInhibitors.length > 0
+                width: parent.width; topPadding: Style.s2; level: "caption"; secondary: true
+                text: "Automatyczna blokada wstrzymana: " + fly.shell.idleInhibitors.join(", ") }
+    }
+}

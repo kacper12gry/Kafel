@@ -1,5 +1,6 @@
 import QtQuick
 import Kafel.Core
+import Kafel.Ui
 
 // Personalizacja: tło ekranu Start, kolor akcentu, tapeta pulpitu, awatar.
 SidePane {
@@ -12,11 +13,9 @@ SidePane {
     property var images: []
     onShownChanged: if (shown && !images.length) images = SysInfo.images()
 
-    component SectionTitle: Text {
-        topPadding: 8
-        color: KTheme.text
-        font.family: KTheme.font
-        font.pixelSize: 18
+    component SectionTitle: Label {
+        topPadding: Style.s2
+        level: "title"
     }
 
     // Siatka miniatur obrazów z opcją „domyślne” na początku.
@@ -34,7 +33,7 @@ SidePane {
             width: picker.thumbW; height: picker.thumbH
             color: KTheme.accent
             border.width: picker.current === "" ? 3 : 1
-            border.color: picker.current === "" ? KTheme.text : KTheme.outline
+            border.color: picker.current === "" ? Style.text : Style.lineStrong
             Text {
                 anchors.centerIn: parent
                 text: picker.defaultLabel
@@ -49,7 +48,7 @@ SidePane {
                 width: picker.thumbW; height: picker.thumbH
                 color: KTheme.surfaceAlt
                 border.width: picker.current === modelData.path ? 3 : 0
-                border.color: KTheme.text
+                border.color: Style.accent
                 Image {
                     anchors.fill: parent
                     anchors.margins: parent.border.width
@@ -85,10 +84,10 @@ SidePane {
                 }
             }
         }
-        Text {
+        Label {
             visible: pane.shell.settings.startBackground === 4
             text: "Obraz tła ekranu Start"
-            color: KTheme.subtext; font.family: KTheme.font; font.pixelSize: 13
+            secondary: true
         }
         ImagePicker {
             visible: pane.shell.settings.startBackground === 4
@@ -107,7 +106,8 @@ SidePane {
                     width: 60; height: 38
                     color: modelData
                     border.width: Qt.colorEqual(KTheme.accent, modelData) ? 3 : 0
-                    border.color: KTheme.text
+                    border.color: Style.text
+                    Icon { anchors.centerIn: parent; visible: Qt.colorEqual(KTheme.accent, parent.modelData); name: "check"; color: "white"; size: 18; stroke: 2 }
                     MouseArea { anchors.fill: parent; onClicked: pane.shell.setAccent(parent.modelData) }
                 }
             }
@@ -123,11 +123,10 @@ SidePane {
             thumbW: 70
             thumbH: 70
         }
-        Text {
+        Label {
             width: parent.width
-            wrapMode: Text.WordWrap
             text: "Obrazy pochodzą z folderu Obrazy i z tapet systemowych."
-            color: KTheme.faint; font.family: KTheme.font; font.pixelSize: 11
+            level: "caption"; color: Style.faint
         }
     }
 }

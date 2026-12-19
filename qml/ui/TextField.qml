@@ -8,6 +8,7 @@ Item {
     property bool password: false
     property alias input: input
     signal accepted()
+    signal keyPressed(var event)        // każdy klawisz w polu (np. strzałki dla listy podpowiedzi); event.accepted = true zatrzymuje
 
     implicitWidth: 260
     implicitHeight: Style.controlHeight
@@ -40,6 +41,7 @@ Item {
         echoMode: tf.password ? TextInput.Password : TextInput.Normal
         selectByMouse: true
         onAccepted: tf.accepted()
+        Keys.onPressed: (e) => tf.keyPressed(e)
     }
     Label {
         x: input.x; anchors.verticalCenter: parent.verticalCenter

@@ -64,7 +64,9 @@ i wejściem (tryb KMS), bez kompozytora pod spodem. Komentarze w kodzie i komuni
 
 ## Kafel.Ui – zestaw komponentów
 
-Moduł QML `Kafel.Ui` (`qml/ui/`, biblioteka statyczna `kafelui`, w Ustawieniach `Q_IMPORT_QML_PLUGIN(Kafel_UiPlugin)`).
+Moduł QML `Kafel.Ui` (`qml/ui/`, biblioteka statyczna `kafelui`, w Kaflu i Ustawieniach `Q_IMPORT_QML_PLUGIN(Kafel_UiPlugin)`).
+Powłoka ustawia `Style.dark`/`Style.accent` (ShellWindow), a `KTheme` bierze z `Style` kolory paneli – ekran Start, pasek
+zadań i ekran blokady zostają na akcencie/tapecie.
 Styl Metro: ostre narożniki, płasko, akcent; żadnych gotowych kontrolek Qt.
 
 - **`Style`** – jedyne źródło kolorów (jasny/ciemny), odstępów (siatka 4 px: `s1`…`s7`), rozmiarów, typografii i czasów
@@ -75,6 +77,8 @@ Styl Metro: ostre narożniki, płasko, akcent; żadnych gotowych kontrolek Qt.
   W jednej karcie wszystkie wiersze mają ikonę albo żaden (wyrównanie tekstu). `Section { bare: true }` – bez karty.
 - **Wybór:** 2 opcje – `Switch`; 3–4 krótkie – `Segmented`; więcej – `Dropdown`; długie listy z wyszukiwaniem –
   `SelectList` (+ `TextField`); jedna z wielu opisanych opcji – wiersze `SettingRow` z `Radio`.
+- **Powłoka:** `MenuList` (menu okna, pulpitu, paska zadań, programu z zasobnika), `Flyout` (panele zasobnika –
+  `qml/TrayFlyout.qml`), `Dialog` (zgoda i wybór udostępniania, „nie odpowiada”, Uruchom).
 - **Komunikaty:** `InfoBar` (info/success/warning/error, z działaniem); małe etykiety – `Badge`.
 - **Ikony:** własne, liniowe, 24×24 w `icons.js` (`Icon { name }`); nowe dopisuje się tam. Katalog wszystkich
   komponentów i ikon: `kafel-settings --page ui`.

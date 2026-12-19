@@ -60,6 +60,7 @@ qt_add_qml_module(kafel
         qml/Wallpaper.qml
         qml/ExtraScreen.qml
         qml/WindowList.qml
+        qml/TrayFlyout.qml
         qml/WindowChrome.qml
         qml/PopupItem.qml
         qml/Taskbar.qml
@@ -268,6 +269,9 @@ qt_add_qml_module(kafelui
         qml/ui/NavItem.qml
         qml/ui/SelectList.qml
         qml/ui/Radio.qml
+        qml/ui/MenuList.qml
+        qml/ui/Flyout.qml
+        qml/ui/Dialog.qml
 )
 target_link_libraries(kafelui PRIVATE Qt6::Quick)
 
@@ -303,6 +307,7 @@ qt_add_qml_module(kafel-settings
         qml/settings/UiGalleryPage.qml
 )
 target_compile_definitions(kafel-settings PRIVATE KAFEL_VERSION="${PROJECT_VERSION}")
+target_link_libraries(kafel PRIVATE kafeluiplugin)
 target_link_libraries(kafel-settings PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::DBus kafeluiplugin)
 find_package(Qt6 QUIET OPTIONAL_COMPONENTS Widgets)
 if(TARGET Qt6::Widgets)

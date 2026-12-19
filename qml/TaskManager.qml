@@ -1,5 +1,6 @@
 import QtQuick
 import Kafel.Core
+import Kafel.Ui
 
 // Menedżer zadań (Ctrl+Shift+Esc): okna wszystkich pulpitów, pamięć programu, przełączanie, zamykanie i wymuszone zakończenie.
 Rectangle {
@@ -16,9 +17,10 @@ Rectangle {
     height: Math.min(520, parent.height - 140)
     x: (parent.width - width) / 2
     y: (parent.height - KTheme.taskbarHeight - height) / 2
-    color: KTheme.surface
-    border.color: KTheme.accent
-    border.width: 2
+    color: Style.surface
+    border.color: Style.lineStrong
+    border.width: Style.border
+    Rectangle { width: parent.width; height: 4; color: Style.accent }
 
     Timer { interval: 2000; running: tm.opened; repeat: true; onTriggered: tm.tick++ }
 
@@ -30,15 +32,10 @@ Rectangle {
     Keys.onEscapePressed: tm.close()
     focus: opened
 
-    Row {
-        x: 16; y: 12; width: parent.width - 32; height: 32
-        Text { width: parent.width - 40; anchors.verticalCenter: parent.verticalCenter
-               text: "Menedżer zadań"; color: KTheme.text; font.family: KTheme.font; font.pixelSize: 18; font.bold: true }
-        Rectangle {
-            width: 32; height: 32; color: xa.containsMouse ? KTheme.dangerFill : "transparent"
-            Text { anchors.centerIn: parent; text: "✕"; color: xa.containsMouse ? "white" : KTheme.text; font.pixelSize: 16 }
-            MouseArea { id: xa; anchors.fill: parent; hoverEnabled: true; onClicked: tm.close() }
-        }
+    Item {
+        x: Style.s4; y: Style.s3 + 4; width: parent.width - 2 * Style.s4; height: Style.controlHeight
+        Label { anchors.verticalCenter: parent.verticalCenter; text: "Menedżer zadań"; level: "title" }
+        Button { anchors.right: parent.right; icon: "close"; kind: "subtle"; onClicked: tm.close() }
     }
 
     ListView {
@@ -49,43 +46,34 @@ Rectangle {
         delegate: Rectangle {
             id: row
             required property var modelData
-            width: ListView.view.width; height: 48
-            color: KTheme.surfaceAlt
+            width: ListView.view.width; height: 52
+            color: rma.containsMouse ? Style.surfaceHover : Style.control
+            MouseArea { id: rma; anchors.fill: parent; hoverEnabled: true; onDoubleClicked: { tm.close(); tm.shell.activate(row.modelData) } }
             Image {
                 x: 10; anchors.verticalCenter: parent.verticalCenter; width: 28; height: 28; sourceSize: Qt.size(28, 28)
                 source: KTheme.icon(row.modelData.icon || "application-x-executable")
             }
             Column {
-                x: 50; width: parent.width - 50 - 270; anchors.verticalCenter: parent.verticalCenter; spacing: 2
-                Text { width: parent.width; elide: Text.ElideRight; text: row.modelData.title
-                       color: row.modelData.unresponsive ? KTheme.danger : KTheme.text; font.family: KTheme.font; font.pixelSize: 14 }
-                Text { width: parent.width; elide: Text.ElideRight
+                x: 50; width: parent.width - 50 - 300; anchors.verticalCenter: parent.verticalCenter; spacing: 2
+                Label { width: parent.width; elide: Text.ElideRight; wrapMode: Text.NoWrap; text: row.modelData.title
+                        color: row.modelData.unresponsive ? Style.danger : Style.text }
+                Label { width: parent.width; elide: Text.ElideRight; wrapMode: Text.NoWrap; level: "caption"; secondary: true
                        text: "PID " + row.modelData.pid + "  ·  " + tm.memText(row.modelData.pid, tm.tick)
                              + "  ·  pulpit " + (row.modelData.workspace + 1)
                              + (row.modelData.unresponsive ? "  ·  nie odpowiada" : "")
-                       color: KTheme.subtext; font.family: KTheme.font; font.pixelSize: 11 }
+                     }
             }
             Row {
                 anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter; spacing: 6
-                component Btn: Rectangle {
-                    property string text
-                    property bool danger: false
-                    signal clicked()
-                    width: bt.implicitWidth + 20; height: 30
-                    color: danger ? (ba.containsMouse ? KTheme.dangerFillHover : KTheme.dangerFill) : (ba.containsMouse ? KTheme.hover : KTheme.surface)
-                    border.color: danger ? "transparent" : KTheme.line
-                    Text { id: bt; anchors.centerIn: parent; text: parent.text; color: parent.danger ? "white" : KTheme.text; font.family: KTheme.font; font.pixelSize: 12 }
-                    MouseArea { id: ba; anchors.fill: parent; hoverEnabled: true; onClicked: parent.clicked() }
-                }
-                Btn { text: "Przełącz"; onClicked: { tm.close(); tm.shell.activate(row.modelData) } }
-                Btn { text: "Zamknij"; onClicked: row.modelData.close() }
-                Btn { text: "Zakończ"; danger: true; onClicked: Launcher.killPid(row.modelData.pid) }
+                Button { text: "Przełącz"; onClicked: { tm.close(); tm.shell.activate(row.modelData) } }
+                Button { text: "Zamknij"; onClicked: row.modelData.close() }
+                Button { text: "Zakończ"; kind: "danger"; onClicked: Launcher.killPid(row.modelData.pid) }
             }
         }
     }
-    Text {
+    Label {
         visible: tm.shell.windows.length === 0
         anchors.centerIn: parent
-        text: "Brak otwartych okien"; color: KTheme.subtext; font.family: KTheme.font; font.pixelSize: 15
+        text: "Brak otwartych okien"; secondary: true
     }
 }

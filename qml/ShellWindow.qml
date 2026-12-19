@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Window
 import QtWayland.Compositor
 import Kafel.Core
+import Kafel.Ui
 import "layout.js" as L
 
 // Okno powłoki: pulpit, okna klientów, pasek zadań, ekran Start, paski boczne.
@@ -157,9 +158,10 @@ Window {
     readonly property int workspaceCount: SystemConfig.workspaces
     // Kolor akcentu: ustawienia systemu (system.json) – ten sam dla powłoki, Ustawień, GTK, Qt i KDE.
     // Zmienia go panel Personalizuj albo aplikacja Ustawienia; powłoka tylko podąża.
-    Binding { target: KTheme; property: "accent"; value: SystemConfig.accent }
+    // tryb i akcent dla Kafel.Ui (KTheme bierze z nich kolory paneli)
+    Binding { target: Style; property: "accent"; value: SystemConfig.accent }
     Binding { target: KTheme; property: "iconTheme"; value: SystemConfig.iconTheme }
-    Binding { target: KTheme; property: "dark"; value: SystemConfig.scheme === "dark" }
+    Binding { target: Style; property: "dark"; value: SystemConfig.scheme === "dark" }
     function setAccent(color) {
         if (Qt.colorEqual(color, SystemConfig.accent)) return
         SystemConfig.setAccent(color)
@@ -777,6 +779,7 @@ Window {
     }
     // --- centrum powiadomień: historia i tryb „nie przeszkadzać” ---
     ListModel { id: historyModel }
+    readonly property alias notificationHistory: historyModel      // historia powiadomień (TrayFlyout)
     property int unread: 0
     property bool dnd: false
     function pushHistory(app, icon, summary, body) {
@@ -1239,28 +1242,28 @@ Window {
             }
 
             // menu okna
-            Rectangle {
+            MenuList {
                 id: windowMenu
                 z: 100002
                 visible: shell.windowMenuChrome !== null
                 readonly property var c: shell.windowMenuChrome
-                readonly property var items: !c ? [] : [
-                    { id: "restore", label: "Przywróć", on: c.maximized || c.snap !== "" },
-                    { id: "max", label: "Maksymalizuj", on: !c.maximized },
-                    { id: "min", label: "Minimalizuj", on: true },
-                    { id: "sep1" },
-                    { id: "left", label: "Przyciągnij do lewej", on: true },
-                    { id: "right", label: "Przyciągnij do prawej", on: true },
-                    { id: "sep2" },
-                    { id: "ws0", label: "Przenieś na pulpit 1", on: c.workspace !== 0 },
+                readonly property var entries: !c ? [] : [
+                    { id: "restore", icon: "chevron-down", label: "Przywróć", on: c.maximized || c.snap !== "" },
+                    { id: "max", icon: "chevron-up", label: "Maksymalizuj", on: !c.maximized },
+                    { id: "min", icon: "minus", label: "Minimalizuj", on: true },
+                    { id: "sep1", separator: true },
+                    { id: "left", icon: "arrow-left", label: "Przyciągnij do lewej", on: true },
+                    { id: "right", icon: "arrow-right", label: "Przyciągnij do prawej", on: true },
+                    { id: "sep2", separator: true },
+                    { id: "ws0", icon: "monitors", label: "Przenieś na pulpit 1", on: c.workspace !== 0 },
                     { id: "ws1", label: "Przenieś na pulpit 2", on: c.workspace !== 1 },
                     { id: "ws2", label: "Przenieś na pulpit 3", on: c.workspace !== 2 },
                     { id: "ws3", label: "Przenieś na pulpit 4", on: c.workspace !== 3 }
-                ].concat(shell.hosts.length < 2 ? [] : [{ id: "sepS" }].concat(shell.hosts.filter(h => h !== c.host).map(h => ({
-                    id: "scr:" + h.screenName, label: "Przenieś na ekran " + (h.isPrimary ? "główny" : h.screenName), on: true
+                ].concat(shell.hosts.length < 2 ? [] : [{ id: "sepS", separator: true }].concat(shell.hosts.filter(h => h !== c.host).map(h => ({
+                    id: "scr:" + h.screenName, icon: "display", label: "Przenieś na ekran " + (h.isPrimary ? "główny" : h.screenName), on: true
                 })))).concat([
-                    { id: "sep3" },
-                    { id: "close", label: "Zamknij", on: true }
+                    { id: "sep3", separator: true },
+                    { id: "close", label: "Zamknij", on: true, icon: "close", danger: true }
                 ])
                 function run(id) {
                     var w = c
@@ -1278,46 +1281,27 @@ Window {
                         else if (id.indexOf("scr:") === 0) shell.moveToHost(w, shell.hostNamed(id.slice(4)))
                     }
                 }
-                width: 220
-                height: wmCol.height + 8
+                width: 240
                 x: Math.min(shell.windowMenuPos.x, parent.width - width)
                 y: Math.min(shell.windowMenuPos.y, parent.height - (parent === root ? KTheme.taskbarHeight : 0) - height)
-                color: KTheme.surface; border.color: KTheme.outline
-                Column {
-                    id: wmCol
-                    y: 4; width: parent.width
-                    Repeater {
-                        model: windowMenu.items
-                        delegate: Item {
-                            required property var modelData
-                            width: wmCol.width
-                            height: modelData.label ? 32 : 9
-                            Rectangle { visible: !modelData.label; anchors.centerIn: parent; width: parent.width - 16; height: 1; color: KTheme.line }
-                            Rectangle { visible: !!modelData.label; anchors.fill: parent; color: wma.containsMouse && modelData.on ? KTheme.hover : "transparent" }
-                            Text { visible: !!modelData.label; x: 14; anchors.verticalCenter: parent.verticalCenter
-                                   text: modelData.label || ""; font.family: KTheme.font; font.pixelSize: 14
-                                   color: modelData.on === false ? KTheme.faint : (modelData.id === "close" ? KTheme.danger : KTheme.text) }
-                            MouseArea { id: wma; anchors.fill: parent; hoverEnabled: true; enabled: !!modelData.label && modelData.on !== false
-                                        onClicked: windowMenu.run(modelData.id) }
-                        }
-                    }
-                }
+                items: windowMenu.entries.map(i => Object.assign({}, i, { enabled: i.on !== false }))
+                onTriggered: (item) => run(item.id)
             }
 
             // menu pulpitu
-            Rectangle {
+            MenuList {
                 id: desktopMenu
                 z: 100002
                 visible: shell.desktopMenuOpen
-                readonly property var items: [
-                    { id: "start", label: "Ekran Start" },
-                    { id: "run", label: "Uruchom…" },
-                    { id: "sep1" },
-                    { id: "personalize", label: "Personalizuj" },
-                    { id: "settings", label: "Ustawienia" },
-                    { id: "shot", label: "Zrzut ekranu" },
-                    { id: "sep2" },
-                    { id: "lock", label: "Zablokuj ekran" }
+                readonly property var entries: [
+                    { id: "start", icon: "themes", label: "Ekran Start" },
+                    { id: "run", icon: "autostart", label: "Uruchom…" },
+                    { id: "sep1", separator: true },
+                    { id: "personalize", icon: "appearance", label: "Personalizuj" },
+                    { id: "settings", icon: "about", label: "Ustawienia" },
+                    { id: "shot", icon: "display", label: "Zrzut ekranu" },
+                    { id: "sep2", separator: true },
+                    { id: "lock", icon: "lock", label: "Zablokuj ekran" }
                 ]
                 function run(id) {
                     shell.hideDesktopMenu()
@@ -1330,69 +1314,30 @@ Window {
                     case "lock": shell.lock(); break
                     }
                 }
-                width: 230
-                height: dmCol.height + 8
+                width: 240
                 x: Math.min(shell.desktopMenuPos.x, shell.width - width)
                 y: Math.min(shell.desktopMenuPos.y, shell.height - KTheme.taskbarHeight - height)
-                color: KTheme.surface; border.color: KTheme.outline
-                Column {
-                    id: dmCol
-                    y: 4; width: parent.width
-                    Repeater {
-                        model: desktopMenu.items
-                        delegate: Item {
-                            required property var modelData
-                            width: dmCol.width
-                            height: modelData.label ? 32 : 9
-                            Rectangle { visible: !modelData.label; anchors.centerIn: parent; width: parent.width - 16; height: 1; color: KTheme.line }
-                            Rectangle { visible: !!modelData.label; anchors.fill: parent; color: dma.containsMouse ? KTheme.hover : "transparent" }
-                            Text { visible: !!modelData.label; x: 14; anchors.verticalCenter: parent.verticalCenter
-                                   text: modelData.label || ""; font.family: KTheme.font; font.pixelSize: 14; color: KTheme.text }
-                            MouseArea { id: dma; anchors.fill: parent; enabled: !!modelData.label; hoverEnabled: true
-                                        onClicked: desktopMenu.run(modelData.id) }
-                        }
-                    }
-                }
+                items: desktopMenu.entries
+                onTriggered: (item) => run(item.id)
             }
 
             // zgoda na udostępnianie ekranu
-            Rectangle {
+            Dialog {
                 id: consentDialog
                 property bool open: false
                 z: 276000
                 visible: open && !shell.locked
-                width: 460; height: ccol.implicitHeight + 36
                 x: (parent.width - width) / 2
                 y: parent.height * 0.28
-                color: KTheme.surface
-                border.color: KTheme.accent; border.width: 2
-                Column {
-                    id: ccol
-                    x: 18; y: 16; width: parent.width - 36; spacing: 12
-                    Text { text: "Udostępnianie ekranu"; color: KTheme.text; font.family: KTheme.font; font.pixelSize: 18; font.bold: true }
-                    Text { width: parent.width; wrapMode: Text.Wrap
-                           text: "Program zażądał nagrywania lub udostępniania całego ekranu (np. OBS, przeglądarka, komunikator). Cokolwiek jest widoczne na ekranie – także powiadomienia i hasła – zobaczy odbiorca. Zezwolić?"
-                           color: KTheme.subtext; font.family: KTheme.font; font.pixelSize: 14 }
-                    Row {
-                        spacing: 10
-                        Rectangle {
-                            width: 130; height: 34; color: ya.containsMouse ? Qt.lighter(KTheme.accent, 1.2) : KTheme.accent
-                            Text { anchors.centerIn: parent; text: "Zezwól"; color: "white"; font.family: KTheme.font; font.pixelSize: 14 }
-                            MouseArea { id: ya; anchors.fill: parent; hoverEnabled: true
-                                        onClicked: { consentDialog.open = false; shell.screencast.consent(true) } }
-                        }
-                        Rectangle {
-                            width: 110; height: 34; color: na.containsMouse ? KTheme.hover : KTheme.surfaceAlt
-                            Text { anchors.centerIn: parent; text: "Odmów"; color: KTheme.text; font.family: KTheme.font; font.pixelSize: 14 }
-                            MouseArea { id: na; anchors.fill: parent; hoverEnabled: true
-                                        onClicked: { consentDialog.open = false; shell.screencast.consent(false) } }
-                        }
-                    }
-                }
+                title: "Udostępnianie ekranu"
+                text: "Program zażądał nagrywania lub udostępniania całego ekranu (np. OBS, przeglądarka, komunikator). Cokolwiek jest widoczne na ekranie – także powiadomienia i hasła – zobaczy odbiorca. Zezwolić?"
+                buttons: [{ id: "allow", label: "Zezwól", kind: "accent" }, { id: "deny", label: "Odmów" }]
+                onClicked: (id) => { consentDialog.open = false; shell.screencast.consent(id === "allow") }
+                onRejected: { consentDialog.open = false; shell.screencast.consent(false) }
             }
 
             // portal Kafla: co udostępnić – cały ekran albo jedno okno
-            Rectangle {
+            Dialog {
                 id: shareDialog
                 property bool open: false
                 property string app: ""
@@ -1402,115 +1347,75 @@ Window {
                 readonly property var candidates: shell.windows.filter(w => w.client && !w.minimized)
                 z: 276001
                 visible: open && !shell.locked
-                width: Math.min(620, parent.width - 40); height: scol.implicitHeight + 36
+                width: Math.min(620, parent.width - 40)
                 x: (parent.width - width) / 2
                 y: Math.max(20, (parent.height - height) / 2 - 40)
-                color: KTheme.surface
-                border.color: KTheme.accent; border.width: 2
                 function finish(ok) {
                     open = false
                     if (ok) ScreenCastPortal.choose(selected === null ? null : selected)
                     else ScreenCastPortal.cancel()
                 }
-                Keys.onEscapePressed: finish(false)
+                title: "Udostępnianie ekranu"
+                text: (app ? "„" + Apps.nameForAppId(app) + "”" : "Program") + " chce nagrywać lub transmitować obraz. Wybierz, co zobaczy odbiorca."
+                buttons: [{ id: "share", label: "Udostępnij", kind: "accent", enabled: selected !== undefined }, { id: "cancel", label: "Anuluj" }]
+                onClicked: (id) => finish(id === "share")
+                onRejected: finish(false)
+
+                component Choice: Rectangle {
+                    id: choice
+                    property var target                // null = ekran
+                    property string label
+                    property string iconName
+                    property string vector             // ikona Kafel.Ui zamiast ikony programu
+                    readonly property bool chosen: shareDialog.selected === target
+                    width: parent ? parent.width : 300; height: 44
+                    color: chosen ? Style.accent : cm.pressed ? Style.controlPressed : cm.containsMouse ? Style.controlHover : Style.control
+                    Image { visible: choice.vector === ""; x: Style.s3; anchors.verticalCenter: parent.verticalCenter; width: 24; height: 24
+                            sourceSize: Qt.size(24, 24); source: choice.vector === "" ? KTheme.icon(choice.iconName) : "" }
+                    Icon { visible: choice.vector !== ""; x: Style.s3; anchors.verticalCenter: parent.verticalCenter; name: choice.vector; size: 24
+                           color: choice.chosen ? Style.accentText : Style.text }
+                    Label { x: Style.s3 + 24 + Style.s3; width: parent.width - x - Style.s3; anchors.verticalCenter: parent.verticalCenter
+                            text: choice.label; wrapMode: Text.NoWrap; elide: Text.ElideRight; color: choice.chosen ? Style.accentText : Style.text }
+                    MouseArea { id: cm; anchors.fill: parent; hoverEnabled: true
+                                onClicked: shareDialog.selected = choice.target
+                                onDoubleClicked: { shareDialog.selected = choice.target; shareDialog.finish(true) } }
+                }
+                Choice { visible: shareDialog.allowScreen; target: null; label: "Cały ekran"; vector: "display" }
+                Label { visible: shareDialog.allowWindows && shareDialog.candidates.length > 0; text: "Jedno okno"; secondary: true; topPadding: Style.s1 }
                 Column {
-                    id: scol
-                    x: 18; y: 16; width: parent.width - 36; spacing: 12
-                    Text { text: "Udostępnianie ekranu"; color: KTheme.text; font.family: KTheme.font; font.pixelSize: 18; font.bold: true }
-                    Text { width: parent.width; wrapMode: Text.Wrap
-                           text: (shareDialog.app ? "„" + Apps.nameForAppId(shareDialog.app) + "”" : "Program")
-                                 + " chce nagrywać lub transmitować obraz. Wybierz, co zobaczy odbiorca."
-                           color: KTheme.subtext; font.family: KTheme.font; font.pixelSize: 14 }
-                    component Choice: Rectangle {
-                        id: choice
-                        property var target                // null = ekran
-                        property string label
-                        property string iconName
-                        readonly property bool chosen: shareDialog.selected === target
-                        width: scol.width; height: 44
-                        color: chosen ? KTheme.accent : (cm.containsMouse ? KTheme.hover : KTheme.surfaceAlt)
-                        Image { x: 10; anchors.verticalCenter: parent.verticalCenter; width: 24; height: 24
-                                sourceSize: Qt.size(24, 24); source: KTheme.icon(choice.iconName) }
-                        Text { x: 46; width: parent.width - 56; anchors.verticalCenter: parent.verticalCenter; elide: Text.ElideRight
-                               text: choice.label; color: choice.chosen ? "white" : KTheme.text
-                               font.family: KTheme.font; font.pixelSize: 14 }
-                        MouseArea { id: cm; anchors.fill: parent; hoverEnabled: true
-                                    onClicked: shareDialog.selected = choice.target
-                                    onDoubleClicked: { shareDialog.selected = choice.target; shareDialog.finish(true) } }
+                    visible: shareDialog.allowWindows
+                    width: parent.width; spacing: Style.s1
+                    Repeater {
+                        model: shareDialog.open ? shareDialog.candidates : []
+                        delegate: Choice { required property var modelData
+                                           target: modelData; label: modelData.title
+                                           iconName: modelData.icon || "application-x-executable" }
                     }
-                    Choice { visible: shareDialog.allowScreen; target: null; label: "Cały ekran"; iconName: "video-display" }
-                    Text { visible: shareDialog.allowWindows && shareDialog.candidates.length > 0; text: "Jedno okno"
-                           color: KTheme.subtext; font.family: KTheme.font; font.pixelSize: 13 }
-                    Column {
-                        visible: shareDialog.allowWindows
-                        width: scol.width; spacing: 4
-                        Repeater {
-                            model: shareDialog.open ? shareDialog.candidates : []
-                            delegate: Choice { required property var modelData
-                                               target: modelData; label: modelData.title
-                                               iconName: modelData.icon || "application-x-executable" }
-                        }
-                    }
-                    Text { width: parent.width; wrapMode: Text.Wrap
-                           text: shareDialog.selected === null
-                                 ? "Odbiorca zobaczy wszystko, co jest na ekranie – także powiadomienia i inne okna."
-                                 : "Odbiorca zobaczy tylko wybrane okno, nawet gdy zasłonią je inne."
-                           visible: shareDialog.selected !== undefined
-                           color: KTheme.subtext; font.family: KTheme.font; font.pixelSize: 13 }
-                    Row {
-                        spacing: 10
-                        Rectangle {
-                            readonly property bool can: shareDialog.selected !== undefined
-                            width: 130; height: 34
-                            color: !can ? KTheme.surfaceAlt : (sya.containsMouse ? Qt.lighter(KTheme.accent, 1.2) : KTheme.accent)
-                            Text { anchors.centerIn: parent; text: "Udostępnij"; color: parent.can ? "white" : KTheme.subtext
-                                   font.family: KTheme.font; font.pixelSize: 14 }
-                            MouseArea { id: sya; anchors.fill: parent; hoverEnabled: true; enabled: parent.can
-                                        onClicked: shareDialog.finish(true) }
-                        }
-                        Rectangle {
-                            width: 110; height: 34; color: sna.containsMouse ? KTheme.hover : KTheme.surfaceAlt
-                            Text { anchors.centerIn: parent; text: "Anuluj"; color: KTheme.text; font.family: KTheme.font; font.pixelSize: 14 }
-                            MouseArea { id: sna; anchors.fill: parent; hoverEnabled: true; onClicked: shareDialog.finish(false) }
-                        }
-                    }
+                }
+                InfoBar {
+                    visible: shareDialog.selected !== undefined
+                    kind: shareDialog.selected === null ? "warning" : "info"
+                    text: shareDialog.selected === null
+                          ? "Odbiorca zobaczy wszystko, co jest na ekranie – także powiadomienia i inne okna."
+                          : "Odbiorca zobaczy tylko wybrane okno, nawet gdy zasłonią je inne."
                 }
             }
 
             // okno „program nie odpowiada”
-            Rectangle {
+            Dialog {
                 id: hungDialog
                 z: 275000
                 visible: shell.hungWindow !== null && !shell.locked
                 readonly property var w: shell.hungWindow
-                width: 440; height: hcol.implicitHeight + 36
+                width: 440
                 x: (parent.width - width) / 2
                 y: parent.height * 0.3
-                color: KTheme.surface
-                border.color: KTheme.dangerFill; border.width: 2
-                Column {
-                    id: hcol
-                    x: 18; y: 16; width: parent.width - 36; spacing: 12
-                    Text { text: "Program nie odpowiada"; color: KTheme.text; font.family: KTheme.font; font.pixelSize: 18; font.bold: true }
-                    Text { width: parent.width; wrapMode: Text.Wrap
-                           text: hungDialog.w ? "„" + hungDialog.w.title + "” przestał reagować. Możesz poczekać albo zakończyć program (niezapisane dane zostaną utracone)." : ""
-                           color: KTheme.subtext; font.family: KTheme.font; font.pixelSize: 14 }
-                    Row {
-                        spacing: 10
-                        Rectangle {
-                            width: 150; height: 34; color: ka.containsMouse ? KTheme.dangerFillHover : KTheme.dangerFill
-                            Text { anchors.centerIn: parent; text: "Zakończ program"; color: "white"; font.family: KTheme.font; font.pixelSize: 14 }
-                            MouseArea { id: ka; anchors.fill: parent; hoverEnabled: true
-                                        onClicked: { var w = hungDialog.w; if (w) Launcher.killPid(w.pid) } }
-                        }
-                        Rectangle {
-                            width: 100; height: 34; color: wa.containsMouse ? KTheme.hover : KTheme.surfaceAlt
-                            Text { anchors.centerIn: parent; text: "Czekaj"; color: KTheme.text; font.family: KTheme.font; font.pixelSize: 14 }
-                            MouseArea { id: wa; anchors.fill: parent; hoverEnabled: true
-                                        onClicked: { var w = hungDialog.w; if (w) w.hungDismissed = true } }
-                        }
-                    }
-                }
+                danger: true
+                title: "Program nie odpowiada"
+                text: w ? "„" + w.title + "” przestał reagować. Możesz poczekać albo zakończyć program (niezapisane dane zostaną utracone)." : ""
+                buttons: [{ id: "kill", label: "Zakończ program", kind: "danger" }, { id: "wait", label: "Czekaj" }]
+                onClicked: (id) => { var w = hungDialog.w; if (!w) return
+                                     if (id === "kill") Launcher.killPid(w.pid); else w.hungDismissed = true }
             }
 
             TaskManager {
@@ -1550,346 +1455,31 @@ Window {
                 acceptedButtons: Qt.AllButtons
                 onPressed: { shell.hideTaskMenu(); shell.hideTrayPanel(); shell.hideDesktopMenu(); shell.hideWindowMenu() }
             }
-            // panel zasobnika
-            Rectangle {
+            // panel zasobnika (TrayFlyout) i menu programu z zasobnika (D-Bus menu)
+            TrayFlyout {
                 id: trayFlyout
+                shell: shell
                 z: 100002
-                visible: shell.trayPanel !== ""
-                width: shell.trayPanel === "calendar" ? 262 : shell.trayPanel === "notifications" ? 360 : 260
-                height: flyCol.implicitHeight + 24
-                x: Math.max(0, Math.min(shell.width - width, shell.trayPanelX - width / 2))
-                y: shell.height - KTheme.taskbarHeight - height - 2
-                color: KTheme.surface
-                border.color: KTheme.outline
-                Column {
-                    id: flyCol
-                    x: 16; y: 12
-                    width: parent.width - 32
-                    spacing: 10
-                    // pulpity wirtualne
-                    Column {
-                        visible: shell.trayPanel === "workspaces"
-                        width: parent.width; spacing: 4
-                        Text { text: "Pulpity"; font.family: KTheme.font; font.pixelSize: 16; font.bold: true; color: KTheme.text }
-                        Repeater {
-                            model: shell.workspaceCount
-                            Rectangle {
-                                required property int index
-                                width: parent.width; height: 34
-                                color: index === shell.currentWorkspace ? KTheme.accent : wsa.containsMouse ? KTheme.hover : KTheme.surfaceAlt
-                                Text { x: 12; anchors.verticalCenter: parent.verticalCenter
-                                       text: "Pulpit " + (index + 1); font.family: KTheme.font; font.pixelSize: 14
-                                       color: index === shell.currentWorkspace ? "white" : KTheme.text }
-                                Text { anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
-                                       text: {
-                                           var n = shell.trayPanel === "workspaces" ? shell.windowsOn(index).length : 0
-                                           return n === 0 ? "pusty" : n + (n === 1 ? " okno" : n < 5 ? " okna" : " okien")
-                                       }
-                                       font.family: KTheme.font; font.pixelSize: 12
-                                       color: index === shell.currentWorkspace ? Qt.rgba(1, 1, 1, 0.8) : KTheme.subtext }
-                                MouseArea { id: wsa; anchors.fill: parent; hoverEnabled: true
-                                            onClicked: { shell.hideTrayPanel(); shell.switchWorkspace(index) } }
-                            }
-                        }
-                        Text { width: parent.width; wrapMode: Text.Wrap; font.family: KTheme.font; font.pixelSize: 11; color: KTheme.faint
-                               text: "Ctrl+Alt+←/→ przełącza, Ctrl+Shift+←/→ przenosi okno (Super+Ctrl+←/→ też)." }
-                    }
-                    // centrum powiadomień
-                    Column {
-                        visible: shell.trayPanel === "notifications"
-                        width: parent.width; spacing: 8
-                        Row {
-                            width: parent.width; height: 30; spacing: 10
-                            Text { anchors.verticalCenter: parent.verticalCenter; text: "Powiadomienia"; font.family: KTheme.font; font.pixelSize: 16; font.bold: true; color: KTheme.text }
-                            Item { width: parent.width - 330; height: 1 }
-                            Text { anchors.verticalCenter: parent.verticalCenter; text: "Nie przeszkadzaj"; font.family: KTheme.font; font.pixelSize: 12; color: KTheme.subtext }
-                            Rectangle {
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: 38; height: 20; color: shell.dnd ? KTheme.accent : KTheme.track
-                                Rectangle { y: 3; height: 14; width: 14; x: shell.dnd ? 21 : 3; color: "white"; Behavior on x { NumberAnimation { duration: 100 } } }
-                                MouseArea { anchors.fill: parent; onClicked: shell.dnd = !shell.dnd }
-                            }
-                        }
-                        ListView {
-                            width: parent.width
-                            height: Math.min(contentHeight, 360)
-                            clip: true
-                            spacing: 6
-                            model: historyModel
-                            delegate: Rectangle {
-                                required property string app
-                                required property string icon
-                                required property string summary
-                                required property string body
-                                required property double when
-                                width: ListView.view.width
-                                height: Math.max(52, nc.implicitHeight + 14)
-                                color: KTheme.surfaceAlt
-                                Image { x: 8; y: 8; width: 32; height: 32; sourceSize: Qt.size(32, 32); visible: icon !== ""
-                                        source: icon !== "" ? KTheme.icon(icon) : "" }
-                                Column {
-                                    id: nc
-                                    x: icon !== "" ? 50 : 10; y: 7; width: parent.width - x - 10; spacing: 2
-                                    Row { width: parent.width
-                                        Text { width: parent.width - 60; elide: Text.ElideRight; text: summary; font.family: KTheme.font; font.pixelSize: 13; font.bold: true; color: KTheme.text }
-                                        Text { text: Qt.formatTime(new Date(when), "HH:mm"); font.family: KTheme.font; font.pixelSize: 11; color: KTheme.faint } }
-                                    Text { width: parent.width; visible: body !== ""; text: body; textFormat: Text.StyledText; wrapMode: Text.Wrap; maximumLineCount: 3
-                                           elide: Text.ElideRight; font.family: KTheme.font; font.pixelSize: 12; color: KTheme.subtext }
-                                    Text { text: app; font.family: KTheme.font; font.pixelSize: 11; color: KTheme.faint; visible: app !== "" }
-                                }
-                            }
-                        }
-                        Text { visible: historyModel.count === 0; text: "Brak powiadomień"; font.family: KTheme.font; font.pixelSize: 14; color: KTheme.subtext }
-                        Rectangle {
-                            visible: historyModel.count > 0
-                            width: parent.width; height: 30; color: cl.containsMouse ? KTheme.hover : KTheme.surfaceAlt
-                            Text { anchors.centerIn: parent; text: "Wyczyść wszystko"; font.family: KTheme.font; font.pixelSize: 13; color: KTheme.text }
-                            MouseArea { id: cl; anchors.fill: parent; hoverEnabled: true; onClicked: shell.clearHistory() }
-                        }
-                    }
-                    // kalendarz
-                    Column {
-                        visible: shell.trayPanel === "calendar"
-                        width: parent.width; spacing: 6
-                        Row {
-                            width: parent.width; height: 30
-                            Rectangle { width: 30; height: 30; color: pm.containsMouse ? KTheme.hover : "transparent"
-                                Text { anchors.centerIn: parent; text: "‹"; font.pixelSize: 20; color: KTheme.text }
-                                MouseArea { id: pm; anchors.fill: parent; hoverEnabled: true; onClicked: shell.calShift(-1) } }
-                            Text { width: parent.width - 60; height: 30; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                                   text: Qt.locale("pl_PL").monthName(shell.calMonth) + " " + shell.calYear
-                                   font.family: KTheme.font; font.pixelSize: 16; font.bold: true; color: KTheme.text }
-                            Rectangle { width: 30; height: 30; color: nm2.containsMouse ? KTheme.hover : "transparent"
-                                Text { anchors.centerIn: parent; text: "›"; font.pixelSize: 20; color: KTheme.text }
-                                MouseArea { id: nm2; anchors.fill: parent; hoverEnabled: true; onClicked: shell.calShift(1) } }
-                        }
-                        Grid {
-                            columns: 7; spacing: 0
-                            Repeater { model: ["Pn", "Wt", "Śr", "Cz", "Pt", "So", "Nd"]
-                                Text { required property string modelData; width: 32; height: 24; horizontalAlignment: Text.AlignHCenter
-                                       text: modelData; font.family: KTheme.font; font.pixelSize: 12; color: KTheme.faint } }
-                            Repeater {
-                                model: shell.trayPanel === "calendar" ? shell.calCells() : []
-                                Rectangle {
-                                    required property var modelData
-                                    width: 32; height: 30
-                                    color: modelData.today ? KTheme.accent : "transparent"
-                                    Text { anchors.centerIn: parent; text: modelData.day > 0 ? modelData.day : ""
-                                           font.family: KTheme.font; font.pixelSize: 13
-                                           color: modelData.today ? "white" : KTheme.text }
-                                }
-                            }
-                        }
-                        Text { width: parent.width; horizontalAlignment: Text.AlignHCenter
-                               text: Qt.locale("pl_PL").toString(new Date(), "dddd, d MMMM yyyy"); font.family: KTheme.font; font.pixelSize: 13; color: KTheme.subtext }
-                    }
-                    // sieć
-                    Column {
-                        visible: shell.trayPanel === "network"
-                        width: parent.width; spacing: 4
-                        Text { text: "Sieć"; font.family: KTheme.font; font.pixelSize: 16; font.bold: true; color: KTheme.text }
-                        Text {
-                            width: parent.width; elide: Text.ElideRight
-                            text: SysStatus.networkKind === "none" ? "Brak połączenia"
-                                  : (SysStatus.networkKind === "wifi" ? "Wi-Fi: " : "Kabel: ") + SysStatus.networkName
-                            font.family: KTheme.font; font.pixelSize: 14; color: KTheme.subtext
-                        }
-                        Item { width: 1; height: 4 }
-                        Rectangle {
-                            width: parent.width; height: 30; color: nm.containsMouse ? KTheme.hover : KTheme.surfaceAlt
-                            Text { anchors.centerIn: parent; text: "Ustawienia sieci"; font.family: KTheme.font; font.pixelSize: 13; color: KTheme.text }
-                            MouseArea {
-                                id: nm; anchors.fill: parent; hoverEnabled: true
-                                onClicked: { shell.hideTrayPanel(); shell.openSettings("network") }
-                            }
-                        }
-                    }
-                    // głośność
-                    Column {
-                        visible: shell.trayPanel === "volume"
-                        width: parent.width; spacing: 8
-                        Text { text: "Głośność: " + (SysStatus.muted ? "wyciszona" : Math.round(SysStatus.volume * 100) + "%"); font.family: KTheme.font; font.pixelSize: 16; font.bold: true; color: KTheme.text }
-                        Item {
-                            id: slider
-                            width: parent.width; height: 24
-                            Rectangle { y: 10; width: parent.width; height: 4; color: KTheme.track }
-                            Rectangle { y: 10; width: parent.width * SysStatus.volume; height: 4; color: SysStatus.muted ? KTheme.faint : KTheme.accent }
-                            Rectangle { x: parent.width * SysStatus.volume - 5; y: 2; width: 10; height: 20; color: KTheme.thumb }
-                            MouseArea {
-                                anchors.fill: parent
-                                function setFrom(m) { SysStatus.setVolume(m.x / width) }
-                                onPressed: (m) => setFrom(m)
-                                onPositionChanged: (m) => { if (pressed) setFrom(m) }
-                                onWheel: (w) => SysStatus.setVolume(SysStatus.volume + (w.angleDelta.y > 0 ? 0.05 : -0.05))
-                            }
-                        }
-                        Rectangle {
-                            width: parent.width; height: 30; color: mu.containsMouse ? KTheme.hover : KTheme.surfaceAlt
-                            Text { anchors.centerIn: parent; text: SysStatus.muted ? "Włącz dźwięk" : "Wycisz"; font.family: KTheme.font; font.pixelSize: 13; color: KTheme.text }
-                            MouseArea { id: mu; anchors.fill: parent; hoverEnabled: true; onClicked: SysStatus.toggleMute() }
-                        }
-                    }
-                    // menu ikony aplikacji
-                    ListView {
-                        visible: shell.trayPanel === "menu"
-                        width: parent.width
-                        height: Math.min(contentHeight, 420)
-                        clip: true
-                        model: shell.trayPanel === "menu" ? shell.trayMenuItems : []
-                        delegate: Item {
-                            id: tmi
-                            required property var modelData
-                            width: ListView.view.width
-                            height: modelData.separator ? 9 : 30
-                            Rectangle {
-                                visible: tmi.modelData.separator
-                                anchors.centerIn: parent
-                                width: parent.width; height: 1; color: KTheme.line
-                            }
-                            Rectangle {
-                                visible: !tmi.modelData.separator
-                                anchors.fill: parent
-                                color: tmm.containsMouse && !tmi.modelData.header ? KTheme.hover : "transparent"
-                            }
-                            Text {
-                                visible: !tmi.modelData.separator
-                                x: 4 + tmi.modelData.depth * 14
-                                width: parent.width - x - 4
-                                anchors.verticalCenter: parent.verticalCenter
-                                elide: Text.ElideRight
-                                text: (tmi.modelData.checked ? "✓ " : "") + (tmi.modelData.label || "")
-                                font.family: KTheme.font; font.pixelSize: 14
-                                font.bold: tmi.modelData.header
-                                color: tmi.modelData.enabled === false ? KTheme.faint : KTheme.text
-                            }
-                            MouseArea {
-                                id: tmm
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                enabled: !tmi.modelData.separator && !tmi.modelData.header && tmi.modelData.enabled !== false
-                                onClicked: { TrayHost.menuEvent(shell.trayMenuRow, tmi.modelData.id); shell.hideTrayPanel() }
-                            }
-                        }
-                    }
-                    // jasność ekranu i światło nocne
-                    Column {
-                        visible: shell.trayPanel === "brightness"
-                        width: parent.width; spacing: 8
-                        Text { visible: SysStatus.hasBrightness; text: "Jasność: " + Math.round(SysStatus.brightness * 100) + "%"; font.family: KTheme.font; font.pixelSize: 16; font.bold: true; color: KTheme.text }
-                        Item {
-                            visible: SysStatus.hasBrightness
-                            width: parent.width; height: 24
-                            Rectangle { y: 10; width: parent.width; height: 4; color: KTheme.track }
-                            Rectangle { y: 10; width: parent.width * SysStatus.brightness; height: 4; color: KTheme.accent }
-                            Rectangle { x: parent.width * SysStatus.brightness - 5; y: 2; width: 10; height: 20; color: KTheme.thumb }
-                            MouseArea {
-                                anchors.fill: parent
-                                onPressed: (m) => SysStatus.setBrightness(m.x / width)
-                                onPositionChanged: (m) => { if (pressed) SysStatus.setBrightness(m.x / width) }
-                                onWheel: (w) => SysStatus.setBrightness(SysStatus.brightness + (w.angleDelta.y > 0 ? 0.05 : -0.05))
-                            }
-                        }
-                        Item { visible: SysStatus.hasBrightness && NightLight.available; width: 1; height: 4 }
-                        Rectangle {
-                            id: nightBtn
-                            visible: NightLight.available
-                            width: parent.width; height: 40
-                            color: NightLight.wanted ? KTheme.accent : nla.containsMouse ? KTheme.hover : KTheme.surfaceAlt
-                            // księżyc
-                            Canvas {
-                                id: moon
-                                x: 12; anchors.verticalCenter: parent.verticalCenter
-                                width: 16; height: 16
-                                property color ink: NightLight.wanted ? "white" : KTheme.text
-                                onInkChanged: requestPaint()
-                                onPaint: {
-                                    var c = getContext("2d"); c.reset()
-                                    c.fillStyle = ink
-                                    c.beginPath(); c.arc(8, 8, 7, 0, 2 * Math.PI); c.fill()
-                                    c.globalCompositeOperation = "destination-out"
-                                    c.beginPath(); c.arc(12, 5, 6, 0, 2 * Math.PI); c.fill()
-                                }
-                            }
-                            Column {
-                                anchors.left: moon.right; anchors.leftMargin: 10; anchors.verticalCenter: parent.verticalCenter
-                                Text { text: "Światło nocne"; font.family: KTheme.font; font.pixelSize: 13
-                                       color: NightLight.wanted ? "white" : KTheme.text }
-                                Text {
-                                    text: SystemConfig.nightMode === "schedule" ? "Harmonogram " + SystemConfig.nightFrom + "–" + SystemConfig.nightTo
-                                          : SystemConfig.nightMode === "always" ? "Zawsze" : "Bez harmonogramu"
-                                    font.family: KTheme.font; font.pixelSize: 11
-                                    color: NightLight.wanted ? Qt.rgba(1, 1, 1, 0.8) : KTheme.subtext
-                                }
-                            }
-                            Text { anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
-                                   text: NightLight.wanted ? "Wł." : "Wył."; font.family: KTheme.font; font.pixelSize: 13
-                                   color: NightLight.wanted ? "white" : KTheme.subtext }
-                            MouseArea { id: nla; anchors.fill: parent; hoverEnabled: true; onClicked: NightLight.toggle() }
-                        }
-                        Rectangle {
-                            visible: NightLight.available
-                            width: parent.width; height: 30; color: nls.containsMouse ? KTheme.hover : KTheme.surfaceAlt
-                            Text { anchors.centerIn: parent; text: "Ustawienia wyświetlacza"; font.family: KTheme.font; font.pixelSize: 13; color: KTheme.text }
-                            MouseArea { id: nls; anchors.fill: parent; hoverEnabled: true; onClicked: { shell.hideTrayPanel(); shell.openSettings("display") } }
-                        }
-                    }
-                    // układ klawiatury
-                    Column {
-                        visible: shell.trayPanel === "layout"
-                        width: parent.width; spacing: 4
-                        Text { text: "Układ klawiatury: " + shell.layoutCode; font.family: KTheme.font; font.pixelSize: 16; font.bold: true; color: KTheme.text }
-                        Text { text: "Przełączanie: " + ({ alt_shift: "Alt+Shift", ctrl_shift: "Ctrl+Shift", win_space: "Super+Spacja", caps: "Caps Lock" }[SystemConfig.layoutToggle] || "–")
-                               font.family: KTheme.font; font.pixelSize: 14; color: KTheme.subtext }
-                        Item { width: 1; height: 4 }
-                        Rectangle {
-                            width: parent.width; height: 30; color: ks.containsMouse ? KTheme.hover : KTheme.surfaceAlt
-                            Text { anchors.centerIn: parent; text: "Ustawienia klawiatury"; font.family: KTheme.font; font.pixelSize: 13; color: KTheme.text }
-                            MouseArea { id: ks; anchors.fill: parent; hoverEnabled: true; onClicked: { shell.hideTrayPanel(); shell.openSettings("keyboard") } }
-                        }
-                    }
-                    // bateria
-                    Column {
-                        visible: shell.trayPanel === "battery"
-                        width: parent.width; spacing: 4
-                        Text { visible: SysStatus.hasBattery; text: "Bateria: " + SysStatus.batteryPercent + "%"; font.family: KTheme.font; font.pixelSize: 16; font.bold: true; color: KTheme.text }
-                        Text { visible: SysStatus.hasBattery; text: SysStatus.charging ? "Ładowanie / zasilanie sieciowe" : "Na baterii"; font.family: KTheme.font; font.pixelSize: 14; color: KTheme.subtext }
-                        // tryb zasilania (power-profiles-daemon / tuned-ppd)
-                        Item { visible: SysStatus.hasBattery && PowerProfiles.available; width: 1; height: 8 }
-                        Text { visible: PowerProfiles.available; text: "Tryb zasilania"; font.family: KTheme.font; font.pixelSize: 16; font.bold: true; color: KTheme.text }
-                        Repeater {
-                            model: PowerProfiles.available ? PowerProfiles.profiles : []
-                            Rectangle {
-                                id: pp
-                                required property string modelData
-                                readonly property bool cur: PowerProfiles.active === modelData
-                                width: parent.width; height: 34
-                                color: cur ? KTheme.accent : ppa.containsMouse ? KTheme.hover : KTheme.surfaceAlt
-                                opacity: PowerProfiles.busy && !cur ? 0.6 : 1
-                                Text { x: 12; anchors.verticalCenter: parent.verticalCenter; text: PowerProfiles.label(pp.modelData)
-                                       font.family: KTheme.font; font.pixelSize: 13; color: pp.cur ? "white" : KTheme.text }
-                                MouseArea { id: ppa; anchors.fill: parent; hoverEnabled: true; enabled: !PowerProfiles.busy
-                                            onClicked: PowerProfiles.setActive(pp.modelData) }
-                            }
-                        }
-                        Text { visible: PowerProfiles.available; width: parent.width; wrapMode: Text.WordWrap
-                               text: PowerProfiles.degraded ? PowerProfiles.degradedText(PowerProfiles.degraded) : PowerProfiles.description(PowerProfiles.active)
-                               font.family: KTheme.font; font.pixelSize: 12; color: PowerProfiles.degraded ? KTheme.danger : KTheme.subtext }
-                        // programy, które wstrzymują automatyczną blokadę ekranu (np. odtwarzane wideo)
-                        Item { visible: inhibitText.visible; width: 1; height: 8 }
-                        Text { id: inhibitText; visible: SystemConfig.lockMinutes > 0 && shell.idleInhibitors.length > 0
-                               width: parent.width; wrapMode: Text.WordWrap
-                               text: "Automatyczna blokada wstrzymana: " + shell.idleInhibitors.join(", ")
-                               font.family: KTheme.font; font.pixelSize: 12; color: KTheme.subtext }
-                    }
-                }
             }
-            Rectangle {
+            MenuList {
+                id: trayMenu
+                z: 100002
+                visible: shell.trayPanel === "menu"
+                width: 280
+                maxHeight: 420
+                x: Math.max(0, Math.min(shell.width - width, shell.trayMenuX - width / 2))
+                y: shell.height - KTheme.taskbarHeight - height - 2
+                items: shell.trayPanel === "menu" ? shell.trayMenuItems.map(m => ({
+                    id: m.id, label: m.label, separator: m.separator, header: m.header, depth: m.depth,
+                    checked: m.checked ? true : undefined, enabled: m.enabled })) : []
+                onTriggered: (item) => { TrayHost.menuEvent(shell.trayMenuRow, item.id); shell.hideTrayPanel() }
+            }
+            MenuList {
                 id: taskMenu
                 z: 100002
                 visible: shell.taskMenuEntry !== null
                 readonly property var entry: shell.taskMenuEntry
                 readonly property var ws: entry ? entry.windows : []
-                readonly property var items: buildItems()
                 function buildItems() {
                     if (!entry) return []
                     var it = []
@@ -1927,62 +1517,14 @@ Window {
                     case "close": shell.closeAll(e); break
                     }
                 }
-                width: 260
-                height: menuCol.height + 8
+                width: 280
                 x: Math.max(0, Math.min(shell.width - width, shell.taskMenuX - width / 2))
                 y: shell.height - KTheme.taskbarHeight - height - 2
-                color: KTheme.surface
-                border.color: KTheme.outline
-                Column {
-                    id: menuCol
-                    y: 4
-                    width: parent.width
-                    Repeater {
-                        model: taskMenu.items
-                        delegate: Item {
-                            id: mi
-                            required property var modelData
-                            readonly property bool sep: modelData.kind === "sep"
-                            width: menuCol.width
-                            height: sep ? 9 : 32
-                            Rectangle {
-                                visible: mi.sep
-                                anchors.centerIn: parent
-                                width: parent.width - 16; height: 1; color: KTheme.line
-                            }
-                            Rectangle {
-                                visible: !mi.sep
-                                anchors.fill: parent
-                                color: miArea.containsMouse ? KTheme.hover : "transparent"
-                            }
-                            Image {
-                                visible: mi.modelData.kind === "window"
-                                x: 10; anchors.verticalCenter: parent.verticalCenter
-                                width: 16; height: 16
-                                sourceSize: Qt.size(16, 16)
-                                source: mi.modelData.kind === "window" ? KTheme.icon(taskMenu.entry.icon || "application-x-executable") : ""
-                            }
-                            Text {
-                                visible: !mi.sep
-                                x: mi.modelData.kind === "window" ? 34 : 14
-                                width: parent.width - x - 10
-                                anchors.verticalCenter: parent.verticalCenter
-                                elide: Text.ElideRight
-                                text: mi.modelData.label || ""
-                                font.family: KTheme.font; font.pixelSize: 14
-                                font.bold: mi.modelData.kind === "window" && mi.modelData.win === shell.activeWindow
-                                color: KTheme.text
-                            }
-                            MouseArea {
-                                id: miArea
-                                anchors.fill: parent
-                                enabled: !mi.sep
-                                hoverEnabled: true
-                                onClicked: taskMenu.run(mi.modelData)
-                            }
-                        }
-                    }
-                }
+                items: buildItems().map(i => i.kind === "sep" ? { separator: true } : Object.assign({}, i, {
+                    image: i.kind === "window" ? KTheme.icon(entry.icon || "application-x-executable") : undefined,
+                    icon: ({ new: "plus", pin: "defaults", left: "arrow-left", right: "arrow-right", min: "minus", max: "display", close: "close" })[i.kind],
+                    danger: i.kind === "close" }))
+                onTriggered: (item) => run(item)
             }
 
             Taskbar {

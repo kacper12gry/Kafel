@@ -1,6 +1,7 @@
 import QtQuick
+import Kafel.Ui
 
-// Panel wysuwany z prawej krawędzi (Ustawienia, Urządzenia, Udostępnij).
+// Panel wysuwany z prawej krawędzi (Ustawienia, Personalizuj): nagłówek z powrotem, przewijana treść.
 Rectangle {
     id: pane
     property string title
@@ -8,40 +9,33 @@ Rectangle {
     default property alias content: body.data
     signal closeRequested()
 
-    width: 346
+    width: 360
     height: parent.height
     x: shown ? parent.width - width : parent.width
     visible: x < parent.width
-    color: KTheme.surface
+    color: Style.surface
     Behavior on x { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
 
-    Rectangle { width: 1; height: parent.height; color: KTheme.accent }
+    Rectangle { width: 3; height: parent.height; color: Style.accent }
 
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons }
 
     Row {
-        x: 20; y: 32
-        spacing: 12
-        Rectangle {
-            width: 32; height: 32; radius: 16
-            color: "transparent"
-            border.color: KTheme.text; border.width: 2
-            CharmIcon { anchors.centerIn: parent; width: 16; height: 16; name: "back"; color: KTheme.text }
-            MouseArea { anchors.fill: parent; onClicked: pane.closeRequested() }
-        }
-        Text {
-            anchors.verticalCenter: parent.verticalCenter
-            text: pane.title
-            color: KTheme.text; font.family: KTheme.font; font.pixelSize: 26; font.weight: Font.Light
-        }
+        x: Style.s5; y: Style.s6
+        spacing: Style.s3
+        Button { icon: "arrow-left"; kind: "subtle"; anchors.verticalCenter: parent.verticalCenter; onClicked: pane.closeRequested() }
+        Label { anchors.verticalCenter: parent.verticalCenter; text: pane.title; level: "display"; font.pixelSize: 26 }
     }
 
     Flickable {
-        x: 24; y: 100
-        width: parent.width - 48
-        height: parent.height - y - 20
+        id: flick
+        x: Style.s5; y: 100
+        width: parent.width - 2 * Style.s5
+        height: parent.height - y - Style.s4
         contentHeight: body.childrenRect.height
         clip: true
+        boundsBehavior: Flickable.StopAtBounds
         Item { id: body; width: parent.width }
     }
+    ScrollBar { flickable: flick; parent: pane }
 }
