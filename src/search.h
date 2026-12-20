@@ -31,6 +31,9 @@ public:
     Q_INVOKABLE QVariantList files(const QString &query, int limit = 8) const;
     // ścieżka programu, gdy pierwsze słowo zapytania to program z PATH; "" w przeciwnym razie
     Q_INVOKABLE static QString command(const QString &query);
+    // Podział wiersza polecenia jak w powłoce: 'apostrofy' (dosłownie), "cudzysłowy" (\" \\ \$ \` w środku),
+    // \ przed znakiem poza cudzysłowami. Bez rozwijania zmiennych – to robi sh -c. Niedomknięty cudzysłów: pusta lista.
+    static QStringList splitWords(const QString &commandLine);
     // przebuduj indeks plików, jeśli jest starszy niż maxAgeSec (0 = zawsze)
     Q_INVOKABLE void refreshFiles(int maxAgeSec = 300);
 

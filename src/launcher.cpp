@@ -1,4 +1,6 @@
 #include "launcher.h"
+#include "xdgactivation.h"
+#include "search.h"
 #include <QDateTime>
 #include <unistd.h>
 #include <csignal>
@@ -239,9 +241,18 @@ void Launcher::runAutostart()
     }
 }
 
-bool Launcher::start(const QString &program, const QStringList &args)
+bool Launcher::start(const QString &program, const QStringList &args, bool activate)
 {
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    env.remove("XDG_ACTIVATION_TOKEN");
+    env.remove("DESKTOP_STARTUP_ID");
+    if (activate) {
+        if (XdgActivation *xa = XdgActivation::instance()) {
+            const QString token = xa->issueToken(QFileInfo(program).fileName());
+            env.insert("XDG_ACTIVATION_TOKEN", token);
+            env.insert("DESKTOP_STARTUP_ID", token);       // starsze GTK / programy X11
+        }
+    }
     env.insert("WAYLAND_DISPLAY", m_socketName);
     env.insert("XDG_SESSION_TYPE", "wayland");
     env.insert("XDG_CURRENT_DESKTOP", "Kafel");
@@ -311,18 +322,19 @@ bool Launcher::launch(const QString &desktopId)
         }
     }
     const QString program = parts.takeFirst();
-    return start(program, parts);
+    return start(program, parts, true);
 }
 
 bool Launcher::openFile(const QString &path)
 {
     if (path.isEmpty() || !QFileInfo::exists(path)) return false;
-    return start(QStringLiteral("xdg-open"), { path });
+    return start(QStringLiteral("xdg-open"), { path }, true);
 }
 
 bool Launcher::run(const QString &commandLine)
 {
-    QStringList parts = QProcess::splitCommand(commandLine);
+    // jak w powłoce (także 'apostrofy': sh -c '…'); QProcess::splitCommand zna tylko cudzysłowy
+    QStringList parts = Search::splitWords(commandLine);
     if (parts.isEmpty())
         return false;
     QString program = parts.takeFirst();
@@ -332,7 +344,7 @@ bool Launcher::run(const QString &commandLine)
         if (program.startsWith(QLatin1String("kafel")) && QFileInfo(local).isExecutable())
             program = local;       // programy Kafla: ta sama wersja co uruchomiony Kafel (także z build-host/)
     }
-    return start(program, parts);
+    return start(program, parts, true);
 }
 
 void Launcher::writeWmState(const QString &json) const

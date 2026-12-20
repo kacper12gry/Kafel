@@ -12,7 +12,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BUILD = os.environ.get("KAFEL_BUILD", os.path.join(ROOT, "build"))
 OUT = sys.argv[1] if len(sys.argv) > 1 else tempfile.mkdtemp(prefix="kafel-pointer-")
 DISPLAY = ":95"
-SW, SH = 1280, 720
+SW, SH = 1366, 768          # jak okno Kafla na X11 (pasek zadań na dole widoczny)
 
 run = tempfile.mkdtemp(prefix="kafel-pointer-run-")
 os.chmod(run, 0o700)

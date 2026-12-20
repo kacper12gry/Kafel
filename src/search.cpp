@@ -328,11 +328,47 @@ QVariantList Search::files(const QString &query, int limit) const
 }
 
 // ===================== polecenie =====================
+QStringList Search::splitWords(const QString &commandLine)
+{
+    QStringList out;
+    QString word;
+    bool inWord = false;
+    enum { None, Single, Double } quote = None;
+    for (int i = 0; i < commandLine.size(); ++i) {
+        const QChar c = commandLine.at(i);
+        if (quote == Single) {
+            if (c == QLatin1Char('\'')) quote = None;
+            else word += c;
+        } else if (quote == Double) {
+            if (c == QLatin1Char('"')) {
+                quote = None;
+            } else if (c == QLatin1Char('\\') && i + 1 < commandLine.size()
+                       && QStringLiteral("\"\\$`").contains(commandLine.at(i + 1))) {
+                word += commandLine.at(++i);
+            } else {
+                word += c;
+            }
+        } else if (c.isSpace()) {
+            if (inWord) { out << word; word.clear(); inWord = false; }
+        } else {
+            inWord = true;
+            if (c == QLatin1Char('\'')) quote = Single;
+            else if (c == QLatin1Char('"')) quote = Double;
+            else if (c == QLatin1Char('\\') && i + 1 < commandLine.size()) word += commandLine.at(++i);
+            else word += c;
+        }
+    }
+    if (quote != None) return {};
+    if (inWord) out << word;
+    return out;
+}
+
 QString Search::command(const QString &query)
 {
     const QString q = query.trimmed();
     if (q.isEmpty() || q.size() > 300) return {};
-    const QString first = q.section(QLatin1Char(' '), 0, 0, QString::SectionSkipEmpty);
+    const QString first = splitWords(q).value(0);
+    if (first.isEmpty()) return {};
     if (first.contains(QLatin1Char('/'))) return QFileInfo(first).isExecutable() && QFileInfo(first).isFile() ? first : QString();
     return QStandardPaths::findExecutable(first);
 }

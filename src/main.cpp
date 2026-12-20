@@ -52,6 +52,8 @@ Q_IMPORT_QML_PLUGIN(Kafel_UiPlugin)
 #include "screencast.h"
 #include "idleinhibit.h"
 #include "pointerconstraints.h"
+#include "xdgactivation.h"
+#include "primaryselection.h"
 #include "screenpower.h"
 #include "nightlight.h"
 #include "clipboard.h"
@@ -288,6 +290,8 @@ int main(int argc, char *argv[])
     qmlRegisterType<ScreenCast>("Kafel.Core", 1, 0, "ScreenCast");
     qmlRegisterType<IdleInhibit>("Kafel.Core", 1, 0, "IdleInhibit");
     qmlRegisterType<PointerConstraints>("Kafel.Core", 1, 0, "PointerConstraints");
+    qmlRegisterType<XdgActivation>("Kafel.Core", 1, 0, "XdgActivation");
+    qmlRegisterType<PrimarySelection>("Kafel.Core", 1, 0, "PrimarySelection");
     static Media media;                       // odtwarzacze MPRIS (żywy kafelek „Multimedia”)
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Media", &media);
     static Search search;                     // wyszukiwanie na ekranie Start: kalkulator, ustawienia, pliki, polecenia

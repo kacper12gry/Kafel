@@ -58,6 +58,9 @@ Item {
 
     // „nie odpowiada”: ping xdg-shell bez pong w ciągu kilku sekund (ustawia ShellWindow.pingWindows)
     property bool unresponsive: false
+    // program prosi o uwagę (xdg-activation bez ważnego tokenu): przycisk na pasku zadań wyróżniony do aktywacji
+    property bool attention: false
+    onActiveChanged: if (active) attention = false
     property bool hungDismissed: false
     property int pingSerial: 0
     property double pingSent: 0

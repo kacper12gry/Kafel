@@ -51,7 +51,9 @@ Zrzuty (poza ekranem Start) odtwarza `scripts/zrzuty.sh` – Kafel na Xvfb w kon
   (maksymalizacja, przyciąganie, pełny ekran). W Ustawieniach: kolejność ekranów, ekran główny, wyłączenie ekranu
   i rozdzielczość każdego z osobna.
 - **Pasek zadań i zasobnik** – przypinanie, grupy okien z podglądem, sieć, dźwięk, jasność, bateria i tryb
-  zasilania, powiadomienia (z „Nie przeszkadzaj”), ikony programów działających w tle.
+  zasilania, powiadomienia (z „Nie przeszkadzaj”; kliknięcie dymka otwiera to, czego dotyczy – np. rozmowę,
+  przyciski akcji programu), ikony programów działających w tle. Klawisze multimediów sterują odtwarzaczem
+  (MPRIS), z podpowiedzią, co gra.
 - **Pasek boczny i gesty** – gesty od krawędzi ekranu dotykowego, gesty 3 i 4 palcami na gładziku i ekranie.
 - **Ekran blokady** – kurtyna z zegarem i stanem komputera, logowanie hasłem konta (PAM), ostrzeżenie o Caps Lock.
   Wygaszanie ekranu po bezczynności (wyłączenie wyjścia); blokada i wygaszanie czekają, gdy oglądasz film
@@ -60,7 +62,7 @@ Zrzuty (poza ekranem Start) odtwarza `scripts/zrzuty.sh` – Kafel na Xvfb w kon
   w trybie tabletu (laptop 2 w 1) pokazuje się sama przy polu tekstowym – także przy haśle na ekranie blokady;
   przycisk w zasobniku na urządzeniach z ekranem dotykowym. Okna nie zmieniają rozmiaru: ekran podjeżdża tak, żeby
   pole tekstowe było nad klawiaturą (jak w telefonie), a uchwyt nad klawiaturą przesuwa obszar w dół i w górę.
-- **Schowek** – skopiowany tekst czy obraz zostaje po zamknięciu programu; historia pod Super+V (tylko w
+- **Schowek** – zaznaczony tekst wkleja się środkowym przyciskiem myszy (jak w X11); skopiowany tekst czy obraz zostaje po zamknięciu programu; historia pod Super+V (tylko w
   pamięci, bez haseł z menedżerów haseł), wybrany wpis wkleja się do okna, także do terminala.
 - **Światło nocne** – cieplejsze barwy wieczorem według harmonogramu albo na stałe, z płynnym przejściem;
   szybki przełącznik w zasobniku. Kafel ustawia krzywe gamma karty sam, bez dodatkowych programów.
@@ -76,6 +78,9 @@ Zrzuty (poza ekranem Start) odtwarza `scripts/zrzuty.sh` – Kafel na Xvfb w kon
 - **Gry i programy 3D** – program może przechwycić mysz: kursor stoi, a gra dostaje ruch względny (kamera w grach,
   obracanie w Blenderze, gry przez Wine/XWayland), albo zostaje zamknięty w oknie (strategie). **Super**, **Alt+Tab**
   i blokada ekranu zawsze uwalniają kursor.
+- **Okna na wierzchu na prośbę programu** (xdg-activation) – link kliknięty w komunikatorze wyciąga przeglądarkę,
+  ponowne uruchomienie programu z jedną instancją pokazuje jego okno. Program w tle nie zabierze fokusu: jego
+  przycisk na pasku zadań tylko podświetla się, prosząc o uwagę.
 
 ## Instalacja
 
@@ -146,6 +151,7 @@ z innego terminala. Dziennik sesji: `~/.local/state/kafel/session.log`.
 | Historia schowka | **Super+V** (strzałki, Enter wkleja do okna, Delete usuwa) |
 | Menedżer zadań | **Ctrl+Shift+Esc** |
 | Blokada ekranu | **Super+L** |
+| Odtwarzacz | klawisze ⏯ ⏭ ⏮ ⏹ (działający odtwarzacz MPRIS; inaczej trafiają do programu) |
 | Zrzut ekranu | **Print** (cały ekran), **Alt+Print** (okno) → `~/Obrazy/Zrzuty ekranu/` |
 | Zamknij okno | **Alt+F4** |
 | Gesty | 3 palce w górę – Start, w dół – pulpit, w bok – pulpit wirtualny; 4 palce – poprzednia aplikacja |

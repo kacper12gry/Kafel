@@ -84,8 +84,29 @@ private slots:
         QCOMPARE(s.files("wakacje").value(0).toMap().value("name").toString(), QString::fromUtf8("zdjęcie wakacje.jpg"));
         QVERIFY(s.files("f").isEmpty());
     }
+    void splitWords_data()
+    {
+        QTest::addColumn<QString>("line");
+        QTest::addColumn<QStringList>("words");
+        QTest::newRow("proste") << "ls -la  /tmp" << QStringList{ "ls", "-la", "/tmp" };
+        QTest::newRow("apostrofy") << "sh -c 'echo $HOME > /tmp/x'" << QStringList{ "sh", "-c", "echo $HOME > /tmp/x" };
+        QTest::newRow("cudzysłowy") << "notify-send \"Ala ma kota\"" << QStringList{ "notify-send", "Ala ma kota" };
+        QTest::newRow("ucieczka w cudzysłowie") << "echo \"a\\\"b\"" << QStringList{ "echo", "a\"b" };
+        QTest::newRow("spacja z \\") << "xdg-open Moje\\ pliki" << QStringList{ "xdg-open", "Moje pliki" };
+        QTest::newRow("sklejone części") << "a'b c'\"d\"" << QStringList{ "a" "b c" "d" };
+        QTest::newRow("pusty argument") << "printf ''" << QStringList{ "printf", "" };
+        QTest::newRow("polskie znaki") << "gedit 'źdźbło.txt'" << QStringList{ "gedit", "źdźbło.txt" };
+        QTest::newRow("niedomknięty") << "sh -c 'echo" << QStringList{};
+    }
+    void splitWords()
+    {
+        QFETCH(QString, line);
+        QFETCH(QStringList, words);
+        QCOMPARE(Search::splitWords(line), words);
+    }
     void command()
     {
+        QVERIFY(!Search::command("'sh' -c true").isEmpty());
         QVERIFY(!Search::command("sh -c true").isEmpty());
         QVERIFY(Search::command("nie-ma-takiego-programu-xyz").isEmpty());
         QVERIFY(Search::command("").isEmpty());

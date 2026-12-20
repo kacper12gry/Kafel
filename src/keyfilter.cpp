@@ -98,6 +98,17 @@ bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
         case Qt::Key_MonBrightnessDown: emit shortcut(QStringLiteral("BrightnessDown")); return true;
         default: break;
         }
+        // klawisze odtwarzacza: do odtwarzacza MPRIS, gdy jakiś jest; inaczej zostają dla programu z fokusem
+        if (m_mediaKeys) {
+            switch (ke->key()) {
+            case Qt::Key_MediaPlay: case Qt::Key_MediaTogglePlayPause: case Qt::Key_MediaPause:
+                emit shortcut(QStringLiteral("MediaPlayPause")); return true;
+            case Qt::Key_MediaNext: emit shortcut(QStringLiteral("MediaNext")); return true;
+            case Qt::Key_MediaPrevious: emit shortcut(QStringLiteral("MediaPrevious")); return true;
+            case Qt::Key_MediaStop: emit shortcut(QStringLiteral("MediaStop")); return true;
+            default: break;
+            }
+        }
         if (m_superDown || (ke->modifiers() & Qt::MetaModifier)) {
             m_superUsed = true;
             QString key = QKeySequence(ke->key()).toString();

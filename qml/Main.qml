@@ -84,6 +84,15 @@ KafelCompositor {
         id: idleInhibit
     }
 
+    // okno na wierzch na prośbę programu (link otwarty w przeglądarce, akcja powiadomienia, drugie uruchomienie)
+    XdgActivation {
+        onActivationRequested: (surface) => shell.activationRequested(surface)
+        onAttentionRequested: (surface) => shell.attentionRequested(surface)
+    }
+
+    // zaznaczony tekst wklejany środkowym przyciskiem myszy
+    PrimarySelection {}
+
     // gry i programy 3D: przechwycenie myszy (kursor zablokowany albo zamknięty w oknie) i ruch względny;
     // Start, nakładki powłoki, Alt+Tab i blokada ekranu zawsze uwalniają kursor
     PointerConstraints {

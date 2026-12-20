@@ -1,0 +1,225 @@
+/* Narzędzie testowe: okno xdg_toplevel (wl_shm) do sprawdzania schowka zaznaczenia i xdg-activation.
+ * Użycie: kafel-proto-test TRYB TYTUŁ [ARG]
+ *   primary-set TYTUŁ TEKST  – po dostaniu fokusu ustawia zaznaczenie (text/plain;charset=utf-8), wypisuje "set"
+ *   primary-get TYTUŁ        – wypisuje "got TEKST" przy każdym zaznaczeniu, "none" przy braku
+ *   token TYTUŁ PLIK         – po kliknięciu w okno (jak w link) prosi o token (numer kliknięcia + powierzchnia),
+ *                              zapisuje go w PLIKU
+ *   activate TYTUŁ PLIK      – czeka, aż w PLIKU pojawi się token, i prosi o aktywację swojego okna ("activate")
+ * Kod wyjścia: 2 = brak protokołu, 1 = błąd. */
+#define _GNU_SOURCE
+#include <fcntl.h>
+#include <poll.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <time.h>
+#include <unistd.h>
+#include <wayland-client.h>
+#include "xdg-shell-client-protocol.h"
+#include "primary-selection-unstable-v1-client-protocol.h"
+#include "xdg-activation-v1-client-protocol.h"
+
+static struct wl_compositor *comp;
+static struct wl_shm *shm;
+static struct wl_seat *seat;
+static struct xdg_wm_base *wm;
+static struct zwp_primary_selection_device_manager_v1 *psm;
+static struct xdg_activation_v1 *act;
+static struct wl_surface *surf;
+static struct wl_display *dpy;
+static int W = 320, H = 200, configured;
+static const char *mode, *arg;
+static int done_once;
+
+static void out(const char *s) { puts(s); fflush(stdout); }
+
+static void reg_global(void *d, struct wl_registry *r, uint32_t name, const char *iface, uint32_t ver)
+{
+	if (!strcmp(iface, "wl_compositor")) comp = wl_registry_bind(r, name, &wl_compositor_interface, 4);
+	else if (!strcmp(iface, "wl_shm")) shm = wl_registry_bind(r, name, &wl_shm_interface, 1);
+	else if (!strcmp(iface, "wl_seat")) seat = wl_registry_bind(r, name, &wl_seat_interface, 1);
+	else if (!strcmp(iface, "xdg_wm_base")) wm = wl_registry_bind(r, name, &xdg_wm_base_interface, 1);
+	else if (!strcmp(iface, "zwp_primary_selection_device_manager_v1"))
+		psm = wl_registry_bind(r, name, &zwp_primary_selection_device_manager_v1_interface, 1);
+	else if (!strcmp(iface, "xdg_activation_v1")) act = wl_registry_bind(r, name, &xdg_activation_v1_interface, 1);
+}
+static void reg_remove(void *d, struct wl_registry *r, uint32_t n) {}
+static const struct wl_registry_listener reg_l = { reg_global, reg_remove };
+
+static void wm_ping(void *d, struct xdg_wm_base *b, uint32_t serial) { xdg_wm_base_pong(b, serial); }
+static const struct xdg_wm_base_listener wm_l = { wm_ping };
+static void xs_configure(void *d, struct xdg_surface *s, uint32_t serial) { xdg_surface_ack_configure(s, serial); configured = 1; }
+static const struct xdg_surface_listener xs_l = { xs_configure };
+static void tl_configure(void *d, struct xdg_toplevel *t, int32_t w, int32_t h, struct wl_array *st) {}
+static void tl_close(void *d, struct xdg_toplevel *t) { exit(0); }
+static const struct xdg_toplevel_listener tl_l = { tl_configure, tl_close };
+
+/* --- zaznaczenie: źródło --- */
+static void src_send(void *d, struct zwp_primary_selection_source_v1 *s, const char *mime, int32_t fd)
+{
+	if (write(fd, arg, strlen(arg)) < 0) perror("write");
+	close(fd);
+}
+static void src_cancelled(void *d, struct zwp_primary_selection_source_v1 *s)
+{
+	out("cancelled");
+	zwp_primary_selection_source_v1_destroy(s);
+}
+static const struct zwp_primary_selection_source_v1_listener src_l = { src_send, src_cancelled };
+
+/* --- zaznaczenie: odbiorca --- */
+static void offer_offer(void *d, struct zwp_primary_selection_offer_v1 *o, const char *mime) {}
+static const struct zwp_primary_selection_offer_v1_listener offer_l = { offer_offer };
+static void dev_data_offer(void *d, struct zwp_primary_selection_device_v1 *dev, struct zwp_primary_selection_offer_v1 *o)
+{
+	zwp_primary_selection_offer_v1_add_listener(o, &offer_l, NULL);
+}
+static void dev_selection(void *d, struct zwp_primary_selection_device_v1 *dev, struct zwp_primary_selection_offer_v1 *o)
+{
+	if (strcmp(mode, "primary-get")) { if (o) zwp_primary_selection_offer_v1_destroy(o); return; }
+	if (!o) { out("none"); return; }
+	int p[2];
+	if (pipe2(p, O_CLOEXEC) < 0) return;
+	zwp_primary_selection_offer_v1_receive(o, "text/plain;charset=utf-8", p[1]);
+	close(p[1]);
+	wl_display_flush(dpy);
+	char buf[4096];
+	size_t n = 0;
+	ssize_t r;
+	while (n < sizeof buf - 1 && (r = read(p[0], buf + n, sizeof buf - 1 - n)) > 0) n += (size_t)r;
+	close(p[0]);
+	buf[n] = 0;
+	printf("got %s\n", buf);
+	fflush(stdout);
+	zwp_primary_selection_offer_v1_destroy(o);
+}
+static const struct zwp_primary_selection_device_v1_listener dev_l = { dev_data_offer, dev_selection };
+
+/* --- token aktywacji --- */
+static void tok_done(void *d, struct xdg_activation_token_v1 *t, const char *token)
+{
+	char tmp[512];
+	snprintf(tmp, sizeof tmp, "%s.tmp", arg);
+	FILE *f = fopen(tmp, "w");
+	if (f) { fputs(token, f); fclose(f); rename(tmp, arg); }
+	out("token");
+	xdg_activation_token_v1_destroy(t);
+}
+static const struct xdg_activation_token_v1_listener tok_l = { tok_done };
+
+/* --- klawiatura: fokus --- */
+static void kb_keymap(void *d, struct wl_keyboard *k, uint32_t f, int32_t fd, uint32_t s) { close(fd); }
+static void kb_enter(void *d, struct wl_keyboard *k, uint32_t serial, struct wl_surface *s, struct wl_array *keys)
+{
+	out("focus");
+	if (done_once) return;
+	if (!strcmp(mode, "primary-set")) {
+		struct zwp_primary_selection_source_v1 *src = zwp_primary_selection_device_manager_v1_create_source(psm);
+		zwp_primary_selection_source_v1_add_listener(src, &src_l, NULL);
+		zwp_primary_selection_source_v1_offer(src, "text/plain;charset=utf-8");
+		zwp_primary_selection_source_v1_offer(src, "UTF8_STRING");
+		struct zwp_primary_selection_device_v1 *dev = d;
+		zwp_primary_selection_device_v1_set_selection(dev, src, serial);
+		done_once = 1;
+		out("set");
+	}
+}
+/* --- wskaźnik: kliknięcie = prośba o token --- */
+static void p_enter(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *s, wl_fixed_t x, wl_fixed_t y) {}
+static void p_leave(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *s) {}
+static void p_motion(void *d, struct wl_pointer *p, uint32_t t, wl_fixed_t x, wl_fixed_t y) {}
+static void p_button(void *d, struct wl_pointer *p, uint32_t serial, uint32_t t, uint32_t b, uint32_t st)
+{
+	if (strcmp(mode, "token") || st != WL_POINTER_BUTTON_STATE_PRESSED || done_once) return;
+	struct xdg_activation_token_v1 *tk = xdg_activation_v1_get_activation_token(act);
+	xdg_activation_token_v1_add_listener(tk, &tok_l, NULL);
+	xdg_activation_token_v1_set_serial(tk, serial, seat);
+	xdg_activation_token_v1_set_surface(tk, surf);
+	xdg_activation_token_v1_set_app_id(tk, "Cel");
+	xdg_activation_token_v1_commit(tk);
+	done_once = 1;
+}
+static void p_axis(void *d, struct wl_pointer *p, uint32_t t, uint32_t a, wl_fixed_t v) {}
+static const struct wl_pointer_listener p_l = { p_enter, p_leave, p_motion, p_button, p_axis };
+
+static void kb_leave(void *d, struct wl_keyboard *k, uint32_t serial, struct wl_surface *s) { out("unfocus"); }
+static void kb_key(void *d, struct wl_keyboard *k, uint32_t serial, uint32_t t, uint32_t key, uint32_t st) {}
+static void kb_mods(void *d, struct wl_keyboard *k, uint32_t serial, uint32_t a, uint32_t b, uint32_t c, uint32_t g) {}
+static const struct wl_keyboard_listener kb_l = { kb_keymap, kb_enter, kb_leave, kb_key, kb_mods };
+
+static struct wl_buffer *make_buffer(void)
+{
+	int stride = W * 4, size = stride * H;
+	int fd = memfd_create("proto-test", 0);
+	if (fd < 0 || ftruncate(fd, size) < 0) return NULL;
+	uint32_t *px = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+	if (px == MAP_FAILED) return NULL;
+	for (int i = 0; i < W * H; ++i) px[i] = 0xff508030;
+	struct wl_shm_pool *pool = wl_shm_create_pool(shm, fd, size);
+	struct wl_buffer *b = wl_shm_pool_create_buffer(pool, 0, W, H, stride, WL_SHM_FORMAT_XRGB8888);
+	wl_shm_pool_destroy(pool);
+	close(fd);
+	return b;
+}
+
+int main(int argc, char **argv)
+{
+	if (argc < 3) { fprintf(stderr, "użycie: %s TRYB TYTUŁ [ARG]\n", argv[0]); return 1; }
+	mode = argv[1];
+	const char *title = argv[2];
+	arg = argc > 3 ? argv[3] : "";
+	dpy = wl_display_connect(NULL);
+	if (!dpy) { fprintf(stderr, "brak połączenia Wayland\n"); return 1; }
+	struct wl_registry *reg = wl_display_get_registry(dpy);
+	wl_registry_add_listener(reg, &reg_l, NULL);
+	wl_display_roundtrip(dpy);
+	if (!comp || !shm || !wm || !seat) { fprintf(stderr, "brak podstawowych globali\n"); return 1; }
+	if (!strncmp(mode, "primary", 7) && !psm) { fprintf(stderr, "brak zwp_primary_selection_device_manager_v1\n"); return 2; }
+	if ((!strcmp(mode, "token") || !strcmp(mode, "activate")) && !act) { fprintf(stderr, "brak xdg_activation_v1\n"); return 2; }
+	xdg_wm_base_add_listener(wm, &wm_l, NULL);
+
+	struct zwp_primary_selection_device_v1 *dev = psm ? zwp_primary_selection_device_manager_v1_get_device(psm, seat) : NULL;
+	if (dev) zwp_primary_selection_device_v1_add_listener(dev, &dev_l, NULL);
+	struct wl_keyboard *kb = wl_seat_get_keyboard(seat);
+	wl_keyboard_add_listener(kb, &kb_l, dev);
+	struct wl_pointer *ptr = wl_seat_get_pointer(seat);
+	wl_pointer_add_listener(ptr, &p_l, NULL);
+
+	surf = wl_compositor_create_surface(comp);
+	struct xdg_surface *xs = xdg_wm_base_get_xdg_surface(wm, surf);
+	xdg_surface_add_listener(xs, &xs_l, NULL);
+	struct xdg_toplevel *tl = xdg_surface_get_toplevel(xs);
+	xdg_toplevel_add_listener(tl, &tl_l, NULL);
+	xdg_toplevel_set_title(tl, title);
+	xdg_toplevel_set_app_id(tl, title);
+	wl_surface_commit(surf);
+	while (!configured && wl_display_dispatch(dpy) >= 0) {}
+	struct wl_buffer *buf = make_buffer();
+	if (!buf) return 1;
+	wl_surface_attach(surf, buf, 0, 0);
+	wl_surface_damage(surf, 0, 0, W, H);
+	wl_surface_commit(surf);
+	wl_display_flush(dpy);
+	out("ready");
+
+	time_t end = time(NULL) + 120;
+	struct pollfd pfd = { wl_display_get_fd(dpy), POLLIN, 0 };
+	while (time(NULL) < end) {
+		if (!strcmp(mode, "activate") && !done_once) {
+			FILE *f = fopen(arg, "r");
+			char token[256] = "";
+			if (f) {
+				if (fgets(token, sizeof token, f)) {
+					xdg_activation_v1_activate(act, token, surf);
+					done_once = 1;
+					out("activate");
+				}
+				fclose(f);
+			}
+		}
+		wl_display_flush(dpy);
+		if (poll(&pfd, 1, 100) > 0 && wl_display_dispatch(dpy) < 0) return 1;
+	}
+	return 0;
+}

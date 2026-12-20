@@ -75,7 +75,9 @@ signals:
 
 private:
     void runAutostart();
-    bool start(const QString &program, const QStringList &args);
+    // activate: program uruchomiony przez użytkownika – dostaje token xdg-activation (jego okno wyjdzie na wierzch,
+    // także okno już działającego programu z jedną instancją)
+    bool start(const QString &program, const QStringList &args, bool activate = false);
     static QString pickSocketName();
     static QString findPolkitAgent();
     static QString activationSnapshotPath();

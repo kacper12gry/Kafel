@@ -639,14 +639,14 @@ Window {
                                      w: w.normalGeometry.width, h: w.normalGeometry.height }, minimized: w.minimized,
                                      workspace: w.workspace, active: w === activeWindow, visible: w.visible, z: w.z,
                                      parent: w.parentChrome ? w.parentChrome.title : "", modal: w.modal, resizable: w.isResizable,
-                                     decorated: w.decorated, alive: !!w.toplevel, screen: w.host ? w.host.screenName : "", dragging: w.drag !== null, mapped: w.mapped, min: w.toplevel ? [w.toplevel.minSize.width, w.toplevel.minSize.height] : [], max: w.toplevel ? [w.toplevel.maxSize.width, w.toplevel.maxSize.height] : [] }))
+                                     decorated: w.decorated, attention: w.attention, alive: !!w.toplevel, screen: w.host ? w.host.screenName : "", dragging: w.drag !== null, mapped: w.mapped, min: w.toplevel ? [w.toplevel.minSize.width, w.toplevel.minSize.height] : [], max: w.toplevel ? [w.toplevel.maxSize.width, w.toplevel.maxSize.height] : [] }))
         var pops = popupItems.filter(p => p && p.visible).map(p => rect(p))
         return JSON.stringify({ screen: { w: width, h: height }, area: { w: workArea.width, h: workArea.height },
                                 screens: hosts.map(h => ({ name: h.screenName, primary: h.isPrimary, w: h.width, h: h.height })),
                                 taskbarVisible: taskbar.visible, fullscreenActive: fullscreenActive, grab: popupGrab.active,
                                 taskItems: taskItems.length, workspace: currentWorkspace,
                                 tablet: { on: tabletMode, front: tabletFront ? tabletFront.title : "", list: windowListOpen }, start: startOpen,
-                                windowMenu: windowMenuChrome !== null,
+                                windowMenu: windowMenuChrome !== null, media: Media.available,
                                 snapPreview: snapPreviewZone, idleInhibitors: idleInhibitors, locked: locked, blanked: ScreenPower.blanked, pointerOp: pointerOp !== null, cursor: shellCursor, osk: { shown: shell.oskShown, auto: shell.oskAuto, pan: Math.round(shell.oskPan), maxPan: Math.round(shell.oskMaxPan), manual: shell.oskPanManual,
                                        cursor: [Math.round(Qt.inputMethod.cursorRectangle.y), Math.round(Qt.inputMethod.cursorRectangle.height)], tablet: Osk.tabletMode, textField: Osk.textFieldFocused, shellField: shell.shellFieldFocused, height: Math.round(osk.height) }, clipboard: { open: clipboardPanel.opened, texts: Clipboard.entries.map(e => e.kind === "image" ? "[obraz " + e.size + "]" : e.text) }, nightLight: { temperature: NightLight.temperature, wanted: NightLight.wanted, available: NightLight.available }, accent: KTheme.accent + "", startScale: startScreen.k, startSize: [Math.round(startScreen.width), Math.round(startScreen.height)], windows: ws, popups: pops })
     }
@@ -772,6 +772,22 @@ Window {
     }
     // Programy wstrzymujące automatyczną blokadę: zwp_idle_inhibitor_v1 działa tylko, gdy okno jest widoczne
     // (bieżący pulpit, nie zminimalizowane, nie pod ekranem Start); wstrzymania z D-Bus – zawsze, dopóki program żyje.
+    // xdg-activation: okno programu na wierzch (ważny token) albo tylko prośba o uwagę
+    function windowForSurface(surface) {
+        for (var i = 0; i < windows.length; ++i)
+            if (windows[i].xdgSurface && windows[i].xdgSurface.surface === surface) return windows[i]
+        return null
+    }
+    function activationRequested(surface) {
+        var w = windowForSurface(surface)
+        if (!w || locked) return
+        startOpen = false
+        activate(w)
+    }
+    function attentionRequested(surface) {
+        var w = windowForSurface(surface)
+        if (w && w !== activeWindow) rootOf(w).attention = true
+    }
     function windowShowing(w) { return !!w && w.mapped && !w.minimized && w.workspace === currentWorkspace && !(startOpen && w.host === shell) }
     function inhibitingWindow(surface) {
         var same = null
@@ -850,7 +866,8 @@ Window {
     function toast(summary, body) {
         pushHistory("Kafel", "", summary, body || "")
         if (dnd) return
-        toastModel.append({ nid: 900000 + (++toastSeq), app: "Kafel", icon: "", summary: summary, body: body || "", timeout: 5000, stamp: Date.now() })
+        toastModel.append({ nid: 900000 + (++toastSeq), app: "Kafel", icon: "", summary: summary, body: body || "", timeout: 5000, stamp: Date.now(),
+                           actions: "[]", hasDefault: false })
         while (toastModel.count > 5) toastModel.remove(0)
     }
     property int toastSeq: 0
@@ -1082,6 +1099,7 @@ Window {
     readonly property string layoutCode: SystemConfig.layoutCodes.length > 0
                                          ? SystemConfig.layoutCodes[layoutIndex % SystemConfig.layoutCodes.length].toUpperCase() : ""
     Binding { target: ShellKeys; property: "layoutToggle"; value: SystemConfig.layoutToggle }
+    Binding { target: ShellKeys; property: "mediaKeys"; value: Media.available }
     // Esc zamyka nakładki powłoki (klawiatura zostaje przy programie, więc same jej nie dostają)
     Binding { target: ShellKeys; property: "escapeCloses"
               value: !shell.locked && (charms.opened || charms.pane !== "" || shell.trayPanel !== "" || shell.taskMenuEntry !== null
@@ -1114,21 +1132,25 @@ Window {
     function showOsd(kind) {
         if (kind === "brightness" && !SysStatus.hasBrightness) return
         if (kind === "volume" && !SysStatus.hasVolume) return
+        if (kind === "media" && !Media.available) return
         osdKind = kind
         osdHide.restart()
     }
     // --- powiadomienia ---
     Connections {
         target: Notifications
-        function onNotified(id, app, icon, summary, body, timeout) {
+        function onNotified(id, app, icon, summary, body, timeout, actions, hasDefault) {
             shell.pushHistory(app, icon, summary, body)
             if (shell.dnd) return
+            // akcje jako JSON – ListModel nie trzyma list obiektów wprost
+            var entry = { nid: id, app: app, icon: icon, summary: summary, body: body, timeout: timeout, stamp: Date.now(),
+                          actions: JSON.stringify(actions || []), hasDefault: !!hasDefault }
             for (var i = 0; i < toastModel.count; ++i)
                 if (toastModel.get(i).nid === id) {
-                    toastModel.set(i, { nid: id, app: app, icon: icon, summary: summary, body: body, timeout: timeout, stamp: Date.now() })
+                    toastModel.set(i, entry)
                     return
                 }
-            toastModel.append({ nid: id, app: app, icon: icon, summary: summary, body: body, timeout: timeout, stamp: Date.now() })
+            toastModel.append(entry)
             while (toastModel.count > 5) toastModel.remove(0)
         }
         function onCloseRequested(id) {
@@ -1143,7 +1165,8 @@ Window {
         target: ShellKeys
         function onSuperTapped() { if (!shell.locked) shell.toggleStart() }
         function onShortcut(name) {
-            if (shell.locked && ["VolumeUp", "VolumeDown", "VolumeMute", "BrightnessUp", "BrightnessDown"].indexOf(name) < 0)
+            if (shell.locked && ["VolumeUp", "VolumeDown", "VolumeMute", "BrightnessUp", "BrightnessDown",
+                                 "MediaPlayPause", "MediaNext", "MediaPrevious", "MediaStop"].indexOf(name) < 0)
                 return
             switch (name) {
             case "L": shell.lock(); break
@@ -1171,6 +1194,10 @@ Window {
             case "AltRelease": shell.switcherFinish(true); break
             case "AltEscape": shell.switcherFinish(false); break
             case "Escape": shell.windowListOpen = false; shell.closeOverlays(); break
+            case "MediaPlayPause": Media.playPause(); shell.showOsd("media"); break
+            case "MediaNext": Media.next(); shell.showOsd("media"); break
+            case "MediaPrevious": Media.previous(); shell.showOsd("media"); break
+            case "MediaStop": Media.stop(); shell.showOsd("media"); break
             case "VolumeUp": SysStatus.setVolume(SysStatus.volume + 0.05); shell.showOsd("volume"); break
             case "VolumeDown": SysStatus.setVolume(SysStatus.volume - 0.05); shell.showOsd("volume"); break
             case "VolumeMute": SysStatus.toggleMute(); shell.showOsd("volume"); break
@@ -1843,8 +1870,11 @@ Window {
                         required property string body
                         required property int timeout
                         required property double stamp
+                        required property string actions
+                        required property bool hasDefault
+                        readonly property var buttons: JSON.parse(actions)
                         width: 340
-                        height: Math.max(64, toastCol.implicitHeight + 20)
+                        height: Math.max(64, toastCol.implicitHeight + 20 + (buttons.length ? toastButtons.height + 10 : 0))
                         color: KTheme.overlay
                         border.color: KTheme.accent
                         border.width: 2
@@ -1868,7 +1898,41 @@ Window {
                         }
                         MouseArea {
                             anchors.fill: parent
-                            onClicked: { Notifications.dismiss(toast.nid, 2); toastModel.remove(toast.index) }
+                            // kliknięcie dymka: akcja domyślna programu (np. otwarcie rozmowy), inaczej tylko zamknięcie
+                            onClicked: {
+                                if (toast.hasDefault) Notifications.invoke(toast.nid, "default")
+                                else Notifications.dismiss(toast.nid, 2)
+                                toastModel.remove(toast.index)
+                            }
+                        }
+                        // przyciski akcji (Odpowiedz, Oznacz jako przeczytane…)
+                        Row {
+                            id: toastButtons
+                            visible: toast.buttons.length > 0
+                            x: toastCol.x; y: toastCol.y + toastCol.implicitHeight + 10
+                            spacing: 6
+                            readonly property real cell: (toast.width - toastCol.x - 12 - spacing * (toast.buttons.length - 1)) / Math.max(1, toast.buttons.length)
+                            height: 30
+                            Repeater {
+                                model: toast.buttons
+                                delegate: Rectangle {
+                                    required property var modelData
+                                    width: toastButtons.cell; height: 30
+                                    color: actArea.containsMouse ? KTheme.accent : Qt.rgba(1, 1, 1, 0.08)
+                                    border.color: KTheme.accent; border.width: 1
+                                    Text {
+                                        anchors.fill: parent; anchors.margins: 6
+                                        horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                        elide: Text.ElideRight; text: parent.modelData.label
+                                        color: actArea.containsMouse ? "white" : KTheme.text; font.family: KTheme.font; font.pixelSize: 12
+                                    }
+                                    MouseArea {
+                                        id: actArea
+                                        anchors.fill: parent; hoverEnabled: true
+                                        onClicked: { Notifications.invoke(toast.nid, parent.modelData.key); toastModel.remove(toast.index) }
+                                    }
+                                }
+                            }
                         }
                         Timer {
                             // timeout < 0: domyślnie 6 s; 0: dłużej (nie ma obsługi „stałych” dymków)
@@ -1893,22 +1957,40 @@ Window {
                 color: KTheme.overlay
                 border.color: KTheme.accent; border.width: 2
                 readonly property bool profile: shell.osdKind === "profile"
+                readonly property bool media: shell.osdKind === "media"
                 readonly property int profileIndex: PowerProfiles.profiles.indexOf(PowerProfiles.active)
                 readonly property real level: profile ? (profileIndex + 1) / Math.max(1, PowerProfiles.profiles.length)
                                               : shell.osdKind === "brightness" ? SysStatus.brightness
                                               : SysStatus.muted ? 0 : SysStatus.volume
+                // odtwarzacz: stan i tytuł zamiast paska
+                Column {
+                    visible: osd.media
+                    x: 14; y: 9; width: parent.width - 28; spacing: 3
+                    Text {
+                        width: parent.width; elide: Text.ElideRight
+                        text: (Media.playing ? "Odtwarzanie" : "Wstrzymano") + (Media.player ? " · " + Media.player : "")
+                        color: KTheme.text; font.family: KTheme.font; font.pixelSize: 13
+                    }
+                    Text {
+                        width: parent.width; elide: Text.ElideRight
+                        text: Media.title ? (Media.artist ? Media.artist + " – " : "") + Media.title : ""
+                        color: KTheme.text; opacity: 0.75; font.family: KTheme.font; font.pixelSize: 12
+                    }
+                }
                 Text {
+                    visible: !osd.media
                     x: 14; y: 8
                     text: osd.profile ? "Tryb zasilania" : shell.osdKind === "brightness" ? "Jasność" : SysStatus.muted ? "Głośność: wyciszona" : "Głośność"
                     color: KTheme.text; font.family: KTheme.font; font.pixelSize: 13
                 }
                 Text {
+                    visible: !osd.media
                     anchors.right: parent.right; anchors.rightMargin: 14; y: 8
                     text: osd.profile ? PowerProfiles.label(PowerProfiles.active) : Math.round(osd.level * 100) + "%"
                     color: KTheme.text; font.family: KTheme.font; font.pixelSize: 13
                 }
-                Rectangle { x: 14; y: 40; width: parent.width - 28; height: 6; color: KTheme.track }
-                Rectangle { x: 14; y: 40; width: (parent.width - 28) * osd.level; height: 6; color: KTheme.accent }
+                Rectangle { visible: !osd.media; x: 14; y: 40; width: parent.width - 28; height: 6; color: KTheme.track }
+                Rectangle { visible: !osd.media; x: 14; y: 40; width: (parent.width - 28) * osd.level; height: 6; color: KTheme.accent }
             }
             Timer { id: osdHide; interval: 1300; onTriggered: shell.osdKind = "" }
 

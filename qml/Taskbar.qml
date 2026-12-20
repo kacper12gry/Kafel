@@ -98,9 +98,11 @@ Rectangle {
                 readonly property bool running: ws.length > 0
                 readonly property bool isActive: ws.indexOf(bar.shell.activeWindow) >= 0 && !bar.shell.activeWindow.minimized
                 readonly property bool allMinimized: ws.length > 0 && ws.every(w => w.minimized)
+                readonly property bool attention: ws.some(w => w.attention)
                 width: 60
                 height: bar.height
-                color: taskArea.containsMouse ? Qt.rgba(1, 1, 1, isActive ? 0.25 : 0.14)
+                color: attention ? KTheme.accent
+                       : taskArea.containsMouse ? Qt.rgba(1, 1, 1, isActive ? 0.25 : 0.14)
                                               : isActive ? Qt.rgba(1, 1, 1, 0.18) : "transparent"
                 border.width: isActive ? 1 : 0
                 border.color: Qt.rgba(1, 1, 1, 0.25)

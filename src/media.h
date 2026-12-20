@@ -1,7 +1,6 @@
 #pragma once
 
 #include <QDBusContext>
-#include <QDBusServiceWatcher>
 #include <QObject>
 #include <QStringList>
 #include <QVariantMap>
@@ -38,12 +37,14 @@ public:
     Q_INVOKABLE void playPause();
     Q_INVOKABLE void next();
     Q_INVOKABLE void previous();
+    Q_INVOKABLE void stop();
     Q_INVOKABLE void raise();         // okno odtwarzacza na wierzch
 
 signals:
     void changed();
 
 private slots:
+    void nameOwnerChanged(const QString &name, const QString &oldOwner, const QString &newOwner);
     void propertiesChanged(const QString &iface, const QVariantMap &changed, const QStringList &invalidated);
 
 private:
@@ -55,7 +56,6 @@ private:
     void call(const QString &method);
     QString meta(const char *key) const;
 
-    QDBusServiceWatcher m_watcher;
     QHash<QString, QString> m_owner;          // usługa -> nazwa unikalna (nadawca sygnałów)
     QHash<QString, QVariantMap> m_state;      // usługa -> { status, metadata, identity, canNext… }
     QStringList m_order;                      // od ostatnio aktywnego

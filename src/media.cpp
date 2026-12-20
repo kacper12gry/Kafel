@@ -18,11 +18,9 @@ Media::Media(QObject *parent) : QObject(parent)
 {
     auto bus = QDBusConnection::sessionBus();
     if (!bus.isConnected()) return;
-    m_watcher.setConnection(bus);
-    m_watcher.setWatchMode(QDBusServiceWatcher::WatchForRegistration | QDBusServiceWatcher::WatchForUnregistration);
-    m_watcher.addWatchedService(kPrefix + QLatin1Char('*'));
-    connect(&m_watcher, &QDBusServiceWatcher::serviceRegistered, this, &Media::addPlayer);
-    connect(&m_watcher, &QDBusServiceWatcher::serviceUnregistered, this, &Media::removePlayer);
+    // odtwarzacze uruchomione później: NameOwnerChanged wprost (QDBusServiceWatcher z „*” ich nie zgłaszał)
+    bus.connect(QStringLiteral("org.freedesktop.DBus"), QStringLiteral("/org/freedesktop/DBus"), QStringLiteral("org.freedesktop.DBus"),
+                QStringLiteral("NameOwnerChanged"), this, SLOT(nameOwnerChanged(QString, QString, QString)));
     // zmiany właściwości wszystkich odtwarzaczy (nadawca rozróżniany w slocie po message())
     bus.connect(QString(), kPath, kProps, QStringLiteral("PropertiesChanged"), this,
                 SLOT(propertiesChanged(QString, QVariantMap, QStringList)));
@@ -38,6 +36,13 @@ void Media::addPlayer(const QString &service)
     m_owner.insert(service, QDBusConnection::sessionBus().interface()->serviceOwner(service).value());
     m_order.append(service);
     readAll(service);
+}
+
+void Media::nameOwnerChanged(const QString &name, const QString &oldOwner, const QString &newOwner)
+{
+    if (!name.startsWith(kPrefix)) return;
+    if (!oldOwner.isEmpty()) removePlayer(name);
+    if (!newOwner.isEmpty()) addPlayer(name);
 }
 
 void Media::removePlayer(const QString &service)
@@ -146,4 +151,5 @@ void Media::call(const QString &method)
 void Media::playPause() { call(QStringLiteral("PlayPause")); }
 void Media::next() { call(QStringLiteral("Next")); }
 void Media::previous() { call(QStringLiteral("Previous")); }
+void Media::stop() { call(QStringLiteral("Stop")); }
 void Media::raise() { call(QStringLiteral("Raise")); }
