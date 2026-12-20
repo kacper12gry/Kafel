@@ -18,6 +18,7 @@ qt_add_executable(kafel
     src/xwayland.h src/xwayland.cpp
     src/wm/windowgeometry.h src/wm/windowgeometry.cpp
     src/wm/popupgrab.h src/wm/popupgrab.cpp
+    src/wm/dragdrop.h src/wm/dragdrop.cpp
     src/globalversion.cpp
     src/startlayout.h src/startlayout.cpp
     src/sysinfo.h src/sysinfo.cpp
@@ -53,6 +54,8 @@ qt_add_executable(kafel
     src/xdgoutputs.h src/globalversion.h
     src/screenshots.h src/screenshots.cpp
     src/screenshotdbus.h src/screenshotdbus.cpp
+    src/protocolcompat.h src/protocolcompat.cpp
+    src/securitycontext.h src/securitycontext.cpp
     src/screenpower.h src/screenpower.cpp
     src/nightlight.h src/nightlight.cpp
     src/clipboard.h src/clipboard.cpp
@@ -260,7 +263,8 @@ qt6_generate_wayland_protocol_server_sources(kafel
     FILES "${WAYLAND_PROTOCOLS_DIR}/staging/ext-idle-notify/ext-idle-notify-v1.xml"
           "${WAYLAND_PROTOCOLS_DIR}/staging/xdg-system-bell/xdg-system-bell-v1.xml"
           "${WAYLAND_PROTOCOLS_DIR}/staging/xdg-toplevel-icon/xdg-toplevel-icon-v1.xml"
-          "${WAYLAND_PROTOCOLS_DIR}/staging/ext-data-control/ext-data-control-v1.xml")
+          "${WAYLAND_PROTOCOLS_DIR}/staging/ext-data-control/ext-data-control-v1.xml"
+          "${WAYLAND_PROTOCOLS_DIR}/staging/security-context/security-context-v1.xml")
 # xdg-toplevel-icon odwołuje się do xdg_toplevel_interface, którego Qt nie eksportuje – sama definicja interfejsów
 # (bez klas C++ – te ma Qt; libwayland porównuje interfejsy po nazwie)
 set(XDGSHELL_GEN "${CMAKE_CURRENT_BINARY_DIR}/xdgshell-iface")
@@ -394,7 +398,8 @@ if(WAYLAND_SCANNER_BIN AND EXISTS "${WAYLAND_PROTOCOLS_DIR}/stable/xdg-shell/xdg
             "unstable/keyboard-shortcuts-inhibit/keyboard-shortcuts-inhibit-unstable-v1" "staging/fractional-scale/fractional-scale-v1"
             "stable/viewporter/viewporter" "unstable/tablet/tablet-unstable-v2" "staging/cursor-shape/cursor-shape-v1"
             "staging/ext-idle-notify/ext-idle-notify-v1" "staging/xdg-system-bell/xdg-system-bell-v1"
-            "staging/xdg-toplevel-icon/xdg-toplevel-icon-v1" "staging/ext-data-control/ext-data-control-v1")
+            "staging/xdg-toplevel-icon/xdg-toplevel-icon-v1" "staging/ext-data-control/ext-data-control-v1"
+            "staging/security-context/security-context-v1")
         get_filename_component(_n "${_x}" NAME)
         add_custom_command(
             OUTPUT "${II_GEN}/${_n}-client-protocol.h" "${II_GEN}/${_n}-client.c"
@@ -428,7 +433,8 @@ if(WAYLAND_SCANNER_BIN AND EXISTS "${WAYLAND_PROTOCOLS_DIR}/stable/xdg-shell/xdg
         "${II_GEN}/ext-idle-notify-v1-client.c" "${II_GEN}/xdg-system-bell-v1-client.c"
         "${II_GEN}/xdg-toplevel-icon-v1-client.c" "${II_GEN}/ext-data-control-v1-client.c"
         "${II_GEN}/ext-idle-notify-v1-client-protocol.h" "${II_GEN}/xdg-system-bell-v1-client-protocol.h"
-        "${II_GEN}/xdg-toplevel-icon-v1-client-protocol.h" "${II_GEN}/ext-data-control-v1-client-protocol.h")
+        "${II_GEN}/xdg-toplevel-icon-v1-client-protocol.h" "${II_GEN}/ext-data-control-v1-client-protocol.h"
+        "${II_GEN}/security-context-v1-client.c" "${II_GEN}/security-context-v1-client-protocol.h")
     target_include_directories(kafel-proto-test PRIVATE "${II_GEN}")
     target_link_libraries(kafel-proto-test PRIVATE PkgConfig::WAYLAND_CLIENT)
 endif()

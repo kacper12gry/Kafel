@@ -73,8 +73,9 @@ Zrzuty (poza ekranem Start) odtwarza `scripts/zrzuty.sh` – Kafel na Xvfb w kon
 - **Spójny wygląd programów** – własny styl Qt „Kafel” i motyw GTK „Kafel” w kolorach akcentu; jasny/ciemny
   i akcent zmieniają się od razu, także w otwartych programach Qt. Wygląd obowiązuje tylko w sesji Kafla –
   po wylogowaniu Plasma czy GNOME wracają do swoich ustawień.
-- **Zgodność** – programy Wayland, programy X11 przez `xwayland-satellite`, przyspieszanie grafiki przez GPU
-  (dmabuf, także wideo YUV), udostępnianie całego ekranu albo jednego okna dla OBS i przeglądarek – własny
+- **Zgodność** – programy Wayland (także wymagające nowszego rdzenia, np. terminale **foot** i **weston-terminal**),
+  programy X11 przez `xwayland-satellite`, przeciąganie i upuszczanie między programami (pliki, tekst),
+  przyspieszanie grafiki przez GPU (dmabuf, także wideo YUV), udostępnianie całego ekranu albo jednego okna dla OBS i przeglądarek – własny
   portal ScreenCast Kafla (obraz prosto do PipeWire), zawsze z wyborem w oknie Kafla.
 - **Gry i programy 3D** – program może przechwycić mysz: kursor stoi, a gra dostaje ruch względny (kamera w grach,
   obracanie w Blenderze, gry przez Wine/XWayland), albo zostaje zamknięty w oknie (strategie). **Super**, **Alt+Tab**
@@ -91,6 +92,8 @@ Zrzuty (poza ekranem Start) odtwarza `scripts/zrzuty.sh` – Kafel na Xvfb w kon
   korzystające z portalu – flameshot, ksnip, programy z Flatpaka i próbnik koloru w GIMP-ie i Inkscapie.
   Po cichu zrzutu nie zrobi żaden program: Spectacle ma na to zgodę w swoim pliku `.desktop` (jak w KDE), inne
   pokazują wybór na ekranie.
+- **Programy z Flatpaka** – w piaskownicy nie widzą schowka w tle ani przechwytywania ekranu poza portalem (Flatpak
+  1.15+ łączy je z Kaflem przez osobne gniazdo); zrzuty i udostępnianie ekranu mają wybór na ekranie.
 - **Narzędzia i drobiazgi** – `wl-copy`/`wl-paste`, menedżery historii schowka (cliphist) i KDE Connect widzą
   schowek; programy wiedzą, że odszedłeś od komputera (status w komunikatorze); okna bez pliku `.desktop`
   (AppImage, gry) mają na pasku zadań własną ikonę; dzwonek terminala podświetla okno w tle; narzędzia do zrzutów
@@ -177,8 +180,6 @@ z innego terminala. Dziennik sesji: `~/.local/state/kafel/session.log`.
   ekranów; układ ekranów i rozdzielczość zmieniają się po ponownym zalogowaniu. Udostępnianie „Cały ekran” pokazuje
   ekran główny. Okno przeciągane przez granicę ekranów widać w danej chwili na jednym z nich. Tryb programowy
   (zapasowy, bez GPU) obsługuje jeden ekran.
-- Klienci wymagający nowszych wersji `wl_seat`/`wl_data_device_manager` niż Qt 6.8 nie działają
-  (np. terminale **foot**, **weston-terminal**); programy Qt/KDE i GTK działają.
 - Programy X11 wymagają `xwayland-satellite`; przy skalowaniu powyżej 100% mogą być rozmyte (tak jak starsze
   programy Wayland bez skali ułamkowej – rysują w skali 2, a Kafel je zmniejsza).
 - Formaty wideo YUV upakowane (YUYV, UYVY, AYUV) nie idą przez GPU – programy wysyłają wtedy inny format;

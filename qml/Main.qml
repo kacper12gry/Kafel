@@ -158,6 +158,9 @@ KafelCompositor {
     // narzędzia schowka bez okna: wl-copy/wl-paste, cliphist, KDE Connect
     DataControl {}
 
+    // programy z Flatpaka (własne gniazdo piaskownicy) nie widzą schowka w tle ani przechwytywania ekranu
+    SecurityContextManager {}
+
     // skala 125 %, 150 %: programy rysują dokładnie w pikselach ekranu (z wp_viewporter)
     FractionalScale {}
 

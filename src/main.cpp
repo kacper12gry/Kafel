@@ -62,6 +62,7 @@ Q_IMPORT_QML_PLUGIN(Kafel_UiPlugin)
 #include "toplevelicon.h"
 #include "datacontrol.h"
 #include "xdgoutputs.h"
+#include "securitycontext.h"
 #include "screenshots.h"
 #include "screenshotdbus.h"
 #include "screenpower.h"
@@ -310,6 +311,7 @@ int main(int argc, char *argv[])
     qmlRegisterType<ToplevelIconManager>("Kafel.Core", 1, 0, "ToplevelIconManager");
     qmlRegisterType<DataControl>("Kafel.Core", 1, 0, "DataControl");
     qmlRegisterType<KafelXdgOutput>("Kafel.Core", 1, 0, "KafelXdgOutput");
+    qmlRegisterType<SecurityContextManager>("Kafel.Core", 1, 0, "SecurityContextManager");
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Screenshots", Screenshots::instance());
     static Media media;                       // odtwarzacze MPRIS (żywy kafelek „Multimedia”)
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Media", &media);

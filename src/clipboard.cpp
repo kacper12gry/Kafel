@@ -1,5 +1,7 @@
 #include "clipboard.h"
 #include "osk.h"
+#include "protocolcompat.h"
+#include "wm/dragdrop.h"
 
 #include <QBuffer>
 #include <QKeyEvent>
@@ -276,8 +278,11 @@ void KafelCompositor::create()
 {
     QWaylandQuickCompositorQuickExtensionContainer::create();
     Osk::instance()->setCompositor(this);         // klawiatura ekranowa: fokus, pola tekstowe, pisanie
-    if (display())
+    if (display()) {
         wl_display_add_protocol_logger(display(), protocolLogger, nullptr);
+        ProtocolCompat::install(display());       // wl_pointer.frame, akcje przeciągania (wl_seat 5, schowek 3)
+        new DragTracker(this);                    // cel przeciągania między programami
+    }
 }
 
 void KafelCompositor::retainedSelectionReceived(QMimeData *mimeData)

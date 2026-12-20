@@ -19,6 +19,7 @@
 #include <dlfcn.h>
 #include "globalversion.h"
 
+#include <algorithm>
 #include <map>
 #include <vector>
 #include <wayland-server-core.h>
@@ -52,6 +53,18 @@ bool named(const wl_interface *interface, const char *name)
     return interface && interface->name && std::strcmp(interface->name, name) == 0;
 }
 
+// wersja wl_data_device_manager związana przez program (0 = brak)
+int dataDeviceManagerVersion(wl_client *client)
+{
+    int version = 0;
+    wl_client_for_each_resource(client, [](wl_resource *r, void *v) {
+        if (std::strcmp(wl_resource_get_class(r), "wl_data_device_manager") == 0)
+            *static_cast<int *>(v) = std::max(*static_cast<int *>(v), wl_resource_get_version(r));
+        return WL_ITERATOR_CONTINUE;
+    }, &version);
+    return version;
+}
+
 } // namespace
 
 extern "C" {
@@ -63,6 +76,11 @@ WL_EXPORT struct wl_resource *wl_resource_create(struct wl_client *client, const
     static Fn real = reinterpret_cast<Fn>(dlsym(RTLD_NEXT, "wl_resource_create"));
     if (!real)
         abort();
+    // Qt tworzy wl_data_source/wl_data_device/wl_data_offer zawsze w wersji 1 – dla menedżera w wersji 3
+    // (src/protocolcompat.cpp) obiekty muszą mieć wersję programu, inaczej set_actions to błąd protokołu
+    if (version < 3 && client && (named(interface, "wl_data_source") || named(interface, "wl_data_device")
+                                  || named(interface, "wl_data_offer")))
+        version = std::max(version, std::min(3, dataDeviceManagerVersion(client)));
     wl_resource *res = real(client, interface, version, id);
     // po nazwie: Qt ma własną kopię tablic interfejsów (inny adres niż wl_output_interface z libwayland)
     if (g_binding && res && named(interface, "wl_output") && version >= int(WL_OUTPUT_NAME_SINCE_VERSION)) {
@@ -93,6 +111,13 @@ WL_EXPORT struct wl_global *wl_global_create(struct wl_display *display, const s
 #endif
         return real(display, interface, 2, data, bind);
     }
+
+    // wl_seat 5 (wl_pointer.frame) i wl_data_device_manager 3 (akcje przeciągania) – wymagane przez foot; brakujące
+    // zachowanie (frame po zdarzeniach wskaźnika, negocjacja akcji) dokłada src/protocolcompat.cpp
+    if (version < 5 && named(interface, "wl_seat") && interface->version >= 5)
+        return real(display, interface, 5, data, bind);
+    if (version < 3 && named(interface, "wl_data_device_manager") && interface->version >= 3)
+        return real(display, interface, 3, data, bind);
 
     if (version < 4 && named(interface, "wl_output") && interface->version >= 4 && bind) {
         static int counter = 0;

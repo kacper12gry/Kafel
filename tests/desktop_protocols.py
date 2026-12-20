@@ -5,7 +5,7 @@ skrótów, kształty kursora i skala ułamkowa (uruchamia scripts/test-desktop-p
 Kafel na Xvfb (platforma xcb), program testowy tools/proto-test.c, xdotool; powiadomienia przez
 org.freedesktop.Notifications, atrapa odtwarzacza MPRIS (org.mpris.MediaPlayer2.atrapa).
 """
-import json, os, queue, subprocess, sys, tempfile, threading, time
+import json, os, queue, shutil, subprocess, sys, tempfile, threading, time
 
 from gi.repository import Gio, GLib
 
@@ -549,6 +549,90 @@ def main():
           and kw[0][1].get_length() == 1, meta)
     col.p.terminate()
     wait(lambda s: not s["windows"])
+
+    # ================= piaskownica (wp_security_context_v1) =================
+    def globals_via(display):
+        e2 = dict(we, WAYLAND_DISPLAY=display)
+        r = subprocess.run([os.path.join(BUILD, "kafel-proto-test"), "globals", "-"], env=e2, capture_output=True, text=True, timeout=10)
+        return [l.split()[1] for l in r.stdout.splitlines() if l.startswith("global ")], r.returncode
+
+    normal, _ = globals_via(sock)
+    check("zwykły program widzi narzędzia schowka i menedżer piaskownic",
+          "ext_data_control_manager_v1" in normal and "wp_security_context_manager_v1" in normal, normal)
+    sandbox_sock = os.path.join(run, "flatpak-test.sock")
+    sc = Client("secctx", "-", sandbox_sock)
+    check("Flatpak (atrapa) zgłasza gniazdo piaskownicy", sc.expect(lambda l: l == "listening") is not None, sc.log)
+    boxed, rc = globals_via(sandbox_sock)
+    hidden = [g for g in ("ext_data_control_manager_v1", "zwlr_screencopy_manager_v1", "wp_security_context_manager_v1") if g in boxed]
+    check("program z piaskownicy nie widzi schowka w tle, przechwytywania ekranu ani menedżera piaskownic",
+          rc == 0 and boxed and not hidden, (rc, hidden))
+    check("…ale zwykłe protokoły ma (okna, schowek, aktywacja)",
+          all(g in boxed for g in ("wl_compositor", "xdg_wm_base", "wl_data_device_manager", "xdg_activation_v1")), boxed)
+    sc.p.terminate(); sc.p.wait(5)
+    pump(0.5)
+    _, rc2 = globals_via(sandbox_sock)
+    check("koniec piaskownicy (zamknięty close_fd): gniazdo nie przyjmuje połączeń", rc2 != 0, rc2)
+
+    # ================= wl_seat 5 (wl_pointer.frame), przeciąganie v3, foot =================
+    fr = Client("frames", "Ramki")
+    wait(lambda s: (w := win("Ramki", s)) and w["mapped"])
+    pump(0.4)
+    f = win("Ramki")["frame"]
+    xdo("mousemove", 20, 20); pump(0.2)
+    for i in range(8):
+        xdo("mousemove", f["gx"] + 40 + 20 * i, f["gy"] + 40 + 10 * i); pump(0.05)
+    xdo("click", 1)
+    pump(0.6)
+    ev = [l for l in fr.log + [fr.q.get_nowait() for _ in range(fr.q.qsize())] if l in ("enter", "leave", "motion", "button", "axis", "frame")]
+    groups_closed = bool(ev) and ev[-1] == "frame"
+    no_double = all(not (a == "frame" and b == "frame") for a, b in zip(ev, ev[1:]))
+    check("wl_seat 5: po zdarzeniach wskaźnika zawsze wl_pointer.frame (bez podwójnych)",
+          ev.count("motion") >= 4 and ev.count("button") == 2 and groups_closed and no_double, ev[-12:])
+    fr.p.terminate()
+    wait(lambda s: not s["windows"])
+
+    dsrc = Client("dnd-src", "Źródło", "przeciągnięty tekst")
+    active("Źródło"); xdo("key", "super+Left"); pump(0.5)
+    ddst = Client("dnd-dst", "Upuść")
+    active("Upuść"); xdo("key", "super+Right"); pump(0.5)
+    a, b = win("Źródło")["frame"], win("Upuść")["frame"]
+    ax, ay, bx, by = a["gx"] + a["w"] // 2, a["gy"] + a["h"] // 2, b["gx"] + b["w"] // 2, b["gy"] + b["h"] // 2
+    xdo("mousemove", ax, ay); pump(0.2)
+    xdo("mousedown", 1); pump(0.3)
+    for i in range(1, 21):
+        xdo("mousemove", ax + (bx - ax) * i // 20, ay + (by - ay) * i // 20); pump(0.04)
+    pump(0.3)
+    xdo("mouseup", 1)
+    got = ddst.expect(lambda l: l.startswith("dropped"), 5)
+    check("przeciąganie między programami (v3): upuszczony tekst dotarł", got == "dropped przeciągnięty tekst", ddst.log[-6:])
+    check("…cel zna akcje źródła (kopiuj|przenieś) i dostał wybraną (przenieś – jego preferencja)",
+          "source_actions 3" in ddst.log and "action 2" in ddst.log, ddst.log)
+    dsrc.expect(lambda l: l == "dnd_finished", 3)
+    check("…źródło: akcja, dnd_drop_performed, dnd_finished", all(x in dsrc.log for x in ("action 2", "dnd_drop_performed", "dnd_finished")),
+          dsrc.log)
+    dsrc.p.terminate(); ddst.p.terminate()
+    wait(lambda s: not s["windows"])
+
+    if shutil.which("foot"):
+        marker = os.path.join(run, "foot-ok")
+        fe = dict(we, SHELL="/bin/sh")
+        foot = subprocess.Popen(["foot", "--override", "font=monospace:size=10"], env=fe,
+                                stdout=open(os.path.join(OUT, "foot.log"), "w"), stderr=subprocess.STDOUT)
+        procs.append(foot)
+        fw = wait(lambda s: (w := next((x for x in s["windows"] if x["mapped"]), None)) and w, 8)
+        check("foot (wymaga wl_seat 5 i wl_data_device_manager 3) otwiera okno", fw is not None and foot.poll() is None,
+              open(os.path.join(OUT, "foot.log")).read()[-300:])
+        if fw:
+            pump(1.0)
+            xdo("type", "--delay", "30", f"touch {marker}")
+            xdo("key", "Return")
+            for _ in range(30):
+                if os.path.exists(marker): break
+                pump(0.1)
+            shot("12-foot")
+            check("…pisanie w foot działa (polecenie utworzyło plik)", os.path.exists(marker))
+        foot.terminate()
+        wait(lambda s: not s["windows"])
 
     check("Kafel działa", kafel.poll() is None)
     with open(os.path.join(OUT, "kafel.log")) as lf:

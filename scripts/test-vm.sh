@@ -269,7 +269,8 @@ pointer() {
     rel() { qmp "{\"execute\":\"input-send-event\",\"arguments\":{\"events\":[{\"type\":\"rel\",\"data\":{\"axis\":\"x\",\"value\":$1}},{\"type\":\"rel\",\"data\":{\"axis\":\"y\",\"value\":$2}}]}}" >/dev/null; sleep 0.03; }
     key esc; sleep 1           # ekran Start po zalogowaniu
     vssh 'K=$(pgrep -x kafel); eval $(tr "\0" "\n" < /proc/$K/environ | grep -E "^XDG_RUNTIME_DIR=" | sed "s/^/export /")
-          export WAYLAND_DISPLAY=$(ls "$XDG_RUNTIME_DIR" | grep -m1 "^kafel-[0-9]*$")
+          # gniazdo tej sesji z dziennika (w katalogu runtime zostają gniazda poprzednich sesji)
+          export WAYLAND_DISPLAY=$(grep -o "gniazdo Wayland kafel-[0-9]*" ~/.local/state/kafel/session.log | tail -1 | cut -d" " -f3)
           nohup /opt/kafel/kafel-pointer-test lock Gra 120 > /tmp/ptr.out 2>&1 &'
     sleep 3
     vssh "grep -qx ready /tmp/ptr.out" && ok "gra widzi zwp_pointer_constraints_v1 i zwp_relative_pointer_manager_v1" || bad "gra: $(vssh 'cat /tmp/ptr.out' | head -3 | tr '\n' ' ')"

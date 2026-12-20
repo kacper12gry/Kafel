@@ -15,6 +15,13 @@
  *   icon TYTUŁ               – ikona okna z obrazu 32x32 (xdg_toplevel_icon_v1, nazwa spoza motywu): "icon"
  *   dc-watch -               – narzędzie schowka bez okna (jak wl-paste --watch): "dc TEKST" / "dc-empty"
  *   dc-set - TEKST           – ustawia schowek (jak wl-copy): "set", po przejęciu przez Kafla "cancelled" i koniec
+ *   frames TYTUŁ             – wl_seat 5: zdarzenia wskaźnika po kolei ("motion", "button", "frame"…)
+ *   dnd-src TYTUŁ TEKST      – wl_data_device_manager 3: kliknięcie w okno zaczyna przeciąganie (kopiuj|przenieś);
+ *                              "action N", "dnd_drop_performed", "dnd_finished", "cancelled"
+ *   dnd-dst TYTUŁ            – cel przeciągania v3 (woli przenieś): "source_actions N", "action N", "dropped TEKST"
+ *   globals -                – wypisuje widoczne globale ("global NAZWA") i kończy
+ *   secctx - GNIAZDO         – jak Flatpak: gniazdo nasłuchujące GNIAZDO zgłoszone przez wp_security_context_v1
+ *                              (org.flatpak, org.example.Piaskownica): "listening"; koniec procesu = koniec gniazda
  * Kod wyjścia: 2 = brak protokołu, 1 = błąd. */
 #define _GNU_SOURCE
 #include <fcntl.h>
@@ -37,12 +44,19 @@
 #include "xdg-system-bell-v1-client-protocol.h"
 #include "xdg-toplevel-icon-v1-client-protocol.h"
 #include "ext-data-control-v1-client-protocol.h"
+#include "security-context-v1-client-protocol.h"
+#include <sys/socket.h>
+#include <sys/un.h>
 
 static struct wl_compositor *comp;
 static struct wl_shm *shm;
 static struct wl_seat *seat;
 static struct xdg_wm_base *wm;
 static struct zwp_primary_selection_device_manager_v1 *psm;
+static struct wl_data_device_manager *ddm;
+static struct wl_data_device *dnd_dev;
+static int seat_v5;
+static const struct wl_data_source_listener ds_l;       /* niżej */
 static struct xdg_activation_v1 *act;
 static struct zwp_keyboard_shortcuts_inhibit_manager_v1 *ksi;
 static struct wp_fractional_scale_manager_v1 *fsm;
@@ -54,6 +68,7 @@ static struct ext_idle_notifier_v1 *idlen;
 static struct xdg_system_bell_v1 *bellm;
 static struct xdg_toplevel_icon_manager_v1 *iconm;
 static struct ext_data_control_manager_v1 *dcm;
+static struct wp_security_context_manager_v1 *scm;
 static struct wl_surface *surf;
 static struct wl_display *dpy;
 static int W = 320, H = 200, configured;
@@ -64,9 +79,15 @@ static void out(const char *s) { puts(s); fflush(stdout); }
 
 static void reg_global(void *d, struct wl_registry *r, uint32_t name, const char *iface, uint32_t ver)
 {
+	if (!strcmp(mode, "globals")) { printf("global %s\n", iface); fflush(stdout); }
+	if (!strcmp(iface, "wp_security_context_manager_v1"))
+		scm = wl_registry_bind(r, name, &wp_security_context_manager_v1_interface, 1);
 	if (!strcmp(iface, "wl_compositor")) comp = wl_registry_bind(r, name, &wl_compositor_interface, 4);
 	else if (!strcmp(iface, "wl_shm")) shm = wl_registry_bind(r, name, &wl_shm_interface, 1);
-	else if (!strcmp(iface, "wl_seat")) seat = wl_registry_bind(r, name, &wl_seat_interface, 1);
+	else if (!strcmp(iface, "wl_seat"))
+		seat = wl_registry_bind(r, name, &wl_seat_interface, seat_v5 ? (ver < 5 ? ver : 5) : 1);
+	else if (!strcmp(iface, "wl_data_device_manager") && ver >= 3)
+		ddm = wl_registry_bind(r, name, &wl_data_device_manager_interface, 3);
 	else if (!strcmp(iface, "xdg_wm_base")) wm = wl_registry_bind(r, name, &xdg_wm_base_interface, 1);
 	else if (!strcmp(iface, "zwp_primary_selection_device_manager_v1"))
 		psm = wl_registry_bind(r, name, &zwp_primary_selection_device_manager_v1_interface, 1);
@@ -175,6 +196,16 @@ static void p_leave(void *d, struct wl_pointer *p, uint32_t serial, struct wl_su
 static void p_motion(void *d, struct wl_pointer *p, uint32_t t, wl_fixed_t x, wl_fixed_t y) {}
 static void p_button(void *d, struct wl_pointer *p, uint32_t serial, uint32_t t, uint32_t b, uint32_t st)
 {
+	if (!strcmp(mode, "dnd-src") && st == WL_POINTER_BUTTON_STATE_PRESSED && !done_once && dnd_dev) {
+		struct wl_data_source *src = wl_data_device_manager_create_data_source(ddm);
+		wl_data_source_add_listener(src, &ds_l, NULL);
+		wl_data_source_offer(src, "text/plain;charset=utf-8");
+		wl_data_source_set_actions(src, WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY | WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE);
+		wl_data_device_start_drag(dnd_dev, src, surf, NULL, serial);
+		done_once = 1;
+		out("drag");
+		return;
+	}
 	if (shape_dev && st == WL_POINTER_BUTTON_STATE_PRESSED && !done_once) {
 		wl_pointer_set_cursor(p, serial, NULL, 0, 0);       /* jak gra: własny (żaden) kursor */
 		done_once = 1;
@@ -192,6 +223,74 @@ static void p_button(void *d, struct wl_pointer *p, uint32_t serial, uint32_t t,
 }
 static void p_axis(void *d, struct wl_pointer *p, uint32_t t, uint32_t a, wl_fixed_t v) {}
 static const struct wl_pointer_listener p_l = { p_enter, p_leave, p_motion, p_button, p_axis };
+
+/* --- wl_seat 5: każde zdarzenie po kolei, frame zamyka grupę --- */
+static void f_enter(void *d, struct wl_pointer *p, uint32_t s, struct wl_surface *sf, wl_fixed_t x, wl_fixed_t y) { out("enter"); }
+static void f_leave(void *d, struct wl_pointer *p, uint32_t s, struct wl_surface *sf) { out("leave"); }
+static void f_motion(void *d, struct wl_pointer *p, uint32_t t, wl_fixed_t x, wl_fixed_t y) { out("motion"); }
+static void f_button(void *d, struct wl_pointer *p, uint32_t s, uint32_t t, uint32_t b, uint32_t st) { out("button"); }
+static void f_axis(void *d, struct wl_pointer *p, uint32_t t, uint32_t a, wl_fixed_t v) { out("axis"); }
+static void f_frame(void *d, struct wl_pointer *p) { out("frame"); }
+static void f_axis_source(void *d, struct wl_pointer *p, uint32_t s) {}
+static void f_axis_stop(void *d, struct wl_pointer *p, uint32_t t, uint32_t a) {}
+static void f_axis_discrete(void *d, struct wl_pointer *p, uint32_t a, int32_t v) {}
+static const struct wl_pointer_listener f_l = { f_enter, f_leave, f_motion, f_button, f_axis,
+                                                f_frame, f_axis_source, f_axis_stop, f_axis_discrete };
+
+/* --- przeciąganie v3 --- */
+static struct wl_data_offer *dnd_offer;
+static void ds_target(void *d, struct wl_data_source *s, const char *mime) {}
+static void ds_send(void *d, struct wl_data_source *s, const char *mime, int32_t fd)
+{
+	if (write(fd, arg, strlen(arg)) < 0) perror("write");
+	close(fd);
+}
+static void ds_cancelled(void *d, struct wl_data_source *s) { out("cancelled"); }
+static void ds_drop_performed(void *d, struct wl_data_source *s) { out("dnd_drop_performed"); }
+static void ds_finished(void *d, struct wl_data_source *s) { out("dnd_finished"); }
+static void ds_action(void *d, struct wl_data_source *s, uint32_t a) { printf("action %u\n", a); fflush(stdout); }
+static const struct wl_data_source_listener ds_l = { ds_target, ds_send, ds_cancelled, ds_drop_performed, ds_finished, ds_action };
+
+static void do_offer(void *d, struct wl_data_offer *o, const char *mime) {}
+static void do_source_actions(void *d, struct wl_data_offer *o, uint32_t a) { printf("source_actions %u\n", a); fflush(stdout); }
+static void do_action(void *d, struct wl_data_offer *o, uint32_t a) { printf("action %u\n", a); fflush(stdout); }
+static const struct wl_data_offer_listener do_l = { do_offer, do_source_actions, do_action };
+
+static void dd_data_offer(void *d, struct wl_data_device *dev, struct wl_data_offer *o) { wl_data_offer_add_listener(o, &do_l, NULL); }
+static void dd_enter(void *d, struct wl_data_device *dev, uint32_t serial, struct wl_surface *s, wl_fixed_t x, wl_fixed_t y,
+                     struct wl_data_offer *o)
+{
+	if (!o || strcmp(mode, "dnd-dst")) return;
+	dnd_offer = o;
+	wl_data_offer_accept(o, serial, "text/plain;charset=utf-8");
+	wl_data_offer_set_actions(o, WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY | WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE,
+	                          WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE);
+	out("enter");
+}
+static void dd_leave(void *d, struct wl_data_device *dev) {}
+static void dd_motion(void *d, struct wl_data_device *dev, uint32_t t, wl_fixed_t x, wl_fixed_t y) {}
+static void dd_drop(void *d, struct wl_data_device *dev)
+{
+	if (!dnd_offer) return;
+	int p[2];
+	if (pipe2(p, O_CLOEXEC) < 0) return;
+	wl_data_offer_receive(dnd_offer, "text/plain;charset=utf-8", p[1]);
+	close(p[1]);
+	wl_display_flush(dpy);
+	char buf[1024];
+	size_t n = 0;
+	ssize_t r;
+	while (n < sizeof buf - 1 && (r = read(p[0], buf + n, sizeof buf - 1 - n)) > 0) n += (size_t)r;
+	close(p[0]);
+	buf[n] = 0;
+	printf("dropped %s\n", buf);
+	fflush(stdout);
+	wl_data_offer_finish(dnd_offer);
+	wl_data_offer_destroy(dnd_offer);
+	dnd_offer = NULL;
+}
+static void dd_selection(void *d, struct wl_data_device *dev, struct wl_data_offer *o) {}
+static const struct wl_data_device_listener dd_l = { dd_data_offer, dd_enter, dd_leave, dd_motion, dd_drop, dd_selection };
 
 static void kb_leave(void *d, struct wl_keyboard *k, uint32_t serial, struct wl_surface *s) { out("unfocus"); }
 static void kb_key(void *d, struct wl_keyboard *k, uint32_t serial, uint32_t t, uint32_t key, uint32_t st)
@@ -213,7 +312,8 @@ static void fs_preferred(void *d, struct wp_fractional_scale_v1 *f, uint32_t sca
 }
 static const struct wp_fractional_scale_v1_listener fs_l = { fs_preferred };
 static void kb_mods(void *d, struct wl_keyboard *k, uint32_t serial, uint32_t a, uint32_t b, uint32_t c, uint32_t g) {}
-static const struct wl_keyboard_listener kb_l = { kb_keymap, kb_enter, kb_leave, kb_key, kb_mods };
+static void kb_repeat(void *d, struct wl_keyboard *k, int32_t rate, int32_t delay) {}
+static const struct wl_keyboard_listener kb_l = { kb_keymap, kb_enter, kb_leave, kb_key, kb_mods, kb_repeat };
 
 /* --- bezczynność --- */
 static void idle_idled(void *d, struct ext_idle_notification_v1 *n) { out("idled"); }
@@ -310,6 +410,7 @@ int main(int argc, char **argv)
 {
 	if (argc < 3) { fprintf(stderr, "użycie: %s TRYB TYTUŁ [ARG]\n", argv[0]); return 1; }
 	mode = argv[1];
+	seat_v5 = !strcmp(mode, "frames");
 	const char *title = argv[2];
 	arg = argc > 3 ? argv[3] : "";
 	dpy = wl_display_connect(NULL);
@@ -326,6 +427,30 @@ int main(int argc, char **argv)
 	if (!strcmp(mode, "idle") && !idlen) { fprintf(stderr, "brak ext_idle_notifier_v1\n"); return 2; }
 	if (!strcmp(mode, "bell") && !bellm) { fprintf(stderr, "brak xdg_system_bell_v1\n"); return 2; }
 	if (!strcmp(mode, "icon") && !iconm) { fprintf(stderr, "brak xdg_toplevel_icon_manager_v1\n"); return 2; }
+	if (!strcmp(mode, "globals")) { out("end"); return 0; }
+	if (!strcmp(mode, "secctx")) {
+		if (!scm) { fprintf(stderr, "brak wp_security_context_manager_v1\n"); return 2; }
+		const char *path = argc > 3 ? argv[3] : "";
+		int ls = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+		struct sockaddr_un a = { .sun_family = AF_UNIX };
+		snprintf(a.sun_path, sizeof a.sun_path, "%s", path);
+		unlink(path);
+		if (ls < 0 || bind(ls, (struct sockaddr *)&a, sizeof a) < 0 || listen(ls, 8) < 0) { perror("gniazdo"); return 1; }
+		int closep[2];
+		if (pipe2(closep, O_CLOEXEC) < 0) return 1;
+		struct wp_security_context_v1 *ctx = wp_security_context_manager_v1_create_listener(scm, ls, closep[0]);
+		wp_security_context_v1_set_sandbox_engine(ctx, "org.flatpak");
+		wp_security_context_v1_set_app_id(ctx, "org.example.Piaskownica");
+		wp_security_context_v1_set_instance_id(ctx, "1");
+		wp_security_context_v1_commit(ctx);
+		wp_security_context_v1_destroy(ctx);
+		close(ls);
+		close(closep[0]);
+		wl_display_roundtrip(dpy);
+		out("listening");
+		while (wl_display_dispatch(dpy) >= 0) {}     /* closep[1] zostaje otwarty do końca procesu */
+		return 0;
+	}
 	if (!strncmp(mode, "dc-", 3)) {
 		arg = argc > 3 ? argv[3] : "";
 		return run_data_control();
@@ -337,7 +462,12 @@ int main(int argc, char **argv)
 	struct wl_keyboard *kb = wl_seat_get_keyboard(seat);
 	wl_keyboard_add_listener(kb, &kb_l, dev);
 	struct wl_pointer *ptr = wl_seat_get_pointer(seat);
-	wl_pointer_add_listener(ptr, &p_l, NULL);
+	wl_pointer_add_listener(ptr, seat_v5 ? &f_l : &p_l, NULL);
+	if (!strncmp(mode, "dnd-", 4)) {
+		if (!ddm) { fprintf(stderr, "brak wl_data_device_manager w wersji 3\n"); return 2; }
+		dnd_dev = wl_data_device_manager_get_data_device(ddm, seat);
+		wl_data_device_add_listener(dnd_dev, &dd_l, NULL);
+	}
 	if (!strcmp(mode, "shape")) shape_dev = wp_cursor_shape_manager_v1_get_pointer(csm, ptr);
 
 	surf = wl_compositor_create_surface(comp);
