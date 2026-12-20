@@ -8,6 +8,8 @@
 #include <QPointF>
 #include <QTimer>
 
+#include "../pointerinput.h"
+
 struct libinput;
 struct libinput_event;
 struct udev;
@@ -39,7 +41,8 @@ private:
     void handle(libinput_event *ev);
     void handleKey(libinput_event *ev);
     void sendKey(uint32_t code, bool pressed, bool autoRepeat);
-    void handlePointerMotion(double dx, double dy);
+    void handlePointerMotion(const PointerInput::Motion &m);
+    void warp(const QPointF &global);
     void handlePointerAbsolute(libinput_event *ev);
     void handleButton(libinput_event *ev);
     void handleScroll(libinput_event *ev);

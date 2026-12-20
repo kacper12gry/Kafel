@@ -39,10 +39,13 @@ KmsInput::KmsInput(Gestures *gestures, QObject *parent) : QObject(parent), m_ges
         m_repeat.setInterval(40);                      // 25 znaków/s po opóźnieniu 400 ms
         if (m_repeatCode) sendKey(m_repeatCode, true, true);
     });
+    // podpowiedź położenia po odblokowaniu wskaźnika przez program (src/pointerconstraints.*)
+    PointerInput::setWarp([this](const QPointF &p) { warp(p); });
 }
 
 KmsInput::~KmsInput()
 {
+    PointerInput::setWarp({});
     if (m_li) libinput_unref(m_li);
     if (m_udev) udev_unref(m_udev);
     if (m_state) xkb_state_unref(m_state);
@@ -140,7 +143,10 @@ void KmsInput::handle(libinput_event *ev)
     case LIBINPUT_EVENT_KEYBOARD_KEY: handleKey(ev); break;
     case LIBINPUT_EVENT_POINTER_MOTION: {
         auto *p = libinput_event_get_pointer_event(ev);
-        handlePointerMotion(libinput_event_pointer_get_dx(p), libinput_event_pointer_get_dy(p));
+        handlePointerMotion({ QPointF(libinput_event_pointer_get_dx(p), libinput_event_pointer_get_dy(p)),
+                              QPointF(libinput_event_pointer_get_dx_unaccelerated(p),
+                                      libinput_event_pointer_get_dy_unaccelerated(p)),
+                              libinput_event_pointer_get_time_usec(p) });
         break;
     }
     case LIBINPUT_EVENT_POINTER_MOTION_ABSOLUTE: handlePointerAbsolute(ev); break;
@@ -319,9 +325,18 @@ void KmsInput::sendMouse(Qt::MouseButton button, QEvent::Type type)
     QWindowSystemInterface::handleMouseEvent(w, local, m_pos, m_buttons, button, type, modifiers());
 }
 
-void KmsInput::handlePointerMotion(double dx, double dy)
+void KmsInput::handlePointerMotion(const PointerInput::Motion &m)
 {
-    m_pos = clampToScreens(m_pos, m_pos + QPointF(dx, dy));
+    // ruch względny dla gier; zablokowany wskaźnik (kamera w grze) – kursor stoi, okno nie dostaje ruchu
+    const QPointF to = PointerInput::motion(m_pos, m);
+    if (PointerInput::locked()) return;
+    m_pos = clampToScreens(m_pos, to);
+    sendMouse(Qt::NoButton, QEvent::MouseMove);
+}
+
+void KmsInput::warp(const QPointF &global)
+{
+    m_pos = clampToScreens(m_pos, global);
     sendMouse(Qt::NoButton, QEvent::MouseMove);
 }
 

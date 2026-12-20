@@ -84,6 +84,13 @@ KafelCompositor {
         id: idleInhibit
     }
 
+    // gry i programy 3D: przechwycenie myszy (kursor zablokowany albo zamknięty w oknie) i ruch względny;
+    // Start, nakładki powłoki, Alt+Tab i blokada ekranu zawsze uwalniają kursor
+    PointerConstraints {
+        id: pointerConstraints
+        allowed: !shell.locked && !shell.startOpen && !ShellKeys.escapeCloses && shell.switcherList.length === 0
+    }
+
     XdgShell {
         id: xdg
         onToplevelCreated: (toplevel, xdgSurface) => shell.addWindow(toplevel, xdgSurface)

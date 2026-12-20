@@ -40,6 +40,7 @@ qt_add_executable(kafel
     src/search.h src/search.cpp
     src/media.h src/media.cpp
     src/idleinhibit.h src/idleinhibit.cpp
+    src/pointerinput.h src/pointerconstraints.h src/pointerconstraints.cpp
     src/screenpower.h src/screenpower.cpp
     src/nightlight.h src/nightlight.cpp
     src/clipboard.h src/clipboard.cpp
@@ -224,6 +225,10 @@ qt6_generate_wayland_protocol_server_sources(kafel
 # Wstrzymywanie blokady ekranu przez programy (wideo): zwp_idle_inhibit_manager_v1
 qt6_generate_wayland_protocol_server_sources(kafel
     FILES "${WAYLAND_PROTOCOLS_DIR}/unstable/idle-inhibit/idle-inhibit-unstable-v1.xml")
+# Gry i programy 3D: zablokowany/zamknięty w oknie kursor i ruch względny myszy
+qt6_generate_wayland_protocol_server_sources(kafel
+    FILES "${WAYLAND_PROTOCOLS_DIR}/unstable/pointer-constraints/pointer-constraints-unstable-v1.xml"
+          "${WAYLAND_PROTOCOLS_DIR}/unstable/relative-pointer/relative-pointer-unstable-v1.xml")
 target_include_directories(kafel PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 
 include(GNUInstallDirs)
@@ -342,7 +347,8 @@ if(WAYLAND_SCANNER_BIN AND EXISTS "${WAYLAND_PROTOCOLS_DIR}/stable/xdg-shell/xdg
     set(II_GEN "${CMAKE_CURRENT_BINARY_DIR}/ii-proto")
     file(MAKE_DIRECTORY "${II_GEN}")
     set(II_SRCS "")
-    foreach(_x "stable/xdg-shell/xdg-shell" "unstable/idle-inhibit/idle-inhibit-unstable-v1" "unstable/text-input/text-input-unstable-v3")
+    foreach(_x "stable/xdg-shell/xdg-shell" "unstable/idle-inhibit/idle-inhibit-unstable-v1" "unstable/text-input/text-input-unstable-v3"
+            "unstable/pointer-constraints/pointer-constraints-unstable-v1" "unstable/relative-pointer/relative-pointer-unstable-v1")
         get_filename_component(_n "${_x}" NAME)
         add_custom_command(
             OUTPUT "${II_GEN}/${_n}-client-protocol.h" "${II_GEN}/${_n}-client.c"
@@ -359,6 +365,12 @@ if(WAYLAND_SCANNER_BIN AND EXISTS "${WAYLAND_PROTOCOLS_DIR}/stable/xdg-shell/xdg
         "${II_GEN}/text-input-unstable-v3-client-protocol.h" "${II_GEN}/text-input-unstable-v3-client.c")
     target_include_directories(kafel-clipboard-test PRIVATE "${II_GEN}")
     target_link_libraries(kafel-clipboard-test PRIVATE PkgConfig::WAYLAND_CLIENT)
+    # gra: zablokowany/zamknięty w oknie wskaźnik i ruch względny (tests/pointer_constraints.py)
+    add_executable(kafel-pointer-test tools/pointer-test.c "${II_GEN}/xdg-shell-client-protocol.h" "${II_GEN}/xdg-shell-client.c"
+        "${II_GEN}/pointer-constraints-unstable-v1-client-protocol.h" "${II_GEN}/pointer-constraints-unstable-v1-client.c"
+        "${II_GEN}/relative-pointer-unstable-v1-client-protocol.h" "${II_GEN}/relative-pointer-unstable-v1-client.c")
+    target_include_directories(kafel-pointer-test PRIVATE "${II_GEN}")
+    target_link_libraries(kafel-pointer-test PRIVATE PkgConfig::WAYLAND_CLIENT)
 endif()
 
 

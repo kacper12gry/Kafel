@@ -73,6 +73,9 @@ Zrzuty (poza ekranem Start) odtwarza `scripts/zrzuty.sh` – Kafel na Xvfb w kon
 - **Zgodność** – programy Wayland, programy X11 przez `xwayland-satellite`, przyspieszanie grafiki przez GPU
   (dmabuf, także wideo YUV), udostępnianie całego ekranu albo jednego okna dla OBS i przeglądarek – własny
   portal ScreenCast Kafla (obraz prosto do PipeWire), zawsze z wyborem w oknie Kafla.
+- **Gry i programy 3D** – program może przechwycić mysz: kursor stoi, a gra dostaje ruch względny (kamera w grach,
+  obracanie w Blenderze, gry przez Wine/XWayland), albo zostaje zamknięty w oknie (strategie). **Super**, **Alt+Tab**
+  i blokada ekranu zawsze uwalniają kursor.
 
 ## Instalacja
 

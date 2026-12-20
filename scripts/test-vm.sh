@@ -10,6 +10,7 @@
 #   scripts/test-vm.sh blank [software]  wygaszanie ekranu: DPMS wyłączony/włączony, budzenie klawiszem, zmiana konsoli
 #   scripts/test-vm.sh night [software]  światło nocne: krzywe gamma przez DRM, ponownie po zmianie konsoli
 #   scripts/test-vm.sh screencast   udostępnianie ekranu jak OBS: portal -> Kafel (wybór w oknie) -> klatka z PipeWire
+#   scripts/test-vm.sh pointer      gra w sesji KMS: zablokowany wskaźnik i ruch względny myszy (libinput)
 #   scripts/test-vm.sh multi        dwa monitory w trybie KMS: wirtualna karta vkms z dwoma wyjściami (configfs),
 #                                   okna na obu ekranach, odłączenie i podłączenie monitora w trakcie sesji
 #   scripts/test-vm.sh ssh POLECENIE | log
@@ -77,7 +78,7 @@ start() {
     "$ENGINE" rm -f kafel-vm >/dev/null 2>&1
     "$ENGINE" run -d --name kafel-vm --net=host --device /dev/kvm --security-opt label=disable -v "$V:$V" -w "$V" kafel-qemu \
         qemu-system-x86_64 -enable-kvm -m 3072 -smp 4 -cpu host -drive file=disk.qcow2,if=virtio -cdrom seed.iso \
-        -device virtio-vga -display none -device virtio-keyboard-pci -device virtio-tablet-pci -device virtio-multitouch-pci \
+        -device virtio-vga -display none -device virtio-keyboard-pci -device virtio-tablet-pci -device virtio-multitouch-pci -device virtio-mouse-pci \
         -netdev user,id=n,hostfwd=tcp:127.0.0.1:2222-:22 -device virtio-net-pci,netdev=n \
         -qmp "unix:$V/qmp.sock,server,nowait" -serial "file:$V/serial.log" >/dev/null
     echo "== czekam na maszynę (pierwszy start: instalacja pakietów, kilka minut)"
@@ -222,6 +223,46 @@ night() {   # $1 = software: tryb programowy
 
 # Udostępnianie ekranu tak jak OBS/przeglądarka: xdg-desktop-portal -> portal Kafla (kafel.portal); okno wyboru
 # w Kaflu (klik „Udostępnij”), na końcu klatka odebrana ze strumienia PipeWire.
+# Gra w sesji KMS (tools/pointer-test.c): kliknięcie blokuje wskaźnik, ruch myszy virtio (QMP rel → libinput → KmsInput)
+# dociera jako ruch względny, bez zwykłego ruchu; Super zdejmuje blokadę
+pointer() {
+    setup; start; push
+    vssh "cat > /opt/kafel/kafel-pointer-test && chmod +x /opt/kafel/kafel-pointer-test" < build-host/kafel-pointer-test
+    session
+    local out="$V/pointer"; mkdir -p "$out"; rm -f "$out"/*.png
+    local fail=0
+    ok() { echo "OK    $1"; }
+    bad() { echo "BŁĄD  $1"; fail=1; }
+    # ruch względny trafia do myszy virtio (mysz PS/2 to VMMouse – jądro przełącza ją na ruch bezwzględny);
+    # bez "device" w input-send-event – QEMU 10 z nim się wywraca
+    rel() { qmp "{\"execute\":\"input-send-event\",\"arguments\":{\"events\":[{\"type\":\"rel\",\"data\":{\"axis\":\"x\",\"value\":$1}},{\"type\":\"rel\",\"data\":{\"axis\":\"y\",\"value\":$2}}]}}" >/dev/null; sleep 0.03; }
+    key esc; sleep 1           # ekran Start po zalogowaniu
+    vssh 'K=$(pgrep -x kafel); eval $(tr "\0" "\n" < /proc/$K/environ | grep -E "^XDG_RUNTIME_DIR=" | sed "s/^/export /")
+          export WAYLAND_DISPLAY=$(ls "$XDG_RUNTIME_DIR" | grep -m1 "^kafel-[0-9]*$")
+          nohup /opt/kafel/kafel-pointer-test lock Gra 120 > /tmp/ptr.out 2>&1 &'
+    sleep 3
+    vssh "grep -qx ready /tmp/ptr.out" && ok "gra widzi zwp_pointer_constraints_v1 i zwp_relative_pointer_manager_v1" || bad "gra: $(vssh 'cat /tmp/ptr.out' | head -3 | tr '\n' ' ')"
+    click $(( W / 2 )) $(( H / 2 )); sleep 1
+    vssh "grep -qx locked /tmp/ptr.out" && ok "kliknięcie w okno blokuje wskaźnik" || bad "brak locked: $(vssh 'tail -3 /tmp/ptr.out' | tr '\n' ' ')"
+    local mark; mark="$(vssh "wc -l < /tmp/ptr.out")"      # gra pisze do pliku sama – znacznika nie dopiszemy
+    for _ in $(seq 20); do rel 10 5; done; sleep 1
+    local after; after="$(vssh "tail -n +$(( mark + 1 )) /tmp/ptr.out")"
+    local n; n="$(grep -c '^rel ' <<< "$after")"
+    [ "$n" -gt 5 ] && ok "ruch myszy dociera do gry jako ruch względny ($n zdarzeń)" || bad "ruch względny: $n zdarzeń"
+    { [ "$n" -gt 0 ] && ! grep -q '^motion' <<< "$after"; } && ok "przy blokadzie gra nie dostaje zwykłego ruchu (kursor stoi)" \
+        || bad "przy blokadzie gra dostała zwykły ruch (albo żadnego)"
+    awk '/^rel /{x+=$4; y+=$5} END{exit !(x>150 && y>70)}' <<< "$after" && ok "ruch bez przyspieszenia zgodny z myszą (200, 100)" \
+        || bad "suma ruchu surowego: $(awk '/^rel /{x+=$4; y+=$5} END{print x, y}' <<< "$after")"
+    shot "$out/1-zablokowany.png"
+    hmp "sendkey meta_l"; sleep 1.5
+    vssh "grep -qx unlocked /tmp/ptr.out" && ok "Super (ekran Start) zdejmuje blokadę" || bad "brak unlocked po Super"
+    shot "$out/2-start.png"
+    vssh "pkill -f kafel-pointer-test"
+    vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel"; sleep 3
+    echo "zrzuty: $out/"
+    return $fail
+}
+
 screencast() {
     setup; start
     vssh "rpm -q xdg-desktop-portal pipewire-gstreamer python3-gobject wireplumber >/dev/null" || vssh "sudo dnf -y -q install \
@@ -319,7 +360,7 @@ multi() {
 case "${1:-}" in
     setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;
     stop) "$ENGINE" rm -f kafel-vm >/dev/null ;;
-    screencast) screencast ;;  multi) multi ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
+    screencast) screencast ;;  pointer) pointer ;;  multi) multi ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
     shot) shot "$2" ;;  key) key "$2" ;;  type) typetext "$2" ;;  click) click "$2" "$3" ;;  rclick) click "$2" "$3" right ;;
     ssh) shift; vssh "$@" ;;  log) vssh "cat ~/.local/state/kafel/session.log" ;;
     *) sed -n '2,10p' "$0"; exit 2 ;;
