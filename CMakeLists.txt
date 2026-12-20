@@ -50,7 +50,9 @@ qt_add_executable(kafel
     src/systembell.h src/systembell.cpp
     src/toplevelicon.h src/toplevelicon.cpp
     src/datacontrol.h src/datacontrol.cpp
-    src/xdgoutputs.h
+    src/xdgoutputs.h src/globalversion.h
+    src/screenshots.h src/screenshots.cpp
+    src/screenshotdbus.h src/screenshotdbus.cpp
     src/screenpower.h src/screenpower.cpp
     src/nightlight.h src/nightlight.cpp
     src/clipboard.h src/clipboard.cpp
@@ -73,6 +75,7 @@ qt_add_qml_module(kafel
         qml/Wallpaper.qml
         qml/ExtraScreen.qml
         qml/WindowList.qml
+        qml/ScreenPicker.qml
         qml/TrayFlyout.qml
         qml/MediaTile.qml
         qml/PhotosTile.qml

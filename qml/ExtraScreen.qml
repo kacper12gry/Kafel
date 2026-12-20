@@ -56,7 +56,7 @@ Window {
                 transformOrigin: Item.TopLeft
                 scale: host.output && host.output.scaleFactor > 0 ? Screen.devicePixelRatio / host.output.scaleFactor : 1
                 readonly property bool wanted: !!mouseTracker.mouseInside && !!host.shell && host.shell.compositor.defaultSeat.mouseFocus !== null
-                                               && !host.shell.locked && host.shell.clientShape < 0
+                                               && !host.shell.locked && host.shell.clientShape < 0 && !host.shell.capturing
                 visible: wanted
                 onWantedChanged: if (host.shell) { host.shell.clientCursorShown = wanted; host.shell.applyCursor() }
             }

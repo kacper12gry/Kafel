@@ -115,7 +115,10 @@ Item {
     readonly property bool mapped: !!surfaceItem.surface && surfaceItem.surface.hasContent
     // przeciągane okno zostaje widoczne przy zmianie pulpitu (powłoka przenosi je na nowy pulpit)
     // Tryb tabletu: na ekranie głównym widać tylko aktywne okno (z dialogami), reszta czeka na liście z boku
-    visible: mapped && !minimized && (workspace === shell.currentWorkspace || interactiveMove)
+    // captureHidden: okno programu, który prosi o zrzut (Spectacle) – na zrzucie go nie ma (jak w KWin)
+    property bool captureHidden: false
+    property string uid: ""              // identyfikator dla zrzutów (windowId / CaptureWindow)
+    visible: !captureHidden && mapped && !minimized && (workspace === shell.currentWorkspace || interactiveMove)
              && (!shell.tabletMode || host !== shell || shell.rootOf(chrome) === shell.tabletFront)
     z: 1
     // okno znika w trakcie przeciągania (minimalizacja, ekran Start, blokada, odmapowanie): koniec przeciągania

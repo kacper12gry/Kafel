@@ -10,6 +10,7 @@
 #   scripts/test-vm.sh blank [software]  wygaszanie ekranu: DPMS wyłączony/włączony, budzenie klawiszem, zmiana konsoli
 #   scripts/test-vm.sh night [software]  światło nocne: krzywe gamma przez DRM, ponownie po zmianie konsoli
 #   scripts/test-vm.sh screencast   udostępnianie ekranu jak OBS: portal -> Kafel (wybór w oknie) -> klatka z PipeWire
+#   scripts/test-vm.sh screenshot   zrzuty w sesji KMS: Print (cały ekran w natywnej rozdzielczości), Shift+Print (obszar)
 #   scripts/test-vm.sh pointer      gra w sesji KMS: zablokowany wskaźnik i ruch względny myszy (libinput)
 #   scripts/test-vm.sh multi        dwa monitory w trybie KMS: wirtualna karta vkms z dwoma wyjściami (configfs),
 #                                   okna na obu ekranach, odłączenie i podłączenie monitora w trakcie sesji
@@ -223,6 +224,36 @@ night() {   # $1 = software: tryb programowy
 
 # Udostępnianie ekranu tak jak OBS/przeglądarka: xdg-desktop-portal -> portal Kafla (kafel.portal); okno wyboru
 # w Kaflu (klik „Udostępnij”), na końcu klatka odebrana ze strumienia PipeWire.
+# Zrzuty ekranu w sesji KMS (grabWindow na karcie): Print – cały ekran W×H, Shift+Print – zaznaczony obszar
+screenshot() {
+    setup; start; push; session
+    local out="$V/screenshot"; mkdir -p "$out"; rm -f "$out"/*.png
+    local fail=0
+    ok() { echo "OK    $1"; }
+    bad() { echo "BŁĄD  $1"; fail=1; }
+    size() { vssh "python3 -c 'import sys; d=open(sys.argv[1],\"rb\").read(24); print(int.from_bytes(d[16:20],\"big\"), int.from_bytes(d[20:24],\"big\"))' \"$1\""; }
+    newest() { vssh "ls -t ~/Pictures/Zrzuty\\ ekranu/*.png ~/Obrazy/Zrzuty\\ ekranu/*.png 2>/dev/null | head -1"; }
+    key esc; sleep 1
+    vssh "rm -rf ~/Pictures/Zrzuty\\ ekranu ~/Obrazy/Zrzuty\\ ekranu"
+    key print; sleep 2
+    local f; f="$(newest)"
+    [ -n "$f" ] && [ "$(size "$f")" = "$W $H" ] && ok "Print: cały ekran $W×$H ($f)" || bad "Print: ${f:-brak pliku} $( [ -n "$f" ] && size "$f")"
+    [ -n "$f" ] && vssh "cat \"$f\"" > "$out/print.png"
+    hmp "sendkey shift-print"; sleep 1.5
+    shot "$out/wybor.png"
+    # przeciągnięcie myszą (tablet: położenia bezwzględne) 200,200 → 520,440
+    qmp "{\"execute\":\"input-send-event\",\"arguments\":{\"events\":[$(abs 200 200)]}}" >/dev/null; sleep 0.2
+    qmp '{"execute":"input-send-event","arguments":{"events":[{"type":"btn","data":{"down":true,"button":"left"}}]}}' >/dev/null; sleep 0.2
+    for i in $(seq 1 8); do qmp "{\"execute\":\"input-send-event\",\"arguments\":{\"events\":[$(abs $((200 + 40 * i)) $((200 + 30 * i)))]}}" >/dev/null; sleep 0.05; done
+    qmp '{"execute":"input-send-event","arguments":{"events":[{"type":"btn","data":{"down":false,"button":"left"}}]}}' >/dev/null; sleep 2
+    local g; g="$(newest)"
+    [ -n "$g" ] && [ "$g" != "$f" ] && [ "$(size "$g")" = "320 240" ] && ok "Shift+Print: obszar 320×240 ($g)" || bad "Shift+Print: ${g:-brak pliku} $( [ -n "$g" ] && size "$g")"
+    [ -n "$g" ] && vssh "cat \"$g\"" > "$out/obszar.png"
+    vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel"; sleep 3
+    echo "zrzuty: $out/"
+    return $fail
+}
+
 # Gra w sesji KMS (tools/pointer-test.c): kliknięcie blokuje wskaźnik, ruch myszy virtio (QMP rel → libinput → KmsInput)
 # dociera jako ruch względny, bez zwykłego ruchu; Super zdejmuje blokadę
 pointer() {
@@ -360,7 +391,7 @@ multi() {
 case "${1:-}" in
     setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;
     stop) "$ENGINE" rm -f kafel-vm >/dev/null ;;
-    screencast) screencast ;;  pointer) pointer ;;  multi) multi ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
+    screencast) screencast ;;  pointer) pointer ;;  screenshot) screenshot ;;  multi) multi ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
     shot) shot "$2" ;;  key) key "$2" ;;  type) typetext "$2" ;;  click) click "$2" "$3" ;;  rclick) click "$2" "$3" right ;;
     ssh) shift; vssh "$@" ;;  log) vssh "cat ~/.local/state/kafel/session.log" ;;
     *) sed -n '2,10p' "$0"; exit 2 ;;

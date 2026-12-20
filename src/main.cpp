@@ -62,6 +62,8 @@ Q_IMPORT_QML_PLUGIN(Kafel_UiPlugin)
 #include "toplevelicon.h"
 #include "datacontrol.h"
 #include "xdgoutputs.h"
+#include "screenshots.h"
+#include "screenshotdbus.h"
 #include "screenpower.h"
 #include "nightlight.h"
 #include "clipboard.h"
@@ -308,6 +310,7 @@ int main(int argc, char *argv[])
     qmlRegisterType<ToplevelIconManager>("Kafel.Core", 1, 0, "ToplevelIconManager");
     qmlRegisterType<DataControl>("Kafel.Core", 1, 0, "DataControl");
     qmlRegisterType<KafelXdgOutput>("Kafel.Core", 1, 0, "KafelXdgOutput");
+    qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Screenshots", Screenshots::instance());
     static Media media;                       // odtwarzacze MPRIS (żywy kafelek „Multimedia”)
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Media", &media);
     static Search search;                     // wyszukiwanie na ekranie Start: kalkulator, ustawienia, pliki, polecenia
@@ -343,6 +346,9 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "ScreenCastPortal", &screenCastPortal);
     // wstrzymywanie blokady ekranu przez D-Bus (org.freedesktop.ScreenSaver, portal Inhibit)
     ScreenSaverService screenSaver(screenCastPortal.available() ? screenCastPortal.dbusHost() : nullptr);
+    // zrzuty: Spectacle (interfejs KWin) i portal Screenshot / PickColor (flameshot, ksnip, GIMP, Flatpak)
+    KWinScreenShot kwinScreenShot;
+    if (screenCastPortal.available()) new ScreenshotPortalAdaptor(screenCastPortal.dbusHost());
     screenSaver.idleMs = [&keys] { return keys.idleMs(); };
     QObject::connect(&screenSaver, &ScreenSaverService::activity, &keys, &KeyFilter::resetIdle);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "ScreenSaver", &screenSaver);
@@ -394,6 +400,7 @@ int main(int argc, char *argv[])
     engine.addImageProvider(QStringLiteral("icon"), new IconProvider);
     engine.addImageProvider(QStringLiteral("traypix"), trayPix);
     engine.addImageProvider(QStringLiteral("clip"), new ClipImageProvider);
+    engine.addImageProvider(QStringLiteral("shot"), new ShotImageProvider);
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
                      [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
     engine.loadFromModule("Kafel", "Main");

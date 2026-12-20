@@ -430,6 +430,7 @@ Window {
             shell: shell, host: host, toplevel: toplevel, xdgSurface: xdgSurface, workspace: currentWorkspace
         })
         if (host !== shell) chrome.parent = host.windowLayer
+        chrome.uid = "kafel-" + (++uidCounter)
         var pi = pendingIcons.findIndex(p => p.toplevel === toplevel)
         if (pi >= 0) { chrome.customIcon = pendingIcons[pi].icon; pendingIcons.splice(pi, 1) }
         // dialog dziedziczy pulpit rodzica
@@ -666,7 +667,7 @@ Window {
                                 taskItems: taskItems.length, workspace: currentWorkspace,
                                 tablet: { on: tabletMode, front: tabletFront ? tabletFront.title : "", list: windowListOpen }, start: startOpen,
                                 windowMenu: windowMenuChrome !== null, media: Media.available,
-                                snapPreview: snapPreviewZone, idleInhibitors: idleInhibitors, locked: locked, blanked: ScreenPower.blanked, pointerOp: pointerOp !== null, cursor: shellCursor, clientShape: clientShape, clientCursor: clientCursorShown, pointerFocus: compositor.defaultSeat.mouseFocus !== null, mouseInside: !!mouseTracker.mouseInside, shortcutsInhibited: ShellKeys.shortcutsInhibited, osk: { shown: shell.oskShown, auto: shell.oskAuto, pan: Math.round(shell.oskPan), maxPan: Math.round(shell.oskMaxPan), manual: shell.oskPanManual,
+                                snapPreview: snapPreviewZone, picker: screenPicker.mode, idleInhibitors: idleInhibitors, locked: locked, blanked: ScreenPower.blanked, pointerOp: pointerOp !== null, cursor: shellCursor, clientShape: clientShape, clientCursor: clientCursorShown, pointerFocus: compositor.defaultSeat.mouseFocus !== null, mouseInside: !!mouseTracker.mouseInside, shortcutsInhibited: ShellKeys.shortcutsInhibited, osk: { shown: shell.oskShown, auto: shell.oskAuto, pan: Math.round(shell.oskPan), maxPan: Math.round(shell.oskMaxPan), manual: shell.oskPanManual,
                                        cursor: [Math.round(Qt.inputMethod.cursorRectangle.y), Math.round(Qt.inputMethod.cursorRectangle.height)], tablet: Osk.tabletMode, textField: Osk.textFieldFocused, shellField: shell.shellFieldFocused, height: Math.round(osk.height) }, clipboard: { open: clipboardPanel.opened, texts: Clipboard.entries.map(e => e.kind === "image" ? "[obraz " + e.size + "]" : e.text) }, nightLight: { temperature: NightLight.temperature, wanted: NightLight.wanted, available: NightLight.available }, accent: KTheme.accent + "", startScale: startScreen.k, startSize: [Math.round(startScreen.width), Math.round(startScreen.height)], windows: ws, popups: pops })
     }
     Timer { interval: 150; repeat: true; running: Launcher.wmStateWanted(); onTriggered: Launcher.writeWmState(shell.wmState()) }
@@ -1072,14 +1073,38 @@ Window {
     }
 
     // --- zrzut ekranu ---
-    function screenshot(windowOnly) {
-        // cały ekran = ekran z kursorem
-        var target = (windowOnly && activeWindow && !activeWindow.minimized) ? activeWindow : pointerHost().contentItem
-        target.grabToImage(function (result) {
-            var path = Launcher.screenshotPath()
-            if (result.saveToFile(path)) toast("Zapisano zrzut ekranu", path)
-            else toast("Nie udało się zapisać zrzutu ekranu", path)
-        })
+    // Print (ekran z kursorem), Alt+Print (aktywne okno), Shift+Print (obszar) – plik w Obrazy/Zrzuty ekranu i schowek
+    function screenshot(windowOnly) { Screenshots.captureToFile(windowOnly) }
+    Connections {
+        target: Screenshots
+        function onSaved(path, ok) {
+            if (ok) toast("Zapisano zrzut ekranu", path + " – także w schowku")
+            else toast("Nie udało się zrobić zrzutu ekranu", path)
+        }
+        function onPickRequested(id, mode, source) { screenPicker.start(id, mode, source) }
+    }
+    // na czas zrzutu (src/screenshots.*): bez okien programu, który o niego prosi, i bez kursora programu
+    property bool capturing: false
+    function beginCapture(pid) {
+        capturing = true
+        if (pid > 0) windows.forEach(w => { if (w.pid === pid) w.captureHidden = true })
+    }
+    function endCapture() {
+        capturing = false
+        windows.forEach(w => w.captureHidden = false)
+    }
+    property int uidCounter: 0
+    function windowByUid(uid) { return windows.find(w => w.uid === uid) || null }
+    // okno pod punktem ekranu głównego (wybór okna do zrzutu)
+    function windowAt(x, y) {
+        var best = null
+        for (var i = 0; i < windows.length; ++i) {
+            var w = windows[i]
+            if (!w.visible || w.host !== shell) continue
+            var p = w.mapFromItem(null, x, y)
+            if (p.x >= 0 && p.y >= 0 && p.x < w.width && p.y < w.height && (!best || w.z > best.z)) best = w
+        }
+        return best
     }
 
     // --- menu pulpitu (prawy przycisk na tapecie) ---
@@ -1131,7 +1156,8 @@ Window {
     // Esc zamyka nakładki powłoki (klawiatura zostaje przy programie, więc same jej nie dostają)
     Binding { target: ShellKeys; property: "escapeCloses"
               value: !shell.locked && (charms.opened || charms.pane !== "" || shell.trayPanel !== "" || shell.taskMenuEntry !== null
-                                       || shell.desktopMenuOpen || shell.windowMenuChrome !== null || shell.windowListOpen) }
+                                       || shell.desktopMenuOpen || shell.windowMenuChrome !== null || shell.windowListOpen
+                                       || screenPicker.active) }
     function closeOverlays() {
         charms.close(); charms.pane = ""
         hideTrayPanel(); hideTaskMenu(); hideDesktopMenu(); hideWindowMenu()
@@ -1209,6 +1235,7 @@ Window {
             case "Ctrl+Shift+Right": shell.moveToWorkspace(shell.activeWindow, shell.currentWorkspace + 1, true); break
             case "Print": shell.screenshot(false); break
             case "AltPrint": shell.screenshot(true); break
+            case "ShiftPrint": Screenshots.captureRegionToFile(); break
             case "D": shell.showDesktop(); break
             case "C": charms.open(); break
             case "Q": case "S": shell.openSearch(); break
@@ -1221,7 +1248,9 @@ Window {
             case "AltShiftTab": shell.switcherStep(-1); break
             case "AltRelease": shell.switcherFinish(true); break
             case "AltEscape": shell.switcherFinish(false); break
-            case "Escape": shell.windowListOpen = false; shell.closeOverlays(); break
+            case "Escape":
+                if (screenPicker.active) { screenPicker.cancel(); break }
+                shell.windowListOpen = false; shell.closeOverlays(); break
             case "MediaPlayPause": Media.playPause(); shell.showOsd("media"); break
             case "MediaNext": Media.next(); shell.showOsd("media"); break
             case "MediaPrevious": Media.previous(); shell.showOsd("media"); break
@@ -1265,6 +1294,7 @@ Window {
     }
 
     Component.onCompleted: {
+        Screenshots.shell = shell                  // rdzeń zrzutów (src/screenshots.*)
         // testy na Xvfb z kilkoma monitorami: okno powłoki na ekranie głównym, nie na całym ekranie X
         if (Displays.count > 1 && Launcher.nested) Displays.place(shell, "")
         startSelftest()
@@ -1313,7 +1343,7 @@ Window {
                 // kursor należy do programu (jego powierzchnia albo żadna – ukryty); nie z „visible”: Qt chowa element
                 // przy pustej powierzchni kursora, a wtedy pokazałaby się strzałka zamiast ukrytego kursora
                 readonly property bool wanted: !!mouseTracker.mouseInside && shell.compositor.defaultSeat.mouseFocus !== null
-                                               && shell.clientShape < 0
+                                               && shell.clientShape < 0 && !shell.capturing
                 visible: wanted
                 onWantedChanged: { shell.clientCursorShown = wanted; shell.applyCursor() }
             }
@@ -1875,6 +1905,13 @@ Window {
                 z: 920000
                 shown: shell.oskShown
                 onHideRequested: shell.oskHide()
+            }
+
+            // wybór obszaru / okna / ekranu / koloru dla zrzutów – pod ekranem blokady
+            ScreenPicker {
+                id: screenPicker
+                z: 890000
+                shell: shell
             }
 
             // wygaszony ekran poza trybem KMS (Kafel w oknie, testy): czarna zasłona, pierwsze kliknięcie tylko budzi

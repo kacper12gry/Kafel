@@ -86,6 +86,11 @@ Zrzuty (poza ekranem Start) odtwarza `scripts/zrzuty.sh` – Kafel na Xvfb w kon
   wszystkie skróty, także Super i Alt+Tab; Kafel mówi o tym dymkiem, a **Super+Esc** przywraca skróty Kafla.
 - **Skala 125 %, 150 %** – programy GTK 4, Qt 6, Firefox i Chromium rysują dokładnie w pikselach ekranu
   (skala ułamkowa), bez rozmycia; kursory programów z motywu Kafla (kształty po nazwie), jednakowe wszędzie.
+- **Zrzuty ekranu** – cały ekran, okno albo zaznaczony obszar (Shift+Print) w natywnej rozdzielczości, od razu
+  w schowku. Działa też **Spectacle** z KDE (wszystkie tryby: ekran, okno, okno pod kursorem, obszar) oraz programy
+  korzystające z portalu – flameshot, ksnip, programy z Flatpaka i próbnik koloru w GIMP-ie i Inkscapie.
+  Po cichu zrzutu nie zrobi żaden program: Spectacle ma na to zgodę w swoim pliku `.desktop` (jak w KDE), inne
+  pokazują wybór na ekranie.
 - **Narzędzia i drobiazgi** – `wl-copy`/`wl-paste`, menedżery historii schowka (cliphist) i KDE Connect widzą
   schowek; programy wiedzą, że odszedłeś od komputera (status w komunikatorze); okna bez pliku `.desktop`
   (AppImage, gry) mają na pasku zadań własną ikonę; dzwonek terminala podświetla okno w tle; narzędzia do zrzutów
@@ -162,7 +167,7 @@ z innego terminala. Dziennik sesji: `~/.local/state/kafel/session.log`.
 | Blokada ekranu | **Super+L** |
 | Przywrócenie skrótów Kafla | **Super+Esc** (gdy przejęła je maszyna wirtualna albo zdalny pulpit) |
 | Odtwarzacz | klawisze ⏯ ⏭ ⏮ ⏹ (działający odtwarzacz MPRIS; inaczej trafiają do programu) |
-| Zrzut ekranu | **Print** (cały ekran), **Alt+Print** (okno) → `~/Obrazy/Zrzuty ekranu/` |
+| Zrzut ekranu | **Print** (cały ekran), **Alt+Print** (okno), **Shift+Print** (obszar) → `~/Obrazy/Zrzuty ekranu/` i schowek |
 | Zamknij okno | **Alt+F4** |
 | Gesty | 3 palce w górę – Start, w dół – pulpit, w bok – pulpit wirtualny; 4 palce – poprzednia aplikacja |
 

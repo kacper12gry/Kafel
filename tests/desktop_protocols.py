@@ -450,6 +450,106 @@ def main():
     ico.p.terminate()
     wait(lambda s: not s["windows"])
 
+    # ================= zrzuty ekranu: Shift+Print, portal, interfejs KWin =================
+    def pngs():
+        out = []
+        for root, _, files in os.walk(home):
+            out += [os.path.join(root, f) for f in files if f.endswith(".png")]
+        return set(out)
+
+    def png_size(path):
+        with open(path, "rb") as f:
+            d = f.read(24)
+        return int.from_bytes(d[16:20], "big"), int.from_bytes(d[20:24], "big")
+
+    before = pngs()
+    xdo("key", "shift+Print")
+    check("Shift+Print: wybór obszaru na zamrożonym ekranie", wait(lambda s: s.get("picker") == "area") is not None, state().get("picker"))
+    shot("10-wybor-obszaru")
+    xdo("key", "Escape")
+    check("Esc anuluje wybór (bez pliku)", wait(lambda s: s.get("picker") == "") is not None and pngs() == before)
+    xdo("key", "shift+Print")
+    wait(lambda s: s.get("picker") == "area")
+    xdo("mousemove", 100, 100); xdo("mousedown", 1)
+    for i in range(1, 11):
+        xdo("mousemove", 100 + 20 * i, 100 + 15 * i); pump(0.03)
+    xdo("mouseup", 1)
+    new = None
+    for _ in range(40):
+        new = next(iter(pngs() - before), None)
+        if new: break
+        pump(0.1)
+    check("zaznaczony obszar zapisany w Obrazy/Zrzuty ekranu (200x150)", new and png_size(new) == (200, 150),
+          (new, new and png_size(new)))
+    check("…i w schowku (historia Super+V)", wait(lambda s: any(t.startswith("[obraz") for t in s["clipboard"]["texts"])) is not None,
+          state()["clipboard"]["texts"][:3])
+
+    PORTAL = ("org.freedesktop.impl.portal.desktop.kafel", "/org/freedesktop/portal/desktop")
+    replies = []
+
+    def portal_call(method, options):
+        params = GLib.Variant("(ossa{sv})", ("/org/freedesktop/portal/desktop/request/1_1/t", "org.example.Test", "", options))
+        bus.call(PORTAL[0], PORTAL[1], "org.freedesktop.impl.portal." + ("Screenshot"), method, params, None,
+                 Gio.DBusCallFlags.NONE, 60000, None, lambda c, r: replies.append(c.call_finish(r).unpack()))
+
+    def wait_reply(t=8):
+        end = time.time() + t
+        while not replies and time.time() < end:
+            pump(0.05)
+        return replies.pop() if replies else None
+
+    portal_call("Screenshot", {"interactive": GLib.Variant("b", False)})
+    check("portal Screenshot bez zgody w magazynie: wybór na ekranie (nie po cichu)",
+          wait(lambda s: s.get("picker") == "area") is not None, state().get("picker"))
+    xdo("key", "Return")
+    r = wait_reply()
+    uri = r and r[1].get("uri")
+    check("…Enter = cały ekran: odpowiedź 0 i plik PNG ekranu", r and r[0] == 0 and uri and
+          png_size(uri.replace("file://", "")) == (SW, SH), r)
+
+    portal_call("Screenshot", {"interactive": GLib.Variant("b", True)})
+    wait(lambda s: s.get("picker") == "area")
+    xdo("key", "Escape")
+    r = wait_reply()
+    check("portal Screenshot: Esc = odpowiedź 1 (anulowano)", r and r[0] == 1, r)
+
+    col = Client("inhibit", "Kolor")       # okno w kolorze #508030
+    wait(lambda s: (w := win("Kolor", s)) and w["mapped"])
+    pump(0.5)
+    portal_call("PickColor", {})
+    check("portal PickColor: lupa na zamrożonym ekranie", wait(lambda s: s.get("picker") == "color") is not None)
+    f = win("Kolor")["frame"]
+    xdo("mousemove", f["gx"] + 50, f["gy"] + 50); pump(0.3)
+    shot("11-kolor")
+    xdo("click", 1)
+    r = wait_reply()
+    c = r and r[1].get("color")
+    check("…kliknięty piksel: kolor okna (0,31; 0,50; 0,19)", c and abs(c[0] - 0x50 / 255) < 0.01 and abs(c[1] - 0x80 / 255) < 0.01
+          and abs(c[2] - 0x30 / 255) < 0.01, r)
+
+    # interfejs KWin dla programu z X-KDE-DBUS-Restricted-Interfaces (jak Spectacle) – tu test w Pythonie
+    apps = os.path.join(home, ".local", "share", "applications")
+    os.makedirs(apps, exist_ok=True)
+    with open(os.path.join(apps, "kafel-test-zrzuty.desktop"), "w") as d:
+        d.write("[Desktop Entry]\nType=Application\nName=Test\nExec=" + os.path.realpath(sys.executable) +
+                " test.py\nX-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2,org.kde.KWin.ScreenShot3\n")
+    kw = []
+    bus.call_with_unix_fd_list("org.kde.KWin.ScreenShot3", "/org/kde/KWin/ScreenShot3", "org.kde.KWin.ScreenShot3",
+                               "CaptureInteractive", GLib.Variant("(ua{sv})", (0, {})), None, Gio.DBusCallFlags.NONE, 60000,
+                               None, None, lambda c, res: kw.append(c.call_with_unix_fd_list_finish(res)))
+    check("Spectacle „okno pod kursorem” (CaptureInteractive): wybór okna",
+          wait(lambda s: s.get("picker") == "window") is not None, state().get("picker"))
+    click_center("Kolor")
+    end = time.time() + 8
+    while not kw and time.time() < end:
+        pump(0.05)
+    meta = kw and kw[0][0].unpack()[1]
+    check("…kliknięte okno: obraz 320x200 w deskryptorze (ScreenShot3, format raw)",
+          meta and meta.get("type") == "raw" and meta.get("width") == 320 and meta.get("height") == 200
+          and kw[0][1].get_length() == 1, meta)
+    col.p.terminate()
+    wait(lambda s: not s["windows"])
+
     check("Kafel działa", kafel.poll() is None)
     with open(os.path.join(OUT, "kafel.log")) as lf:
         errs = [l for l in lf if "TypeError" in l or "ReferenceError" in l or "Cannot assign" in l]

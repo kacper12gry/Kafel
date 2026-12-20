@@ -91,7 +91,10 @@ bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
             if (toggled) emit layoutToggled();
         }
         switch (ke->key()) {    // klawisze multimedialne / jasności (laptopy)
-        case Qt::Key_Print: emit shortcut((ke->modifiers() & Qt::AltModifier) ? QStringLiteral("AltPrint") : QStringLiteral("Print")); return true;
+        case Qt::Key_Print:
+            emit shortcut((ke->modifiers() & Qt::AltModifier) ? QStringLiteral("AltPrint")
+                          : (ke->modifiers() & Qt::ShiftModifier) ? QStringLiteral("ShiftPrint") : QStringLiteral("Print"));
+            return true;
         case Qt::Key_VolumeUp: emit shortcut(QStringLiteral("VolumeUp")); return true;
         case Qt::Key_VolumeDown: emit shortcut(QStringLiteral("VolumeDown")); return true;
         case Qt::Key_VolumeMute: emit shortcut(QStringLiteral("VolumeMute")); return true;

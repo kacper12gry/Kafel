@@ -17,6 +17,10 @@
 #include <cstdlib>
 #include <cstring>
 #include <dlfcn.h>
+#include "globalversion.h"
+
+#include <map>
+#include <vector>
 #include <wayland-server-core.h>
 #include <wayland-server-protocol.h>
 
@@ -31,6 +35,9 @@ struct OutputBind
 
 // wyjście, którego bind właśnie obsługuje Qt (wątek kompozytora – jeden naraz)
 const OutputBind *g_binding = nullptr;
+// wszystkie wyjścia (nazwy ustawia kafelSetOutputName) i nazwy zamówione przed powstaniem globalu
+std::vector<OutputBind *> g_outputs;
+std::map<const void *, QByteArray> g_names;
 
 void outputBind(wl_client *client, void *data, uint32_t version, uint32_t id)
 {
@@ -91,10 +98,21 @@ WL_EXPORT struct wl_global *wl_global_create(struct wl_display *display, const s
         static int counter = 0;
         // żyje tyle co global wyjścia (Kafel ma jedno wyjście przez całą sesję)
         auto *ob = new OutputBind { bind, data, {} };
-        std::snprintf(ob->name, sizeof ob->name, "KAFEL-%d", ++counter);
+        ++counter;
+        if (auto it = g_names.find(data); it != g_names.end()) std::snprintf(ob->name, sizeof ob->name, "%s", it->second.constData());
+        else std::snprintf(ob->name, sizeof ob->name, "KAFEL-%d", counter);
+        g_outputs.push_back(ob);
         return real(display, interface, 4, ob, outputBind);
     }
     return real(display, interface, version, data, bind);
 }
 
+}
+
+void kafelSetOutputName(const void *qtBindData, const QByteArray &name)
+{
+    if (name.isEmpty()) return;
+    g_names[qtBindData] = name;          // global wl_output może jeszcze nie istnieć (QML ustawia nazwę wcześniej)
+    for (OutputBind *ob : g_outputs)
+        if (ob->qtData == qtBindData) std::snprintf(ob->name, sizeof ob->name, "%s", name.constData());
 }
