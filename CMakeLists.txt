@@ -43,6 +43,9 @@ qt_add_executable(kafel
     src/pointerinput.h src/pointerconstraints.h src/pointerconstraints.cpp
     src/xdgactivation.h src/xdgactivation.cpp
     src/primaryselection.h src/primaryselection.cpp
+    src/shortcutsinhibit.h src/shortcutsinhibit.cpp
+    src/fractionalscale.h src/fractionalscale.cpp
+    src/cursorshape.h src/cursorshape.cpp
     src/screenpower.h src/screenpower.cpp
     src/nightlight.h src/nightlight.cpp
     src/clipboard.h src/clipboard.cpp
@@ -237,6 +240,13 @@ qt6_generate_wayland_protocol_server_sources(kafel
 # Wklejanie środkowym przyciskiem: zwp_primary_selection_device_manager_v1
 qt6_generate_wayland_protocol_server_sources(kafel
     FILES "${WAYLAND_PROTOCOLS_DIR}/unstable/primary-selection/primary-selection-unstable-v1.xml")
+# Skróty dla maszyn wirtualnych, skala ułamkowa, kształty kursora po nazwie (cursor-shape odwołuje się do
+# zwp_tablet_tool_v2 – stąd też tablet-v2, choć Kafel rysików przez Wayland nie wystawia)
+qt6_generate_wayland_protocol_server_sources(kafel
+    FILES "${WAYLAND_PROTOCOLS_DIR}/unstable/keyboard-shortcuts-inhibit/keyboard-shortcuts-inhibit-unstable-v1.xml"
+          "${WAYLAND_PROTOCOLS_DIR}/staging/fractional-scale/fractional-scale-v1.xml"
+          "${WAYLAND_PROTOCOLS_DIR}/unstable/tablet/tablet-unstable-v2.xml"
+          "${WAYLAND_PROTOCOLS_DIR}/staging/cursor-shape/cursor-shape-v1.xml")
 target_include_directories(kafel PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 
 include(GNUInstallDirs)
@@ -357,7 +367,9 @@ if(WAYLAND_SCANNER_BIN AND EXISTS "${WAYLAND_PROTOCOLS_DIR}/stable/xdg-shell/xdg
     set(II_SRCS "")
     foreach(_x "stable/xdg-shell/xdg-shell" "unstable/idle-inhibit/idle-inhibit-unstable-v1" "unstable/text-input/text-input-unstable-v3"
             "unstable/pointer-constraints/pointer-constraints-unstable-v1" "unstable/relative-pointer/relative-pointer-unstable-v1"
-            "unstable/primary-selection/primary-selection-unstable-v1" "staging/xdg-activation/xdg-activation-v1")
+            "unstable/primary-selection/primary-selection-unstable-v1" "staging/xdg-activation/xdg-activation-v1"
+            "unstable/keyboard-shortcuts-inhibit/keyboard-shortcuts-inhibit-unstable-v1" "staging/fractional-scale/fractional-scale-v1"
+            "stable/viewporter/viewporter" "unstable/tablet/tablet-unstable-v2" "staging/cursor-shape/cursor-shape-v1")
         get_filename_component(_n "${_x}" NAME)
         add_custom_command(
             OUTPUT "${II_GEN}/${_n}-client-protocol.h" "${II_GEN}/${_n}-client.c"
@@ -380,10 +392,14 @@ if(WAYLAND_SCANNER_BIN AND EXISTS "${WAYLAND_PROTOCOLS_DIR}/stable/xdg-shell/xdg
         "${II_GEN}/relative-pointer-unstable-v1-client-protocol.h" "${II_GEN}/relative-pointer-unstable-v1-client.c")
     target_include_directories(kafel-pointer-test PRIVATE "${II_GEN}")
     target_link_libraries(kafel-pointer-test PRIVATE PkgConfig::WAYLAND_CLIENT)
-    # schowek zaznaczenia i xdg-activation (tests/selection_activation.py)
+    # schowek zaznaczenia i xdg-activation (tests/desktop_protocols.py)
     add_executable(kafel-proto-test tools/proto-test.c "${II_GEN}/xdg-shell-client-protocol.h" "${II_GEN}/xdg-shell-client.c"
         "${II_GEN}/primary-selection-unstable-v1-client-protocol.h" "${II_GEN}/primary-selection-unstable-v1-client.c"
-        "${II_GEN}/xdg-activation-v1-client-protocol.h" "${II_GEN}/xdg-activation-v1-client.c")
+        "${II_GEN}/xdg-activation-v1-client-protocol.h" "${II_GEN}/xdg-activation-v1-client.c"
+        "${II_GEN}/keyboard-shortcuts-inhibit-unstable-v1-client.c" "${II_GEN}/fractional-scale-v1-client.c"
+        "${II_GEN}/viewporter-client.c" "${II_GEN}/tablet-unstable-v2-client.c" "${II_GEN}/cursor-shape-v1-client.c"
+        "${II_GEN}/keyboard-shortcuts-inhibit-unstable-v1-client-protocol.h" "${II_GEN}/fractional-scale-v1-client-protocol.h"
+        "${II_GEN}/viewporter-client-protocol.h" "${II_GEN}/cursor-shape-v1-client-protocol.h")
     target_include_directories(kafel-proto-test PRIVATE "${II_GEN}")
     target_link_libraries(kafel-proto-test PRIVATE PkgConfig::WAYLAND_CLIENT)
 endif()

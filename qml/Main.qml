@@ -34,6 +34,7 @@ KafelCompositor {
             output: output
             xdgShell: xdg
             screencast: screencast
+            cursorShape: cursorShape
         }
     }
 
@@ -89,6 +90,28 @@ KafelCompositor {
         onActivationRequested: (surface) => shell.activationRequested(surface)
         onAttentionRequested: (surface) => shell.attentionRequested(surface)
     }
+
+    // maszyny wirtualne, zdalny pulpit: okno z fokusem dostaje skróty Kafla (Super, Alt+Tab…); Super+Esc je przywraca
+    ShortcutsInhibit {
+        id: shortcutsInhibit
+        allowed: !shell.locked && !shell.startOpen && !ShellKeys.escapeCloses
+        onAnnounce: (surface) => {
+            var w = shell.windowForSurface(surface)
+            shell.toast("Skróty klawiszowe przejęte", (w ? "„" + w.title + "” dostaje" : "Program dostaje")
+                        + " wszystkie skróty, także Super i Alt+Tab. Super+Esc przywraca skróty Kafla.")
+        }
+    }
+    Binding { target: ShellKeys; property: "shortcutsInhibited"; value: shortcutsInhibit.active }
+    Connections {
+        target: ShellKeys
+        function onShortcut(name) { if (name === "RestoreShortcuts") shortcutsInhibit.suspend() }
+    }
+
+    // skala 125 %, 150 %: programy rysują dokładnie w pikselach ekranu (z wp_viewporter)
+    FractionalScale {}
+
+    // kształt kursora po nazwie (tekst, rączka…) – z motywu kursorów Kafla
+    CursorShape { id: cursorShape }
 
     // zaznaczony tekst wklejany środkowym przyciskiem myszy
     PrimarySelection {}

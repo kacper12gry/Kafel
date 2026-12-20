@@ -107,8 +107,14 @@ Window {
     property int shellCursor: -1
     property var cursorOwner: null     // uchwyt, który ustawił shellCursor (zdejmuje go tylko on)
     onShellCursorChanged: applyCursor()
+    // kształt kursora nazwany przez program pod wskaźnikiem (wp_cursor_shape_v1) – rysuje go Kafel z motywu
+    property var cursorShape: null
+    readonly property int clientShape: cursorShape && compositor.defaultSeat.mouseFocus !== null ? cursorShape.shape : -1
+    onClientShapeChanged: applyCursor()
+    // kształt widoczny teraz (uchwyty powłoki mają pierwszeństwo) – też dla udostępniania ekranu z kursorem
+    readonly property int effectiveCursor: shellCursor >= 0 ? shellCursor : clientShape
     function applyCursor() {
-        ShellKeys.setCursor(clientCursorShown ? Qt.BlankCursor : shellCursor)
+        ShellKeys.setCursor(clientCursorShown ? Qt.BlankCursor : effectiveCursor)
     }
     property bool clientCursorShown: false
 
@@ -167,21 +173,31 @@ Window {
     onOskShownChanged: { oskPanManual = false; oskFitLater.restart() }
     onOskMaxPanChanged: if (oskPan > oskMaxPan) oskPan = oskMaxPan
     Timer { id: oskFitLater; interval: 400; onTriggered: shell.oskFitPan() }     // po ułożeniu okna i wysokości klawiatury
-    // Prostokąt kursora zmienia się też od naszego przesunięcia (o tyle samo co oskPan) – „od programu” jest
-    // tylko zmiana położenia bez przesunięcia; wtedy zapamiętujemy rozmiar okna, przy którym przyszedł
-    property real oskRectRawY: -1
+    // Prostokąt kursora zmienia się też od naszego przesunięcia i od ruchu okna (maksymalizacja) – „od programu”
+    // jest tylko zmiana położenia względem treści okna; wtedy zapamiętujemy rozmiar okna, przy którym przyszedł
+    property real oskRectLocalY: -1
     property size oskRectWin: Qt.size(-1, -1)
     Connections {
         target: Qt.inputMethod
         function onCursorRectangleChanged() {
-            var raw = Qt.inputMethod.cursorRectangle.y + shell.oskPan
-            if (Math.abs(raw - shell.oskRectRawY) > 0.5) {
-                shell.oskRectRawY = raw
-                var w = shell.activeWindow
-                shell.oskRectWin = w ? Qt.size(w.contentWidth, w.contentHeight) : Qt.size(-1, -1)
+            var w = shell.activeWindow
+            var origin = w && w.clientItem ? w.clientItem.mapToItem(null, 0, 0) : Qt.point(0, -shell.oskPan)
+            var local = Qt.inputMethod.cursorRectangle.y - origin.y
+            if (Math.abs(local - shell.oskRectLocalY) > 0.5) {
+                shell.oskRectLocalY = local
+                // razem z nowym rozmiarem okna program wysyła jeszcze położenie pola sprzed nowego układu (Qt ze
+                // skalą ułamkową) – takiego nie bierzemy: ekran jedzie wtedy o całą klawiaturę
+                var settled = Date.now() - shell.oskWinResizedAt > 150
+                shell.oskRectWin = w && settled ? Qt.size(w.contentWidth, w.contentHeight) : Qt.size(-1, -1)
                 if (shell.oskShown && !shell.oskPanManual) oskFitLater.restart()
             }
         }
+    }
+    property double oskWinResizedAt: 0
+    Connections {
+        target: shell.activeWindow
+        function onContentHeightChanged() { shell.oskWinResizedAt = Date.now() }
+        function onContentWidthChanged() { shell.oskWinResizedAt = Date.now() }
     }
     Connections {
         target: shell.activeWindow
@@ -647,7 +663,7 @@ Window {
                                 taskItems: taskItems.length, workspace: currentWorkspace,
                                 tablet: { on: tabletMode, front: tabletFront ? tabletFront.title : "", list: windowListOpen }, start: startOpen,
                                 windowMenu: windowMenuChrome !== null, media: Media.available,
-                                snapPreview: snapPreviewZone, idleInhibitors: idleInhibitors, locked: locked, blanked: ScreenPower.blanked, pointerOp: pointerOp !== null, cursor: shellCursor, osk: { shown: shell.oskShown, auto: shell.oskAuto, pan: Math.round(shell.oskPan), maxPan: Math.round(shell.oskMaxPan), manual: shell.oskPanManual,
+                                snapPreview: snapPreviewZone, idleInhibitors: idleInhibitors, locked: locked, blanked: ScreenPower.blanked, pointerOp: pointerOp !== null, cursor: shellCursor, clientShape: clientShape, clientCursor: clientCursorShown, pointerFocus: compositor.defaultSeat.mouseFocus !== null, mouseInside: !!mouseTracker.mouseInside, shortcutsInhibited: ShellKeys.shortcutsInhibited, osk: { shown: shell.oskShown, auto: shell.oskAuto, pan: Math.round(shell.oskPan), maxPan: Math.round(shell.oskMaxPan), manual: shell.oskPanManual,
                                        cursor: [Math.round(Qt.inputMethod.cursorRectangle.y), Math.round(Qt.inputMethod.cursorRectangle.height)], tablet: Osk.tabletMode, textField: Osk.textFieldFocused, shellField: shell.shellFieldFocused, height: Math.round(osk.height) }, clipboard: { open: clipboardPanel.opened, texts: Clipboard.entries.map(e => e.kind === "image" ? "[obraz " + e.size + "]" : e.text) }, nightLight: { temperature: NightLight.temperature, wanted: NightLight.wanted, available: NightLight.available }, accent: KTheme.accent + "", startScale: startScreen.k, startSize: [Math.round(startScreen.width), Math.round(startScreen.height)], windows: ws, popups: pops })
     }
     Timer { interval: 150; repeat: true; running: Launcher.wmStateWanted(); onTriggered: Launcher.writeWmState(shell.wmState()) }
@@ -1256,13 +1272,13 @@ Window {
             // udostępnianie ekranu z kursorem w obrazie (cursor_mode=embedded): pozycja i kształt dla portalu
             function pushPointer() {
                 if (ScreenCastPortal.capturing)
-                    ScreenCastPortal.setPointer(mouseX, mouseY, shell.shellCursor, shell.clientCursorShown)
+                    ScreenCastPortal.setPointer(mouseX, mouseY, shell.effectiveCursor, shell.clientCursorShown)
             }
             onMouseXChanged: pushPointer()
             onMouseYChanged: pushPointer()
             Connections {
                 target: shell
-                function onShellCursorChanged() { mouseTracker.pushPointer() }
+                function onEffectiveCursorChanged() { mouseTracker.pushPointer() }
                 function onClientCursorShownChanged() { mouseTracker.pushPointer() }
             }
             Connections {
@@ -1279,8 +1295,15 @@ Window {
                 inputEventsEnabled: false
                 x: mouseTracker.mouseX
                 y: mouseTracker.mouseY
-                visible: !!mouseTracker.mouseInside && shell.compositor.defaultSeat.mouseFocus !== null
-                onVisibleChanged: { shell.clientCursorShown = visible; shell.applyCursor() }
+                // jak powierzchnie okien (WindowChrome.surfaceScale): kursor programu w rozmiarze powłoki
+                transformOrigin: Item.TopLeft
+                scale: shell.output && shell.output.scaleFactor > 0 ? Screen.devicePixelRatio / shell.output.scaleFactor : 1
+                // kursor należy do programu (jego powierzchnia albo żadna – ukryty); nie z „visible”: Qt chowa element
+                // przy pustej powierzchni kursora, a wtedy pokazałaby się strzałka zamiast ukrytego kursora
+                readonly property bool wanted: !!mouseTracker.mouseInside && shell.compositor.defaultSeat.mouseFocus !== null
+                                               && shell.clientShape < 0
+                visible: wanted
+                onWantedChanged: { shell.clientCursorShown = wanted; shell.applyCursor() }
             }
 
             Wallpaper {

@@ -18,9 +18,11 @@ class KeyFilter : public QObject
     Q_PROPERTY(QString layoutToggle READ layoutToggle WRITE setLayoutToggle NOTIFY layoutToggleChanged)
     Q_PROPERTY(QPointF pointer READ pointer)      // ostatnia pozycja kursora (współrzędne globalne – wszystkie ekrany)
     // Otwarta nakładka powłoki (panel boczny, menu, panel zasobnika): Esc ją zamyka (shortcut("Escape")) i nie trafia do programu
-    Q_PROPERTY(bool escapeCloses MEMBER m_escapeCloses)
+    Q_PROPERTY(bool escapeCloses MEMBER m_escapeCloses NOTIFY escapeClosesChanged)
     // jest odtwarzacz MPRIS: klawisze Play/Pause, następny, poprzedni, stop sterują nim zamiast trafiać do programu
     Q_PROPERTY(bool mediaKeys MEMBER m_mediaKeys)
+    // okno z fokusem przejęło skróty (zwp_keyboard_shortcuts_inhibitor_v1): Super, Alt+Tab… trafiają do niego
+    Q_PROPERTY(bool shortcutsInhibited MEMBER m_inhibited)
     // Caps Lock włączony (ostrzeżenie przy haśle). KMS i X11: dokładnie ze stanu klawiatury przy każdym klawiszu,
     // inaczej z wielkości wpisanych liter.
     Q_PROPERTY(bool capsLock READ capsLock NOTIFY capsLockChanged)
@@ -60,6 +62,7 @@ signals:
     void layoutToggleChanged();
     void layoutToggled();
     void capsLockChanged();
+    void escapeClosesChanged();
 
 protected:
     bool eventFilter(QObject *obj, QEvent *event) override;
@@ -70,6 +73,7 @@ private:
     bool m_track = false;
     bool m_escapeCloses = false;
     bool m_mediaKeys = false;
+    bool m_inhibited = false;
     bool m_caps = false;
     void trackCapsLock(const QKeyEvent *ke);
     QPointF m_pointer;

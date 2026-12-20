@@ -68,7 +68,7 @@ bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
         if (ke->key() == Qt::Key_Meta || ke->key() == Qt::Key_Super_L || ke->key() == Qt::Key_Super_R) {
             if (!ke->isAutoRepeat()) {
                 m_superDown = true;
-                m_superUsed = false;
+                m_superUsed = m_inhibited;     // skróty przejęte przez program: samo Super nie otwiera Startu
             }
             return false;
         }
@@ -108,6 +108,21 @@ bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
             case Qt::Key_MediaStop: emit shortcut(QStringLiteral("MediaStop")); return true;
             default: break;
             }
+        }
+        // program przejął skróty (maszyna wirtualna, zdalny pulpit): wszystko do niego poza Super+Esc
+        // (przywraca skróty Kafla) i Ctrl+Alt+Backspace; klawisze głośności i multimediów działają dalej
+        if (m_inhibited) {
+            if (ke->key() == Qt::Key_Escape && (m_superDown || (ke->modifiers() & Qt::MetaModifier))) {
+                m_superUsed = true;
+                emit shortcut(QStringLiteral("RestoreShortcuts"));
+                return true;
+            }
+            if (ke->key() == Qt::Key_Backspace && (ke->modifiers() & Qt::ControlModifier) && (ke->modifiers() & Qt::AltModifier)) {
+                qInfo("kafel: Ctrl+Alt+Backspace");
+                ::kill(::getpid(), SIGTERM);
+                return true;
+            }
+            return false;
         }
         if (m_superDown || (ke->modifiers() & Qt::MetaModifier)) {
             m_superUsed = true;

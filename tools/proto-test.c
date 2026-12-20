@@ -1,10 +1,15 @@
-/* Narzędzie testowe: okno xdg_toplevel (wl_shm) do sprawdzania schowka zaznaczenia i xdg-activation.
+/* Narzędzie testowe: okno xdg_toplevel (wl_shm) do sprawdzania protokołów pulpitu.
  * Użycie: kafel-proto-test TRYB TYTUŁ [ARG]
  *   primary-set TYTUŁ TEKST  – po dostaniu fokusu ustawia zaznaczenie (text/plain;charset=utf-8), wypisuje "set"
  *   primary-get TYTUŁ        – wypisuje "got TEKST" przy każdym zaznaczeniu, "none" przy braku
  *   token TYTUŁ PLIK         – po kliknięciu w okno (jak w link) prosi o token (numer kliknięcia + powierzchnia),
  *                              zapisuje go w PLIKU
  *   activate TYTUŁ PLIK      – czeka, aż w PLIKU pojawi się token, i prosi o aktywację swojego okna ("activate")
+ *   inhibit TYTUŁ            – przejmuje skróty Kafla: "active"/"inactive", odebrane klawisze "key KOD 1|0"
+ *   fscale TYTUŁ             – skala ułamkowa: "scale N" (N/120), bufor w pikselach ekranu w szachownicę 1 px
+ *                              (czarny/biały), rozmiar logiczny 320x200 przez wp_viewporter
+ *   shape TYTUŁ KSZTAŁT      – po wejściu kursora ustawia kształt (wp_cursor_shape_device_v1, numer z protokołu):
+ *                              "shape"; kliknięcie – własna (pusta) powierzchnia kursora: "surface"
  * Kod wyjścia: 2 = brak protokołu, 1 = błąd. */
 #define _GNU_SOURCE
 #include <fcntl.h>
@@ -19,6 +24,10 @@
 #include "xdg-shell-client-protocol.h"
 #include "primary-selection-unstable-v1-client-protocol.h"
 #include "xdg-activation-v1-client-protocol.h"
+#include "keyboard-shortcuts-inhibit-unstable-v1-client-protocol.h"
+#include "fractional-scale-v1-client-protocol.h"
+#include "viewporter-client-protocol.h"
+#include "cursor-shape-v1-client-protocol.h"
 
 static struct wl_compositor *comp;
 static struct wl_shm *shm;
@@ -26,6 +35,12 @@ static struct wl_seat *seat;
 static struct xdg_wm_base *wm;
 static struct zwp_primary_selection_device_manager_v1 *psm;
 static struct xdg_activation_v1 *act;
+static struct zwp_keyboard_shortcuts_inhibit_manager_v1 *ksi;
+static struct wp_fractional_scale_manager_v1 *fsm;
+static struct wp_viewporter *vp;
+static struct wp_cursor_shape_manager_v1 *csm;
+static struct wp_cursor_shape_device_v1 *shape_dev;
+static uint32_t scale120;
 static struct wl_surface *surf;
 static struct wl_display *dpy;
 static int W = 320, H = 200, configured;
@@ -43,6 +58,12 @@ static void reg_global(void *d, struct wl_registry *r, uint32_t name, const char
 	else if (!strcmp(iface, "zwp_primary_selection_device_manager_v1"))
 		psm = wl_registry_bind(r, name, &zwp_primary_selection_device_manager_v1_interface, 1);
 	else if (!strcmp(iface, "xdg_activation_v1")) act = wl_registry_bind(r, name, &xdg_activation_v1_interface, 1);
+	else if (!strcmp(iface, "zwp_keyboard_shortcuts_inhibit_manager_v1"))
+		ksi = wl_registry_bind(r, name, &zwp_keyboard_shortcuts_inhibit_manager_v1_interface, 1);
+	else if (!strcmp(iface, "wp_fractional_scale_manager_v1"))
+		fsm = wl_registry_bind(r, name, &wp_fractional_scale_manager_v1_interface, 1);
+	else if (!strcmp(iface, "wp_viewporter")) vp = wl_registry_bind(r, name, &wp_viewporter_interface, 1);
+	else if (!strcmp(iface, "wp_cursor_shape_manager_v1")) csm = wl_registry_bind(r, name, &wp_cursor_shape_manager_v1_interface, 1);
 }
 static void reg_remove(void *d, struct wl_registry *r, uint32_t n) {}
 static const struct wl_registry_listener reg_l = { reg_global, reg_remove };
@@ -126,11 +147,23 @@ static void kb_enter(void *d, struct wl_keyboard *k, uint32_t serial, struct wl_
 	}
 }
 /* --- wskaźnik: kliknięcie = prośba o token --- */
-static void p_enter(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *s, wl_fixed_t x, wl_fixed_t y) {}
+static void p_enter(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *s, wl_fixed_t x, wl_fixed_t y)
+{
+	if (shape_dev && !done_once) {
+		wp_cursor_shape_device_v1_set_shape(shape_dev, serial, (uint32_t)atoi(arg));
+		out("shape");
+	}
+}
 static void p_leave(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *s) {}
 static void p_motion(void *d, struct wl_pointer *p, uint32_t t, wl_fixed_t x, wl_fixed_t y) {}
 static void p_button(void *d, struct wl_pointer *p, uint32_t serial, uint32_t t, uint32_t b, uint32_t st)
 {
+	if (shape_dev && st == WL_POINTER_BUTTON_STATE_PRESSED && !done_once) {
+		wl_pointer_set_cursor(p, serial, NULL, 0, 0);       /* jak gra: własny (żaden) kursor */
+		done_once = 1;
+		out("surface");
+		return;
+	}
 	if (strcmp(mode, "token") || st != WL_POINTER_BUTTON_STATE_PRESSED || done_once) return;
 	struct xdg_activation_token_v1 *tk = xdg_activation_v1_get_activation_token(act);
 	xdg_activation_token_v1_add_listener(tk, &tok_l, NULL);
@@ -144,20 +177,39 @@ static void p_axis(void *d, struct wl_pointer *p, uint32_t t, uint32_t a, wl_fix
 static const struct wl_pointer_listener p_l = { p_enter, p_leave, p_motion, p_button, p_axis };
 
 static void kb_leave(void *d, struct wl_keyboard *k, uint32_t serial, struct wl_surface *s) { out("unfocus"); }
-static void kb_key(void *d, struct wl_keyboard *k, uint32_t serial, uint32_t t, uint32_t key, uint32_t st) {}
+static void kb_key(void *d, struct wl_keyboard *k, uint32_t serial, uint32_t t, uint32_t key, uint32_t st)
+{
+	if (!strcmp(mode, "inhibit")) { printf("key %u %u\n", key, st); fflush(stdout); }
+}
+
+/* --- przejęte skróty --- */
+static void ksi_active(void *d, struct zwp_keyboard_shortcuts_inhibitor_v1 *i) { out("active"); }
+static void ksi_inactive(void *d, struct zwp_keyboard_shortcuts_inhibitor_v1 *i) { out("inactive"); }
+static const struct zwp_keyboard_shortcuts_inhibitor_v1_listener ksi_l = { ksi_active, ksi_inactive };
+
+/* --- skala ułamkowa --- */
+static void fs_preferred(void *d, struct wp_fractional_scale_v1 *f, uint32_t scale)
+{
+	scale120 = scale;
+	printf("scale %u\n", scale);
+	fflush(stdout);
+}
+static const struct wp_fractional_scale_v1_listener fs_l = { fs_preferred };
 static void kb_mods(void *d, struct wl_keyboard *k, uint32_t serial, uint32_t a, uint32_t b, uint32_t c, uint32_t g) {}
 static const struct wl_keyboard_listener kb_l = { kb_keymap, kb_enter, kb_leave, kb_key, kb_mods };
 
-static struct wl_buffer *make_buffer(void)
+static struct wl_buffer *make_buffer(int bw, int bh, int checker)
 {
-	int stride = W * 4, size = stride * H;
+	int stride = bw * 4, size = stride * bh;
 	int fd = memfd_create("proto-test", 0);
 	if (fd < 0 || ftruncate(fd, size) < 0) return NULL;
 	uint32_t *px = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
 	if (px == MAP_FAILED) return NULL;
-	for (int i = 0; i < W * H; ++i) px[i] = 0xff508030;
+	for (int y = 0; y < bh; ++y)
+		for (int x = 0; x < bw; ++x)
+			px[y * bw + x] = !checker ? 0xff508030 : ((x + y) & 1) ? 0xffffffff : 0xff000000;
 	struct wl_shm_pool *pool = wl_shm_create_pool(shm, fd, size);
-	struct wl_buffer *b = wl_shm_pool_create_buffer(pool, 0, W, H, stride, WL_SHM_FORMAT_XRGB8888);
+	struct wl_buffer *b = wl_shm_pool_create_buffer(pool, 0, bw, bh, stride, WL_SHM_FORMAT_XRGB8888);
 	wl_shm_pool_destroy(pool);
 	close(fd);
 	return b;
@@ -177,6 +229,9 @@ int main(int argc, char **argv)
 	if (!comp || !shm || !wm || !seat) { fprintf(stderr, "brak podstawowych globali\n"); return 1; }
 	if (!strncmp(mode, "primary", 7) && !psm) { fprintf(stderr, "brak zwp_primary_selection_device_manager_v1\n"); return 2; }
 	if ((!strcmp(mode, "token") || !strcmp(mode, "activate")) && !act) { fprintf(stderr, "brak xdg_activation_v1\n"); return 2; }
+	if (!strcmp(mode, "inhibit") && !ksi) { fprintf(stderr, "brak zwp_keyboard_shortcuts_inhibit_manager_v1\n"); return 2; }
+	if (!strcmp(mode, "fscale") && (!fsm || !vp)) { fprintf(stderr, "brak wp_fractional_scale_manager_v1/wp_viewporter\n"); return 2; }
+	if (!strcmp(mode, "shape") && !csm) { fprintf(stderr, "brak wp_cursor_shape_manager_v1\n"); return 2; }
 	xdg_wm_base_add_listener(wm, &wm_l, NULL);
 
 	struct zwp_primary_selection_device_v1 *dev = psm ? zwp_primary_selection_device_manager_v1_get_device(psm, seat) : NULL;
@@ -185,6 +240,7 @@ int main(int argc, char **argv)
 	wl_keyboard_add_listener(kb, &kb_l, dev);
 	struct wl_pointer *ptr = wl_seat_get_pointer(seat);
 	wl_pointer_add_listener(ptr, &p_l, NULL);
+	if (!strcmp(mode, "shape")) shape_dev = wp_cursor_shape_manager_v1_get_pointer(csm, ptr);
 
 	surf = wl_compositor_create_surface(comp);
 	struct xdg_surface *xs = xdg_wm_base_get_xdg_surface(wm, surf);
@@ -193,12 +249,29 @@ int main(int argc, char **argv)
 	xdg_toplevel_add_listener(tl, &tl_l, NULL);
 	xdg_toplevel_set_title(tl, title);
 	xdg_toplevel_set_app_id(tl, title);
+	int bw = W, bh = H;
+	if (!strcmp(mode, "fscale")) {
+		struct wp_fractional_scale_v1 *fs = wp_fractional_scale_manager_v1_get_fractional_scale(fsm, surf);
+		wp_fractional_scale_v1_add_listener(fs, &fs_l, NULL);
+		struct wp_viewport *view = wp_viewporter_get_viewport(vp, surf);
+		wp_viewport_set_destination(view, W, H);
+	}
 	wl_surface_commit(surf);
 	while (!configured && wl_display_dispatch(dpy) >= 0) {}
-	struct wl_buffer *buf = make_buffer();
+	if (!strcmp(mode, "fscale")) {
+		wl_display_roundtrip(dpy);
+		if (!scale120) { fprintf(stderr, "brak preferred_scale\n"); return 1; }
+		bw = (int)((W * scale120 + 60) / 120);
+		bh = (int)((H * scale120 + 60) / 120);
+	}
+	if (!strcmp(mode, "inhibit")) {
+		struct zwp_keyboard_shortcuts_inhibitor_v1 *in = zwp_keyboard_shortcuts_inhibit_manager_v1_inhibit_shortcuts(ksi, surf, seat);
+		zwp_keyboard_shortcuts_inhibitor_v1_add_listener(in, &ksi_l, NULL);
+	}
+	struct wl_buffer *buf = make_buffer(bw, bh, !strcmp(mode, "fscale"));
 	if (!buf) return 1;
 	wl_surface_attach(surf, buf, 0, 0);
-	wl_surface_damage(surf, 0, 0, W, H);
+	wl_surface_damage_buffer(surf, 0, 0, bw, bh);
 	wl_surface_commit(surf);
 	wl_display_flush(dpy);
 	out("ready");

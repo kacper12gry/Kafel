@@ -81,6 +81,10 @@ Zrzuty (poza ekranem Start) odtwarza `scripts/zrzuty.sh` – Kafel na Xvfb w kon
 - **Okna na wierzchu na prośbę programu** (xdg-activation) – link kliknięty w komunikatorze wyciąga przeglądarkę,
   ponowne uruchomienie programu z jedną instancją pokazuje jego okno. Program w tle nie zabierze fokusu: jego
   przycisk na pasku zadań tylko podświetla się, prosząc o uwagę.
+- **Maszyny wirtualne i zdalny pulpit** – okno, które o to poprosi (virt-manager, GNOME Boxes, Remmina…), dostaje
+  wszystkie skróty, także Super i Alt+Tab; Kafel mówi o tym dymkiem, a **Super+Esc** przywraca skróty Kafla.
+- **Skala 125 %, 150 %** – programy GTK 4, Qt 6, Firefox i Chromium rysują dokładnie w pikselach ekranu
+  (skala ułamkowa), bez rozmycia; kursory programów z motywu Kafla (kształty po nazwie), jednakowe wszędzie.
 
 ## Instalacja
 
@@ -151,6 +155,7 @@ z innego terminala. Dziennik sesji: `~/.local/state/kafel/session.log`.
 | Historia schowka | **Super+V** (strzałki, Enter wkleja do okna, Delete usuwa) |
 | Menedżer zadań | **Ctrl+Shift+Esc** |
 | Blokada ekranu | **Super+L** |
+| Przywrócenie skrótów Kafla | **Super+Esc** (gdy przejęła je maszyna wirtualna albo zdalny pulpit) |
 | Odtwarzacz | klawisze ⏯ ⏭ ⏮ ⏹ (działający odtwarzacz MPRIS; inaczej trafiają do programu) |
 | Zrzut ekranu | **Print** (cały ekran), **Alt+Print** (okno) → `~/Obrazy/Zrzuty ekranu/` |
 | Zamknij okno | **Alt+F4** |
@@ -164,7 +169,8 @@ z innego terminala. Dziennik sesji: `~/.local/state/kafel/session.log`.
   (zapasowy, bez GPU) obsługuje jeden ekran.
 - Klienci wymagający nowszych wersji `wl_seat`/`wl_data_device_manager` niż Qt 6.8 nie działają
   (np. terminale **foot**, **weston-terminal**); programy Qt/KDE i GTK działają.
-- Programy X11 wymagają `xwayland-satellite`; przy skalowaniu powyżej 100% mogą być rozmyte.
+- Programy X11 wymagają `xwayland-satellite`; przy skalowaniu powyżej 100% mogą być rozmyte (tak jak starsze
+  programy Wayland bez skali ułamkowej – rysują w skali 2, a Kafel je zmniejsza).
 - Formaty wideo YUV upakowane (YUYV, UYVY, AYUV) nie idą przez GPU – programy wysyłają wtedy inny format;
   NV12, P010 i YUV420/444 są obsługiwane.
 

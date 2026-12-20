@@ -54,6 +54,9 @@ Q_IMPORT_QML_PLUGIN(Kafel_UiPlugin)
 #include "pointerconstraints.h"
 #include "xdgactivation.h"
 #include "primaryselection.h"
+#include "shortcutsinhibit.h"
+#include "fractionalscale.h"
+#include "cursorshape.h"
 #include "screenpower.h"
 #include "nightlight.h"
 #include "clipboard.h"
@@ -292,6 +295,9 @@ int main(int argc, char *argv[])
     qmlRegisterType<PointerConstraints>("Kafel.Core", 1, 0, "PointerConstraints");
     qmlRegisterType<XdgActivation>("Kafel.Core", 1, 0, "XdgActivation");
     qmlRegisterType<PrimarySelection>("Kafel.Core", 1, 0, "PrimarySelection");
+    qmlRegisterType<ShortcutsInhibit>("Kafel.Core", 1, 0, "ShortcutsInhibit");
+    qmlRegisterType<FractionalScale>("Kafel.Core", 1, 0, "FractionalScale");
+    qmlRegisterType<CursorShape>("Kafel.Core", 1, 0, "CursorShape");
     static Media media;                       // odtwarzacze MPRIS (żywy kafelek „Multimedia”)
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Media", &media);
     static Search search;                     // wyszukiwanie na ekranie Start: kalkulator, ustawienia, pliki, polecenia

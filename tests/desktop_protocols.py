@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Schowek zaznaczenia, xdg-activation, akcje powiadomień i klawisze multimediów
-(uruchamia scripts/test-desktop-protocols.sh w kontenerze, na prywatnym D-Bus).
+"""Protokoły pulpitu: schowek zaznaczenia, xdg-activation, akcje powiadomień, klawisze multimediów, przejmowanie
+skrótów, kształty kursora i skala ułamkowa (uruchamia scripts/test-desktop-protocols.sh w kontenerze, na prywatnym D-Bus).
 
 Kafel na Xvfb (platforma xcb), program testowy tools/proto-test.c, xdotool; powiadomienia przez
 org.freedesktop.Notifications, atrapa odtwarzacza MPRIS (org.mpris.MediaPlayer2.atrapa).
@@ -312,10 +312,117 @@ def main():
     pump(0.8)
     check("następny, poprzedni, stop", all(m in mpris_calls for m in ("Next", "Previous", "Stop")), mpris_calls)
 
+    # ================= przejmowanie skrótów (maszyna wirtualna) =================
+    vm = Client("inhibit", "Maszyna")
+    check("program widzi zwp_keyboard_shortcuts_inhibit_manager_v1", vm.expect(lambda l: l == "ready") is not None, vm.log)
+    check("okno z fokusem przejmuje skróty (active)", vm.expect(lambda l: l == "active") is not None, vm.log)
+    check("powłoka wie o przejętych skrótach", wait(lambda s: s.get("shortcutsInhibited")), state().get("shortcutsInhibited"))
+    shot("06-skroty")
+    vm.expect(lambda l: False, 0.3)
+    xdo("key", "super")
+    check("Super trafia do programu (kod 125)", vm.expect(lambda l: l == "key 125 0") is not None, vm.log[-4:])
+    pump(0.4)
+    check("…i nie otwiera ekranu Start", not state()["start"])
+    xdo("key", "alt+Tab")
+    check("Alt+Tab trafia do programu", vm.expect(lambda l: l == "key 15 1") is not None, vm.log[-4:])
+    check("…bez przełączania okien Kafla", not wait(lambda s: s["windowMenu"] or False, 0.5))
+    xdo("key", "super+Escape")
+    check("Super+Esc przywraca skróty Kafla (inactive)", vm.expect(lambda l: l == "inactive") is not None, vm.log[-4:])
+    check("…Escape nie trafia do programu", not any(l == "key 1 1" for l in vm.log))
+    xdo("key", "super")
+    check("po Super+Esc Super znów otwiera Start", wait(lambda s: s["start"]) is not None)
+    xdo("key", "Escape")
+    check("powrót do okna: skróty znów przejęte", vm.expect(lambda l: l == "active") is not None, vm.log[-4:])
+    vm.p.terminate()
+    check("zamknięcie programu oddaje skróty Kafla", wait(lambda s: not s.get("shortcutsInhibited")) is not None)
+    wait(lambda s: not s["windows"])
+
+    # ================= kształty kursora =================
+    cur = Client("shape", "Kursor", "9")          # 9 = text
+    check("program widzi wp_cursor_shape_manager_v1", cur.expect(lambda l: l == "ready") is not None, cur.log)
+    wait(lambda s: win("Kursor", s))
+    pump(0.3)
+    f = win("Kursor")["frame"]
+    cx, cy = f["gx"] + f["w"] // 2, f["gy"] + f["h"] // 2
+    xdo("mousemove", 30, 30)
+    pump(0.2)
+    xdo("mousemove", cx, cy)
+    check("wejście kursora: program podaje kształt", cur.expect(lambda l: l == "shape") is not None, cur.log)
+    st = wait(lambda s: s["clientShape"] == 4 and s)          # Qt::IBeamCursor
+    check("Kafel rysuje kształt „text” z motywu (kursor tekstowy)", st is not None and not st["clientCursor"],
+          (state()["clientShape"], state()["clientCursor"]))
+    xdo("mousemove", 30, 30)
+    check("poza oknem programu: kursor Kafla", wait(lambda s: s["clientShape"] == -1) is not None, state()["clientShape"])
+    xdo("mousemove", cx, cy)
+    check("powrót nad okno: znowu kształt programu", wait(lambda s: s["clientShape"] == 4) is not None, state()["clientShape"])
+    xdo("click", 1)
+    check("program ustawia własną powierzchnię kursora", cur.expect(lambda l: l == "surface") is not None, cur.log)
+    # (czy Kafel rysuje powierzchnię kursora, Xvfb nie pokaże: śledzenie wskaźnika powłoki nie dostaje tu wejścia okna)
+    check("…i Kafel przestaje rysować kształt", wait(lambda s: s["clientShape"] == -1 and s["pointerFocus"]) is not None,
+          {k: state()[k] for k in ("clientShape", "clientCursor", "pointerFocus", "mouseInside")})
+    cur.p.terminate()
+    wait(lambda s: not s["windows"])
+
     check("Kafel działa", kafel.poll() is None)
     with open(os.path.join(OUT, "kafel.log")) as lf:
         errs = [l for l in lf if "TypeError" in l or "ReferenceError" in l or "Cannot assign" in l]
     check("bez błędów QML w logu", not errs, errs[:3])
+
+    # ================= skala ułamkowa (Kafel w skali 125 %) =================
+    kafel.terminate()
+    kafel.wait(10)
+    for n in os.listdir(run):
+        if n.startswith("kafel-"):
+            try: os.unlink(os.path.join(run, n))
+            except OSError: pass
+    os.unlink(state_file)
+    kafel = subprocess.Popen([os.path.join(BUILD, "kafel")], env=dict(env, KAFEL_SCALE="1.25"),     # jak z Ustawień
+                             stdout=open(os.path.join(OUT, "kafel-125.log"), "w"), stderr=subprocess.STDOUT)
+    procs.append(kafel)
+    if not wait(lambda s: s.get("screens") and s, 15):
+        check("Kafel w skali 125 % wystartował", False)
+        return
+    xdo("key", "Escape")
+    pump(0.6)
+    fs = Client("fscale", "Ostro")
+    got = fs.expect(lambda l: l.startswith("scale"))
+    check("program dostaje skalę ułamkową 1,25 (preferred_scale 150)", got == "scale 150", (got, fs.log))
+    w = wait(lambda s: (x := win("Ostro", s)) and x["mapped"] and x)
+    check("okno ma rozmiar logiczny 320x200 (wp_viewporter)", w and w["cw"] == 320 and w["ch"] == 200, w)
+    pump(0.8)
+    shot("07-skala-125")
+    if w:
+        f = w["frame"]
+        # piksele ekranu = logiczne × 1,25; środek okna bez brzegów
+        x0, y0 = round(f["gx"] * 1.25) + 8, round(f["gy"] * 1.25) + 8
+        cw, ch = round(320 * 1.25) - 16, round(200 * 1.25) - 16
+        hist = sh("convert", os.path.join(OUT, "07-skala-125.png"), "-crop", f"{cw}x{ch}+{x0}+{y0}", "+repage",
+                  "-format", "%c", "histogram:info:-")
+        counts = {}
+        for line in hist.splitlines():
+            parts = line.split()
+            if len(parts) >= 3 and parts[0].endswith(":"):
+                counts[parts[2]] = counts.get(parts[2], 0) + int(parts[0][:-1])
+        total = sum(counts.values()) or 1
+        pure = counts.get("#000000", 0) + counts.get("#FFFFFF", 0)
+        check("szachownica 1 px na ekranie bez rozmycia (bufor 1:1 z pikselami)", pure / total > 0.99,
+              f"{pure}/{total} czystych, kolory: {sorted(counts.items(), key=lambda kv: -kv[1])[:4]}")
+    fs.p.terminate()
+    wait(lambda s: not s["windows"])
+
+    # zwykły program (bez skali ułamkowej, bufor w skali wl_output): okno w rozmiarze powłoki, nie 1,6 raza większe
+    plain = Client("inhibit", "Zwykły")
+    w = wait(lambda s: (x := win("Zwykły", s)) and x["mapped"] and x)
+    pump(0.8)
+    shot("08-skala-125-zwykly")
+    if w:
+        f = w["frame"]
+        box = sh("convert", os.path.join(OUT, "08-skala-125-zwykly.png"), "-fuzz", "3%", "-fill", "black", "+opaque", "#508030",
+                 "-fill", "white", "-opaque", "#508030", "-format", "%@", "info:").strip()
+        # ramka 320x200 jednostek powłoki = 400x250 pikseli; program bez ramki – treść = ramka
+        check("program bez skali ułamkowej ma rozmiar ramki (400x250 px przy 125 %, wcześniej 640x400)",
+              box.startswith("400x250+"), (box, f))
+    check("Kafel w skali 125 % działa", kafel.poll() is None)
 
 
 try:

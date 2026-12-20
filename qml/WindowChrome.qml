@@ -92,8 +92,13 @@ Item {
     // (xdg_surface.set_window_geometry). Rozmiary i położenie liczymy po geometrii – cień wystaje poza ramkę.
     readonly property rect geo: xdgSurface ? xdgSurface.windowGeometry : Qt.rect(0, 0, 0, 0)
     readonly property bool hasGeo: !decorated && geo.width > 0 && geo.height > 0
-    readonly property real contentWidth: hasGeo ? geo.width : surfaceItem.width
-    readonly property real contentHeight: hasGeo ? geo.height : surfaceItem.height
+    readonly property real contentWidth: hasGeo ? geo.width : surfaceItem.width * surfaceScale
+    readonly property real contentHeight: hasGeo ? geo.height : surfaceItem.height * surfaceScale
+    // Qt rysuje powierzchnię w skali (skala wl_output / devicePixelRatio) – przy skali Kafla 125 % to 2/1,25 = 1,6,
+    // więc program byłby w praktyce w 200 % i wychodził poza ramkę. Odwrotna skala: jednostka powierzchni = jednostka
+    // powłoki (bufor w skali ułamkowej – wp_fractional_scale_v1 – trafia wtedy 1:1 w piksele ekranu).
+    readonly property real surfaceScale: host && host.output && host.output.scaleFactor > 0
+                                         ? Screen.devicePixelRatio / host.output.scaleFactor : 1
     width: contentWidth + 2 * border
     height: contentHeight + titleHeight + border
 
@@ -658,6 +663,12 @@ Item {
         surface: chrome.xdgSurface ? chrome.xdgSurface.surface : null
         // wyjście ekranu okna: wywołania frame po klatce tamtego ekranu, wl_surface.enter (skala ekranu)
         output: chrome.host ? chrome.host.output : null
+        transformOrigin: Item.TopLeft
+        scale: chrome.surfaceScale
+        // bufor dokładnie w pikselach ekranu (skala ułamkowa programu): bez wygładzania, ostro także wtedy, gdy okno
+        // stoi w ułamku piksela (523 × 1,25 = 653,75); bufory skalowane – wygładzane
+        smooth: !(surface && surface.destinationSize.width > 0
+                  && Math.abs(surface.bufferSize.width / surface.destinationSize.width - Screen.devicePixelRatio) < 0.01)
         focusOnClick: true
         onSurfaceDestroyed: chrome.gone()
     }

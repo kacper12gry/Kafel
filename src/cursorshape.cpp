@@ -1,0 +1,129 @@
+#include "cursorshape.h"
+
+#include <QtWaylandCompositor/QWaylandClient>
+#include <QtWaylandCompositor/QWaylandCompositor>
+#include <QtWaylandCompositor/QWaylandSeat>
+#include <QtWaylandCompositor/QWaylandSurface>
+#include <QtWaylandCompositor/QWaylandView>
+
+CursorShapeDevice::CursorShapeDevice(CursorShape *owner, wl_client *client, uint32_t id, int version)
+    : QtWaylandServer::wp_cursor_shape_device_v1(client, id, version), m_owner(owner), m_client(client)
+{
+}
+
+void CursorShapeDevice::wp_cursor_shape_device_v1_set_shape(Resource *resource, uint32_t, uint32_t shape)
+{
+    if (CursorShape::toQt(shape) < 0) {
+        wl_resource_post_error(resource->handle, error_invalid_shape, "nieznany kształt kursora %u", shape);
+        return;
+    }
+    m_owner->setShape(m_client, shape);
+}
+
+void CursorShapeDevice::wp_cursor_shape_device_v1_destroy(Resource *resource) { wl_resource_destroy(resource->handle); }
+
+void CursorShapeDevice::wp_cursor_shape_device_v1_destroy_resource(Resource *) { delete this; }
+
+CursorShape::CursorShape(QWaylandObject *container) : QWaylandCompositorExtensionTemplate<CursorShape>(container) {}
+
+void CursorShape::initialize()
+{
+    QWaylandCompositorExtensionTemplate::initialize();
+    auto *compositor = qobject_cast<QWaylandCompositor *>(extensionContainer());
+    if (!compositor) { qWarning("kafel: CursorShape bez kompozytora"); return; }
+    init(compositor->display(), qMin(2, QtWaylandServer::wp_cursor_shape_manager_v1::interfaceVersion()));
+    hook();
+}
+
+void CursorShape::hook()
+{
+    if (m_hooked) return;
+    auto *compositor = qobject_cast<QWaylandCompositor *>(extensionContainer());
+    QWaylandSeat *seat = compositor ? compositor->defaultSeat() : nullptr;
+    if (!seat) return;
+    m_hooked = true;
+    connect(seat, &QWaylandSeat::mouseFocusChanged, this, &CursorShape::refresh);
+    // własna powierzchnia kursora: program wraca do rysowania kursora sam
+    connect(seat, &QWaylandSeat::cursorSurfaceRequested, this,
+            [this](QWaylandSurface *, int, int, QWaylandClient *client) {
+                if (client && m_shapes.remove(client->client())) refresh();
+            });
+}
+
+wl_client *CursorShape::focusClient() const
+{
+    auto *compositor = qobject_cast<QWaylandCompositor *>(extensionContainer());
+    QWaylandSeat *seat = compositor ? compositor->defaultSeat() : nullptr;
+    QWaylandView *v = seat ? seat->mouseFocus() : nullptr;
+    QWaylandSurface *s = v ? v->surface() : nullptr;
+    return s && s->client() ? s->client()->client() : nullptr;
+}
+
+void CursorShape::refresh()
+{
+    wl_client *c = focusClient();
+    const int s = c ? m_shapes.value(c, -1) : -1;
+    if (s == m_shape) return;
+    m_shape = s;
+    emit shapeChanged();
+}
+
+void CursorShape::setShape(wl_client *client, uint32_t shape)
+{
+    if (!m_shapes.contains(client)) {
+        // program zamknięty: jego kształt znika (ten sam adres wl_client może dostać nowy program)
+        auto *compositor = qobject_cast<QWaylandCompositor *>(extensionContainer());
+        if (QWaylandClient *c = QWaylandClient::fromWlClient(compositor, client))
+            connect(c, &QObject::destroyed, this, [this, client] { if (m_shapes.remove(client)) refresh(); },
+                    Qt::SingleShotConnection);
+    }
+    m_shapes.insert(client, toQt(shape));
+    refresh();
+}
+
+void CursorShape::wp_cursor_shape_manager_v1_destroy(Resource *resource) { wl_resource_destroy(resource->handle); }
+
+void CursorShape::wp_cursor_shape_manager_v1_get_pointer(Resource *resource, uint32_t id, wl_resource *)
+{
+    new CursorShapeDevice(this, resource->client(), id, resource->version());
+}
+
+void CursorShape::wp_cursor_shape_manager_v1_get_tablet_tool_v2(Resource *resource, uint32_t id, wl_resource *)
+{
+    // rysik: Kafel nie wystawia zwp_tablet_v2, ale obiekt musi istnieć – kształt idzie do tego samego kursora
+    new CursorShapeDevice(this, resource->client(), id, resource->version());
+}
+
+int CursorShape::toQt(uint32_t shape)
+{
+    switch (shape) {
+    case 1: return Qt::ArrowCursor;              // default
+    case 2: return Qt::ArrowCursor;              // context-menu
+    case 3: return Qt::WhatsThisCursor;          // help
+    case 4: return Qt::PointingHandCursor;       // pointer
+    case 5: return Qt::BusyCursor;               // progress
+    case 6: return Qt::WaitCursor;               // wait
+    case 7: return Qt::CrossCursor;              // cell
+    case 8: return Qt::CrossCursor;              // crosshair
+    case 9: return Qt::IBeamCursor;              // text
+    case 10: return Qt::IBeamCursor;             // vertical-text
+    case 11: return Qt::DragLinkCursor;          // alias
+    case 12: return Qt::DragCopyCursor;          // copy
+    case 13: return Qt::SizeAllCursor;           // move
+    case 14: return Qt::ForbiddenCursor;         // no-drop
+    case 15: return Qt::ForbiddenCursor;         // not-allowed
+    case 16: return Qt::OpenHandCursor;          // grab
+    case 17: return Qt::ClosedHandCursor;        // grabbing
+    case 18: case 25: case 26: return Qt::SizeHorCursor;        // e-, w-, ew-resize
+    case 19: case 22: case 27: return Qt::SizeVerCursor;        // n-, s-, ns-resize
+    case 20: case 24: case 28: return Qt::SizeBDiagCursor;      // ne-, sw-, nesw-resize
+    case 21: case 23: case 29: return Qt::SizeFDiagCursor;      // nw-, se-, nwse-resize
+    case 30: return Qt::SplitHCursor;            // col-resize
+    case 31: return Qt::SplitVCursor;            // row-resize
+    case 32: return Qt::SizeAllCursor;           // all-scroll
+    case 33: case 34: return Qt::CrossCursor;    // zoom-in, zoom-out (Qt nie ma lupy)
+    case 35: return Qt::DragMoveCursor;          // dnd-ask
+    case 36: return Qt::SizeAllCursor;           // all-resize
+    default: return -1;
+    }
+}
