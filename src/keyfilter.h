@@ -54,6 +54,7 @@ public:
     void setLayoutToggle(const QString &t) { if (t != m_layoutToggle) { m_layoutToggle = t; emit layoutToggleChanged(); } }
 
 signals:
+    void activity();            // wejście użytkownika (mysz, klawisz, dotyk) – powiadomienia o bezczynności
     void superTapped();
     void shortcut(const QString &name);
     void pointerMoved(qreal x, qreal y);

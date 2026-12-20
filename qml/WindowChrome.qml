@@ -60,6 +60,9 @@ Item {
     property bool unresponsive: false
     // program prosi o uwagę (xdg-activation bez ważnego tokenu): przycisk na pasku zadań wyróżniony do aktywacji
     property bool attention: false
+    // dzwonek (xdg-system-bell) w aktywnym oknie: krótki błysk w kolorze akcentu
+    property int bellCount: 0
+    function bell() { bellCount++; bellFlash.restart() }
     onActiveChanged: if (active) attention = false
     property bool hungDismissed: false
     property int pingSerial: 0
@@ -70,7 +73,9 @@ Item {
     readonly property string title: toplevel && toplevel.title ? toplevel.title : appName
     readonly property string appId: toplevel ? toplevel.appId : ""
     readonly property string appName: Apps.nameForAppId(appId)
-    readonly property string icon: Apps.iconForAppId(appId)
+    // ikona podana przez program (xdg-toplevel-icon) ma pierwszeństwo – programy bez pliku .desktop
+    property string customIcon: ""
+    readonly property string icon: customIcon || Apps.iconForAppId(appId)
     readonly property string desktopId: Apps.desktopIdForAppId(appId)
     property url thumbnail      // miniatura dla żywego kafelka aplikacji
     function updateThumbnail() {
@@ -534,6 +539,20 @@ Item {
         // zmiana min/max rozmiaru klienta: okno w trybie, którego już nie może mieć, wraca do normalnego
         function onMinSizeChanged() { if (!chrome.isResizable && (chrome.mode === "maximized" || chrome.mode === "tiled")) chrome.setMode("normal") }
         function onMaxSizeChanged() { if (!chrome.isResizable && (chrome.mode === "maximized" || chrome.mode === "tiled")) chrome.setMode("normal") }
+    }
+
+    Rectangle {
+        id: bellOverlay
+        anchors.fill: parent
+        z: 10000
+        color: KTheme.accent
+        opacity: 0
+        visible: opacity > 0
+        SequentialAnimation {
+            id: bellFlash
+            NumberAnimation { target: bellOverlay; property: "opacity"; to: 0.35; duration: 60 }
+            NumberAnimation { target: bellOverlay; property: "opacity"; to: 0; duration: 240 }
+        }
     }
 
     // ---------- ramka + pasek tytułu ----------

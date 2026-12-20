@@ -47,9 +47,13 @@ public:
     void clientSetSelection(bool hasSource);
     // test/narzędzia: wpis z tekstem jak po skopiowaniu
     Q_INVOKABLE void addText(const QString &text);
+    // Bieżąca zawartość schowka (wszystkie formaty, także hasła ze znacznikiem menedżera) – dla narzędzi schowka
+    // (ext-data-control); nullptr = pusty
+    std::shared_ptr<QMimeData> current() const { return m_current; }
 
 signals:
     void entriesChanged();
+    void currentChanged();
 
 private:
     struct Entry {
@@ -65,6 +69,8 @@ private:
     int m_nextId = 1;
     void own(std::shared_ptr<QMimeData> data);   // kompozytor właścicielem schowka (overrideSelection)
     std::shared_ptr<QMimeData> m_owned;            // dane schowka należącego do kompozytora
+    std::shared_ptr<QMimeData> m_current;          // bieżący schowek (także niewłasny – hasła)
+    void setCurrent(std::shared_ptr<QMimeData> data) { m_current = std::move(data); emit currentChanged(); }
     bool m_overriding = false;
     int m_receivedSeq = 0;
     QWaylandCompositor *m_compositor = nullptr;

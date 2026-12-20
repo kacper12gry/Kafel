@@ -46,6 +46,11 @@ qt_add_executable(kafel
     src/shortcutsinhibit.h src/shortcutsinhibit.cpp
     src/fractionalscale.h src/fractionalscale.cpp
     src/cursorshape.h src/cursorshape.cpp
+    src/idlenotify.h src/idlenotify.cpp
+    src/systembell.h src/systembell.cpp
+    src/toplevelicon.h src/toplevelicon.cpp
+    src/datacontrol.h src/datacontrol.cpp
+    src/xdgoutputs.h
     src/screenpower.h src/screenpower.cpp
     src/nightlight.h src/nightlight.cpp
     src/clipboard.h src/clipboard.cpp
@@ -247,6 +252,21 @@ qt6_generate_wayland_protocol_server_sources(kafel
           "${WAYLAND_PROTOCOLS_DIR}/staging/fractional-scale/fractional-scale-v1.xml"
           "${WAYLAND_PROTOCOLS_DIR}/unstable/tablet/tablet-unstable-v2.xml"
           "${WAYLAND_PROTOCOLS_DIR}/staging/cursor-shape/cursor-shape-v1.xml")
+# Bezczynność dla programów, dzwonek, ikony okien od programów, narzędzia schowka (wl-clipboard, cliphist)
+qt6_generate_wayland_protocol_server_sources(kafel
+    FILES "${WAYLAND_PROTOCOLS_DIR}/staging/ext-idle-notify/ext-idle-notify-v1.xml"
+          "${WAYLAND_PROTOCOLS_DIR}/staging/xdg-system-bell/xdg-system-bell-v1.xml"
+          "${WAYLAND_PROTOCOLS_DIR}/staging/xdg-toplevel-icon/xdg-toplevel-icon-v1.xml"
+          "${WAYLAND_PROTOCOLS_DIR}/staging/ext-data-control/ext-data-control-v1.xml")
+# xdg-toplevel-icon odwołuje się do xdg_toplevel_interface, którego Qt nie eksportuje – sama definicja interfejsów
+# (bez klas C++ – te ma Qt; libwayland porównuje interfejsy po nazwie)
+set(XDGSHELL_GEN "${CMAKE_CURRENT_BINARY_DIR}/xdgshell-iface")
+file(MAKE_DIRECTORY "${XDGSHELL_GEN}")
+add_custom_command(
+    OUTPUT "${XDGSHELL_GEN}/xdg-shell-interfaces.c"
+    COMMAND "${WAYLAND_SCANNER_BIN}" private-code "${WAYLAND_PROTOCOLS_DIR}/stable/xdg-shell/xdg-shell.xml" "${XDGSHELL_GEN}/xdg-shell-interfaces.c"
+    DEPENDS "${WAYLAND_PROTOCOLS_DIR}/stable/xdg-shell/xdg-shell.xml")
+target_sources(kafel PRIVATE "${XDGSHELL_GEN}/xdg-shell-interfaces.c")
 target_include_directories(kafel PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 
 include(GNUInstallDirs)
@@ -369,7 +389,9 @@ if(WAYLAND_SCANNER_BIN AND EXISTS "${WAYLAND_PROTOCOLS_DIR}/stable/xdg-shell/xdg
             "unstable/pointer-constraints/pointer-constraints-unstable-v1" "unstable/relative-pointer/relative-pointer-unstable-v1"
             "unstable/primary-selection/primary-selection-unstable-v1" "staging/xdg-activation/xdg-activation-v1"
             "unstable/keyboard-shortcuts-inhibit/keyboard-shortcuts-inhibit-unstable-v1" "staging/fractional-scale/fractional-scale-v1"
-            "stable/viewporter/viewporter" "unstable/tablet/tablet-unstable-v2" "staging/cursor-shape/cursor-shape-v1")
+            "stable/viewporter/viewporter" "unstable/tablet/tablet-unstable-v2" "staging/cursor-shape/cursor-shape-v1"
+            "staging/ext-idle-notify/ext-idle-notify-v1" "staging/xdg-system-bell/xdg-system-bell-v1"
+            "staging/xdg-toplevel-icon/xdg-toplevel-icon-v1" "staging/ext-data-control/ext-data-control-v1")
         get_filename_component(_n "${_x}" NAME)
         add_custom_command(
             OUTPUT "${II_GEN}/${_n}-client-protocol.h" "${II_GEN}/${_n}-client.c"
@@ -399,7 +421,11 @@ if(WAYLAND_SCANNER_BIN AND EXISTS "${WAYLAND_PROTOCOLS_DIR}/stable/xdg-shell/xdg
         "${II_GEN}/keyboard-shortcuts-inhibit-unstable-v1-client.c" "${II_GEN}/fractional-scale-v1-client.c"
         "${II_GEN}/viewporter-client.c" "${II_GEN}/tablet-unstable-v2-client.c" "${II_GEN}/cursor-shape-v1-client.c"
         "${II_GEN}/keyboard-shortcuts-inhibit-unstable-v1-client-protocol.h" "${II_GEN}/fractional-scale-v1-client-protocol.h"
-        "${II_GEN}/viewporter-client-protocol.h" "${II_GEN}/cursor-shape-v1-client-protocol.h")
+        "${II_GEN}/viewporter-client-protocol.h" "${II_GEN}/cursor-shape-v1-client-protocol.h"
+        "${II_GEN}/ext-idle-notify-v1-client.c" "${II_GEN}/xdg-system-bell-v1-client.c"
+        "${II_GEN}/xdg-toplevel-icon-v1-client.c" "${II_GEN}/ext-data-control-v1-client.c"
+        "${II_GEN}/ext-idle-notify-v1-client-protocol.h" "${II_GEN}/xdg-system-bell-v1-client-protocol.h"
+        "${II_GEN}/xdg-toplevel-icon-v1-client-protocol.h" "${II_GEN}/ext-data-control-v1-client-protocol.h")
     target_include_directories(kafel-proto-test PRIVATE "${II_GEN}")
     target_link_libraries(kafel-proto-test PRIVATE PkgConfig::WAYLAND_CLIENT)
 endif()

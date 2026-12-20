@@ -21,6 +21,7 @@ bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
     case QEvent::MouseMove: case QEvent::MouseButtonPress: case QEvent::MouseButtonRelease:
     case QEvent::Wheel: case QEvent::KeyPress: case QEvent::TouchBegin:
         m_idle.restart();
+        emit activity();
         break;
     default: break;
     }

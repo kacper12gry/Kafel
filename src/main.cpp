@@ -57,6 +57,11 @@ Q_IMPORT_QML_PLUGIN(Kafel_UiPlugin)
 #include "shortcutsinhibit.h"
 #include "fractionalscale.h"
 #include "cursorshape.h"
+#include "idlenotify.h"
+#include "systembell.h"
+#include "toplevelicon.h"
+#include "datacontrol.h"
+#include "xdgoutputs.h"
 #include "screenpower.h"
 #include "nightlight.h"
 #include "clipboard.h"
@@ -298,6 +303,11 @@ int main(int argc, char *argv[])
     qmlRegisterType<ShortcutsInhibit>("Kafel.Core", 1, 0, "ShortcutsInhibit");
     qmlRegisterType<FractionalScale>("Kafel.Core", 1, 0, "FractionalScale");
     qmlRegisterType<CursorShape>("Kafel.Core", 1, 0, "CursorShape");
+    qmlRegisterType<IdleNotify>("Kafel.Core", 1, 0, "IdleNotify");
+    qmlRegisterType<SystemBell>("Kafel.Core", 1, 0, "SystemBell");
+    qmlRegisterType<ToplevelIconManager>("Kafel.Core", 1, 0, "ToplevelIconManager");
+    qmlRegisterType<DataControl>("Kafel.Core", 1, 0, "DataControl");
+    qmlRegisterType<KafelXdgOutput>("Kafel.Core", 1, 0, "KafelXdgOutput");
     static Media media;                       // odtwarzacze MPRIS (żywy kafelek „Multimedia”)
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Media", &media);
     static Search search;                     // wyszukiwanie na ekranie Start: kalkulator, ustawienia, pliki, polecenia
@@ -380,6 +390,7 @@ int main(int argc, char *argv[])
 #endif
 
     QQmlApplicationEngine engine;
+    iconProviderHook() = &ToplevelIconManager::pixmap;
     engine.addImageProvider(QStringLiteral("icon"), new IconProvider);
     engine.addImageProvider(QStringLiteral("traypix"), trayPix);
     engine.addImageProvider(QStringLiteral("clip"), new ClipImageProvider);

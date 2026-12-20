@@ -29,6 +29,10 @@ def sh(*a):
     return subprocess.run(a, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True).stdout
 
 
+def sh_env(e, *a):
+    return subprocess.run(a, env=e, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True).stdout
+
+
 def xdo(*a):
     sh("xdotool", *map(str, a))
 
@@ -153,6 +157,13 @@ def main():
     check("główny ekran ma rozmiar pierwszego monitora", prim["w"] == P_W and prim["h"] == P_H, prim)
     check("dodatkowy ekran ma rozmiar drugiego monitora", extra["w"] == S_W and extra["h"] == S_H, extra)
     P, S = prim["name"], extra["name"]
+    # zxdg_output_v1 dla obu ekranów (grim, slurp, Electron): logiczny rozmiar i położenie
+    sock = next((n for n in os.listdir(run) if n.startswith("kafel-") and not n.endswith(".lock") and "." not in n), None)
+    we = dict(env, WAYLAND_DISPLAY=sock); we.pop("DISPLAY", None)
+    info = sh_env(we, "wayland-info", "-i", "zxdg_output_manager_v1").replace(",", "")
+    check("xdg_output dla obu ekranów (logiczne rozmiary)",
+          f"logical_width: {P_W}" in info and f"logical_width: {S_W}" in info and f"logical_x: {P_W}" in info,
+          [l.strip() for l in info.splitlines() if "logical" in l])
     xdo("mousemove", 600, 300)
     xdo("key", "Escape")
     time.sleep(0.5)

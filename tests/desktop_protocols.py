@@ -363,6 +363,93 @@ def main():
     cur.p.terminate()
     wait(lambda s: not s["windows"])
 
+    # ================= zxdg_output_v1 =================
+    sock = next(n for n in os.listdir(run) if n.startswith("kafel-") and not n.endswith(".lock") and "." not in n)
+    we = dict(env, WAYLAND_DISPLAY=sock); we.pop("DISPLAY", None)
+    info = subprocess.run(["wayland-info", "-i", "zxdg_output_manager_v1"], env=we, capture_output=True, text=True).stdout
+    check("zxdg_output_manager_v1: logiczna geometria ekranu (1366x768)",
+          "logical_width: 1366" in info.replace(",", "") and "logical_height: 768" in info.replace(",", ""),
+          [l.strip() for l in info.splitlines() if "logical" in l or "name" in l][:4])
+
+    # ================= narzędzia schowka (ext-data-control) =================
+    watch = Client("dc-watch", "-")
+    check("narzędzie schowka widzi ext_data_control_manager_v1", watch.expect(lambda l: l == "ready") is not None, watch.log)
+    cp = subprocess.Popen([os.path.join(BUILD, "kafel-clipboard-test"), "copy", "skopiowane w programie", "3"], env=we,
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    procs.append(cp)
+    got = watch.expect(lambda l: l.startswith("dc ") and "programie" in l, 6)
+    check("kopiowanie w programie: narzędzie (wl-paste --watch) dostaje tekst", got == "dc skopiowane w programie", watch.log[-3:])
+    cp.wait(10)
+    setter = Client("dc-set", "-", "z narzędzia ŁÓDŹ")
+    check("narzędzie ustawia schowek (wl-copy)", setter.expect(lambda l: l == "set") is not None, setter.log)
+    check("…Kafel przejmuje dane i zwalnia narzędzie (cancelled)", setter.expect(lambda l: l == "cancelled", 6) is not None, setter.log)
+    got = watch.expect(lambda l: l.startswith("dc ") and "narzędzia" in l, 4)
+    check("…inne narzędzia widzą nowy schowek", got == "dc z narzędzia ŁÓDŹ", watch.log[-3:])
+    check("…trafia do historii schowka (Super+V)", wait(lambda s: "z narzędzia ŁÓDŹ" in s["clipboard"]["texts"]),
+          state()["clipboard"]["texts"][:3])
+    pastefile = os.path.join(run, "paste.txt")
+    tgt = subprocess.Popen([os.path.join(BUILD, "kafel-clipboard-test"), "target", pastefile, "4"], env=we,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    procs.append(tgt)
+    pasted = ""
+    for _ in range(40):
+        if os.path.exists(pastefile) and "start:" in open(pastefile).read():
+            pasted = open(pastefile).read()
+            break
+        pump(0.1)
+    check("…a programy mogą go wkleić (wl_data_device)", "z narzędzia ŁÓDŹ" in pasted, pasted)
+    tgt.wait(10)
+    watch.p.terminate()
+
+    # ================= bezczynność (ext-idle-notify) =================
+    idle = Client("idle", "Bezczynny", "1200")
+    check("program widzi ext_idle_notifier_v1", idle.expect(lambda l: l == "ready") is not None, idle.log)
+    check("po 1,2 s bez ruchu: idled", idle.expect(lambda l: l == "idled", 4) is not None, idle.log)
+    xdo("mousemove_relative", "--", 5, 5)
+    check("ruch myszy: resumed", idle.expect(lambda l: l == "resumed", 3) is not None, idle.log)
+    inh = subprocess.Popen([os.path.join(BUILD, "kafel-idle-inhibit-test"), "Film", "6"], env=we,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    procs.append(inh)
+    xdo("mousemove_relative", "--", -5, -5)
+    check("film (zwp_idle_inhibitor_v1) na ekranie: bez idled", idle.expect(lambda l: l == "idled", 3) is None, idle.log[-3:])
+    inh.terminate()
+    check("…po zamknięciu filmu znów idled", idle.expect(lambda l: l == "idled", 5) is not None, idle.log[-3:])
+    idle.p.terminate()
+    wait(lambda s: not s["windows"])
+
+    # ================= dzwonek (xdg-system-bell) =================
+    bg = Client("bell", "Terminal", "3")
+    check("program widzi xdg_system_bell_v1", bg.expect(lambda l: l == "ready") is not None, bg.log)
+    active("Terminal")
+    fg = Client("inhibit", "Edytor")         # zwykłe okno na wierzchu
+    active("Edytor")
+    check("dzwonek okna w tle: prośba o uwagę na pasku zadań",
+          bg.expect(lambda l: l == "rang", 5) is not None and wait(lambda s: win("Terminal", s)["attention"]) is not None,
+          win("Terminal"))
+    fg.p.terminate(); bg.p.terminate()
+    wait(lambda s: not s["windows"])
+    act_bell = Client("bell", "Aktywny", "2")
+    active("Aktywny")
+    act_bell.expect(lambda l: l == "rang", 4)
+    check("dzwonek aktywnego okna: błysk ramki (bez prośby o uwagę)",
+          wait(lambda s: win("Aktywny", s)["bells"] == 1) is not None and not win("Aktywny")["attention"], win("Aktywny"))
+    act_bell.p.terminate()
+    wait(lambda s: not s["windows"])
+
+    # ================= ikona okna (xdg-toplevel-icon) =================
+    ico = Client("icon", "Gra bez .desktop")
+    check("program widzi xdg_toplevel_icon_manager_v1", ico.expect(lambda l: l == "icon") is not None, ico.log)
+    st = wait(lambda s: (w := win("Gra bez .desktop", s)) and w["icon"].startswith("toplevel-icon:") and w)
+    check("okno ma ikonę od programu (obraz, nazwa spoza motywu)", st is not None, win("Gra bez .desktop"))
+    pump(0.6)
+    shot("09-ikona-okna")
+    tb = sh("convert", os.path.join(OUT, "09-ikona-okna.png"), "-crop", f"{SW}x40+0+{SH - 40}", "+repage",
+            "-fuzz", "8%", "-fill", "white", "-opaque", "#D02020", "-fill", "black", "+opaque", "white",
+            "-format", "%[fx:mean*w*h]", "info:").strip()
+    check("czerwona ikona programu na pasku zadań", float(tb or 0) > 200, tb)
+    ico.p.terminate()
+    wait(lambda s: not s["windows"])
+
     check("Kafel działa", kafel.poll() is None)
     with open(os.path.join(OUT, "kafel.log")) as lf:
         errs = [l for l in lf if "TypeError" in l or "ReferenceError" in l or "Cannot assign" in l]

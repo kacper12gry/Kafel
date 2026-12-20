@@ -17,8 +17,21 @@ KafelCompositor {
     defaultSeat.keymap.variant: SystemConfig.keyboardVariant
     defaultSeat.keymap.options: SystemConfig.keyboardOptions
 
+    // Logiczna geometria ekranów (zxdg_output_v1: grim, slurp, wybór ekranu w Electronie, xwayland-satellite) –
+    // KafelXdgOutput (src/xdgoutputs.h) z jawnym menedżerem; bez niego programy Qt dostają błąd protokołu
+    XdgOutputManagerV1 { id: xdgOutputManager }
+
     WaylandOutput {
         id: output
+        // logiczna geometria (zxdg_output_v1): w jednostkach programów = jednostkach powłoki (skala ułamkowa)
+        KafelXdgOutput {
+            output: output
+            manager: xdgOutputManager
+            name: Displays.primaryName || "Kafel-1"
+            description: "Kafel – ekran główny"
+            logicalPosition: output.position
+            logicalSize: Qt.size(shell.width, shell.height)
+        }
         sizeFollowsWindow: true
         // położenie w układzie wszystkich ekranów (programy widzą wl_output obok siebie)
         position: Qt.point(Displays.primaryGeometry.x, Displays.primaryGeometry.y)
@@ -54,6 +67,14 @@ KafelCompositor {
             scaleFactor: output.scaleFactor
             manufacturer: "Kafel"
             model: name
+            KafelXdgOutput {
+                output: extraOutput
+                manager: xdgOutputManager
+                name: extraOutput.name
+                description: "Kafel – " + extraOutput.name
+                logicalPosition: extraOutput.position
+                logicalSize: extraOutput.window ? Qt.size(extraOutput.window.width, extraOutput.window.height) : Qt.size(geometry.width, geometry.height)
+            }
             window: ExtraScreen {
                 shell: extraOutput.mainShell
                 screenName: extraOutput.name
@@ -106,6 +127,36 @@ KafelCompositor {
         target: ShellKeys
         function onShortcut(name) { if (name === "RestoreShortcuts") shortcutsInhibit.suspend() }
     }
+
+    // bezczynność dla programów (status „zaraz wracam”, swayidle); film i ScreenSaver.Inhibit ją odkładają
+    IdleNotify {
+        id: idleNotify
+        inhibited: shell.idleInhibitors.length > 0 || ScreenSaver.apps.length > 0
+    }
+    Connections {
+        target: ShellKeys
+        function onActivity() { idleNotify.activity() }
+    }
+    Connections {
+        target: ScreenSaver
+        function onActivity() { idleNotify.activity() }
+    }
+
+    // dzwonek terminala / GTK 4: widoczny (bez dźwięku)
+    SystemBell { onRang: (surface) => shell.bell(surface) }
+
+    // ikona okna podana przez program (AppImage, gry, Electron bez pliku .desktop)
+    ToplevelIconManager {
+        id: toplevelIcons
+        onIconChanged: (toplevel, icon) => {
+            var w = shell.chromeFor(toplevel)
+            if (w) w.customIcon = icon
+            else shell.pendingIcons.push({ toplevel: toplevel, icon: icon })   // okno jeszcze nie powstało
+        }
+    }
+
+    // narzędzia schowka bez okna: wl-copy/wl-paste, cliphist, KDE Connect
+    DataControl {}
 
     // skala 125 %, 150 %: programy rysują dokładnie w pikselach ekranu (z wp_viewporter)
     FractionalScale {}

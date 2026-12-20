@@ -62,7 +62,8 @@ Zrzuty (poza ekranem Start) odtwarza `scripts/zrzuty.sh` – Kafel na Xvfb w kon
   w trybie tabletu (laptop 2 w 1) pokazuje się sama przy polu tekstowym – także przy haśle na ekranie blokady;
   przycisk w zasobniku na urządzeniach z ekranem dotykowym. Okna nie zmieniają rozmiaru: ekran podjeżdża tak, żeby
   pole tekstowe było nad klawiaturą (jak w telefonie), a uchwyt nad klawiaturą przesuwa obszar w dół i w górę.
-- **Schowek** – zaznaczony tekst wkleja się środkowym przyciskiem myszy (jak w X11); skopiowany tekst czy obraz zostaje po zamknięciu programu; historia pod Super+V (tylko w
+- **Schowek** – zaznaczony tekst wkleja się środkowym przyciskiem myszy (jak w X11), narzędzia bez okna
+  (wl-clipboard) widzą go i ustawiają; skopiowany tekst czy obraz zostaje po zamknięciu programu; historia pod Super+V (tylko w
   pamięci, bez haseł z menedżerów haseł), wybrany wpis wkleja się do okna, także do terminala.
 - **Światło nocne** – cieplejsze barwy wieczorem według harmonogramu albo na stałe, z płynnym przejściem;
   szybki przełącznik w zasobniku. Kafel ustawia krzywe gamma karty sam, bez dodatkowych programów.
@@ -85,6 +86,10 @@ Zrzuty (poza ekranem Start) odtwarza `scripts/zrzuty.sh` – Kafel na Xvfb w kon
   wszystkie skróty, także Super i Alt+Tab; Kafel mówi o tym dymkiem, a **Super+Esc** przywraca skróty Kafla.
 - **Skala 125 %, 150 %** – programy GTK 4, Qt 6, Firefox i Chromium rysują dokładnie w pikselach ekranu
   (skala ułamkowa), bez rozmycia; kursory programów z motywu Kafla (kształty po nazwie), jednakowe wszędzie.
+- **Narzędzia i drobiazgi** – `wl-copy`/`wl-paste`, menedżery historii schowka (cliphist) i KDE Connect widzą
+  schowek; programy wiedzą, że odszedłeś od komputera (status w komunikatorze); okna bez pliku `.desktop`
+  (AppImage, gry) mają na pasku zadań własną ikonę; dzwonek terminala podświetla okno w tle; narzędzia do zrzutów
+  (grim, slurp) znają układ ekranów.
 
 ## Instalacja
 

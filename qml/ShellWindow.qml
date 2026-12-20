@@ -419,6 +419,7 @@ Window {
         }
     }
 
+    property var pendingIcons: []          // ikony od programów (xdg-toplevel-icon) sprzed powstania okna
     function addWindow(toplevel, xdgSurface) {
         // nowe okno na ekranie z kursorem, dialog – na ekranie rodzica
         var parent = toplevel.parentToplevel ? chromeFor(toplevel.parentToplevel) : null
@@ -429,6 +430,8 @@ Window {
             shell: shell, host: host, toplevel: toplevel, xdgSurface: xdgSurface, workspace: currentWorkspace
         })
         if (host !== shell) chrome.parent = host.windowLayer
+        var pi = pendingIcons.findIndex(p => p.toplevel === toplevel)
+        if (pi >= 0) { chrome.customIcon = pendingIcons[pi].icon; pendingIcons.splice(pi, 1) }
         // dialog dziedziczy pulpit rodzica
         if (chrome.parentChrome) chrome.workspace = chrome.parentChrome.workspace
         windows = windows.concat([chrome])
@@ -655,7 +658,7 @@ Window {
                                      w: w.normalGeometry.width, h: w.normalGeometry.height }, minimized: w.minimized,
                                      workspace: w.workspace, active: w === activeWindow, visible: w.visible, z: w.z,
                                      parent: w.parentChrome ? w.parentChrome.title : "", modal: w.modal, resizable: w.isResizable,
-                                     decorated: w.decorated, attention: w.attention, alive: !!w.toplevel, screen: w.host ? w.host.screenName : "", dragging: w.drag !== null, mapped: w.mapped, min: w.toplevel ? [w.toplevel.minSize.width, w.toplevel.minSize.height] : [], max: w.toplevel ? [w.toplevel.maxSize.width, w.toplevel.maxSize.height] : [] }))
+                                     decorated: w.decorated, attention: w.attention, icon: w.icon, bells: w.bellCount, alive: !!w.toplevel, screen: w.host ? w.host.screenName : "", dragging: w.drag !== null, mapped: w.mapped, min: w.toplevel ? [w.toplevel.minSize.width, w.toplevel.minSize.height] : [], max: w.toplevel ? [w.toplevel.maxSize.width, w.toplevel.maxSize.height] : [] }))
         var pops = popupItems.filter(p => p && p.visible).map(p => rect(p))
         return JSON.stringify({ screen: { w: width, h: height }, area: { w: workArea.width, h: workArea.height },
                                 screens: hosts.map(h => ({ name: h.screenName, primary: h.isPrimary, w: h.width, h: h.height })),
@@ -799,6 +802,15 @@ Window {
         if (!w || locked) return
         startOpen = false
         activate(w)
+    }
+    // dzwonek programu: okno w tle prosi o uwagę, aktywne miga
+    function bell(surface) {
+        var w = surface ? windowForSurface(surface) : null
+        if (!w && surface) w = windows.find(x => x.client && x.client === surface.client) || null
+        if (!w) w = activeWindow
+        if (!w) return
+        if (w !== activeWindow && rootOf(w) !== rootOf(activeWindow || w)) rootOf(w).attention = true
+        else w.bell()
     }
     function attentionRequested(surface) {
         var w = windowForSurface(surface)

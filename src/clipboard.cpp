@@ -6,6 +6,7 @@
 #include <QWaylandKeyboard>
 #include <QWaylandSeat>
 #include <QWaylandSurface>
+#include <QWaylandClient>
 #include <QCryptographicHash>
 #include <QTimer>
 #include <cstring>
@@ -77,6 +78,11 @@ void ClipboardHistory::received(const QMimeData *data)
     if (m_overriding || !data)
         return;
     const QStringList formats = data->formats();
+    {
+        auto copy = std::make_shared<QMimeData>();
+        for (const QString &f : formats) copy->setData(f, data->data(f));
+        setCurrent(formats.isEmpty() ? nullptr : copy);
+    }
     // menedżery haseł (KeePassXC i inne) oznaczają hasła – bez historii i bez przejmowania: hasło zostaje
     // u menedżera, który sam czyści schowek po czasie
     if (formats.contains(QStringLiteral("x-kde-passwordManagerHint"))
@@ -156,7 +162,7 @@ bool ClipboardHistory::activate(int id)
         if (m_entries.at(i).id != id) continue;
         Entry e = m_entries.takeAt(i);
         ++m_receivedSeq;
-        if (e.mime) own(e.mime);
+        if (e.mime) { own(e.mime); setCurrent(e.mime); }
         m_entries.prepend(e);
         emit entriesChanged();
         return true;
@@ -164,10 +170,28 @@ bool ClipboardHistory::activate(int id)
     return false;
 }
 
+namespace {
+// Czy program ma wl_data_device – Qt w overrideSelection wysyła ofertę programowi z fokusem bez sprawdzenia
+// i wywraca się, gdy takiego urządzenia nie ma (gra, prosty program bez schowka)
+bool hasDataDevice(wl_client *client)
+{
+    bool found = false;
+    wl_client_for_each_resource(client, [](wl_resource *r, void *found) {
+        if (std::strcmp(wl_resource_get_class(r), "wl_data_device") == 0) { *static_cast<bool *>(found) = true; return WL_ITERATOR_STOP; }
+        return WL_ITERATOR_CONTINUE;
+    }, &found);
+    return found;
+}
+}
+
 void ClipboardHistory::own(std::shared_ptr<QMimeData> data)
 {
     if (!m_compositor || !data) return;
     m_owned = std::move(data);
+    QWaylandSeat *seat = m_compositor->defaultSeat();
+    QWaylandSurface *focus = seat ? seat->keyboardFocus() : nullptr;
+    if (focus && focus->client() && !hasDataDevice(focus->client()->client()))
+        return;                          // przejmiemy przy następnej zmianie fokusu (reoffer)
     m_overriding = true;                 // overrideSelection od razu oddaje nam te dane (retainedSelectionReceived)
     m_compositor->overrideSelection(m_owned.get());
     m_overriding = false;
@@ -183,7 +207,7 @@ void ClipboardHistory::reoffer()
 
 void ClipboardHistory::clientSetSelection(bool hasSource)
 {
-    Q_UNUSED(hasSource);
+    if (!hasSource && m_current) setCurrent(nullptr);          // wyczyszczony (np. menedżer haseł po czasie)
     // nowy schowek programu (odczytujemy go – przejmiemy po odczycie) albo wyczyszczony (np. menedżer haseł po
     // czasie): nasze dane i zaplanowane przejęcie są już nieaktualne
     m_owned.reset();

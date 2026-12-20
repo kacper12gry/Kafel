@@ -10,6 +10,11 @@
  *                              (czarny/biały), rozmiar logiczny 320x200 przez wp_viewporter
  *   shape TYTUŁ KSZTAŁT      – po wejściu kursora ustawia kształt (wp_cursor_shape_device_v1, numer z protokołu):
  *                              "shape"; kliknięcie – własna (pusta) powierzchnia kursora: "surface"
+ *   idle TYTUŁ MS            – ext_idle_notification_v1 po MS: "idled" / "resumed"
+ *   bell TYTUŁ S             – po S sekundach dzwonek (xdg_system_bell_v1.ring) dla swojego okna: "rang"
+ *   icon TYTUŁ               – ikona okna z obrazu 32x32 (xdg_toplevel_icon_v1, nazwa spoza motywu): "icon"
+ *   dc-watch -               – narzędzie schowka bez okna (jak wl-paste --watch): "dc TEKST" / "dc-empty"
+ *   dc-set - TEKST           – ustawia schowek (jak wl-copy): "set", po przejęciu przez Kafla "cancelled" i koniec
  * Kod wyjścia: 2 = brak protokołu, 1 = błąd. */
 #define _GNU_SOURCE
 #include <fcntl.h>
@@ -28,6 +33,10 @@
 #include "fractional-scale-v1-client-protocol.h"
 #include "viewporter-client-protocol.h"
 #include "cursor-shape-v1-client-protocol.h"
+#include "ext-idle-notify-v1-client-protocol.h"
+#include "xdg-system-bell-v1-client-protocol.h"
+#include "xdg-toplevel-icon-v1-client-protocol.h"
+#include "ext-data-control-v1-client-protocol.h"
 
 static struct wl_compositor *comp;
 static struct wl_shm *shm;
@@ -41,6 +50,10 @@ static struct wp_viewporter *vp;
 static struct wp_cursor_shape_manager_v1 *csm;
 static struct wp_cursor_shape_device_v1 *shape_dev;
 static uint32_t scale120;
+static struct ext_idle_notifier_v1 *idlen;
+static struct xdg_system_bell_v1 *bellm;
+static struct xdg_toplevel_icon_manager_v1 *iconm;
+static struct ext_data_control_manager_v1 *dcm;
 static struct wl_surface *surf;
 static struct wl_display *dpy;
 static int W = 320, H = 200, configured;
@@ -64,6 +77,10 @@ static void reg_global(void *d, struct wl_registry *r, uint32_t name, const char
 		fsm = wl_registry_bind(r, name, &wp_fractional_scale_manager_v1_interface, 1);
 	else if (!strcmp(iface, "wp_viewporter")) vp = wl_registry_bind(r, name, &wp_viewporter_interface, 1);
 	else if (!strcmp(iface, "wp_cursor_shape_manager_v1")) csm = wl_registry_bind(r, name, &wp_cursor_shape_manager_v1_interface, 1);
+	else if (!strcmp(iface, "ext_idle_notifier_v1")) idlen = wl_registry_bind(r, name, &ext_idle_notifier_v1_interface, 1);
+	else if (!strcmp(iface, "xdg_system_bell_v1")) bellm = wl_registry_bind(r, name, &xdg_system_bell_v1_interface, 1);
+	else if (!strcmp(iface, "xdg_toplevel_icon_manager_v1")) iconm = wl_registry_bind(r, name, &xdg_toplevel_icon_manager_v1_interface, 1);
+	else if (!strcmp(iface, "ext_data_control_manager_v1")) dcm = wl_registry_bind(r, name, &ext_data_control_manager_v1_interface, 1);
 }
 static void reg_remove(void *d, struct wl_registry *r, uint32_t n) {}
 static const struct wl_registry_listener reg_l = { reg_global, reg_remove };
@@ -198,6 +215,80 @@ static const struct wp_fractional_scale_v1_listener fs_l = { fs_preferred };
 static void kb_mods(void *d, struct wl_keyboard *k, uint32_t serial, uint32_t a, uint32_t b, uint32_t c, uint32_t g) {}
 static const struct wl_keyboard_listener kb_l = { kb_keymap, kb_enter, kb_leave, kb_key, kb_mods };
 
+/* --- bezczynność --- */
+static void idle_idled(void *d, struct ext_idle_notification_v1 *n) { out("idled"); }
+static void idle_resumed(void *d, struct ext_idle_notification_v1 *n) { out("resumed"); }
+static const struct ext_idle_notification_v1_listener idle_l = { idle_idled, idle_resumed };
+
+/* --- ikona okna --- */
+static void icm_size(void *d, struct xdg_toplevel_icon_manager_v1 *m, int32_t s) {}
+static void icm_done(void *d, struct xdg_toplevel_icon_manager_v1 *m) {}
+static const struct xdg_toplevel_icon_manager_v1_listener icm_l = { icm_size, icm_done };
+
+/* --- narzędzie schowka --- */
+static struct ext_data_control_offer_v1 *dc_offer_last;
+static int dc_offer_text;
+static void dco_offer(void *d, struct ext_data_control_offer_v1 *o, const char *mime)
+{
+	if (!strcmp(mime, "text/plain;charset=utf-8")) dc_offer_text = 1;
+}
+static const struct ext_data_control_offer_v1_listener dco_l = { dco_offer };
+static void dcd_data_offer(void *d, struct ext_data_control_device_v1 *dev, struct ext_data_control_offer_v1 *o)
+{
+	dc_offer_text = 0;
+	ext_data_control_offer_v1_add_listener(o, &dco_l, NULL);
+}
+static void dcd_selection(void *d, struct ext_data_control_device_v1 *dev, struct ext_data_control_offer_v1 *o)
+{
+	if (!o) { out("dc-empty"); return; }
+	if (!dc_offer_text || strcmp(mode, "dc-watch")) { ext_data_control_offer_v1_destroy(o); return; }
+	int p[2];
+	if (pipe2(p, O_CLOEXEC) < 0) return;
+	ext_data_control_offer_v1_receive(o, "text/plain;charset=utf-8", p[1]);
+	close(p[1]);
+	wl_display_flush(dpy);
+	char buf[4096];
+	size_t n = 0;
+	ssize_t r;
+	while (n < sizeof buf - 1 && (r = read(p[0], buf + n, sizeof buf - 1 - n)) > 0) n += (size_t)r;
+	close(p[0]);
+	buf[n] = 0;
+	printf("dc %s\n", buf);
+	fflush(stdout);
+	ext_data_control_offer_v1_destroy(o);
+}
+static void dcd_finished(void *d, struct ext_data_control_device_v1 *dev) { out("finished"); }
+static void dcd_primary(void *d, struct ext_data_control_device_v1 *dev, struct ext_data_control_offer_v1 *o)
+{
+	if (o) ext_data_control_offer_v1_destroy(o);
+}
+static const struct ext_data_control_device_v1_listener dcd_l = { dcd_data_offer, dcd_selection, dcd_finished, dcd_primary };
+static void dcs_send(void *d, struct ext_data_control_source_v1 *s, const char *mime, int32_t fd)
+{
+	if (write(fd, arg, strlen(arg)) < 0) perror("write");
+	close(fd);
+}
+static void dcs_cancelled(void *d, struct ext_data_control_source_v1 *s) { out("cancelled"); exit(0); }
+static const struct ext_data_control_source_v1_listener dcs_l = { dcs_send, dcs_cancelled };
+
+static int run_data_control(void)
+{
+	if (!dcm) { fprintf(stderr, "brak ext_data_control_manager_v1\n"); return 2; }
+	struct ext_data_control_device_v1 *dev = ext_data_control_manager_v1_get_data_device(dcm, seat);
+	ext_data_control_device_v1_add_listener(dev, &dcd_l, NULL);
+	if (!strcmp(mode, "dc-set")) {
+		struct ext_data_control_source_v1 *src = ext_data_control_manager_v1_create_data_source(dcm);
+		ext_data_control_source_v1_add_listener(src, &dcs_l, NULL);
+		ext_data_control_source_v1_offer(src, "text/plain;charset=utf-8");
+		ext_data_control_source_v1_offer(src, "text/plain");
+		ext_data_control_device_v1_set_selection(dev, src);
+		out("set");
+	}
+	out("ready");
+	while (wl_display_dispatch(dpy) >= 0) {}
+	return 0;
+}
+
 static struct wl_buffer *make_buffer(int bw, int bh, int checker)
 {
 	int stride = bw * 4, size = stride * bh;
@@ -232,6 +323,13 @@ int main(int argc, char **argv)
 	if (!strcmp(mode, "inhibit") && !ksi) { fprintf(stderr, "brak zwp_keyboard_shortcuts_inhibit_manager_v1\n"); return 2; }
 	if (!strcmp(mode, "fscale") && (!fsm || !vp)) { fprintf(stderr, "brak wp_fractional_scale_manager_v1/wp_viewporter\n"); return 2; }
 	if (!strcmp(mode, "shape") && !csm) { fprintf(stderr, "brak wp_cursor_shape_manager_v1\n"); return 2; }
+	if (!strcmp(mode, "idle") && !idlen) { fprintf(stderr, "brak ext_idle_notifier_v1\n"); return 2; }
+	if (!strcmp(mode, "bell") && !bellm) { fprintf(stderr, "brak xdg_system_bell_v1\n"); return 2; }
+	if (!strcmp(mode, "icon") && !iconm) { fprintf(stderr, "brak xdg_toplevel_icon_manager_v1\n"); return 2; }
+	if (!strncmp(mode, "dc-", 3)) {
+		arg = argc > 3 ? argv[3] : "";
+		return run_data_control();
+	}
 	xdg_wm_base_add_listener(wm, &wm_l, NULL);
 
 	struct zwp_primary_selection_device_v1 *dev = psm ? zwp_primary_selection_device_manager_v1_get_device(psm, seat) : NULL;
@@ -264,6 +362,27 @@ int main(int argc, char **argv)
 		bw = (int)((W * scale120 + 60) / 120);
 		bh = (int)((H * scale120 + 60) / 120);
 	}
+	if (!strcmp(mode, "idle")) {
+		struct ext_idle_notification_v1 *n = ext_idle_notifier_v1_get_idle_notification(idlen, (uint32_t)atoi(arg), seat);
+		ext_idle_notification_v1_add_listener(n, &idle_l, NULL);
+	}
+	if (!strcmp(mode, "icon")) {
+		xdg_toplevel_icon_manager_v1_add_listener(iconm, &icm_l, NULL);
+		struct xdg_toplevel_icon_v1 *ic = xdg_toplevel_icon_manager_v1_create_icon(iconm);
+		xdg_toplevel_icon_v1_set_name(ic, "kafel-nie-ma-takiej-ikony");
+		const int is = 32, istride = is * 4;
+		int ifd = memfd_create("icon", 0);
+		if (ifd < 0 || ftruncate(ifd, istride * is) < 0) return 1;
+		uint32_t *ipx = mmap(NULL, (size_t)(istride * is), PROT_READ | PROT_WRITE, MAP_SHARED, ifd, 0);
+		for (int i = 0; i < is * is; ++i) ipx[i] = 0xffd02020;        /* czerwony kwadrat */
+		struct wl_shm_pool *ipool = wl_shm_create_pool(shm, ifd, istride * is);
+		struct wl_buffer *ibuf = wl_shm_pool_create_buffer(ipool, 0, is, is, istride, WL_SHM_FORMAT_ARGB8888);
+		wl_shm_pool_destroy(ipool);
+		close(ifd);
+		xdg_toplevel_icon_v1_add_buffer(ic, ibuf, 1);
+		xdg_toplevel_icon_manager_v1_set_icon(iconm, tl, ic);
+		out("icon");
+	}
 	if (!strcmp(mode, "inhibit")) {
 		struct zwp_keyboard_shortcuts_inhibitor_v1 *in = zwp_keyboard_shortcuts_inhibit_manager_v1_inhibit_shortcuts(ksi, surf, seat);
 		zwp_keyboard_shortcuts_inhibitor_v1_add_listener(in, &ksi_l, NULL);
@@ -276,9 +395,14 @@ int main(int argc, char **argv)
 	wl_display_flush(dpy);
 	out("ready");
 
-	time_t end = time(NULL) + 120;
+	time_t start = time(NULL), end = start + 120;
 	struct pollfd pfd = { wl_display_get_fd(dpy), POLLIN, 0 };
 	while (time(NULL) < end) {
+		if (!strcmp(mode, "bell") && !done_once && time(NULL) >= start + atoi(arg)) {
+			xdg_system_bell_v1_ring(bellm, surf);
+			done_once = 1;
+			out("rang");
+		}
 		if (!strcmp(mode, "activate") && !done_once) {
 			FILE *f = fopen(arg, "r");
 			char token[256] = "";
