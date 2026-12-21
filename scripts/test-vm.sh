@@ -12,6 +12,7 @@
 #   scripts/test-vm.sh screencast   udostępnianie ekranu jak OBS: portal -> Kafel (wybór w oknie) -> klatka z PipeWire
 #   scripts/test-vm.sh screenshot   zrzuty w sesji KMS: Print (cały ekran w natywnej rozdzielczości), Shift+Print (obszar)
 #   scripts/test-vm.sh pointer      gra w sesji KMS: zablokowany wskaźnik i ruch względny myszy (libinput)
+#   scripts/test-vm.sh presentation czas wyświetlenia klatek (wp_presentation) z page flip karty: vsync, kolejne vblank
 #   scripts/test-vm.sh cursor       kursor po dotknięciu krawędzi okna palcem (virtio-multitouch) wraca do zwykłego
 #   scripts/test-vm.sh tablet       rysik (zwp_tablet_v2): wirtualny rysik uinput -> libinput -> program do rysowania
 #   scripts/test-vm.sh multi        dwa monitory w trybie KMS: wirtualna karta vkms z dwoma wyjściami (configfs),
@@ -301,6 +302,41 @@ pointer() {
 # testowym (tools/tablet-test.c). Nad oknem programu rysik idzie jako rysik (bez wl_pointer), nad powłoką – jak mysz.
 # Kursor zmiany rozmiaru po dotyku: stuknięcie palcem w krawędź okna (uchwyt zmiany rozmiaru) nie może zostawić
 # kursora strzałek – po ruchu myszy nad oknem i pulpitem kursor powłoki ma być zwykły (stan z KAFEL_WM_STATE).
+# Czas wyświetlenia klatek (wp_presentation) w sesji KMS: program rysuje co klatkę i prosi o czas każdej
+# (tools/presentation-test.c); Kafel podaje czas i numer vblank z page flip karty (integracja kafel_kms).
+presentation() {
+    setup; start; push
+    vssh "cat > /opt/kafel/kafel-presentation-test && chmod +x /opt/kafel/kafel-presentation-test" < build-host/kafel-presentation-test
+    session
+    local out="$V/presentation"; mkdir -p "$out"
+    local fail=0
+    ok() { echo "OK    $1"; }
+    bad() { echo "BŁĄD  $1"; fail=1; }
+    key esc; sleep 1
+    vssh 'K=$(pgrep -x kafel); eval $(tr "\0" "\n" < /proc/$K/environ | grep -E "^XDG_RUNTIME_DIR=" | sed "s/^/export /")
+          export WAYLAND_DISPLAY=$(grep -o "gniazdo Wayland kafel-[0-9]*" ~/.local/state/kafel/session.log | tail -1 | cut -d" " -f3)
+          timeout 40 /opt/kafel/kafel-presentation-test Wideo 120 > /tmp/pres.out 2>&1' 
+    local r; r="$(vssh 'cat /tmp/pres.out')"
+    echo "$r" > "$out/zdarzenia.txt"
+    grep -qx "clock 1" <<< "$r" && ok "zegar CLOCK_MONOTONIC" || bad "zegar: $(grep '^clock' <<< "$r")"
+    grep -q '^summary' <<< "$r" && ok "$(grep '^summary' <<< "$r")" || bad "program nie skończył: $(tail -2 <<< "$r" | tr '\n' ' ')"
+    grep -qx discarded <<< "$r" && ok "treść zastąpiona przed wyświetleniem: discarded" || bad "brak discarded"
+    local n; n=$(grep -c '^presented' <<< "$r")
+    [ "$n" -ge 110 ] && ok "czasy wyświetlenia dla $n klatek" || bad "tylko $n klatek z czasem"
+    awk '/^presented/{ if ($6 != 7) bad++ } END{ exit bad > 0 }' <<< "$r" && ok "flagi vsync | hw_clock | hw_completion (czas z page flip karty)" \
+        || bad "flagi: $(grep '^presented' <<< "$r" | awk '{print $6}' | sort | uniq -c | tr '\n' ' ')"
+    awk '/^presented/{ t = $2 * 1e9 + $3; if (n && (t <= pt || $5 <= ps)) bad++; pt = t; ps = $5; n++ } END{ exit bad > 0 }' <<< "$r" \
+        && ok "czas i numer vblank rosną z klatki na klatkę" || bad "czasy nie rosną"
+    # czas zgodny z numerem vblank: odstęp między klatkami = krok numeru × okres odświeżania (dla każdej pary klatek)
+    awk '/^presented/{ t = $2 * 1e9 + $3; if (n) { d = t - pt; e = ($5 - ps) * $4; if (d < e * 0.9 || d > e * 1.1) bad++ } pt = t; ps = $5; n++ }
+         END{ exit bad > 0 }' <<< "$r" && ok "odstęp czasu = krok numeru vblank × okres odświeżania (czas z karty)" \
+        || bad "czas niezgodny z numerem vblank"
+    ok "tempo w tej maszynie: $(awk '/^presented/{ t = $2 * 1e9 + $3; if (!n) f = t; l = t; n++ } END{ printf "%.1f", (n - 1) * 1e9 / (l - f) }' <<< "$r") kl./s przy $(awk '/^presented/{ r = $4 } END{ printf "%.1f", 1e9 / r }' <<< "$r") Hz"
+    vssh 'pgrep -x kafel >/dev/null' && ok "Kafel działa" || bad "Kafel padł"
+    vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel"; sleep 3
+    return $fail
+}
+
 cursor() {
     setup; start; push
     vssh "cat > /opt/kafel/kafel-tablet-test && chmod +x /opt/kafel/kafel-tablet-test" < build-host/kafel-tablet-test
@@ -539,7 +575,7 @@ multi() {
 case "${1:-}" in
     setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;
     stop) "$ENGINE" rm -f kafel-vm >/dev/null ;;
-    screencast) screencast ;;  pointer) pointer ;;  tablet) tablet ;;  cursor) cursor ;;  screenshot) screenshot ;;  multi) multi ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
+    screencast) screencast ;;  pointer) pointer ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
     shot) shot "$2" ;;  key) key "$2" ;;  type) typetext "$2" ;;  click) click "$2" "$3" ;;  rclick) click "$2" "$3" right ;;
     ssh) shift; vssh "$@" ;;  log) vssh "cat ~/.local/state/kafel/session.log" ;;
     *) sed -n '2,10p' "$0"; exit 2 ;;

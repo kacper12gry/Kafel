@@ -48,6 +48,7 @@ qt_add_executable(kafel
     src/fractionalscale.h src/fractionalscale.cpp
     src/cursorshape.h src/cursorshape.cpp
     src/tabletinput.h src/tablet.h src/tablet.cpp
+    src/presentation.h src/presentation.cpp
     src/idlenotify.h src/idlenotify.cpp
     src/systembell.h src/systembell.cpp
     src/toplevelicon.h src/toplevelicon.cpp
@@ -211,11 +212,15 @@ if(TARGET Qt6::GuiPrivate AND KAFEL_EGLFS_OK AND QT_EGLFS_LIB AND QT_EGLFSKMS_LI
    AND LIBSEAT_FOUND AND LIBINPUT_FOUND AND LIBUDEV_FOUND AND XKBCOMMON_KMS_FOUND AND GBM_KMS_FOUND AND LIBDRM_FOUND AND EGL_FOUND)
     target_sources(kafel PRIVATE src/kms/seat.h src/kms/seat.cpp src/kms/kmsinput.h src/kms/kmsinput.cpp
                                  src/kms/kms.h src/kms/kms.cpp src/kms/kmsintegration.cpp src/kms/softkms.cpp
-                                 src/kms/kmsoutputs.h src/kms/kmsoutputs.cpp)
+                                 src/kms/kmsoutputs.h src/kms/kmsoutputs.cpp src/kms/kmsplugin.cpp)
     set_source_files_properties(src/kms/kmsintegration.cpp PROPERTIES
         INCLUDE_DIRECTORIES "${KAFEL_EGLFS_INCLUDES}"
         COMPILE_DEFINITIONS "EGL_NO_X11;MESA_EGL_NO_X11_HEADERS;QT_EGL_NO_X11")
-    target_link_libraries(kafel PRIVATE ${QT_EGLFSKMS_LIB} ${QT_EGLFS_LIB} Qt6::GuiPrivate PkgConfig::LIBSEAT PkgConfig::LIBINPUT
+    # integracja eglfs kafel_kms (eglfs_kms + zgłaszanie page flip) – statyczna wtyczka w pliku kafel
+    set_source_files_properties(src/kms/kmsplugin.cpp PROPERTIES
+        INCLUDE_DIRECTORIES "${KAFEL_EGLFS_INCLUDES}"
+        COMPILE_DEFINITIONS "EGL_NO_X11;MESA_EGL_NO_X11_HEADERS;QT_EGL_NO_X11;QT_STATICPLUGIN")
+    target_link_libraries(kafel PRIVATE ${QT_EGLFSKMSGBM_LIB} ${QT_EGLFSKMS_LIB} ${QT_EGLFS_LIB} Qt6::GuiPrivate PkgConfig::LIBSEAT PkgConfig::LIBINPUT
                                         PkgConfig::LIBUDEV PkgConfig::XKBCOMMON_KMS PkgConfig::GBM_KMS PkgConfig::LIBDRM PkgConfig::EGL)
     target_compile_definitions(kafel PRIVATE KAFEL_HAVE_KMS)
     message(STATUS "Kafel: tryb KMS (bez hosta sesji) włączony")
@@ -259,6 +264,9 @@ qt6_generate_wayland_protocol_server_sources(kafel
           "${WAYLAND_PROTOCOLS_DIR}/staging/fractional-scale/fractional-scale-v1.xml"
           "${WAYLAND_PROTOCOLS_DIR}/unstable/tablet/tablet-unstable-v2.xml"
           "${WAYLAND_PROTOCOLS_DIR}/staging/cursor-shape/cursor-shape-v1.xml")
+# Czas wyświetlenia klatek dla programów (wideo, gry): wp_presentation
+qt6_generate_wayland_protocol_server_sources(kafel
+    FILES "${WAYLAND_PROTOCOLS_DIR}/stable/presentation-time/presentation-time.xml")
 # Bezczynność dla programów, dzwonek, ikony okien od programów, narzędzia schowka (wl-clipboard, cliphist)
 qt6_generate_wayland_protocol_server_sources(kafel
     FILES "${WAYLAND_PROTOCOLS_DIR}/staging/ext-idle-notify/ext-idle-notify-v1.xml"
@@ -400,7 +408,7 @@ if(WAYLAND_SCANNER_BIN AND EXISTS "${WAYLAND_PROTOCOLS_DIR}/stable/xdg-shell/xdg
             "stable/viewporter/viewporter" "unstable/tablet/tablet-unstable-v2" "staging/cursor-shape/cursor-shape-v1"
             "staging/ext-idle-notify/ext-idle-notify-v1" "staging/xdg-system-bell/xdg-system-bell-v1"
             "staging/xdg-toplevel-icon/xdg-toplevel-icon-v1" "staging/ext-data-control/ext-data-control-v1"
-            "staging/security-context/security-context-v1")
+            "staging/security-context/security-context-v1" "stable/presentation-time/presentation-time")
         get_filename_component(_n "${_x}" NAME)
         add_custom_command(
             OUTPUT "${II_GEN}/${_n}-client-protocol.h" "${II_GEN}/${_n}-client.c"
@@ -430,6 +438,11 @@ if(WAYLAND_SCANNER_BIN AND EXISTS "${WAYLAND_PROTOCOLS_DIR}/stable/xdg-shell/xdg
     target_include_directories(kafel-tablet-test PRIVATE "${II_GEN}")
     target_link_libraries(kafel-tablet-test PRIVATE PkgConfig::WAYLAND_CLIENT)
     add_executable(kafel-uinput-pen tools/uinput-pen.c)
+    # wp_presentation: okno rysujące co klatkę, czasy wyświetlenia (scripts/test-vm.sh presentation)
+    add_executable(kafel-presentation-test tools/presentation-test.c "${II_GEN}/xdg-shell-client-protocol.h" "${II_GEN}/xdg-shell-client.c"
+        "${II_GEN}/presentation-time-client-protocol.h" "${II_GEN}/presentation-time-client.c")
+    target_include_directories(kafel-presentation-test PRIVATE "${II_GEN}")
+    target_link_libraries(kafel-presentation-test PRIVATE PkgConfig::WAYLAND_CLIENT)
 
     add_executable(kafel-proto-test tools/proto-test.c "${II_GEN}/xdg-shell-client-protocol.h" "${II_GEN}/xdg-shell-client.c"
         "${II_GEN}/primary-selection-unstable-v1-client-protocol.h" "${II_GEN}/primary-selection-unstable-v1-client.c"

@@ -168,6 +168,9 @@ KafelCompositor {
     // kształt kursora po nazwie (tekst, rączka…) – z motywu kursorów Kafla
     CursorShape { id: cursorShape }
 
+    // czas wyświetlenia klatek (wp_presentation): wideo i gry dopasowują tempo do ekranu
+    Presentation {}
+
     // rysik z naciskiem i nachyleniem dla programów (Xournal++, Rnote, GIMP, Inkscape…); poza nimi – jak mysz
     TabletManager {
         id: tabletManager

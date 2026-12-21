@@ -77,6 +77,9 @@ Zrzuty (poza ekranem Start) odtwarza `scripts/zrzuty.sh` – Kafel na Xvfb w kon
   programy X11 przez `xwayland-satellite`, przeciąganie i upuszczanie między programami (pliki, tekst),
   przyspieszanie grafiki przez GPU (dmabuf, także wideo YUV), udostępnianie całego ekranu albo jednego okna dla OBS i przeglądarek – własny
   portal ScreenCast Kafla (obraz prosto do PipeWire), zawsze z wyborem w oknie Kafla.
+- **Płynne wideo i gry** – programy dostają dokładny czas wyświetlenia każdej klatki (`wp_presentation`): w sesji
+  na karcie graficznej to czas i numer odświeżenia ekranu prosto od sterownika, więc odtwarzacze (mpv, Firefox,
+  GStreamer) i gry równają tempo do ekranu i wiedzą, czy klatka zdążyła.
 - **Gry i programy 3D** – program może przechwycić mysz: kursor stoi, a gra dostaje ruch względny (kamera w grach,
   obracanie w Blenderze, gry przez Wine/XWayland), albo zostaje zamknięty w oknie (strategie). **Super**, **Alt+Tab**
   i blokada ekranu zawsze uwalniają kursor.

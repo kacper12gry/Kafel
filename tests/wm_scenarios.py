@@ -370,6 +370,30 @@ def main():
 
     drag_scenarios()
     cursor_scenarios()
+    presentation_scenario()
+
+
+def presentation_scenario():
+    """wp_presentation bez KMS (Kafel w oknie X11): czas zamiany buforów, bez flag vsync; zastąpiona treść – discarded."""
+    tool = os.path.join(os.path.dirname(KAFEL), "kafel-presentation-test")
+    if not os.path.exists(tool):
+        print("      (pominięto wp_presentation: brak kafel-presentation-test)")
+        return
+    sock = next((n for n in os.listdir(run) if n.startswith("kafel-") and not n.endswith(".lock") and "." not in n), None)
+    e = dict(env, WAYLAND_DISPLAY=sock)
+    e.pop("DISPLAY", None)
+    try:
+        r = subprocess.run([tool, "Wideo", "60"], env=e, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=40).stdout
+    except subprocess.TimeoutExpired:
+        r = ""
+    lines = r.splitlines()
+    pres = [l.split() for l in lines if l.startswith("presented ")]
+    check("wp_presentation: zegar CLOCK_MONOTONIC", "clock 1" in lines, lines[:2])
+    check("wp_presentation: czasy wyświetlenia klatek (Kafel w oknie)", len(pres) >= 55, (len(pres), lines[-1:] if lines else ""))
+    check("…bez flag vsync (czas zamiany buforów, nie z karty)", pres and all(p[5] == "0" for p in pres), set(p[5] for p in pres))
+    times = [int(p[1]) * 10**9 + int(p[2]) for p in pres]
+    check("…czasy rosną", all(b > a for a, b in zip(times, times[1:])), times[:3])
+    check("wp_presentation: treść zastąpiona przed wyświetleniem – discarded", "discarded" in lines, lines[:4])
 
 
 def cursor_scenarios():

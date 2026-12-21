@@ -49,7 +49,8 @@ bool prepare()
             qputenv("QT_QPA_EGLFS_CURSOR", atlas.toLocal8Bit());
     qunsetenv("QT_QPA_EGLFS_HIDECURSOR");
     qputenv("QT_QPA_PLATFORM", "eglfs");
-    qputenv("QT_QPA_EGLFS_INTEGRATION", "eglfs_kms");
+    // eglfs_kms z Qt rozszerzona o zgłaszanie page flip (kmsplugin.cpp) – czas wyświetlenia klatek dla programów
+    qputenv("QT_QPA_EGLFS_INTEGRATION", "kafel_kms");
     qputenv("QT_QPA_EGLFS_DISABLE_INPUT", "1");        // wejście: KmsInput (libinput przez libseat)
     qputenv("QT_QPA_EGLFS_ALWAYS_SET_MODE", "1");
     // podłączenie/odłączenie monitora w trakcie pracy: Qt dodaje/usuwa ekran (powłoka tworzy dla niego okno)

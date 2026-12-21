@@ -54,5 +54,11 @@ QScreen *touchScreen();
 // Atlas kursorów eglfs z motywu kursorów systemu (np. Breeze) – przed QGuiApplication; ścieżka JSON albo ""
 QString writeCursorAtlas();
 QString writeEglfsConfig(const QString &card);
+// Zakończony page flip ekranu (integracja kafel_kms, kmsplugin.cpp): numer vblank i czas (CLOCK_MONOTONIC).
+// Wołane z wątku czytnika zdarzeń DRM – obsługa musi być bezpieczna wątkowo.
+using PageFlipHandler = std::function<void(QScreen *screen, unsigned sequence, unsigned sec, unsigned usec)>;
+void setPageFlipHandler(PageFlipHandler handler);
+// ekran zgłasza page flip (tryb KMS z GPU); inaczej – brak czasu z karty
+bool hasPageFlipEvents(QScreen *screen);
 
 }
