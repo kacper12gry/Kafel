@@ -12,6 +12,12 @@
 export XDG_SESSION_TYPE=wayland
 export XDG_CURRENT_DESKTOP=Kafel
 export XDG_SESSION_DESKTOP=kafel
+# Własna pamięć usług KDE (ksycoca) dla programów KDE w Kaflu. Wspólny plik z Plasmą (te same katalogi danych
+# i język) przy obu sesjach naraz był przebudowywany w kółko: lista plików *-mimeapps.list zależy od
+# XDG_CURRENT_DESKTOP (Kafel / KDE), więc każda strona uznawała wersję drugiej za nieaktualną – programy KDE
+# zjadały procesor, a pulpit zacinał się w obu sesjach. Tylko dla procesów sesji Kafla (także tej magistrali
+# D-Bus), nie do środowiska systemd konta – Plasma zostaje przy swoim pliku.
+[ -n "$KDESYCOCA" ] || export KDESYCOCA="${XDG_CACHE_HOME:-$HOME/.cache}/ksycoca6_kafel"
 
 # Bez magistrali D-Bus (rzadkie) – uruchom się ponownie wewnątrz dbus-run-session.
 if [ -z "$DBUS_SESSION_BUS_ADDRESS" ] && command -v dbus-run-session >/dev/null; then

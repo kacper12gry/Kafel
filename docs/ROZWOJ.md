@@ -120,6 +120,10 @@ Styl Metro: ostre narożniki, płasko, akcent; żadnych gotowych kontrolek Qt.
 - **Obok innej sesji graficznej tego konta** (np. `kafel-session` z konsoli, gdy działa Plasma): prywatna
   magistrala D-Bus z portalami Kafla (`kafel --private-bus-config`); portal dokumentów z własnym katalogiem
   runtime, magazyny haseł i gvfs zablokowane; wspólne środowisko systemd nietknięte.
+- **Pamięć usług KDE:** `KDESYCOCA=~/.cache/ksycoca6_kafel` dla procesów sesji (i jej magistrali D-Bus), bez
+  wpisu do środowiska systemd. Wspólny z Plasmą `ksycoca6_<język>_<skrót>` przy obu sesjach naraz był przebudowywany
+  w kółko: lista plików `*-mimeapps.list` w nagłówku zależy od `XDG_CURRENT_DESKTOP` (`kafel-` / `kde-`), więc
+  programy KDE z każdej sesji uznawały wersję drugiej za nieaktualną – procesor zajęty, zacięcia w obu sesjach.
 - **Jako jedyna sesja:** środowisko aktywacji D-Bus/systemd wskazuje na Kafla (poprzednie wartości wracają przy
   wylogowaniu), `graphical-session.target` aktywny przez `kafel-session.target` (bez niego nie startują portale).
 - Udostępnianie ekranu, wstrzymywanie blokady i zrzuty: portal Kafla (`ScreenCast=kafel`, `Inhibit=kafel`, `Screenshot=kafel` w `data/kafel-portals.conf`); `kafel.portal` instaluje
