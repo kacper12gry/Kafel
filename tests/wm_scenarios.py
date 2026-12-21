@@ -371,6 +371,41 @@ def main():
     drag_scenarios()
     cursor_scenarios()
     presentation_scenario()
+    single_pixel_scenario()
+
+
+def single_pixel_scenario():
+    """wp_single_pixel_buffer: bufor 1×1 rozciągnięty przez wp_viewporter wypełnia okno zadanym kolorem."""
+    tool = os.path.join(os.path.dirname(KAFEL), "kafel-pixel-test")
+    if not os.path.exists(tool):
+        print("      (pominięto wp_single_pixel_buffer: brak kafel-pixel-test)")
+        return
+    sock = next((n for n in os.listdir(run) if n.startswith("kafel-") and not n.endswith(".lock") and "." not in n), None)
+    e = dict(env, WAYLAND_DISPLAY=sock)
+    e.pop("DISPLAY", None)
+    log = os.path.join(OUT, "pixel.log")
+    p = subprocess.Popen([tool, "Piksel", "30", "ff0000ff", "0000ffff"], env=e, stdout=open(log, "w"), stderr=subprocess.STDOUT)
+    procs.append(p)
+    w = wait(lambda s: (x := win("Piksel", s)) and x["mapped"] and x)
+    check("wp_single_pixel_buffer: program dostał protokół i okno się pokazało", w is not None, open(log).read()[-200:])
+    if not w:
+        return
+    f = w["frame"]
+    check("…okno ma rozmiar z wp_viewporter (300×200)", near(w["cw"], 300) and near(w["ch"], 200), (w["cw"], w["ch"]))
+    cx, cy = f["x"] + f["w"] // 2, f["y"] + f["h"] // 2
+    xdo("mousemove", 5, 5); time.sleep(0.5)
+    def pixel_at(x, y):
+        path = os.path.join(OUT, "pixel.png")
+        sh("import", "-display", DISPLAY, "-window", "root", path)
+        return subprocess.run(["convert", path, "-format", f"%[pixel:p{{{x},{y}}}]", "info:"], env=env,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True).stdout.strip()
+    c1 = pixel_at(cx, cy)
+    check("…kolor bufora na ekranie (czerwony)", c1 in ("srgb(255,0,0)", "red"), c1)
+    wait(lambda s: "changed" in open(log).read(), 5)
+    time.sleep(0.5)
+    c2 = pixel_at(cx, cy)
+    check("…nowy bufor – nowy kolor (niebieski)", c2 in ("srgb(0,0,255)", "blue"), c2)
+    p.terminate()
 
 
 def presentation_scenario():

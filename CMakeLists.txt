@@ -152,6 +152,35 @@ else()
     message(STATUS "Gesty gładzika: brak libinput-devel – tylko gesty ekranu dotykowego")
 endif()
 
+# Wtyczka kafel-pixel: bufory jednopikselowe (wp_single_pixel_buffer_manager_v1) – tło i pasy w odtwarzaczach.
+# Integracja buforów Qt jak kafel-dmabuf, ale bez EGL (wystarczy rysowanie przez OpenGL).
+find_package(Qt6 QUIET OPTIONAL_COMPONENTS OpenGL WaylandCompositorPrivate)
+pkg_get_variable(WAYLAND_PROTOCOLS_DIR wayland-protocols pkgdatadir)
+if(TARGET Qt6::WaylandCompositorPrivate AND TARGET Qt6::OpenGL
+   AND EXISTS "${WAYLAND_PROTOCOLS_DIR}/staging/single-pixel-buffer/single-pixel-buffer-v1.xml")
+    qt_add_plugin(kafel_pixel STATIC
+        CLASS_NAME KafelPixelPlugin
+        PLUGIN_TYPE wayland-graphics-integration-server
+        src/pixel/kafelpixel.h src/pixel/kafelpixel.cpp)
+    # wayland-scanner (C), nie qtwaylandscanner: ten generuje kod z kolizją nazw (argument „r” żądania
+    # create_u32_rgba_buffer przesłania jego zmienną „r”) i się nie kompiluje
+    set(PIXEL_GEN "${CMAKE_CURRENT_BINARY_DIR}/pixel-proto")
+    set(PIXEL_XML "${WAYLAND_PROTOCOLS_DIR}/staging/single-pixel-buffer/single-pixel-buffer-v1.xml")
+    file(MAKE_DIRECTORY "${PIXEL_GEN}")
+    add_custom_command(
+        OUTPUT "${PIXEL_GEN}/single-pixel-buffer-v1-server-protocol.h" "${PIXEL_GEN}/single-pixel-buffer-v1-protocol.c"
+        COMMAND "${WAYLAND_SCANNER_BIN}" server-header "${PIXEL_XML}" "${PIXEL_GEN}/single-pixel-buffer-v1-server-protocol.h"
+        COMMAND "${WAYLAND_SCANNER_BIN}" private-code "${PIXEL_XML}" "${PIXEL_GEN}/single-pixel-buffer-v1-protocol.c"
+        DEPENDS "${PIXEL_XML}")
+    target_sources(kafel_pixel PRIVATE "${PIXEL_GEN}/single-pixel-buffer-v1-server-protocol.h"
+                                       "${PIXEL_GEN}/single-pixel-buffer-v1-protocol.c")
+    target_include_directories(kafel_pixel PRIVATE "${PIXEL_GEN}")
+    target_link_libraries(kafel_pixel PRIVATE Qt6::WaylandCompositorPrivate Qt6::Gui Qt6::OpenGL Qt6::Quick)
+    target_link_libraries(kafel PRIVATE kafel_pixel)
+    target_compile_definitions(kafel PRIVATE KAFEL_HAVE_PIXEL)
+    message(STATUS "Kafel: wtyczka kafel-pixel (bufory jednopikselowe) włączona")
+endif()
+
 # Wtyczka kafel-dmabuf (bufory GPU klientów przez linux-dmabuf v4) – wymaga prywatnego API Qt Wayland
 # Compositor i EGL. Bez nich Kafel działa, ale aplikacje OpenGL mogą rysować programowo.
 find_package(Qt6 QUIET OPTIONAL_COMPONENTS OpenGL WaylandCompositorPrivate)
@@ -408,7 +437,8 @@ if(WAYLAND_SCANNER_BIN AND EXISTS "${WAYLAND_PROTOCOLS_DIR}/stable/xdg-shell/xdg
             "stable/viewporter/viewporter" "unstable/tablet/tablet-unstable-v2" "staging/cursor-shape/cursor-shape-v1"
             "staging/ext-idle-notify/ext-idle-notify-v1" "staging/xdg-system-bell/xdg-system-bell-v1"
             "staging/xdg-toplevel-icon/xdg-toplevel-icon-v1" "staging/ext-data-control/ext-data-control-v1"
-            "staging/security-context/security-context-v1" "stable/presentation-time/presentation-time")
+            "staging/security-context/security-context-v1" "stable/presentation-time/presentation-time"
+            "staging/single-pixel-buffer/single-pixel-buffer-v1")
         get_filename_component(_n "${_x}" NAME)
         add_custom_command(
             OUTPUT "${II_GEN}/${_n}-client-protocol.h" "${II_GEN}/${_n}-client.c"
@@ -438,6 +468,12 @@ if(WAYLAND_SCANNER_BIN AND EXISTS "${WAYLAND_PROTOCOLS_DIR}/stable/xdg-shell/xdg
     target_include_directories(kafel-tablet-test PRIVATE "${II_GEN}")
     target_link_libraries(kafel-tablet-test PRIVATE PkgConfig::WAYLAND_CLIENT)
     add_executable(kafel-uinput-pen tools/uinput-pen.c)
+    # wp_single_pixel_buffer: okno z buforem 1×1 rozciągniętym przez wp_viewporter (tests/wm_scenarios.py)
+    add_executable(kafel-pixel-test tools/pixel-test.c "${II_GEN}/xdg-shell-client-protocol.h" "${II_GEN}/xdg-shell-client.c"
+        "${II_GEN}/viewporter-client-protocol.h" "${II_GEN}/viewporter-client.c"
+        "${II_GEN}/single-pixel-buffer-v1-client-protocol.h" "${II_GEN}/single-pixel-buffer-v1-client.c")
+    target_include_directories(kafel-pixel-test PRIVATE "${II_GEN}")
+    target_link_libraries(kafel-pixel-test PRIVATE PkgConfig::WAYLAND_CLIENT)
     # wp_presentation: okno rysujące co klatkę, czasy wyświetlenia (scripts/test-vm.sh presentation)
     add_executable(kafel-presentation-test tools/presentation-test.c "${II_GEN}/xdg-shell-client-protocol.h" "${II_GEN}/xdg-shell-client.c"
         "${II_GEN}/presentation-time-client-protocol.h" "${II_GEN}/presentation-time-client.c")

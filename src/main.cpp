@@ -25,6 +25,10 @@
 #include <QtPlugin>
 Q_IMPORT_PLUGIN(KafelDmabufPlugin)
 #endif
+#ifdef KAFEL_HAVE_PIXEL
+#include <QtPlugin>
+Q_IMPORT_PLUGIN(KafelPixelPlugin)
+#endif
 
 #include "appmodel.h"
 #include "iconprovider.h"
@@ -181,12 +185,19 @@ int main(int argc, char *argv[])
     QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
     QGuiApplication app(argc, argv);
 
+    // Bufory klientów spoza wl_shm: kafel-dmabuf (linux-dmabuf v4), kafel-pixel (bufory jednopikselowe), zapasowo
+    // wayland-egl (wl_drm) – na końcu, bo przyjmuje każdy nieznany bufor. Zmienną czyta kompozytor przy tworzeniu
+    // (po QGuiApplication) – nie wpływa na Kafla jako klienta.
+    if (!qEnvironmentVariableIsSet("QT_WAYLAND_HARDWARE_INTEGRATION")) {
+        QByteArrayList integrations;
 #ifdef KAFEL_HAVE_DMABUF
-    // Bufory GPU klientów: najpierw kafel-dmabuf (linux-dmabuf v4), zapasowo wayland-egl (wl_drm).
-    // Zmienną czyta kompozytor przy tworzeniu (po QGuiApplication) – nie wpływa na Kafla jako klienta.
-    if (!qEnvironmentVariableIsSet("QT_WAYLAND_HARDWARE_INTEGRATION") && !qEnvironmentVariableIsSet("KAFEL_NO_DMABUF"))
-        qputenv("QT_WAYLAND_HARDWARE_INTEGRATION", "kafel-dmabuf;wayland-egl");
+        if (!qEnvironmentVariableIsSet("KAFEL_NO_DMABUF")) integrations << "kafel-dmabuf";
 #endif
+#ifdef KAFEL_HAVE_PIXEL
+        integrations << "kafel-pixel";
+#endif
+        if (!integrations.isEmpty()) qputenv("QT_WAYLAND_HARDWARE_INTEGRATION", integrations.join(';') + ";wayland-egl");
+    }
     QGuiApplication::setApplicationName(QStringLiteral("kafel"));
     QGuiApplication::setApplicationVersion(QStringLiteral(KAFEL_VERSION));
     QGuiApplication::setFont(QFont(QStringLiteral("Noto Sans"), 10));
