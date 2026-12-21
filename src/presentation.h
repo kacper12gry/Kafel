@@ -4,6 +4,7 @@
 #include <QList>
 #include <QMutex>
 #include <QPointer>
+#include <QSet>
 #include <QtWaylandCompositor/QWaylandCompositorExtensionTemplate>
 #include <QtWaylandCompositor/QWaylandSurface>
 
@@ -69,6 +70,7 @@ private:
     // wątek GUI: wyślij presented dla treści z klatek okna do numeru `frame` włącznie
     void present(QQuickWindow *window, quint64 frame, quint64 sec, quint32 nsec, quint32 refreshNs, quint64 seq, quint32 flags);
     void discard(PresentationFeedback *f);
+    void flushDoomed();
     bool shownIn(QWaylandSurface *surface, QQuickWindow *window) const;
 
     wl_protocol_logger *m_logger = nullptr;
@@ -77,4 +79,6 @@ private:
     QHash<QQuickWindow *, quint64> m_syncs;               // liczba synchronizacji okna (numer klatki)
     QHash<QScreen *, QList<Frame>> m_flips;               // klatki czekające na page flip ekranu
     QList<QPointer<QQuickWindow>> m_hooked;
+    QSet<PresentationFeedback *> m_doomed;                // discarded – do zniszczenia po obsłudze żądań
+    bool m_flushQueued = false;
 };

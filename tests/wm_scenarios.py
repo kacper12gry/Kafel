@@ -394,6 +394,13 @@ def presentation_scenario():
     times = [int(p[1]) * 10**9 + int(p[2]) for p in pres]
     check("…czasy rosną", all(b > a for a, b in zip(times, times[1:])), times[:3])
     check("wp_presentation: treść zastąpiona przed wyświetleniem – discarded", "discarded" in lines, lines[:4])
+    # program zamyka się zaraz po commitach (jak zamknięcie mpv): dawniej odłożone zniszczenie obiektu prośby
+    # trafiało w zwolnioną pamięć i Kafel padał
+    for _ in range(10):
+        subprocess.run([tool, "Wideo", "5", "quit"], env=e, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+    time.sleep(1)
+    check("wp_presentation: zamknięcie programu w trakcie nie wywraca Kafla", procs[1].poll() is None and state() is not None,
+          procs[1].poll())
 
 
 def cursor_scenarios():

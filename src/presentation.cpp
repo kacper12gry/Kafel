@@ -49,6 +49,7 @@ Presentation::~Presentation()
     if (m_logger) wl_protocol_logger_destroy(m_logger);
     QMutexLocker lock(&m_lock);
     for (PresentationFeedback *f : std::as_const(m_feedbacks)) f->owner = nullptr;
+    for (PresentationFeedback *f : std::as_const(m_doomed)) f->owner = nullptr;
     if (g_instance == this) g_instance = nullptr;
 }
 
@@ -107,15 +108,34 @@ void Presentation::feedbackGone(PresentationFeedback *f)
 {
     QMutexLocker lock(&m_lock);
     m_feedbacks.removeAll(f);
+    m_doomed.remove(f);       // program zamknięty, zanim zniszczyliśmy obiekt sami
 }
 
 void Presentation::discard(PresentationFeedback *f)
 {
-    // poza obsługą żądań libwayland (rejestrator protokołu woła nas w jej trakcie) – zniszczenie później
+    // Zniszczenie później – rejestrator protokołu woła nas w trakcie obsługi żądań libwayland. Obiekt czeka w
+    // m_doomed: gdy program się zamknie wcześniej, libwayland zniszczy go sam (feedbackGone zdejmie go z listy) –
+    // dawniej odłożone wl_resource_destroy trafiało wtedy w zwolnioną pamięć (Kafel padał przy zamykaniu mpv).
     f->send_discarded();
-    f->owner = nullptr;
-    wl_resource *res = f->resource()->handle;
-    QTimer::singleShot(0, [res] { wl_resource_destroy(res); });
+    {
+        QMutexLocker lock(&m_lock);
+        m_doomed.insert(f);
+    }
+    if (!m_flushQueued) {
+        m_flushQueued = true;
+        QMetaObject::invokeMethod(this, &Presentation::flushDoomed, Qt::QueuedConnection);
+    }
+}
+
+void Presentation::flushDoomed()
+{
+    m_flushQueued = false;
+    QSet<PresentationFeedback *> doomed;
+    {
+        QMutexLocker lock(&m_lock);
+        doomed.swap(m_doomed);
+    }
+    for (PresentationFeedback *f : std::as_const(doomed)) wl_resource_destroy(f->resource()->handle);
 }
 
 // Rejestrator protokołu: wl_surface.commit widać przed obsługą przez Qt (prośba feedback przyszła wcześniej)
@@ -256,7 +276,6 @@ void Presentation::present(QQuickWindow *window, quint64 frame, quint64 sec, qui
                 if (wl_resource *out = output->resourceForClient(c)) f->send_sync_output(res, out);
         f->send_presented(res, uint32_t(sec >> 32), uint32_t(sec), nsec, refreshNs, uint32_t(seq >> 32), uint32_t(seq),
                           flags);
-        f->owner = nullptr;
         wl_resource_destroy(res);
     }
 }

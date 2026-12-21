@@ -1,6 +1,7 @@
 /* Narzędzie testowe: okno xdg_toplevel (wl_shm) rysujące co klatkę (wl_surface.frame), z prośbą o czas wyświetlenia
  * każdej klatki (wp_presentation_feedback) – jak odtwarzacz wideo.
- * Użycie: kafel-presentation-test [tytuł] [klatki]
+ * Użycie: kafel-presentation-test [tytuł] [klatki] [quit]
+ *   quit – dwa commity z prośbą o czas i od razu koniec programu (jak zamknięcie odtwarzacza w trakcie)
  * Na początku dwa commity jeden po drugim (pierwszy powinien dostać discarded). Na wyjściu: "clock ID",
  * "ready", "presented SEK NSEK ODŚWIEŻANIE_NS SEKWENCJA FLAGI", "discarded", na końcu
  * "summary presented=N discarded=M". Kod wyjścia: 2 = brak wp_presentation, 1 = błąd. */
@@ -146,6 +147,12 @@ int main(int argc, char **argv)
 	wl_surface_attach(surf, bufs[1], 0, 0);
 	wl_surface_damage(surf, 0, 0, W, H);
 	wl_surface_commit(surf);
+	if (argc > 3 && !strcmp(argv[3], "quit")) {
+		draw();
+		wl_display_flush(dpy);
+		out("quit");
+		return 0;          /* bez czekania na odpowiedź – Kafel sprząta po zamkniętym programie */
+	}
 	draw();
 
 	time_t end = time(NULL) + 30;
