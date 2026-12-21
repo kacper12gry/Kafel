@@ -45,10 +45,34 @@ void CursorShape::hook()
     m_hooked = true;
     connect(seat, &QWaylandSeat::mouseFocusChanged, this, &CursorShape::refresh);
     // własna powierzchnia kursora: program wraca do rysowania kursora sam
-    connect(seat, &QWaylandSeat::cursorSurfaceRequested, this,
-            [this](QWaylandSurface *, int, int, QWaylandClient *client) {
-                if (client && m_shapes.remove(client->client())) refresh();
-            });
+    connect(seat, &QWaylandSeat::cursorSurfaceRequested, this, &CursorShape::cursorRequested);
+}
+
+void CursorShape::watch(wl_client *client)
+{
+    if (m_watched.contains(client)) return;
+    // program zamknięty: jego kursor znika (ten sam adres wl_client może dostać nowy program)
+    auto *compositor = qobject_cast<QWaylandCompositor *>(extensionContainer());
+    QWaylandClient *c = QWaylandClient::fromWlClient(compositor, client);
+    if (!c) return;
+    m_watched.insert(client);
+    connect(c, &QObject::destroyed, this, [this, client] {
+        m_watched.remove(client);
+        m_shapes.remove(client);
+        m_cursors.remove(client);
+        refresh();
+    }, Qt::SingleShotConnection);
+}
+
+void CursorShape::cursorRequested(QWaylandSurface *surface, int x, int y, QWaylandClient *client)
+{
+    if (!client) return;
+    wl_client *c = client->client();
+    watch(c);
+    m_shapes.remove(c);
+    m_cursors.insert(c, { surface, QPoint(x, y) });
+    if (surface) connect(surface, &QWaylandSurface::surfaceDestroyed, this, &CursorShape::refresh, Qt::UniqueConnection);
+    refresh();
 }
 
 wl_client *CursorShape::focusClient() const
@@ -66,20 +90,24 @@ void CursorShape::refresh()
 {
     wl_client *c = focusClient();
     const int s = c ? m_shapes.value(c, -1) : -1;
-    if (s == m_shape) return;
-    m_shape = s;
-    emit shapeChanged();
+    if (s != m_shape) {
+        m_shape = s;
+        emit shapeChanged();
+    }
+    const auto it = c ? m_cursors.constFind(c) : m_cursors.constEnd();
+    const bool has = it != m_cursors.constEnd();
+    QWaylandSurface *surface = has ? it->surface.data() : nullptr;
+    const QPoint hot = has ? it->hotspot : QPoint();
+    if (has == m_hasCursor && surface == m_surface && hot == m_hotspot) return;
+    m_hasCursor = has;
+    m_surface = surface;
+    m_hotspot = hot;
+    emit cursorChanged();
 }
 
 void CursorShape::setShape(wl_client *client, uint32_t shape)
 {
-    if (!m_shapes.contains(client)) {
-        // program zamknięty: jego kształt znika (ten sam adres wl_client może dostać nowy program)
-        auto *compositor = qobject_cast<QWaylandCompositor *>(extensionContainer());
-        if (QWaylandClient *c = QWaylandClient::fromWlClient(compositor, client))
-            connect(c, &QObject::destroyed, this, [this, client] { if (m_shapes.remove(client)) refresh(); },
-                    Qt::SingleShotConnection);
-    }
+    watch(client);
     m_shapes.insert(client, toQt(shape));
     refresh();
 }

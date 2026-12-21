@@ -369,6 +369,50 @@ def main():
     shot("13-koniec")
 
     drag_scenarios()
+    cursor_scenarios()
+
+
+def cursor_scenarios():
+    """Kursor programu: spóźniona prośba programu w tle (stary numer seryjny – np. GTK po zmianie rozmiaru okna)
+    nie podmienia kursora nad oknem innego programu (dawniej strzałki zmiany rozmiaru zostawały)."""
+    tool = os.path.join(os.path.dirname(KAFEL), "kafel-tablet-test")
+    if not os.path.exists(tool):
+        print("      (pominięto kursory programów: brak kafel-tablet-test)")
+        return
+    sock = next((n for n in os.listdir(run) if n.startswith("kafel-") and not n.endswith(".lock") and "." not in n), None)
+    e = dict(env, WAYLAND_DISPLAY=sock)
+    e.pop("DISPLAY", None)
+    logs = {}
+    def start(title, mode):
+        logs[title] = os.path.join(OUT, f"cursor-{title}.log")
+        p = subprocess.Popen([tool, title, "60", mode], env=e, stdout=open(logs[title], "w"), stderr=subprocess.STDOUT)
+        procs.append(p)
+        wait(lambda s: win(title, s) and win(title, s)["mapped"])
+        return p
+    pa = start("KA", "stale")
+    focus("KA"); xdo("key", "super+Left"); wait(lambda s: win("KA", s)["mode"] == "tiled")
+    pb = start("KB", "cursor")
+    focus("KB"); xdo("key", "super+Right"); wait(lambda s: win("KB", s)["mode"] == "tiled")
+    def center(t):
+        f = win(t)["frame"]
+        return f["x"] + f["w"] // 2, f["y"] + f["h"] // 2
+    ax, ay = center("KA"); bx, by = center("KB")
+    xdo("mousemove", ax, ay); time.sleep(0.2); xdo("mousemove", ax + 5, ay + 5)
+    st = wait(lambda s: s["cursorPid"] == pa.pid and s, 3)
+    check("kursor programu nad jego oknem", st is not None, (state()["cursorPid"], pa.pid))
+    xdo("mousemove", bx, by); time.sleep(0.2); xdo("mousemove", bx + 5, by + 5)
+    st = wait(lambda s: s["cursorPid"] == pb.pid and s, 3)
+    check("nad drugim programem – jego kursor", st is not None, (state()["cursorPid"], pb.pid))
+    wait(lambda s: "stale_cursor" in open(logs["KA"]).read(), 3)
+    time.sleep(0.5)
+    xdo("mousemove", bx + 10, by + 10); time.sleep(0.3)
+    stale = "stale_cursor" in open(logs["KA"]).read()
+    check("spóźniona prośba programu w tle nie podmienia kursora nad innym oknem",
+          stale and state()["cursorPid"] == pb.pid, (stale, state()["cursorPid"], pa.pid, pb.pid))
+    xdo("mousemove", ax, ay); time.sleep(0.2); xdo("mousemove", ax + 5, ay + 5)
+    check("powrót nad pierwszy program – znów jego kursor", wait(lambda s: s["cursorPid"] == pa.pid and s, 3) is not None,
+          state()["cursorPid"])
+    pa.terminate(); pb.terminate()
 
 
 def drag_scenarios():

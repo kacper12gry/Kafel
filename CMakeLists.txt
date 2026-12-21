@@ -77,6 +77,7 @@ qt_add_qml_module(kafel
         qml/ShellWindow.qml
         qml/KTheme.qml
         qml/Wallpaper.qml
+        qml/ClientCursor.qml
         qml/ExtraScreen.qml
         qml/WindowList.qml
         qml/ScreenPicker.qml

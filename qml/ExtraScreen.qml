@@ -46,9 +46,13 @@ Window {
             windowSystemCursorEnabled: true
 
             // kursor ustawiony przez program (jak w ShellWindow)
-            WaylandCursorItem {
+            onMouseXChanged: if (host.shell) host.shell.checkCursorOwner(mouseTracker)
+            onMouseYChanged: if (host.shell) host.shell.checkCursorOwner(mouseTracker)
+
+            ClientCursor {
                 z: 500000
                 seat: host.shell ? host.shell.compositor.defaultSeat : null
+                cursorShape: host.shell ? host.shell.cursorShape : null
                 inputEventsEnabled: false
                 x: mouseTracker.mouseX
                 y: mouseTracker.mouseY
@@ -56,7 +60,7 @@ Window {
                 transformOrigin: Item.TopLeft
                 scale: host.output && host.output.scaleFactor > 0 ? Screen.devicePixelRatio / host.output.scaleFactor : 1
                 readonly property bool wanted: !!mouseTracker.mouseInside && !!host.shell && host.shell.clientUnderCursor
-                                               && !host.shell.locked && host.shell.clientShape < 0 && !host.shell.capturing
+                                               && !host.shell.locked && host.shell.clientShape < 0 && host.shell.clientHasCursor && !host.shell.capturing
                 visible: wanted
                 onWantedChanged: if (host.shell) { host.shell.clientCursorShown = wanted; host.shell.applyCursor() }
             }

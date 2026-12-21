@@ -1,7 +1,11 @@
 #pragma once
 
 #include <QHash>
+#include <QPoint>
+#include <QPointer>
+#include <QSet>
 #include <QtWaylandCompositor/QWaylandCompositorExtensionTemplate>
+#include <QtWaylandCompositor/QWaylandSurface>
 
 #include "qwayland-server-cursor-shape-v1.h"
 
@@ -33,6 +37,14 @@ class CursorShape : public QWaylandCompositorExtensionTemplate<CursorShape>,
     Q_OBJECT
     // kształt programu pod kursorem jako Qt::CursorShape; -1 = program rysuje kursor sam (albo żaden)
     Q_PROPERTY(int shape READ shape NOTIFY shapeChanged)
+    // Własna powierzchnia kursora programu pod wskaźnikiem (wl_pointer.set_cursor, rysik: set_cursor) – osobno dla
+    // każdego programu. WaylandCursorItem z Qt pokazuje ostatnią prośbę dowolnego programu (Qt nie sprawdza numeru
+    // seryjnego ani fokusu), więc program w tle podmieniał kursor nad innym oknem (np. strzałki zmiany rozmiaru).
+    Q_PROPERTY(QWaylandSurface *surface READ surface NOTIFY cursorChanged)
+    Q_PROPERTY(int hotspotX READ hotspotX NOTIFY cursorChanged)
+    Q_PROPERTY(int hotspotY READ hotspotY NOTIFY cursorChanged)
+    // program pod wskaźnikiem ustawił własny kursor (także pusty – ukryty); false = jeszcze nic, strzałka powłoki
+    Q_PROPERTY(bool hasCursor READ hasCursor NOTIFY cursorChanged)
 public:
     explicit CursorShape(QWaylandObject *container = nullptr);
     void initialize() override;
@@ -40,6 +52,10 @@ public:
     static QByteArray interfaceName() { return QtWaylandServer::wp_cursor_shape_manager_v1::interfaceName(); }
 
     int shape() const { return m_shape; }
+    QWaylandSurface *surface() const { return m_surface; }
+    int hotspotX() const { return m_hotspot.x(); }
+    int hotspotY() const { return m_hotspot.y(); }
+    bool hasCursor() const { return m_hasCursor; }
     static int toQt(uint32_t shape);      // kształt z protokołu → Qt::CursorShape (najbliższy)
 
     void setShape(wl_client *client, uint32_t shape);
@@ -48,6 +64,7 @@ public:
 
 signals:
     void shapeChanged();
+    void cursorChanged();
 
 protected:
     void wp_cursor_shape_manager_v1_destroy(Resource *resource) override;
@@ -57,6 +74,15 @@ protected:
 private:
     void hook();
     wl_client *focusClient() const;
+    void watch(wl_client *client);         // sprzątanie po zamknięciu programu
+    void cursorRequested(QWaylandSurface *surface, int x, int y, QWaylandClient *client);
+
+    struct ClientCursor { QPointer<QWaylandSurface> surface; QPoint hotspot; };
+    QHash<wl_client *, ClientCursor> m_cursors;     // program → ostatnia własna powierzchnia kursora
+    QSet<wl_client *> m_watched;
+    QPointer<QWaylandSurface> m_surface;
+    QPoint m_hotspot;
+    bool m_hasCursor = false;
 
     QHash<wl_client *, int> m_shapes;      // program → ostatni kształt (Qt); brak = własna powierzchnia
     int m_shape = -1;

@@ -12,6 +12,7 @@
 #   scripts/test-vm.sh screencast   udostępnianie ekranu jak OBS: portal -> Kafel (wybór w oknie) -> klatka z PipeWire
 #   scripts/test-vm.sh screenshot   zrzuty w sesji KMS: Print (cały ekran w natywnej rozdzielczości), Shift+Print (obszar)
 #   scripts/test-vm.sh pointer      gra w sesji KMS: zablokowany wskaźnik i ruch względny myszy (libinput)
+#   scripts/test-vm.sh cursor       kursor po dotknięciu krawędzi okna palcem (virtio-multitouch) wraca do zwykłego
 #   scripts/test-vm.sh tablet       rysik (zwp_tablet_v2): wirtualny rysik uinput -> libinput -> program do rysowania
 #   scripts/test-vm.sh multi        dwa monitory w trybie KMS: wirtualna karta vkms z dwoma wyjściami (configfs),
 #                                   okna na obu ekranach, odłączenie i podłączenie monitora w trakcie sesji
@@ -298,6 +299,54 @@ pointer() {
 
 # Rysik w sesji KMS: wirtualny rysik (tools/uinput-pen.c, uinput) -> libinput -> KmsInput -> zwp_tablet_v2 w programie
 # testowym (tools/tablet-test.c). Nad oknem programu rysik idzie jako rysik (bez wl_pointer), nad powłoką – jak mysz.
+# Kursor zmiany rozmiaru po dotyku: stuknięcie palcem w krawędź okna (uchwyt zmiany rozmiaru) nie może zostawić
+# kursora strzałek – po ruchu myszy nad oknem i pulpitem kursor powłoki ma być zwykły (stan z KAFEL_WM_STATE).
+cursor() {
+    setup; start; push
+    vssh "cat > /opt/kafel/kafel-tablet-test && chmod +x /opt/kafel/kafel-tablet-test" < build-host/kafel-tablet-test
+    vssh "printf 'export KAFEL_WM_STATE=/tmp/kafel-wm.json\n' | sudo tee /etc/profile.d/00-kafel-test.sh >/dev/null"
+    session
+    local fail=0
+    ok() { echo "OK    $1"; }
+    bad() { echo "BŁĄD  $1"; fail=1; }
+    cur() { vssh "grep -o '\"cursor\":-\\?[0-9]*' /tmp/kafel-wm.json | head -1 | cut -d: -f2"; }
+    mt() { qmp "{\"execute\":\"input-send-event\",\"arguments\":{\"events\":[$1]}}" >/dev/null; }
+    tap() {   # $1 $2 – punkt na ekranie
+        local x=$(( $1 * 32767 / W )) y=$(( $2 * 32767 / H ))
+        mt "{\"type\":\"mtt\",\"data\":{\"type\":\"begin\",\"slot\":0,\"tracking-id\":1,\"axis\":\"x\",\"value\":$x}},{\"type\":\"mtt\",\"data\":{\"type\":\"data\",\"slot\":0,\"tracking-id\":1,\"axis\":\"x\",\"value\":$x}},{\"type\":\"mtt\",\"data\":{\"type\":\"data\",\"slot\":0,\"tracking-id\":1,\"axis\":\"y\",\"value\":$y}},{\"type\":\"btn\",\"data\":{\"down\":true,\"button\":\"touch\"}}"
+        sleep 0.15
+        mt "{\"type\":\"mtt\",\"data\":{\"type\":\"end\",\"slot\":0,\"tracking-id\":-1,\"axis\":\"x\",\"value\":$x}},{\"type\":\"btn\",\"data\":{\"down\":false,\"button\":\"touch\"}}"
+        sleep 0.4
+    }
+    mouse() { qmp "{\"execute\":\"input-send-event\",\"arguments\":{\"events\":[$(abs "$1" "$2")]}}" >/dev/null; sleep 0.1; }
+    key esc; sleep 1
+    vssh 'K=$(pgrep -x kafel); eval $(tr "\0" "\n" < /proc/$K/environ | grep -E "^XDG_RUNTIME_DIR=" | sed "s/^/export /")
+          export WAYLAND_DISPLAY=$(grep -o "gniazdo Wayland kafel-[0-9]*" ~/.local/state/kafel/session.log | tail -1 | cut -d" " -f3)
+          nohup /opt/kafel/kafel-tablet-test Okno 120 mouse > /tmp/tab.out 2>&1 &'
+    sleep 3
+    local f; f="$(vssh "grep -o '\"frame\":{[^}]*}' /tmp/kafel-wm.json | head -1")"
+    local fx fy fh; fx=$(grep -o '"x":-\?[0-9]*' <<< "$f" | cut -d: -f2); fy=$(grep -o '"y":-\?[0-9]*' <<< "$f" | cut -d: -f2)
+    fh=$(grep -o '"h":[0-9]*' <<< "$f" | cut -d: -f2)
+    [ -n "$fx" ] && ok "okno: $f" || { bad "brak okna w stanie powłoki"; return 1; }
+    local ex=$(( fx - 2 )) ey=$(( fy + fh / 2 ))
+    mouse 100 100; mouse 101 101
+    [ "$(cur)" = "-1" ] && ok "na początku zwykły kursor" || bad "na początku kursor $(cur)"
+    tap "$ex" "$ey"
+    echo "      po stuknięciu w krawędź: kursor $(cur)"
+    mouse $(( fx + 100 )) $(( fy + 100 )); mouse $(( fx + 120 )) $(( fy + 110 )); sleep 0.3
+    [ "$(cur)" = "-1" ] && ok "po dotyku krawędzi i ruchu myszy nad oknem – zwykły kursor" || bad "po dotyku krawędzi kursor powłoki $(cur) nad oknem"
+    mouse 200 150; mouse 210 160; sleep 0.3
+    [ "$(cur)" = "-1" ] && ok "…i nad pulpitem" || bad "nad pulpitem kursor $(cur)"
+    # zwykła mysz nad krawędzią: kursor strzałek jest, po zjechaniu znika
+    mouse $(( ex + 1 )) "$ey"; mouse "$ex" "$ey"; sleep 0.3
+    [ "$(cur)" != "-1" ] && ok "mysz nad krawędzią: kursor zmiany rozmiaru ($(cur))" || bad "mysz nad krawędzią: brak kursora zmiany rozmiaru"
+    mouse 200 150; mouse 210 160; sleep 0.3
+    [ "$(cur)" = "-1" ] && ok "mysz z krawędzi na pulpit: zwykły kursor" || bad "mysz z krawędzi: kursor $(cur)"
+    vssh "pkill -f kafel-tablet-test"
+    vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel; sleep 3; sudo rm -f /etc/profile.d/00-kafel-test.sh" 2>/dev/null
+    return $fail
+}
+
 tablet() {
     setup; start; push
     vssh "cat > /opt/kafel/kafel-tablet-test && chmod +x /opt/kafel/kafel-tablet-test" < build-host/kafel-tablet-test
@@ -484,7 +533,7 @@ multi() {
 case "${1:-}" in
     setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;
     stop) "$ENGINE" rm -f kafel-vm >/dev/null ;;
-    screencast) screencast ;;  pointer) pointer ;;  tablet) tablet ;;  screenshot) screenshot ;;  multi) multi ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
+    screencast) screencast ;;  pointer) pointer ;;  tablet) tablet ;;  cursor) cursor ;;  screenshot) screenshot ;;  multi) multi ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
     shot) shot "$2" ;;  key) key "$2" ;;  type) typetext "$2" ;;  click) click "$2" "$3" ;;  rclick) click "$2" "$3" right ;;
     ssh) shift; vssh "$@" ;;  log) vssh "cat ~/.local/state/kafel/session.log" ;;
     *) sed -n '2,10p' "$0"; exit 2 ;;

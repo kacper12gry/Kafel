@@ -106,6 +106,16 @@ Window {
     // Kursor okna powłoki (Qt::CursorShape; -1 = strzałka) ustawiany przez uchwyty zmiany rozmiaru itp.
     property int shellCursor: -1
     property var cursorOwner: null     // uchwyt, który ustawił shellCursor (zdejmuje go tylko on)
+    // Uchwyt zdejmuje kursor przy wyjściu myszy. Gdy wyjście do niego nie dotrze (dotyk ustawia containsMouse bez
+    // najechania, okno przesunięte albo powiększone spod kursora), zdejmuje go ruch wskaźnika poza uchwytem.
+    function checkCursorOwner(tracker) {
+        var h = cursorOwner
+        if (!h || h.pressed) return
+        var inside = false
+        if (h.visible && h.enabled && tracker && h.Window.window === tracker.Window.window)
+            inside = h.contains(h.mapFromItem(tracker, tracker.mouseX, tracker.mouseY))
+        if (!inside) { cursorOwner = null; shellCursor = -1 }
+    }
     onShellCursorChanged: applyCursor()
     // kształt kursora nazwany przez program pod wskaźnikiem (wp_cursor_shape_v1) – rysuje go Kafel z motywu
     property var cursorShape: null
@@ -115,6 +125,8 @@ Window {
     // program pod kursorem (myszą albo rysikiem) – jego kursor zamiast kursora powłoki
     readonly property bool clientUnderCursor: compositor.defaultSeat.mouseFocus !== null || tabletFocused
     readonly property int clientShape: cursorShape && clientUnderCursor ? cursorShape.shape : -1
+    // program pod kursorem ustawił własną powierzchnię kursora (także pustą – ukryty kursor)
+    readonly property bool clientHasCursor: !!cursorShape && cursorShape.hasCursor
     onClientShapeChanged: applyCursor()
     // kształt widoczny teraz (uchwyty powłoki mają pierwszeństwo) – też dla udostępniania ekranu z kursorem
     readonly property int effectiveCursor: shellCursor >= 0 ? shellCursor : clientShape
@@ -672,7 +684,7 @@ Window {
                                 taskItems: taskItems.length, workspace: currentWorkspace,
                                 tablet: { on: tabletMode, front: tabletFront ? tabletFront.title : "", list: windowListOpen }, start: startOpen,
                                 windowMenu: windowMenuChrome !== null, media: Media.available,
-                                snapPreview: snapPreviewZone, picker: screenPicker.mode, idleInhibitors: idleInhibitors, locked: locked, blanked: ScreenPower.blanked, pointerOp: pointerOp !== null, cursor: shellCursor, clientShape: clientShape, clientCursor: clientCursorShown, pointerFocus: compositor.defaultSeat.mouseFocus !== null, mouseInside: !!mouseTracker.mouseInside, shortcutsInhibited: ShellKeys.shortcutsInhibited, osk: { shown: shell.oskShown, auto: shell.oskAuto, pan: Math.round(shell.oskPan), maxPan: Math.round(shell.oskMaxPan), manual: shell.oskPanManual,
+                                snapPreview: snapPreviewZone, picker: screenPicker.mode, idleInhibitors: idleInhibitors, locked: locked, blanked: ScreenPower.blanked, pointerOp: pointerOp !== null, cursor: shellCursor, clientShape: clientShape, clientCursor: clientCursorShown, cursorPid: clientCursor.surface && clientCursor.surface.client ? clientCursor.surface.client.processId : 0, pointerFocus: compositor.defaultSeat.mouseFocus !== null, mouseInside: !!mouseTracker.mouseInside, shortcutsInhibited: ShellKeys.shortcutsInhibited, osk: { shown: shell.oskShown, auto: shell.oskAuto, pan: Math.round(shell.oskPan), maxPan: Math.round(shell.oskMaxPan), manual: shell.oskPanManual,
                                        cursor: [Math.round(Qt.inputMethod.cursorRectangle.y), Math.round(Qt.inputMethod.cursorRectangle.height)], tablet: Osk.tabletMode, textField: Osk.textFieldFocused, shellField: shell.shellFieldFocused, height: Math.round(osk.height) }, clipboard: { open: clipboardPanel.opened, texts: Clipboard.entries.map(e => e.kind === "image" ? "[obraz " + e.size + "]" : e.text) }, nightLight: { temperature: NightLight.temperature, wanted: NightLight.wanted, available: NightLight.available }, accent: KTheme.accent + "", startScale: startScreen.k, startSize: [Math.round(startScreen.width), Math.round(startScreen.height)], windows: ws, popups: pops })
     }
     Timer { interval: 150; repeat: true; running: Launcher.wmStateWanted(); onTriggered: Launcher.writeWmState(shell.wmState()) }
@@ -1321,8 +1333,8 @@ Window {
                 if (ScreenCastPortal.capturing)
                     ScreenCastPortal.setPointer(mouseX, mouseY, shell.effectiveCursor, shell.clientCursorShown)
             }
-            onMouseXChanged: pushPointer()
-            onMouseYChanged: pushPointer()
+            onMouseXChanged: { pushPointer(); shell.checkCursorOwner(mouseTracker) }
+            onMouseYChanged: { pushPointer(); shell.checkCursorOwner(mouseTracker) }
             Connections {
                 target: shell
                 function onEffectiveCursorChanged() { mouseTracker.pushPointer() }
@@ -1335,10 +1347,11 @@ Window {
 
             // Kursor ustawiony przez klienta (strzałki zmiany rozmiaru, kursor tekstowy, rączka...). Gdy wskaźnik jest
             // nad oknem klienta, rysujemy jego kursor i chowamy kursor okna powłoki; poza oknami działa kursor powłoki.
-            WaylandCursorItem {
+            ClientCursor {
                 id: clientCursor
                 z: 500000
                 seat: shell.compositor.defaultSeat
+                cursorShape: shell.cursorShape
                 inputEventsEnabled: false
                 x: mouseTracker.mouseX
                 y: mouseTracker.mouseY
@@ -1348,7 +1361,7 @@ Window {
                 // kursor należy do programu (jego powierzchnia albo żadna – ukryty); nie z „visible”: Qt chowa element
                 // przy pustej powierzchni kursora, a wtedy pokazałaby się strzałka zamiast ukrytego kursora
                 readonly property bool wanted: !!mouseTracker.mouseInside && shell.clientUnderCursor
-                                               && shell.clientShape < 0 && !shell.capturing
+                                               && shell.clientShape < 0 && shell.clientHasCursor && !shell.capturing
                 visible: wanted
                 onWantedChanged: { shell.clientCursorShown = wanted; shell.applyCursor() }
             }

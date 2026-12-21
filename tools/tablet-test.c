@@ -1,7 +1,10 @@
 /* Narzędzie testowe: okno xdg_toplevel (wl_shm) jak program do rysowania – słucha rysika (zwp_tablet_v2)
  * i wskaźnika (wl_pointer), żeby sprawdzić, że rysik nad oknem przychodzi tylko jako rysik.
- * Użycie: kafel-tablet-test [tytuł] [sekundy] [mouse]
+ * Użycie: kafel-tablet-test [tytuł] [sekundy] [mouse|cursor|stale]
  *   mouse – program bez rysika (nie prosi o zwp_tablet_seat_v2): rysik powinien przyjść jako mysz
+ *   cursor – po wejściu wskaźnika ustawia własną powierzchnię kursora (wl_pointer.set_cursor)
+ *   stale – jak cursor, a 1 s po wyjściu wskaźnika ustawia kursor jeszcze raz ze starym numerem (jak GTK po
+ *           zmianie rozmiaru okna) – Kafel nie może go pokazać nad innym oknem; wypisuje "stale_cursor"
  * Na wyjściu po jednym zdarzeniu w wierszu: "ready", "tablet NAZWA", "tool TYP", "cap N", "tool_done",
  * "prox_in", "prox_out", "motion x y", "pressure P", "tilt x y", "down", "up", "button KOD STAN", "frame",
  * "pointer_enter", "pointer_motion x y", "pointer_button KOD STAN", "pointer_leave".
@@ -25,6 +28,11 @@ static struct wl_seat *seat;
 static struct xdg_wm_base *wm;
 static struct zwp_tablet_manager_v2 *tablet_mgr;
 static int W = 400, H = 300, configured;
+static int cursor_mode;                 /* 1 = cursor, 2 = stale */
+static struct wl_surface *cursor_surf;
+static uint32_t enter_serial;
+static struct timespec left_at;
+static int stale_pending;
 
 static void out(const char *fmt, ...)
 {
@@ -65,9 +73,15 @@ static const struct xdg_toplevel_listener tl_l = { tl_configure, tl_close };
 /* --- wl_pointer: nad oknem rysik nie powinien tu nic wysyłać --- */
 static void p_enter(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *s, wl_fixed_t x, wl_fixed_t y)
 {
+	enter_serial = serial;
+	if (cursor_mode) wl_pointer_set_cursor(p, serial, cursor_surf, 2, 2);
 	out("pointer_enter");
 }
-static void p_leave(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *s) { out("pointer_leave"); }
+static void p_leave(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *s)
+{
+	out("pointer_leave");
+	if (cursor_mode == 2) { clock_gettime(CLOCK_MONOTONIC, &left_at); stale_pending = 1; }
+}
 static void p_motion(void *d, struct wl_pointer *p, uint32_t t, wl_fixed_t x, wl_fixed_t y)
 {
 	out("pointer_motion %.0f %.0f", wl_fixed_to_double(x), wl_fixed_to_double(y));
@@ -139,6 +153,21 @@ static void ts_tool(void *d, struct zwp_tablet_seat_v2 *s, struct zwp_tablet_too
 static void ts_pad(void *d, struct zwp_tablet_seat_v2 *s, struct zwp_tablet_pad_v2 *p) {}
 static const struct zwp_tablet_seat_v2_listener ts_l = { ts_tablet, ts_tool, ts_pad };
 
+static struct wl_buffer *make_buffer_sized(int w, int h, uint32_t color)
+{
+	int stride = w * 4, size = stride * h;
+	int fd = memfd_create("tablet-test-cursor", 0);
+	if (fd < 0 || ftruncate(fd, size) < 0) return NULL;
+	uint32_t *px = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+	if (px == MAP_FAILED) return NULL;
+	for (int i = 0; i < w * h; ++i) px[i] = color;
+	struct wl_shm_pool *pool = wl_shm_create_pool(shm, fd, size);
+	struct wl_buffer *b = wl_shm_pool_create_buffer(pool, 0, w, h, stride, WL_SHM_FORMAT_ARGB8888);
+	wl_shm_pool_destroy(pool);
+	close(fd);
+	return b;
+}
+
 static struct wl_buffer *make_buffer(void)
 {
 	int stride = W * 4, size = stride * H;
@@ -167,9 +196,17 @@ int main(int argc, char **argv)
 	if (!tablet_mgr) { fprintf(stderr, "brak zwp_tablet_manager_v2\n"); return 2; }
 	xdg_wm_base_add_listener(wm, &wm_l, NULL);
 
+	const char *mode = argc > 3 ? argv[3] : "";
+	cursor_mode = !strcmp(mode, "cursor") ? 1 : !strcmp(mode, "stale") ? 2 : 0;
+	if (cursor_mode) {
+		cursor_surf = wl_compositor_create_surface(comp);
+		wl_surface_attach(cursor_surf, make_buffer_sized(16, 16, 0xffff00ff), 0, 0);
+		wl_surface_damage(cursor_surf, 0, 0, 16, 16);
+		wl_surface_commit(cursor_surf);
+	}
 	struct wl_pointer *pointer = wl_seat_get_pointer(seat);
 	wl_pointer_add_listener(pointer, &p_l, NULL);
-	if (!(argc > 3 && !strcmp(argv[3], "mouse"))) {
+	if (strcmp(mode, "mouse")) {
 		struct zwp_tablet_seat_v2 *ts = zwp_tablet_manager_v2_get_tablet_seat(tablet_mgr, seat);
 		zwp_tablet_seat_v2_add_listener(ts, &ts_l, NULL);
 	}
@@ -196,7 +233,16 @@ int main(int argc, char **argv)
 	struct pollfd pfd = { wl_display_get_fd(dpy), POLLIN, 0 };
 	while (time(NULL) < end) {
 		wl_display_flush(dpy);
-		if (poll(&pfd, 1, 200) > 0 && wl_display_dispatch(dpy) < 0) return 1;
+		if (poll(&pfd, 1, 100) > 0 && wl_display_dispatch(dpy) < 0) return 1;
+		if (stale_pending) {
+			struct timespec now;
+			clock_gettime(CLOCK_MONOTONIC, &now);
+			if ((now.tv_sec - left_at.tv_sec) * 1000 + (now.tv_nsec - left_at.tv_nsec) / 1000000 >= 1000) {
+				stale_pending = 0;
+				wl_pointer_set_cursor(pointer, enter_serial, cursor_surf, 2, 2);
+				out("stale_cursor");
+			}
+		}
 	}
 	return 0;
 }
