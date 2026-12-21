@@ -47,6 +47,7 @@ qt_add_executable(kafel
     src/shortcutsinhibit.h src/shortcutsinhibit.cpp
     src/fractionalscale.h src/fractionalscale.cpp
     src/cursorshape.h src/cursorshape.cpp
+    src/tabletinput.h src/tablet.h src/tablet.cpp
     src/idlenotify.h src/idlenotify.cpp
     src/systembell.h src/systembell.cpp
     src/toplevelicon.h src/toplevelicon.cpp
@@ -251,8 +252,7 @@ qt6_generate_wayland_protocol_server_sources(kafel
 # Wklejanie środkowym przyciskiem: zwp_primary_selection_device_manager_v1
 qt6_generate_wayland_protocol_server_sources(kafel
     FILES "${WAYLAND_PROTOCOLS_DIR}/unstable/primary-selection/primary-selection-unstable-v1.xml")
-# Skróty dla maszyn wirtualnych, skala ułamkowa, kształty kursora po nazwie (cursor-shape odwołuje się do
-# zwp_tablet_tool_v2 – stąd też tablet-v2, choć Kafel rysików przez Wayland nie wystawia)
+# Skróty dla maszyn wirtualnych, skala ułamkowa, rysik z naciskiem i nachyleniem (tablet-v2), kształty kursora po nazwie
 qt6_generate_wayland_protocol_server_sources(kafel
     FILES "${WAYLAND_PROTOCOLS_DIR}/unstable/keyboard-shortcuts-inhibit/keyboard-shortcuts-inhibit-unstable-v1.xml"
           "${WAYLAND_PROTOCOLS_DIR}/staging/fractional-scale/fractional-scale-v1.xml"
@@ -423,6 +423,13 @@ if(WAYLAND_SCANNER_BIN AND EXISTS "${WAYLAND_PROTOCOLS_DIR}/stable/xdg-shell/xdg
     target_include_directories(kafel-pointer-test PRIVATE "${II_GEN}")
     target_link_libraries(kafel-pointer-test PRIVATE PkgConfig::WAYLAND_CLIENT)
     # schowek zaznaczenia i xdg-activation (tests/desktop_protocols.py)
+    # rysik (zwp_tablet_v2): okno jak program do rysowania i wirtualny rysik przez uinput (scripts/test-vm.sh tablet)
+    add_executable(kafel-tablet-test tools/tablet-test.c "${II_GEN}/xdg-shell-client-protocol.h" "${II_GEN}/xdg-shell-client.c"
+        "${II_GEN}/tablet-unstable-v2-client-protocol.h" "${II_GEN}/tablet-unstable-v2-client.c")
+    target_include_directories(kafel-tablet-test PRIVATE "${II_GEN}")
+    target_link_libraries(kafel-tablet-test PRIVATE PkgConfig::WAYLAND_CLIENT)
+    add_executable(kafel-uinput-pen tools/uinput-pen.c)
+
     add_executable(kafel-proto-test tools/proto-test.c "${II_GEN}/xdg-shell-client-protocol.h" "${II_GEN}/xdg-shell-client.c"
         "${II_GEN}/primary-selection-unstable-v1-client-protocol.h" "${II_GEN}/primary-selection-unstable-v1-client.c"
         "${II_GEN}/xdg-activation-v1-client-protocol.h" "${II_GEN}/xdg-activation-v1-client.c"

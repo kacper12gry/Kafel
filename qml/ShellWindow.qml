@@ -109,7 +109,12 @@ Window {
     onShellCursorChanged: applyCursor()
     // kształt kursora nazwany przez program pod wskaźnikiem (wp_cursor_shape_v1) – rysuje go Kafel z motywu
     property var cursorShape: null
-    readonly property int clientShape: cursorShape && compositor.defaultSeat.mouseFocus !== null ? cursorShape.shape : -1
+    // rysik nad programem, który dostaje zdarzenia rysika (zwp_tablet_v2) – kursor tego programu
+    property var tablet: null
+    readonly property bool tabletFocused: !!tablet && tablet.focused
+    // program pod kursorem (myszą albo rysikiem) – jego kursor zamiast kursora powłoki
+    readonly property bool clientUnderCursor: compositor.defaultSeat.mouseFocus !== null || tabletFocused
+    readonly property int clientShape: cursorShape && clientUnderCursor ? cursorShape.shape : -1
     onClientShapeChanged: applyCursor()
     // kształt widoczny teraz (uchwyty powłoki mają pierwszeństwo) – też dla udostępniania ekranu z kursorem
     readonly property int effectiveCursor: shellCursor >= 0 ? shellCursor : clientShape
@@ -1342,7 +1347,7 @@ Window {
                 scale: shell.output && shell.output.scaleFactor > 0 ? Screen.devicePixelRatio / shell.output.scaleFactor : 1
                 // kursor należy do programu (jego powierzchnia albo żadna – ukryty); nie z „visible”: Qt chowa element
                 // przy pustej powierzchni kursora, a wtedy pokazałaby się strzałka zamiast ukrytego kursora
-                readonly property bool wanted: !!mouseTracker.mouseInside && shell.compositor.defaultSeat.mouseFocus !== null
+                readonly property bool wanted: !!mouseTracker.mouseInside && shell.clientUnderCursor
                                                && shell.clientShape < 0 && !shell.capturing
                 visible: wanted
                 onWantedChanged: { shell.clientCursorShown = wanted; shell.applyCursor() }

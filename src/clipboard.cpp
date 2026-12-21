@@ -1,4 +1,5 @@
 #include "clipboard.h"
+#include "tablet.h"
 #include "osk.h"
 #include "protocolcompat.h"
 #include "wm/dragdrop.h"
@@ -283,6 +284,11 @@ void KafelCompositor::create()
         ProtocolCompat::install(display());       // wl_pointer.frame, akcje przeciągania (wl_seat 5, schowek 3)
         new DragTracker(this);                    // cel przeciągania między programami
     }
+}
+
+QWaylandPointer *KafelCompositor::createPointerDevice(QWaylandSeat *seat)
+{
+    return new TabletPointer(seat);
 }
 
 void KafelCompositor::retainedSelectionReceived(QMimeData *mimeData)

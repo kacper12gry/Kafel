@@ -43,6 +43,8 @@ public:
     static int toQt(uint32_t shape);      // kształt z protokołu → Qt::CursorShape (najbliższy)
 
     void setShape(wl_client *client, uint32_t shape);
+    // ponowne wyliczenie kształtu (zmiana fokusu wskaźnika albo rysika)
+    Q_INVOKABLE void refresh();
 
 signals:
     void shapeChanged();
@@ -54,7 +56,6 @@ protected:
 
 private:
     void hook();
-    void refresh();
     wl_client *focusClient() const;
 
     QHash<wl_client *, int> m_shapes;      // program → ostatni kształt (Qt); brak = własna powierzchnia

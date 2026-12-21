@@ -57,6 +57,7 @@ Q_IMPORT_QML_PLUGIN(Kafel_UiPlugin)
 #include "shortcutsinhibit.h"
 #include "fractionalscale.h"
 #include "cursorshape.h"
+#include "tablet.h"
 #include "idlenotify.h"
 #include "systembell.h"
 #include "toplevelicon.h"
@@ -306,6 +307,7 @@ int main(int argc, char *argv[])
     qmlRegisterType<ShortcutsInhibit>("Kafel.Core", 1, 0, "ShortcutsInhibit");
     qmlRegisterType<FractionalScale>("Kafel.Core", 1, 0, "FractionalScale");
     qmlRegisterType<CursorShape>("Kafel.Core", 1, 0, "CursorShape");
+    qmlRegisterType<TabletManager>("Kafel.Core", 1, 0, "TabletManager");
     qmlRegisterType<IdleNotify>("Kafel.Core", 1, 0, "IdleNotify");
     qmlRegisterType<SystemBell>("Kafel.Core", 1, 0, "SystemBell");
     qmlRegisterType<ToplevelIconManager>("Kafel.Core", 1, 0, "ToplevelIconManager");

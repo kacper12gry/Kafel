@@ -1,4 +1,5 @@
 #include "cursorshape.h"
+#include "tablet.h"
 
 #include <QtWaylandCompositor/QWaylandClient>
 #include <QtWaylandCompositor/QWaylandCompositor>
@@ -52,6 +53,8 @@ void CursorShape::hook()
 
 wl_client *CursorShape::focusClient() const
 {
+    // rysik nad programem z zwp_tablet_v2 – kształt ustawiony dla rysika (get_tablet_tool_v2)
+    if (TabletManager *t = TabletManager::instance(); t && t->focusClient()) return t->focusClient();
     auto *compositor = qobject_cast<QWaylandCompositor *>(extensionContainer());
     QWaylandSeat *seat = compositor ? compositor->defaultSeat() : nullptr;
     QWaylandView *v = seat ? seat->mouseFocus() : nullptr;
@@ -90,7 +93,7 @@ void CursorShape::wp_cursor_shape_manager_v1_get_pointer(Resource *resource, uin
 
 void CursorShape::wp_cursor_shape_manager_v1_get_tablet_tool_v2(Resource *resource, uint32_t id, wl_resource *)
 {
-    // rysik: Kafel nie wystawia zwp_tablet_v2, ale obiekt musi istnieć – kształt idzie do tego samego kursora
+    // rysik: kształt idzie do tego samego kursora powłoki (rysik i mysz poruszają jednym kursorem)
     new CursorShapeDevice(this, resource->client(), id, resource->version());
 }
 

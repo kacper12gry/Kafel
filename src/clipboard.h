@@ -85,6 +85,8 @@ public:
     void create() override;
 protected:
     void retainedSelectionReceived(QMimeData *mimeData) override;
+    // wskaźnik z rysikiem: mysz z rysika nad programem z zwp_tablet_v2 idzie jako rysik (src/tablet.*)
+    QWaylandPointer *createPointerDevice(QWaylandSeat *seat) override;
 };
 
 // image://clip/<id> – obraz z historii schowka

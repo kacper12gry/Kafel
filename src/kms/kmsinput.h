@@ -9,6 +9,7 @@
 #include <QTimer>
 
 #include "../pointerinput.h"
+#include "../tabletinput.h"
 
 struct libinput;
 struct libinput_event;
@@ -48,6 +49,8 @@ private:
     void handleScroll(libinput_event *ev);
     void handleTouch(libinput_event *ev);
     void handleTablet(libinput_event *ev);
+    void tabletAsMouse(libinput_event *ev);
+    static TabletInput::Device tabletDevice(void *dev);
     void deviceChanged(libinput_event *ev, bool added);
     QPointF panelToScreen(double nx, double ny) const;   // znormalizowana pozycja na panelu -> ekran (pasy przy innych proporcjach)
     void sendMouse(Qt::MouseButton button, QEvent::Type type);
@@ -68,6 +71,7 @@ private:
     Qt::MouseButtons m_buttons;
     // okno, w którym wciśnięto przycisk: dostaje ruch i puszczenie, choćby wskaźnik był już na innym ekranie
     QPointer<QWindow> m_grab;
+    bool m_tabletSync = false;             // mysz z rysika dostarczana od razu (TabletInput::begin/end wokół niej)
     QPointer<QWindow> m_touchWindow;       // okno, w którym zaczął się dotyk (do puszczenia wszystkich palców)
     QTimer m_repeat;
     uint32_t m_repeatCode = 0;

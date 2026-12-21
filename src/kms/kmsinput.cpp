@@ -195,6 +195,7 @@ void KmsInput::deviceChanged(libinput_event *ev, bool added)
         if (libinput_device_has_capability(dev, LIBINPUT_DEVICE_CAP_KEYBOARD)) kind |= 2;
         if (libinput_device_has_capability(dev, LIBINPUT_DEVICE_CAP_TOUCH)) kind |= 4;
         m_deviceKinds.insert(dev, kind);
+        if (libinput_device_has_capability(dev, LIBINPUT_DEVICE_CAP_TABLET_TOOL)) TabletInput::deviceAdded(tabletDevice(dev));
         // gładzik: stuknięcie = kliknięcie (jak w Plasmie/GNOME), wyłączanie podczas pisania
         if (libinput_device_config_tap_get_finger_count(dev) > 0) {
             libinput_device_config_tap_set_enabled(dev, LIBINPUT_CONFIG_TAP_ENABLED);
@@ -202,6 +203,7 @@ void KmsInput::deviceChanged(libinput_event *ev, bool added)
         }
         qInfo("kafel: KMS: urządzenie wejścia %s", libinput_device_get_name(dev));
     } else {
+        if (libinput_device_has_capability(dev, LIBINPUT_DEVICE_CAP_TABLET_TOOL)) TabletInput::deviceRemoved(dev);
         m_deviceKinds.remove(dev);
     }
     int pointers = 0, keyboards = 0, touch = 0;
@@ -322,6 +324,13 @@ void KmsInput::sendMouse(Qt::MouseButton button, QEvent::Type type)
     }
     if (type == QEvent::MouseButtonRelease && m_buttons == Qt::NoButton) m_grab = nullptr;
     const QPointF local = m_pos - QPointF(w->geometry().topLeft());
+    if (m_tabletSync) {
+        // rysik: zdarzenie przechodzi przez powłokę teraz, między TabletInput::begin i end (najpierw zaległe)
+        QWindowSystemInterface::flushWindowSystemEvents();
+        QWindowSystemInterface::handleMouseEvent<QWindowSystemInterface::SynchronousDelivery>(
+            w, local, m_pos, m_buttons, button, type, modifiers());
+        return;
+    }
     QWindowSystemInterface::handleMouseEvent(w, local, m_pos, m_buttons, button, type, modifiers());
 }
 
@@ -444,8 +453,87 @@ void KmsInput::handleTouch(libinput_event *ev)
 }
 
 // ---------- rysik (tablet) ----------
-// Rysik działa jak mysz: dotknięcie = lewy przycisk, przycisk rysika = prawy, drugi przycisk = środkowy.
+TabletInput::Device KmsInput::tabletDevice(void *d)
+{
+    auto *dev = static_cast<libinput_device *>(d);
+    TabletInput::Device out;
+    out.handle = dev;
+    out.name = QString::fromUtf8(libinput_device_get_name(dev));
+    out.vid = libinput_device_get_id_vendor(dev);
+    out.pid = libinput_device_get_id_product(dev);
+    out.path = QStringLiteral("/dev/input/") + QString::fromUtf8(libinput_device_get_sysname(dev));
+    return out;
+}
+
+// Rysik przechodzi przez powłokę jak mysz (tabletAsMouse). Programy, które znają zwp_tablet_v2, dostają zamiast
+// myszy zdarzenia rysika z naciskiem i nachyleniem (src/tablet.*): zdarzenie myszy jest otoczone begin/end.
 void KmsInput::handleTablet(libinput_event *ev)
+{
+    auto *t = libinput_event_get_tablet_tool_event(ev);
+    const auto type = libinput_event_get_type(ev);
+    libinput_tablet_tool *tool = libinput_event_tablet_tool_get_tool(t);
+
+    TabletInput::Event e;
+    switch (type) {
+    case LIBINPUT_EVENT_TABLET_TOOL_PROXIMITY:
+        e.kind = libinput_event_tablet_tool_get_proximity_state(t) == LIBINPUT_TABLET_TOOL_PROXIMITY_STATE_OUT
+                     ? TabletInput::Kind::ProximityOut : TabletInput::Kind::ProximityIn;
+        break;
+    case LIBINPUT_EVENT_TABLET_TOOL_TIP:
+        e.kind = TabletInput::Kind::Tip;
+        e.tipDown = libinput_event_tablet_tool_get_tip_state(t) == LIBINPUT_TABLET_TOOL_TIP_DOWN;
+        break;
+    case LIBINPUT_EVENT_TABLET_TOOL_BUTTON:
+        e.kind = TabletInput::Kind::Button;
+        e.button = libinput_event_tablet_tool_get_button(t);
+        e.buttonPressed = libinput_event_tablet_tool_get_button_state(t) == LIBINPUT_BUTTON_STATE_PRESSED;
+        break;
+    default:
+        e.kind = TabletInput::Kind::Axis;
+        break;
+    }
+    e.device = tabletDevice(libinput_event_get_device(ev));
+    e.tool.handle = tool;
+    switch (libinput_tablet_tool_get_type(tool)) {
+    case LIBINPUT_TABLET_TOOL_TYPE_ERASER: e.tool.type = 0x141; break;
+    case LIBINPUT_TABLET_TOOL_TYPE_BRUSH: e.tool.type = 0x142; break;
+    case LIBINPUT_TABLET_TOOL_TYPE_PENCIL: e.tool.type = 0x143; break;
+    case LIBINPUT_TABLET_TOOL_TYPE_AIRBRUSH: e.tool.type = 0x144; break;
+    case LIBINPUT_TABLET_TOOL_TYPE_MOUSE: e.tool.type = 0x146; break;
+    case LIBINPUT_TABLET_TOOL_TYPE_LENS: e.tool.type = 0x147; break;
+    default: e.tool.type = 0x140; break;          // rysik (także totem – jak rysik)
+    }
+    e.tool.serial = libinput_tablet_tool_get_serial(tool);
+    e.tool.hardwareId = libinput_tablet_tool_get_tool_id(tool);
+    e.tool.tilt = libinput_tablet_tool_has_tilt(tool);
+    e.tool.pressure = libinput_tablet_tool_has_pressure(tool);
+    e.tool.distance = libinput_tablet_tool_has_distance(tool);
+    e.tool.rotation = libinput_tablet_tool_has_rotation(tool);
+    e.tool.slider = libinput_tablet_tool_has_slider(tool);
+    e.tool.wheel = libinput_tablet_tool_has_wheel(tool);
+    e.timeMs = libinput_event_tablet_tool_get_time(t);
+    e.pressure = libinput_event_tablet_tool_get_pressure(t);
+    e.distance = libinput_event_tablet_tool_get_distance(t);
+    e.tiltX = libinput_event_tablet_tool_get_tilt_x(t);
+    e.tiltY = libinput_event_tablet_tool_get_tilt_y(t);
+    e.rotation = libinput_event_tablet_tool_get_rotation(t);
+    e.slider = libinput_event_tablet_tool_get_slider_position(t);
+    e.wheelDegrees = libinput_event_tablet_tool_get_wheel_delta(t);
+    e.wheelClicks = libinput_event_tablet_tool_get_wheel_delta_discrete(t);
+    if (e.kind != TabletInput::Kind::ProximityOut)
+        m_pos = panelToScreen(libinput_event_tablet_tool_get_x_transformed(t, 100000) / 100000.0,
+                              libinput_event_tablet_tool_get_y_transformed(t, 100000) / 100000.0);
+    e.pos = m_pos;
+
+    TabletInput::begin(e);
+    m_tabletSync = TabletInput::enabled();
+    tabletAsMouse(ev);
+    m_tabletSync = false;
+    TabletInput::end();
+}
+
+// Rysik jako mysz: dotknięcie = lewy przycisk, przycisk rysika = prawy, drugi przycisk = środkowy.
+void KmsInput::tabletAsMouse(libinput_event *ev)
 {
     auto *t = libinput_event_get_tablet_tool_event(ev);
     const auto type = libinput_event_get_type(ev);
@@ -459,8 +547,6 @@ void KmsInput::handleTablet(libinput_event *ev)
         }
         return;
     }
-    m_pos = panelToScreen(libinput_event_tablet_tool_get_x_transformed(t, 100000) / 100000.0,
-                          libinput_event_tablet_tool_get_y_transformed(t, 100000) / 100000.0);
     if (type == LIBINPUT_EVENT_TABLET_TOOL_TIP) {
         const bool down = libinput_event_tablet_tool_get_tip_state(t) == LIBINPUT_TABLET_TOOL_TIP_DOWN;
         sendMouse(Qt::NoButton, QEvent::MouseMove);

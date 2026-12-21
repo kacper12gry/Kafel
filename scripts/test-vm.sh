@@ -12,6 +12,7 @@
 #   scripts/test-vm.sh screencast   udostępnianie ekranu jak OBS: portal -> Kafel (wybór w oknie) -> klatka z PipeWire
 #   scripts/test-vm.sh screenshot   zrzuty w sesji KMS: Print (cały ekran w natywnej rozdzielczości), Shift+Print (obszar)
 #   scripts/test-vm.sh pointer      gra w sesji KMS: zablokowany wskaźnik i ruch względny myszy (libinput)
+#   scripts/test-vm.sh tablet       rysik (zwp_tablet_v2): wirtualny rysik uinput -> libinput -> program do rysowania
 #   scripts/test-vm.sh multi        dwa monitory w trybie KMS: wirtualna karta vkms z dwoma wyjściami (configfs),
 #                                   okna na obu ekranach, odłączenie i podłączenie monitora w trakcie sesji
 #   scripts/test-vm.sh ssh POLECENIE | log
@@ -295,6 +296,97 @@ pointer() {
     return $fail
 }
 
+# Rysik w sesji KMS: wirtualny rysik (tools/uinput-pen.c, uinput) -> libinput -> KmsInput -> zwp_tablet_v2 w programie
+# testowym (tools/tablet-test.c). Nad oknem programu rysik idzie jako rysik (bez wl_pointer), nad powłoką – jak mysz.
+tablet() {
+    setup; start; push
+    vssh "cat > /opt/kafel/kafel-tablet-test && chmod +x /opt/kafel/kafel-tablet-test" < build-host/kafel-tablet-test
+    vssh "cat > /opt/kafel/kafel-uinput-pen && chmod +x /opt/kafel/kafel-uinput-pen" < build-host/kafel-uinput-pen
+    session
+    local out="$V/tablet"; mkdir -p "$out"; rm -f "$out"/*.png
+    local fail=0
+    ok() { echo "OK    $1"; }
+    bad() { echo "BŁĄD  $1"; fail=1; }
+    key esc; sleep 1           # ekran Start po zalogowaniu
+    vssh 'K=$(pgrep -x kafel); eval $(tr "\0" "\n" < /proc/$K/environ | grep -E "^XDG_RUNTIME_DIR=" | sed "s/^/export /")
+          export WAYLAND_DISPLAY=$(grep -o "gniazdo Wayland kafel-[0-9]*" ~/.local/state/kafel/session.log | tail -1 | cut -d" " -f3)
+          nohup /opt/kafel/kafel-tablet-test Rysunek 120 > /tmp/tab.out 2>&1 &'
+    sleep 3
+    vssh "grep -qx ready /tmp/tab.out" && ok "program widzi zwp_tablet_manager_v2" || bad "program: $(vssh 'cat /tmp/tab.out' | head -3 | tr '\n' ' ')"
+    local mark; mark="$(vssh "wc -l < /tmp/tab.out")"
+    # okno 400×300 na środku ekranu; pasek zadań na dole (powłoka)
+    vssh "sudo /opt/kafel/kafel-uinput-pen" > /dev/null <<'PEN'
+in 0.5 0.5
+move 0.51 0.5
+move 0.52 0.51 0 10 -5
+sleep 200
+down 0.6
+move 0.53 0.52 0.8 20 10
+move 0.54 0.53 0.8 20 10
+up
+button 1
+button 0
+sleep 300
+move 0.5 0.995
+sleep 300
+move 0.5 0.5
+sleep 300
+out
+PEN
+    sleep 1
+    local after; after="$(vssh "tail -n +$(( mark + 1 )) /tmp/tab.out")"
+    echo "$after" > "$out/zdarzenia.txt"
+    grep -qx "tablet Kafel Test Pen" <<< "$after" && ok "nowy tablet ogłoszony programowi (tablet_added, name)" || bad "brak tabletu"
+    { grep -qx "tool 140" <<< "$after" && grep -qx "cap 2" <<< "$after" && grep -qx "cap 1" <<< "$after"; } \
+        && ok "narzędzie: rysik z naciskiem i nachyleniem" || bad "opis narzędzia: $(grep -E '^(tool|cap)' <<< "$after" | tr '\n' ' ')"
+    grep -qx "prox_in" <<< "$after" && ok "rysik nad oknem: proximity_in" || bad "brak proximity_in"
+    grep -q "^motion " <<< "$after" && ok "ruch rysika w układzie okna ($(grep -m1 '^motion ' <<< "$after"))" || bad "brak ruchu rysika"
+    awk '/^pressure /{ if ($2 > 30000) f=1 } END{exit !f}' <<< "$after" && ok "nacisk dociera ($(grep '^pressure ' <<< "$after" | sort -t' ' -k2 -n | tail -1))" || bad "brak nacisku"
+    grep -q "^tilt [1-9]" <<< "$after" && ok "nachylenie ($(grep '^tilt [1-9]' <<< "$after" | tail -1))" || bad "brak nachylenia: $(grep '^tilt' <<< "$after" | tr '\n' ' ')"
+    { grep -qx down <<< "$after" && grep -qx up <<< "$after"; } && ok "dociśnięcie i podniesienie (down/up)" || bad "brak down/up"
+    { grep -qx "button 331 1" <<< "$after" && grep -qx "button 331 0" <<< "$after"; } && ok "przycisk rysika (BTN_STYLUS)" || bad "brak przycisku rysika"
+    [ "$(grep -cx prox_out <<< "$after")" -ge 2 ] && [ "$(grep -cx prox_in <<< "$after")" -ge 2 ] \
+        && ok "nad paskiem zadań rysik wychodzi z okna, wraca nad okno (proximity_out/in)" || bad "proximity: $(grep -cx prox_in <<< "$after") in, $(grep -cx prox_out <<< "$after") out"
+    grep -q "^pointer_\(button\|motion\)" <<< "$after" && bad "program dostał też zdarzenia wl_pointer: $(grep -m3 '^pointer_' <<< "$after" | tr '\n' ' ')" \
+        || ok "bez podwójnego wejścia: rysik nie przychodzi jako wl_pointer"
+    grep -qx frame <<< "$after" && ok "ramki (frame)" || bad "brak frame"
+    shot "$out/1-po-rysiku.png"
+    # program bez rysika (nie prosi o zwp_tablet_seat_v2): rysik przychodzi jako mysz – jak dotąd
+    vssh "pkill -f kafel-tablet-test"; sleep 1
+    vssh 'K=$(pgrep -x kafel); eval $(tr "\0" "\n" < /proc/$K/environ | grep -E "^XDG_RUNTIME_DIR=" | sed "s/^/export /")
+          export WAYLAND_DISPLAY=$(grep -o "gniazdo Wayland kafel-[0-9]*" ~/.local/state/kafel/session.log | tail -1 | cut -d" " -f3)
+          nohup /opt/kafel/kafel-tablet-test Mysz 120 mouse > /tmp/tab.out 2>&1 &'
+    sleep 3
+    vssh "sudo /opt/kafel/kafel-uinput-pen" > /dev/null <<'PEN'
+in 0.5 0.5
+move 0.51 0.5
+down 0.6
+move 0.52 0.51 0.8
+up
+out
+PEN
+    sleep 1
+    after="$(vssh "cat /tmp/tab.out")"
+    echo "$after" > "$out/zdarzenia-mysz.txt"
+    { grep -q "^pointer_motion" <<< "$after" && grep -qx "pointer_button 272 1" <<< "$after" && grep -qx "pointer_button 272 0" <<< "$after"; } \
+        && ok "program bez rysika: rysik jako mysz (ruch, lewy przycisk)" || bad "program bez rysika: $(grep -v '^ready' <<< "$after" | head -5 | tr '\n' ' ')"
+    grep -q "^prox_in\|^tablet " <<< "$after" && bad "program bez rysika dostał zdarzenia rysika" || ok "program bez rysika nie dostaje zdarzeń rysika"
+    # rysik nad powłoką działa jak mysz: stuknięcie w przycisk Start otwiera ekran Start
+    vssh "sudo /opt/kafel/kafel-uinput-pen" > /dev/null <<'PEN'
+in 0.02 0.985
+move 0.021 0.985
+down 0.5
+up
+out
+PEN
+    sleep 1.5; shot "$out/2-start-rysikiem.png"
+    vssh 'pgrep -x kafel >/dev/null' && ok "Kafel działa" || bad "Kafel padł"
+    vssh "pkill -f kafel-tablet-test"
+    vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel"; sleep 3
+    echo "zdarzenia i zrzuty: $out/"
+    return $fail
+}
+
 screencast() {
     setup; start
     vssh "rpm -q xdg-desktop-portal pipewire-gstreamer python3-gobject wireplumber >/dev/null" || vssh "sudo dnf -y -q install \
@@ -392,7 +484,7 @@ multi() {
 case "${1:-}" in
     setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;
     stop) "$ENGINE" rm -f kafel-vm >/dev/null ;;
-    screencast) screencast ;;  pointer) pointer ;;  screenshot) screenshot ;;  multi) multi ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
+    screencast) screencast ;;  pointer) pointer ;;  tablet) tablet ;;  screenshot) screenshot ;;  multi) multi ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
     shot) shot "$2" ;;  key) key "$2" ;;  type) typetext "$2" ;;  click) click "$2" "$3" ;;  rclick) click "$2" "$3" right ;;
     ssh) shift; vssh "$@" ;;  log) vssh "cat ~/.local/state/kafel/session.log" ;;
     *) sed -n '2,10p' "$0"; exit 2 ;;

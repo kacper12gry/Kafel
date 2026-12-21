@@ -80,6 +80,10 @@ Zrzuty (poza ekranem Start) odtwarza `scripts/zrzuty.sh` – Kafel na Xvfb w kon
 - **Gry i programy 3D** – program może przechwycić mysz: kursor stoi, a gra dostaje ruch względny (kamera w grach,
   obracanie w Blenderze, gry przez Wine/XWayland), albo zostaje zamknięty w oknie (strategie). **Super**, **Alt+Tab**
   i blokada ekranu zawsze uwalniają kursor.
+- **Rysik** (laptop 2 w 1, tablet graficzny) – programy do rysowania i notatek (Xournal++, Rnote, GIMP, Inkscape)
+  dostają nacisk, nachylenie i przyciski rysika, a gdy rysik jest nad ich oknem – także swój kursor (np. obrys
+  pędzla). Nad paskiem zadań, ekranem Start i w programach bez obsługi rysika rysik działa jak mysz: dotknięcie
+  to kliknięcie, przycisk rysika – prawy przycisk.
 - **Okna na wierzchu na prośbę programu** (xdg-activation) – link kliknięty w komunikatorze wyciąga przeglądarkę,
   ponowne uruchomienie programu z jedną instancją pokazuje jego okno. Program w tle nie zabierze fokusu: jego
   przycisk na pasku zadań tylko podświetla się, prosząc o uwagę.
@@ -182,6 +186,7 @@ z innego terminala. Dziennik sesji: `~/.local/state/kafel/session.log`.
   (zapasowy, bez GPU) obsługuje jeden ekran.
 - Programy X11 wymagają `xwayland-satellite`; przy skalowaniu powyżej 100% mogą być rozmyte (tak jak starsze
   programy Wayland bez skali ułamkowej – rysują w skali 2, a Kafel je zmniejsza).
+- Rysik: bez przycisków, pierścieni i pasków na samym tablecie graficznym (pady) – działa sam rysik (i gumka).
 - Formaty wideo YUV upakowane (YUYV, UYVY, AYUV) nie idą przez GPU – programy wysyłają wtedy inny format;
   NV12, P010 i YUV420/444 są obsługiwane.
 

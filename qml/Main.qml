@@ -48,6 +48,7 @@ KafelCompositor {
             xdgShell: xdg
             screencast: screencast
             cursorShape: cursorShape
+            tablet: tabletManager
         }
     }
 
@@ -166,6 +167,12 @@ KafelCompositor {
 
     // kształt kursora po nazwie (tekst, rączka…) – z motywu kursorów Kafla
     CursorShape { id: cursorShape }
+
+    // rysik z naciskiem i nachyleniem dla programów (Xournal++, Rnote, GIMP, Inkscape…); poza nimi – jak mysz
+    TabletManager {
+        id: tabletManager
+        onFocusedChanged: cursorShape.refresh()
+    }
 
     // zaznaczony tekst wklejany środkowym przyciskiem myszy
     PrimarySelection {}
