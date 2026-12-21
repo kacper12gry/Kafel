@@ -62,7 +62,7 @@ Window {
                 readonly property bool wanted: !!mouseTracker.mouseInside && !!host.shell && host.shell.clientUnderCursor
                                                && !host.shell.locked && host.shell.clientShape < 0 && host.shell.clientHasCursor && !host.shell.capturing
                 visible: wanted
-                onWantedChanged: if (host.shell) { host.shell.clientCursorShown = wanted; host.shell.applyCursor() }
+                onWantedChanged: if (host.shell) host.shell.clientCursorShown = wanted
             }
 
             Wallpaper {

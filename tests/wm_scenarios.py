@@ -503,6 +503,24 @@ def drag_scenarios():
     check("zmiana rozmiaru: kursor zmiany rozmiaru przez cały czas przeciągania", cur != -1, cur)
     xdo("mousemove", 20, 20); time.sleep(0.3)
     check("…a po wszystkim zwykły kursor", state()["cursor"] == -1, state()["cursor"])
+    # kursor faktycznie ustawiony na oknie powłoki (ShellKeys.setCursor) zgodny ze stanem przy przejściach przez
+    # krawędź (dawniej stary kształt: strzałki zmiany rozmiaru zostawały po zejściu z krawędzi)
+    def expect_cursor(st):
+        if st["clientCursor"]: return 10          # Qt.BlankCursor – kursor rysuje program
+        return st["cursor"] if st["cursor"] >= 0 else st["clientShape"]
+    f = win("A")["frame"]
+    pts = [(f["x"] - 1, f["y"] + f["h"] // 2), (f["x"] + 30, f["y"] + f["h"] // 2), (f["x"] - 40, f["y"] + f["h"] // 2),
+           (f["x"] + f["w"] // 2, f["y"] + f["h"] - 1), (f["x"] + f["w"] // 2, f["y"] + f["h"] + 30),
+           (f["x"] + f["w"] // 2, f["y"] + f["h"] // 2), (f["x"] + 2, f["y"] + f["h"] // 2)]
+    wrong = []
+    for (x, y) in pts * 2:
+        xdo("mousemove", x, y); time.sleep(0.25)
+        st = state()
+        if st["applied"] != expect_cursor(st):
+            wrong.append((x, y, st["applied"], st["cursor"], st["clientShape"]))
+    check("kursor na oknie zgodny ze stanem przy przejściach przez krawędź", not wrong, wrong[:4])
+    xdo("mousemove", 20, 20); time.sleep(0.3)
+    check("…i zwykły kursor po zejściu z okna", state()["applied"] in (-1, 0), state()["applied"])
 
     # --- 19. okno z własną dekoracją: spóźniona prośba o przesuwanie (przycisk już puszczony) ---
     client("title=E", "w=420", "h=280", "frameless", "latemove")

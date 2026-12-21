@@ -32,6 +32,8 @@ public:
     // Kształt kursora okna powłoki (Qt::CursorShape; -1 = domyślny). Cursor z QML (MouseArea.cursorShape)
     // nie działa w oknie kompozytora, więc ustawiamy go bezpośrednio.
     Q_INVOKABLE void setCursor(int shape);
+    // kształt ostatnio ustawiony na oknach powłoki (Qt::CursorShape; -1 = strzałka) – dla testów
+    Q_INVOKABLE int appliedCursor() const { return m_appliedCursor; }
     // Czas bez aktywności użytkownika (klawisze, mysz) w ms – do automatycznej blokady
     Q_INVOKABLE qint64 idleMs() const { return m_idle.elapsed(); }
     Q_INVOKABLE void resetIdle() { m_idle.restart(); }
@@ -82,4 +84,5 @@ private:
     bool m_superDown = false;
     bool m_superUsed = false;
     bool m_altSwitching = false;
+    int m_appliedCursor = -1;
 };

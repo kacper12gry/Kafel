@@ -342,6 +342,12 @@ cursor() {
     [ "$(cur)" != "-1" ] && ok "mysz nad krawędzią: kursor zmiany rozmiaru ($(cur))" || bad "mysz nad krawędzią: brak kursora zmiany rozmiaru"
     mouse 200 150; mouse 210 160; sleep 0.3
     [ "$(cur)" = "-1" ] && ok "mysz z krawędzi na pulpit: zwykły kursor" || bad "mysz z krawędzi: kursor $(cur)"
+    # kursor faktycznie ustawiony na ekranie (sprzętowy kursor eglfs), nie tylko stan powłoki
+    appl() { vssh "grep -o '\"applied\":-\\?[0-9]*' /tmp/kafel-wm.json | head -1 | cut -d: -f2"; }
+    mouse $(( ex + 1 )) "$ey"; mouse "$ex" "$ey"; sleep 0.3
+    [ "$(appl)" = "$(cur)" ] && ok "na ekranie kursor zmiany rozmiaru ($(appl))" || bad "na ekranie kursor $(appl), stan $(cur)"
+    mouse 200 150; mouse 210 160; sleep 0.3
+    case "$(appl)" in -1|0) ok "na ekranie zwykły kursor po zejściu z krawędzi" ;; *) bad "na ekranie zostaje kursor $(appl)" ;; esac
     vssh "pkill -f kafel-tablet-test"
     vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel; sleep 3; sudo rm -f /etc/profile.d/00-kafel-test.sh" 2>/dev/null
     return $fail

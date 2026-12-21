@@ -116,7 +116,7 @@ Window {
             inside = h.contains(h.mapFromItem(tracker, tracker.mouseX, tracker.mouseY))
         if (!inside) { cursorOwner = null; shellCursor = -1 }
     }
-    onShellCursorChanged: applyCursor()
+    onShellCursorChanged: scheduleCursor()
     // kształt kursora nazwany przez program pod wskaźnikiem (wp_cursor_shape_v1) – rysuje go Kafel z motywu
     property var cursorShape: null
     // rysik nad programem, który dostaje zdarzenia rysika (zwp_tablet_v2) – kursor tego programu
@@ -127,9 +127,15 @@ Window {
     readonly property int clientShape: cursorShape && clientUnderCursor ? cursorShape.shape : -1
     // program pod kursorem ustawił własną powierzchnię kursora (także pustą – ukryty kursor)
     readonly property bool clientHasCursor: !!cursorShape && cursorShape.hasCursor
-    onClientShapeChanged: applyCursor()
+    onClientShapeChanged: scheduleCursor()
     // kształt widoczny teraz (uchwyty powłoki mają pierwszeństwo) – też dla udostępniania ekranu z kursorem
     readonly property int effectiveCursor: shellCursor >= 0 ? shellCursor : clientShape
+    // Kursor ustawiamy po przeliczeniu wszystkich wiązań (Qt.callLater – raz na koniec obsługi zdarzenia): wywołane
+    // od razu w onShellCursorChanged czytało jeszcze stare effectiveCursor i zostawiało poprzedni kształt (strzałki
+    // zmiany rozmiaru po zejściu z krawędzi okna), a nic go potem nie poprawiało.
+    function scheduleCursor() { Qt.callLater(applyCursor) }
+    onEffectiveCursorChanged: scheduleCursor()
+    onClientCursorShownChanged: scheduleCursor()
     function applyCursor() {
         ShellKeys.setCursor(clientCursorShown ? Qt.BlankCursor : effectiveCursor)
     }
@@ -684,7 +690,7 @@ Window {
                                 taskItems: taskItems.length, workspace: currentWorkspace,
                                 tablet: { on: tabletMode, front: tabletFront ? tabletFront.title : "", list: windowListOpen }, start: startOpen,
                                 windowMenu: windowMenuChrome !== null, media: Media.available,
-                                snapPreview: snapPreviewZone, picker: screenPicker.mode, idleInhibitors: idleInhibitors, locked: locked, blanked: ScreenPower.blanked, pointerOp: pointerOp !== null, cursor: shellCursor, clientShape: clientShape, clientCursor: clientCursorShown, cursorPid: clientCursor.surface && clientCursor.surface.client ? clientCursor.surface.client.processId : 0, pointerFocus: compositor.defaultSeat.mouseFocus !== null, mouseInside: !!mouseTracker.mouseInside, shortcutsInhibited: ShellKeys.shortcutsInhibited, osk: { shown: shell.oskShown, auto: shell.oskAuto, pan: Math.round(shell.oskPan), maxPan: Math.round(shell.oskMaxPan), manual: shell.oskPanManual,
+                                snapPreview: snapPreviewZone, picker: screenPicker.mode, idleInhibitors: idleInhibitors, locked: locked, blanked: ScreenPower.blanked, pointerOp: pointerOp !== null, cursor: shellCursor, applied: ShellKeys.appliedCursor(), clientShape: clientShape, clientCursor: clientCursorShown, cursorPid: clientCursor.surface && clientCursor.surface.client ? clientCursor.surface.client.processId : 0, pointerFocus: compositor.defaultSeat.mouseFocus !== null, mouseInside: !!mouseTracker.mouseInside, shortcutsInhibited: ShellKeys.shortcutsInhibited, osk: { shown: shell.oskShown, auto: shell.oskAuto, pan: Math.round(shell.oskPan), maxPan: Math.round(shell.oskMaxPan), manual: shell.oskPanManual,
                                        cursor: [Math.round(Qt.inputMethod.cursorRectangle.y), Math.round(Qt.inputMethod.cursorRectangle.height)], tablet: Osk.tabletMode, textField: Osk.textFieldFocused, shellField: shell.shellFieldFocused, height: Math.round(osk.height) }, clipboard: { open: clipboardPanel.opened, texts: Clipboard.entries.map(e => e.kind === "image" ? "[obraz " + e.size + "]" : e.text) }, nightLight: { temperature: NightLight.temperature, wanted: NightLight.wanted, available: NightLight.available }, accent: KTheme.accent + "", startScale: startScreen.k, startSize: [Math.round(startScreen.width), Math.round(startScreen.height)], windows: ws, popups: pops })
     }
     Timer { interval: 150; repeat: true; running: Launcher.wmStateWanted(); onTriggered: Launcher.writeWmState(shell.wmState()) }
@@ -1363,7 +1369,7 @@ Window {
                 readonly property bool wanted: !!mouseTracker.mouseInside && shell.clientUnderCursor
                                                && shell.clientShape < 0 && shell.clientHasCursor && !shell.capturing
                 visible: wanted
-                onWantedChanged: { shell.clientCursorShown = wanted; shell.applyCursor() }
+                onWantedChanged: shell.clientCursorShown = wanted
             }
 
             Wallpaper {

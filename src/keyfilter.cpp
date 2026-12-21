@@ -226,6 +226,7 @@ bool KeyFilter::pointerHeld() const
 
 void KeyFilter::setCursor(int shape)
 {
+    m_appliedCursor = shape;
     for (QWindow *w : QGuiApplication::topLevelWindows()) {
         w->setCursor(QCursor(shape < 0 ? Qt::ArrowCursor : Qt::CursorShape(shape)));
     }
