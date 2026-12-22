@@ -93,7 +93,7 @@ Flyout {
                     Item {
                         width: parent.width; height: st.height
                         Label { id: st; width: parent.width - tm.width - Style.s2; text: summary; font.weight: Font.DemiBold; wrapMode: Text.NoWrap; elide: Text.ElideRight }
-                        Label { id: tm; anchors.right: parent.right; text: Qt.formatTime(new Date(when), "HH:mm"); level: "caption"; color: Style.faint }
+                        Label { id: tm; anchors.right: parent.right; text: Qt.formatTime(new Date(when), SystemConfig.timeFormat); level: "caption"; color: Style.faint }
                     }
                     Label { width: parent.width; visible: body !== ""; text: body; textFormat: Text.StyledText; maximumLineCount: 3
                             elide: Text.ElideRight; level: "caption"; secondary: true }
@@ -109,6 +109,7 @@ Flyout {
     Column {
         visible: fly.panel === "calendar"
         width: parent.width; spacing: Style.s2
+        MinuteClock { id: calClock; active: fly.panel === "calendar" }
         Item {
             width: parent.width; height: Style.controlHeight
             Button { icon: "chevron-left"; kind: "subtle"; onClicked: fly.shell.calShift(-1) }
@@ -119,11 +120,11 @@ Flyout {
         Grid {
             anchors.horizontalCenter: parent.horizontalCenter
             columns: 7; spacing: 2
-            Repeater { model: ["Pn", "Wt", "Śr", "Cz", "Pt", "So", "Nd"]
+            Repeater { model: SystemConfig.clock.weekStart === 7 ? ["Nd", "Pn", "Wt", "Śr", "Cz", "Pt", "So"] : ["Pn", "Wt", "Śr", "Cz", "Pt", "So", "Nd"]
                 Label { required property string modelData; width: 34; height: 24; horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter; text: modelData; level: "caption"; color: Style.faint } }
             Repeater {
-                model: fly.panel === "calendar" ? fly.shell.calCells() : []
+                model: fly.panel === "calendar" ? fly.shell.calCells(calClock.now) : []
                 Rectangle {
                     required property var modelData
                     width: 34; height: 32
@@ -134,7 +135,8 @@ Flyout {
             }
         }
         Label { width: parent.width; horizontalAlignment: Text.AlignHCenter; secondary: true
-                text: Qt.locale("pl_PL").toString(new Date(), "dddd, d MMMM yyyy") }
+                text: Qt.locale("pl_PL").toString(calClock.now, "dddd, d MMMM yyyy") }
+        Button { width: parent.width; text: "Ustawienia daty i czasu"; onClicked: { fly.shell.hideTrayPanel(); fly.shell.openSettings("datetime") } }
     }
 
     // --- sieć ---

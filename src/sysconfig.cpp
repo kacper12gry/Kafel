@@ -59,7 +59,7 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
     if (QFile::exists(path())) m_watcher.addPath(path());
     auto reload = [this] {
         const auto oldLayouts = m_layouts; const auto oldToggle = m_toggle, oldCaps = m_capsLock;
-        const int oldDelay = m_repeatDelay, oldRate = m_repeatRate; const QVariantMap oldMouse = m_mouse, oldPad = m_touchpad;
+        const int oldDelay = m_repeatDelay, oldRate = m_repeatRate; const QVariantMap oldMouse = m_mouse, oldPad = m_touchpad, oldClock = m_clock;
         const QStringList oldLook { m_scheme, m_qtStyle, m_gtkTheme, m_iconTheme, m_accent };
         const int oldLock = m_lockMinutes, oldBlank = m_blankMinutes; const bool oldSleep = m_lockOnSleep, oldCrit = m_criticalSleep;
         const int oldWs = m_workspaces; const bool oldSc = m_scAny; const double oldStart = m_startScale;
@@ -72,6 +72,7 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
         if (oldLayouts != m_layouts || oldToggle != m_toggle || oldCaps != m_capsLock) emit keyboardChanged();
         if (oldDelay != m_repeatDelay || oldRate != m_repeatRate) emit keyRepeatChanged();
         if (oldMouse != m_mouse || oldPad != m_touchpad) emit pointerChanged();
+        if (oldClock != m_clock) emit clockChanged();
         if (oldLook != QStringList { m_scheme, m_qtStyle, m_gtkTheme, m_iconTheme, m_accent }) emit appearanceChanged();
         if (oldLock != m_lockMinutes || oldSleep != m_lockOnSleep || oldBlank != m_blankMinutes || oldCrit != m_criticalSleep) emit powerChanged();
         if (oldWs != m_workspaces) emit workspacesChanged();
@@ -173,6 +174,37 @@ void SystemConfig::setTouchpad(const QString &key, const QVariant &value)
     emit pointerChanged();
 }
 
+QVariantMap SystemConfig::normalizeClock(const QVariantMap &in)
+{
+    const QString date = in.value(QStringLiteral("date")).toString();
+    return { { "hours24", in.value(QStringLiteral("hours24"), true).toBool() }, { "seconds", in.value(QStringLiteral("seconds"), false).toBool() },
+             { "date", date == QLatin1String("text") || date == QLatin1String("iso") ? date : QStringLiteral("numeric") },
+             { "weekStart", in.value(QStringLiteral("weekStart")).toInt() == 7 ? 7 : 1 } };
+}
+
+QString SystemConfig::timeFormatFor(bool hours24, bool seconds)
+{
+    return hours24 ? (seconds ? QStringLiteral("HH:mm:ss") : QStringLiteral("HH:mm"))
+                   : (seconds ? QStringLiteral("h:mm:ss AP") : QStringLiteral("h:mm AP"));
+}
+
+QString SystemConfig::dateFormatFor(const QString &style)
+{
+    return style == QLatin1String("iso") ? QStringLiteral("yyyy-MM-dd") : style == QLatin1String("text") ? QStringLiteral("ddd, d MMM")
+                                                                                                           : QStringLiteral("dd.MM.yyyy");
+}
+
+void SystemConfig::setClock(const QString &key, const QVariant &value)
+{
+    QVariantMap c = m_clock;
+    c.insert(key, value);
+    c = normalizeClock(c);
+    if (c == m_clock) return;
+    m_clock = c;
+    save();
+    emit clockChanged();
+}
+
 void SystemConfig::setCapsLock(const QString &mode)
 {
     if (normalizeCaps(mode) == m_capsLock) return;
@@ -211,6 +243,7 @@ void SystemConfig::load()
     m_repeatRate = qBound(0, kb.value(QStringLiteral("repeatRate"), 40).toInt(), 60);
     m_mouse = normalizePointer(root.value(QStringLiteral("mouse")).toMap(), false);
     m_touchpad = normalizePointer(root.value(QStringLiteral("touchpad")).toMap(), true);
+    m_clock = normalizeClock(root.value(QStringLiteral("clock")).toMap());
     m_workspaces = qBound(1, root.value(QStringLiteral("workspaces"), 4).toInt(), 8);
     m_tablet = root.value(QStringLiteral("tablet")).toMap().value(QStringLiteral("mode"), QStringLiteral("auto")).toString();
     if (m_tablet != QLatin1String("on") && m_tablet != QLatin1String("off")) m_tablet = QStringLiteral("auto");
@@ -257,6 +290,7 @@ void SystemConfig::save() const
     QJsonObject kb{ { "layouts", QJsonArray::fromVariantList(m_layouts) }, { "toggle", m_toggle }, { "capsLock", m_capsLock },
                     { "repeatDelay", m_repeatDelay }, { "repeatRate", m_repeatRate } };
     QJsonObject root{ { "keyboard", kb }, { "mouse", QJsonObject::fromVariantMap(m_mouse) }, { "touchpad", QJsonObject::fromVariantMap(m_touchpad) },
+                      { "clock", QJsonObject::fromVariantMap(m_clock) },
                       { "workspaces", m_workspaces }, { "tablet", QJsonObject{ { "mode", m_tablet } } }, { "screencast", QJsonObject{ { "allowAny", m_scAny } } }, { "appearance", QJsonObject{ { "scheme", m_scheme }, { "qtStyle", m_qtStyle }, { "gtkTheme", m_gtkTheme }, { "iconTheme", m_iconTheme }, { "accent", m_accent } } },
                       { "display", QJsonObject{ { "scale", m_scale }, { "startScale", m_startScale }, { "mode", QJsonObject::fromVariantMap(m_mode) },
                                                 { "heads", QJsonObject::fromVariantMap(m_heads) }, { "order", QJsonArray::fromStringList(m_order) },

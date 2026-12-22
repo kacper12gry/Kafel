@@ -146,7 +146,7 @@ Item {
             spacing: 20
             Text {
                 anchors.verticalCenter: parent.verticalCenter
-                text: Qt.formatTime(clockBox.now, "H:mm")
+                text: Qt.formatTime(clockBox.now, SystemConfig.timeFormat)
                 color: KTheme.text; font.family: KTheme.font; font.weight: Font.Light; font.pixelSize: 84
             }
             Column {

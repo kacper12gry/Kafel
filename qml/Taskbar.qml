@@ -5,6 +5,7 @@ import Kafel.Core
 Rectangle {
     id: bar
     property var shell
+    readonly property var clockTexts: [clock.timeText, clock.dateText]        // testy
 
     color: Qt.rgba(KTheme.accentDark.r * 0.6, KTheme.accentDark.g * 0.6, KTheme.accentDark.b * 0.6, 0.92)
 
@@ -272,10 +273,12 @@ Rectangle {
         id: clock
         anchors.right: showDesktop.left
         anchors.rightMargin: 6
-        width: 80
+        width: Math.max(80, clockText.implicitWidth + 14)
         height: parent.height
+        readonly property string timeText: Qt.formatTime(now, SystemConfig.barTimeFormat)
+        readonly property string dateText: Qt.locale("pl_PL").toString(now, SystemConfig.dateFormat)
         readonly property date now: taskbarClock.now
-        MinuteClock { id: taskbarClock }
+        MinuteClock { id: taskbarClock; seconds: SystemConfig.clock.seconds }
         Rectangle { anchors.fill: parent; color: clockArea.containsMouse || bar.shell.trayPanel === "calendar" ? Qt.rgba(1, 1, 1, 0.15) : "transparent"; z: -1 }
         MouseArea {
             id: clockArea
@@ -288,15 +291,16 @@ Rectangle {
             }
         }
         Column {
+            id: clockText
             anchors.centerIn: parent
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: Qt.formatTime(clock.now, "HH:mm")
+                text: clock.timeText
                 color: "white"; font.family: KTheme.font; font.pixelSize: 12
             }
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: Qt.formatDate(clock.now, "dd.MM.yyyy")
+                text: clock.dateText
                 color: "white"; font.family: KTheme.font; font.pixelSize: 12
             }
         }

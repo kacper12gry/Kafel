@@ -118,7 +118,7 @@ Window {
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: 80
                 Text {
-                    text: Qt.formatTime(clock.now, "H:mm")
+                    text: Qt.formatTime(clock.now, SystemConfig.timeFormat)
                     color: "white"; font.family: KTheme.font; font.pixelSize: 96; font.weight: Font.Light
                 }
                 Text {

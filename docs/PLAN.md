@@ -34,7 +34,8 @@ Wielkość pracy: **M** mała, **Ś** średnia, **D** duża. Zrobione pozycje za
   pisaniu (`qml/settings/MousePage.qml`, 2026-12-22).
 - [x] **Klawiatura** (M) – opóźnienie i tempo powtarzania, rola Caps Lock (2026-12-22).
 - [ ] **Klawiatura, dalej** (M) – diody Caps/Num Lock (Kafel ich nie zapala), Num Lock po zalogowaniu, klawisz Compose.
-- [ ] **Data i czas** (M) – strefa, synchronizacja, format zegara (stałe `HH:mm`).
+- [x] **Data i czas** (M) – strefa, synchronizacja, ręczne ustawienie, format zegara i kalendarza
+  (`qml/settings/DateTimePage.qml`, 2026-12-22).
 - [ ] **Użytkownicy** (Ś) – hasło, obraz konta, odcisk palca, przełączanie kont.
 - [ ] **Drukarki** (Ś) – CUPS, kolejka, dodawanie.
 - [ ] **Prywatność** (Ś) – uprawnienia Flatpaka, kamera, mikrofon, lokalizacja.

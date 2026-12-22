@@ -25,6 +25,11 @@ class SystemConfig : public QObject
     // Gładzik: speed, natural, leftHanded, scrollSpeed, tap, dwt (wyłączony przy pisaniu), clickFinger, offWithMouse
     Q_PROPERTY(QVariantMap mouse READ mouse NOTIFY pointerChanged)
     Q_PROPERTY(QVariantMap touchpad READ touchpad NOTIFY pointerChanged)
+    // Zegar Kafla: hours24, seconds (pasek zadań), date numeric | text | iso, weekStart 1 | 7 (kalendarz) – i gotowe formaty
+    Q_PROPERTY(QVariantMap clock READ clock NOTIFY clockChanged)
+    Q_PROPERTY(QString timeFormat READ timeFormat NOTIFY clockChanged)
+    Q_PROPERTY(QString barTimeFormat READ barTimeFormat NOTIFY clockChanged)
+    Q_PROPERTY(QString dateFormat READ dateFormat NOTIFY clockChanged)
     Q_PROPERTY(int lockMinutes READ lockMinutes NOTIFY powerChanged)                  // 0 = nigdy
     Q_PROPERTY(bool lockOnSleep READ lockOnSleep NOTIFY powerChanged)
     Q_PROPERTY(bool criticalSleep READ criticalSleep NOTIFY powerChanged)             // uśpienie przy prawie pustej baterii
@@ -79,6 +84,14 @@ public:
     Q_INVOKABLE void setTouchpad(const QString &key, const QVariant &value);
     // Komplet pól z wartościami w dozwolonym zakresie (nieznane pola znikają, brakujące – domyślne)
     static QVariantMap normalizePointer(const QVariantMap &in, bool touchpad);
+    QVariantMap clock() const { return m_clock; }
+    Q_INVOKABLE void setClock(const QString &key, const QVariant &value);
+    QString timeFormat() const { return timeFormatFor(m_clock.value(QStringLiteral("hours24")).toBool(), false); }
+    QString barTimeFormat() const { return timeFormatFor(m_clock.value(QStringLiteral("hours24")).toBool(), m_clock.value(QStringLiteral("seconds")).toBool()); }
+    QString dateFormat() const { return dateFormatFor(m_clock.value(QStringLiteral("date")).toString()); }
+    static QVariantMap normalizeClock(const QVariantMap &in);
+    static QString timeFormatFor(bool hours24, bool seconds);
+    Q_INVOKABLE static QString dateFormatFor(const QString &style);
     QString scheme() const { return m_scheme; }
     QString qtStyle() const { return m_qtStyle; }
     QString gtkTheme() const { return m_gtkTheme; }
@@ -174,6 +187,7 @@ signals:
     void keyboardChanged();
     void keyRepeatChanged();
     void pointerChanged();
+    void clockChanged();
     void appearanceChanged();
     void powerChanged();
     void displayChanged();
@@ -195,7 +209,7 @@ private:
     QString m_toggle = QStringLiteral("alt_shift");
     QString m_capsLock = QStringLiteral("default");
     int m_repeatDelay = 400, m_repeatRate = 40;      // jak dotąd w programach (domyślne Qt)
-    QVariantMap m_mouse, m_touchpad;
+    QVariantMap m_mouse, m_touchpad, m_clock;
     QString m_scheme = QStringLiteral("light");
     QString m_qtStyle;
     QString m_gtkTheme;

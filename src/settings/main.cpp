@@ -2,6 +2,7 @@
 #include "../sysconfig.h"
 #include "../sysinfo.h"
 #include "../powerprofiles.h"
+#include "../timedate.h"
 #include "../iconprovider.h"
 
 #include <QCommandLineParser>
@@ -73,8 +74,10 @@ int main(int argc, char *argv[])
     SystemConfig config;
     SysInfo sysinfo;
     PowerProfiles powerProfiles;
+    TimeDate timeDate;
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "Backend", &backend);
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "PowerProfiles", &powerProfiles);
+    qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "TimeDate", &timeDate);
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "SystemConfig", &config);
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "SysInfo", &sysinfo);
 

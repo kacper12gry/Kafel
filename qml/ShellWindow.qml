@@ -692,7 +692,7 @@ Window {
                                 windowMenu: windowMenuChrome !== null, media: Media.available,
                                 snapPreview: snapPreviewZone, picker: screenPicker.mode, idleInhibitors: idleInhibitors, locked: locked,
                                 battery: { level: batteryWatch.level, percent: SysStatus.batteryPercent, shown: batteryWatch.visible, left: batteryWatch.secondsLeft,
-                                           rect: rect(batteryWatch) }, unread: unread, toasts: toastModel.count,
+                                           rect: rect(batteryWatch) }, unread: unread, clock: taskbar.clockTexts, toasts: toastModel.count,
                                 ending: { action: sessionEnd.action, shown: sessionEnd.visible, remaining: sessionEnd.remaining.length, rect: rect(sessionEnd) },
                                 blanked: ScreenPower.blanked, pointerOp: pointerOp !== null, cursor: shellCursor, applied: ShellKeys.appliedCursor(), clientShape: clientShape, clientCursor: clientCursorShown, cursorPid: clientCursor.surface && clientCursor.surface.client ? clientCursor.surface.client.processId : 0, pointerFocus: compositor.defaultSeat.mouseFocus !== null, mouseInside: !!mouseTracker.mouseInside, shortcutsInhibited: ShellKeys.shortcutsInhibited, osk: { shown: shell.oskShown, auto: shell.oskAuto, pan: Math.round(shell.oskPan), maxPan: Math.round(shell.oskMaxPan), manual: shell.oskPanManual,
                                        cursor: [Math.round(Qt.inputMethod.cursorRectangle.y), Math.round(Qt.inputMethod.cursorRectangle.height)], tablet: Osk.tabletMode, textField: Osk.textFieldFocused, shellField: shell.shellFieldFocused, height: Math.round(osk.height) }, clipboard: { open: clipboardPanel.opened, texts: Clipboard.entries.map(e => e.kind === "image" ? "[obraz " + e.size + "]" : e.text) }, nightLight: { temperature: NightLight.temperature, wanted: NightLight.wanted, available: NightLight.available }, accent: KTheme.accent + "", startScale: startScreen.k, startSize: [Math.round(startScreen.width), Math.round(startScreen.height)], windows: ws, popups: pops })
@@ -1170,11 +1170,10 @@ Window {
         calYear += Math.floor(m / 12)
         calMonth = ((m % 12) + 12) % 12
     }
-    function calCells() {
+    function calCells(today) {
         var first = new Date(calYear, calMonth, 1)
-        var offset = (first.getDay() + 6) % 7          // poniedziałek = 0
+        var offset = (first.getDay() + 7 - SystemConfig.clock.weekStart % 7) % 7      // pierwszy dzień tygodnia = 0
         var days = new Date(calYear, calMonth + 1, 0).getDate()
-        var today = new Date()
         var cells = []
         for (var i = 0; i < 42; ++i) {
             var d = i - offset + 1

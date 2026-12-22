@@ -60,9 +60,10 @@ Item {
                 spacing: 2
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: Qt.formatTime(live.now, "HH:mm")
+                    text: Qt.formatTime(live.now, SystemConfig.timeFormat)
                     color: "white"; font.family: KTheme.font; font.weight: Font.Light
-                    font.pixelSize: live.compact ? 18 : live.size === "medium" ? 36 : 52
+                    font.pixelSize: SystemConfig.clock.hours24 ? (live.compact ? 18 : live.size === "medium" ? 36 : 52)
+                                                              : (live.compact ? 13 : live.size === "medium" ? 28 : 46)
                 }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter

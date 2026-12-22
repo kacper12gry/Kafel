@@ -45,13 +45,13 @@ public:
     static double scheduleFactor(QTime now, QTime from, QTime to, int rampMinutes = kRampMinutes);
     // Mnożniki kanałów dla temperatury barwowej (6500 K = 1, 1, 1)
     static void whitePoint(int kelvin, double *r, double *g, double *b);
+    void update();           // co minutę i po zmianie ustawień: cel z harmonogramu/przełącznika
 
 signals:
     void changed();
     void availableChanged();
 
 private:
-    void update();           // co minutę i po zmianie ustawień: cel z harmonogramu/przełącznika
     void step();             // płynne przejście do celu
     double scheduled() const;
     void push();

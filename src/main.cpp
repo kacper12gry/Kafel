@@ -38,6 +38,7 @@ Q_IMPORT_PLUGIN(KafelPixelPlugin)
 #include "sysinfo.h"
 #include "sysstatus.h"
 #include "powerprofiles.h"
+#include "timedate.h"
 #include "trayhost.h"
 #include "notifications.h"
 #include "sysconfig.h"
@@ -223,6 +224,7 @@ int main(int argc, char *argv[])
     SysInfo sysinfo;
     SysStatus sysstatus;
     PowerProfiles powerProfiles;
+    TimeDate timeDate;                      // skok zegara i zmiana strefy – zegary powłoki od razu
     auto *trayPix = new TrayPixProvider;
     TrayHost tray(trayPix);
     NotificationServer notifications;
@@ -345,6 +347,7 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "SysInfo", &sysinfo);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "SysStatus", &sysstatus);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "PowerProfiles", &powerProfiles);
+    qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "TimeDate", &timeDate);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "TrayHost", &tray);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Notifications", &notifications);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "SystemConfig", &sysconfig);
@@ -375,6 +378,7 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "ScreenPower", &screenPower);
     NightLight nightLight(&sysconfig);      // światło nocne (krzywe gamma karty w trybie KMS)
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "NightLight", &nightLight);
+    QObject::connect(&timeDate, &TimeDate::clockChanged, &nightLight, &NightLight::update);
     qmlRegisterType<KafelCompositor>("Kafel.Core", 1, 0, "KafelCompositor");     // kompozytor z zachowanym schowkiem
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Clipboard", ClipboardHistory::instance());
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Osk", Osk::instance());

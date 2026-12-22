@@ -107,7 +107,7 @@ Rectangle {
             anchors.bottomMargin: 90
             spacing: 2
             Text {
-                text: Qt.formatTime(clock.now, "H:mm")
+                text: Qt.formatTime(clock.now, SystemConfig.timeFormat)
                 color: "white"; font.family: KTheme.font; font.pixelSize: Math.min(120, lock.height * 0.16); font.weight: Font.Light
             }
             Text {

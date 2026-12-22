@@ -111,6 +111,16 @@ def main():
     check("gładzik: prawy przycisk dwoma palcami", wait(lambda c: c["touchpad"]["clickFinger"] is True), conf().get("touchpad"))
     check("…reszta ustawień zostaje", conf()["power"]["lockMinutes"] == 5 and conf()["mouse"]["speed"] > 0.9, conf())
     shot("07-mysz-po")
+    # Data i czas: wygląd zegara (bez systemowej magistrali D-Bus zmiana czasu i strefy jest niedostępna)
+    procs[-1].terminate(); procs[-1].wait()
+    procs.append(subprocess.Popen([BIN, "--page", "datetime"], env=env, stdout=open(os.path.join(OUT, "datetime.log"), "w"),
+                                  stderr=subprocess.STDOUT))
+    time.sleep(2.5); shot("08-czas")
+    y = 100                 # pasek „niedostępna” nad kartą
+    click(975, 214 + y); check("zegar 12-godzinny", wait(lambda c: c["clock"]["hours24"] is False), conf().get("clock"))
+    click(1028, 277 + y); check("sekundy na pasku", wait(lambda c: c["clock"]["seconds"] is True), conf().get("clock"))
+    click(1005, 401 + y); check("tydzień od niedzieli", wait(lambda c: c["clock"]["weekStart"] == 7), conf().get("clock"))
+    shot("09-czas-po")
 
 
 try:

@@ -15,6 +15,7 @@
 #   scripts/test-vm.sh screenshot   zrzuty w sesji KMS: Print (cały ekran w natywnej rozdzielczości), Shift+Print (obszar)
 #   scripts/test-vm.sh pointer      gra w sesji KMS: zablokowany wskaźnik i ruch względny myszy (libinput)
 #   scripts/test-vm.sh input        ustawienia myszy, gładzika i klawiatury na żywo (wirtualne urządzenia uinput)
+#   scripts/test-vm.sh time         data i czas: zmiana strefy i skok zegara widoczne od razu, zmiana z Ustawień (polkit)
 #   scripts/test-vm.sh presentation czas wyświetlenia klatek (wp_presentation) z page flip karty: vsync, kolejne vblank
 #   scripts/test-vm.sh cursor       kursor po dotknięciu krawędzi okna palcem (virtio-multitouch) wraca do zwykłego
 #   scripts/test-vm.sh tablet       rysik (zwp_tablet_v2): wirtualny rysik uinput -> libinput -> program do rysowania
@@ -295,6 +296,54 @@ screenshot() {
     [ -n "$g" ] && [ "$g" != "$f" ] && [ "$(size "$g")" = "320 240" ] && ok "Shift+Print: obszar 320×240 ($g)" || bad "Shift+Print: ${g:-brak pliku} $( [ -n "$g" ] && size "$g")"
     [ -n "$g" ] && vssh "cat \"$g\"" > "$out/obszar.png"
     vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel"; sleep 3
+    echo "zrzuty: $out/"
+    return $fail
+}
+
+# Data i czas z prawdziwym systemd-timedated: zmiany z zewnątrz (timedatectl) i z Ustawień
+datetime() {
+    setup; start; push
+    vssh "sudo rm -f /etc/polkit-1/rules.d/00-kafel-test.rules; sudo timedatectl set-ntp false; sudo timedatectl set-timezone Europe/Warsaw; sudo timedatectl set-time '2026-07-01 10:15:20'
+          printf 'export KAFEL_WM_STATE=/tmp/kafel-wm.json\n' | sudo tee /etc/profile.d/00-kafel-test.sh >/dev/null"
+    session
+    local out="$V/time"; mkdir -p "$out"; rm -f "$out"/*.png
+    local fail=0
+    ok() { echo "OK    $1"; }
+    bad() { echo "BŁĄD  $1"; fail=1; }
+    bar() { vssh "python3 -c 'import json; print(*json.load(open(\"/tmp/kafel-wm.json\"))[\"clock\"], sep=\" | \")'"; }
+    shows() { local got; for _ in 1 2 3 4 5 6; do got="$(bar)"; [[ "$got" =~ $2 ]] && { ok "$1 ($got)"; return; }; sleep 0.4; done; bad "$1 (jest: $got, oczekiwano: $2)"; }
+    zone() { vssh "timedatectl show -p Timezone --value"; }
+    key esc; sleep 0.5
+    shows "zegar na starcie" '^10:1[5-7] \| 01.07.2026$'
+    vssh "sudo timedatectl set-timezone Asia/Tokyo"
+    shows "zmiana strefy z zewnątrz: od razu na pasku" '^17:1[5-7] \| 01.07.2026$'
+    vssh "sudo timedatectl set-time '2026-12-22 23:40:05'"
+    shows "skok zegara: od razu na pasku" '^23:4[01] \| 22.12.2026$'
+    vssh "sudo timedatectl set-timezone Europe/Warsaw"
+    vssh "cd ~/.config/kafel && echo '{\"clock\":{\"hours24\":false,\"seconds\":true,\"date\":\"text\",\"weekStart\":7}}' > n.json && mv n.json system.json"
+    shows "format z Ustawień: 12 godzin, sekundy, data słownie" '^3:4[01]:[0-9]{2} PM \| wt\.?, 22 gru'
+    local a b; a="$(bar)"; sleep 1.3; b="$(bar)"; [ "$a" != "$b" ] && ok "sekundy idą" || bad "sekundy stoją: $a"
+    click $(( W - 60 )) $(( H - 20 )); sleep 1; shot "$out/1-kalendarz.png"; key esc; sleep 0.5
+    # Ustawienia: najpierw bez agenta polkit (w maszynie go nie ma) – odmowa; potem z regułą, która pozwala bez hasła
+    key meta_l-r; sleep 1; typetext "/opt/kafel/kafel-settings --page datetime"; key ret; sleep 4
+    key meta_l-up; sleep 1; shot "$out/2-ustawienia.png"
+    setdate() { click 940 599; sleep 0.3; key ctrl-a; typetext 01.02.2027; sleep 0.3; click 1128 599; sleep 1.5; }
+    setdate; shot "$out/3-odmowa.png"
+    [ "$(vssh "date +%Y")" = 2026 ] && ok "bez potwierdzenia czas się nie zmienia" || bad "czas zmieniony bez potwierdzenia"
+    vssh "echo 'polkit.addRule(function(a, s) { if (a.id.indexOf(\"org.freedesktop.timedate1.\") == 0 && s.user == \"tester\") return polkit.Result.YES; });' |
+          sudo tee /etc/polkit-1/rules.d/00-kafel-test.rules >/dev/null"; sleep 1.5
+    click 1128 709; sleep 1.5
+    shows "data ustawiona w Ustawieniach" '^3:4[0-9]:[0-9]{2} PM \| pon\.?, 1 lut'
+    for _ in $(seq 20); do click 700 400 wheel-down; done; sleep 0.5
+    click 700 366; typetext tokio; sleep 0.6; click 600 418; sleep 0.6; shot "$out/4-strefa.png"; click 1078 301; sleep 1.5
+    [ "$(zone)" = Asia/Tokyo ] && ok "strefa wyszukana i zmieniona w Ustawieniach" || bad "strefa: $(zone)"
+    shows "nowa strefa na pasku" '^11:4[0-9]:[0-9]{2} PM \| pon\.?, 1 lut'
+    click 1143 113; sleep 2
+    [ "$(vssh "timedatectl show -p NTP --value")" = yes ] && ok "synchronizacja włączona w Ustawieniach" || bad "synchronizacja nie włączona"
+    shot "$out/5-synchronizacja.png"
+    key meta_l-l; sleep 1.5; shot "$out/6-blokada.png"
+    vssh "sudo rm -f /etc/polkit-1/rules.d/00-kafel-test.rules; sudo timedatectl set-timezone UTC; sudo timedatectl set-ntp true"
+    vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel; sleep 2; sudo rm -f /etc/profile.d/00-kafel-test.sh" 2>/dev/null
     echo "zrzuty: $out/"
     return $fail
 }
@@ -682,7 +731,8 @@ multi() {
 case "${1:-}" in
     setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;  sleep) sleep_lock ;;  poweroff) poweroff_lock ;;
     stop) "$ENGINE" rm -f kafel-vm >/dev/null ;;
-    screencast) screencast ;;  pointer) pointer ;;  input) input ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
+    screencast) screencast ;;  pointer) pointer ;;  input) input ;;  time) datetime ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
+    wheel) for _ in $(seq "${4:-1}"); do click "$2" "$3" wheel-down; done ;;
     shot) shot "$2" ;;  key) key "$2" ;;  type) typetext "$2" ;;  click) click "$2" "$3" ;;  rclick) click "$2" "$3" right ;;
     ssh) shift; vssh "$@" ;;  log) vssh "cat ~/.local/state/kafel/session.log" ;;
     *) sed -n '2,10p' "$0"; exit 2 ;;

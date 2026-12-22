@@ -24,6 +24,7 @@ qt_add_executable(kafel
     src/sysinfo.h src/sysinfo.cpp
     src/sysstatus.h src/sysstatus.cpp
     src/powerprofiles.h src/powerprofiles.cpp
+    src/timedate.h src/timedate.cpp
     src/trayhost.h src/trayhost.cpp
     src/notifications.h src/notifications.cpp
     src/sysconfig.h src/sysconfig.cpp
@@ -377,6 +378,7 @@ qt_add_executable(kafel-settings
     src/distro.h src/distro.cpp
     src/sysinfo.h src/sysinfo.cpp
     src/powerprofiles.h src/powerprofiles.cpp
+    src/timedate.h src/timedate.cpp
     src/autostart.h src/autostart.cpp
 )
 qt_add_qml_module(kafel-settings
@@ -389,6 +391,7 @@ qt_add_qml_module(kafel-settings
         qml/settings/LanguagePage.qml
         qml/settings/SoundPage.qml
         qml/settings/MousePage.qml
+        qml/settings/DateTimePage.qml
         qml/settings/SliderRow.qml
         qml/settings/PowerPage.qml
         qml/settings/DefaultAppsPage.qml
@@ -541,6 +544,10 @@ if(TARGET Qt6::Test)
         src/sharedconfig.h src/sharedconfig.cpp)
     target_link_libraries(tst_nightlight PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
     add_test(NAME nightlight COMMAND tst_nightlight)
+    qt_add_executable(tst_timedate tests/tst_timedate.cpp src/timedate.h src/timedate.cpp src/sysconfig.h src/sysconfig.cpp
+        src/sharedconfig.h src/sharedconfig.cpp)
+    target_link_libraries(tst_timedate PRIVATE Qt6::Core Qt6::Gui Qt6::DBus Qt6::Test)
+    add_test(NAME timedate COMMAND tst_timedate)
     qt_add_executable(tst_search tests/tst_search.cpp src/search.h src/search.cpp src/appmodel.h src/appmodel.cpp)
     target_link_libraries(tst_search PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
     add_test(NAME search COMMAND tst_search)

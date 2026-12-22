@@ -34,7 +34,7 @@ Rectangle {
         const s = Math.max(0, (Date.now() - t.getTime()) / 1000)
         if (s < 60) return "przed chwilą"
         if (s < 3600) return Math.floor(s / 60) + " min temu"
-        return Qt.formatTime(t, "HH:mm")
+        return Qt.formatTime(t, SystemConfig.timeFormat)
     }
 
     visible: opened
