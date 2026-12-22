@@ -52,6 +52,7 @@ Q_IMPORT_PLUGIN(KafelPixelPlugin)
 #include "sharedconfig.h"
 #include "authenticator.h"
 #include "sessionevents.h"
+#include "powercontrol.h"
 #include "displays.h"
 #include "search.h"
 #include "media.h"
@@ -244,6 +245,7 @@ int main(int argc, char *argv[])
     QObject::connect(&notifications, &NotificationServer::soundWanted, &sounds, &Sounds::play);
     Authenticator authenticator;
     SessionEvents sessionEvents;
+    PowerControl powerControl;              // hibernacja, przyciski zasilania, pokrywa (przed wejściem KMS)
     PolkitAgent polkitAgent;                // okno z hasłem administratora (rejestracja po starcie sesji)
     QObject::connect(&launcher, &Launcher::polkitAgentWanted, &polkitAgent, &PolkitAgent::registerAgent);
     QObject::connect(&polkitAgent, &PolkitAgent::unavailable, &launcher, &Launcher::startForeignPolkitAgent);
@@ -269,7 +271,12 @@ int main(int argc, char *argv[])
     // Sesja: migawka wspólnych ustawień wyglądu, potem wygląd Kafla (w tle – gsettings/plasma-apply-colorscheme trwają);
     // przy wyjściu przywracamy stan sprzed sesji, żeby wygląd Kafla nie został w Plasmie/GNOME.
     const bool realSession = qEnvironmentVariableIntValue("KAFEL_SESSION") == 1 && qEnvironmentVariableIntValue("KAFEL_SAFE_POWER") != 1;
-    if (realSession) {
+    if (realSession) {                      // próby (KAFEL_SAFE_POWER) nie zabierają przycisków komputerowi, na którym działają
+#ifdef KAFEL_HAVE_KMS
+        powerControl.takeButtons(Kms::requested());
+#else
+        powerControl.takeButtons(false);
+#endif
         SharedConfig::begin();
         sysconfig.ensureDefaults();
         std::thread([] { SystemConfig::applySessionAppearance(); }).detach();
@@ -385,6 +392,7 @@ int main(int argc, char *argv[])
     });
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Authenticator", &authenticator);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "SessionEvents", &sessionEvents);
+    qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "PowerControl", &powerControl);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "PolkitAgent", &polkitAgent);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Disks", &disks);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "BluetoothAgent", &bluetoothAgent);

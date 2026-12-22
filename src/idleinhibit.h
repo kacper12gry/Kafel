@@ -64,17 +64,20 @@ class ScreenSaverService : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(QStringList apps READ apps NOTIFY appsChanged)        // programy wstrzymujące blokadę
+    // …a te wstrzymują tylko uśpienie (pobieranie pliku, nagrywanie płyty): ekran się blokuje, komputer nie zasypia
+    Q_PROPERTY(QStringList sleepApps READ sleepApps NOTIFY appsChanged)
     Q_PROPERTY(bool locked READ locked WRITE setLocked NOTIFY lockedChanged)
 public:
     // portalHost: obiekt /org/freedesktop/portal/desktop portalu Kafla (nullptr = bez portalu Inhibit)
     explicit ScreenSaverService(QObject *portalHost, QObject *parent = nullptr);
 
-    QStringList apps() const;
+    QStringList apps() const { return names(false); }
+    QStringList sleepApps() const { return names(true); }
     bool locked() const { return m_locked; }
     void setLocked(bool l);
 
     // wywołania adaptorów
-    uint inhibit(const QString &owner, const QString &app, const QString &reason);
+    uint inhibit(const QString &owner, const QString &app, const QString &reason, bool sleepOnly = false);
     void uninhibit(const QString &owner, uint cookie);
     void portalInhibit(const QDBusObjectPath &handle, const QString &appId, uint flags, const QString &reason);
     void portalClose(const QString &handle);
@@ -90,7 +93,8 @@ signals:
 private:
     void ownerGone(const QString &owner);
 
-    struct Entry { QString owner; QString app; QString reason; };
+    struct Entry { QString owner; QString app; QString reason; bool sleepOnly = false; };
+    QStringList names(bool sleepOnly) const;
     QHash<uint, Entry> m_cookies;              // ScreenSaver.Inhibit
     QHash<QString, Entry> m_portal;            // ścieżka żądania portalu → wstrzymanie
     uint m_next = 1;
@@ -119,6 +123,26 @@ public slots:
 
 signals:
     void ActiveChanged(bool active);
+
+private:
+    ScreenSaverService *m_service;
+};
+
+// org.freedesktop.PowerManagement.Inhibit na /org/freedesktop/PowerManagement/Inhibit: wstrzymanie samego uśpienia
+class PowerManagementAdaptor : public QDBusAbstractAdaptor
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.freedesktop.PowerManagement.Inhibit")
+public:
+    PowerManagementAdaptor(QObject *host, ScreenSaverService *service);
+
+public slots:
+    uint Inhibit(const QString &application, const QString &reason, const QDBusMessage &message);
+    void UnInhibit(uint cookie, const QDBusMessage &message);
+    bool HasInhibit();
+
+signals:
+    void HasInhibitChanged(bool has_inhibit);
 
 private:
     ScreenSaverService *m_service;

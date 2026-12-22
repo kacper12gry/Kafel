@@ -37,7 +37,7 @@ Rectangle {
     }
     // Programów nie widać (i nie ma ich nazw – prywatność), więc nie mogą zapytać o zapis: pytamy tutaj.
     function power(action) {
-        if (action !== "suspend" && confirmPower !== action && shell.windows.some(w => w.mapped)) confirmPower = action
+        if (action !== "suspend" && action !== "hibernate" && confirmPower !== action && shell.windows.some(w => w.mapped)) confirmPower = action
         else { confirmPower = ""; shell.powerAction(action) }
     }
     function activity() { if (raised) idle.restart() }
@@ -271,7 +271,7 @@ Rectangle {
             anchors.margins: 28
             spacing: 8
             Repeater {
-                model: lock.confirmPower === "" ? [["suspend", "Uśpij"], ["reboot", "Uruchom ponownie"], ["poweroff", "Zamknij"]]
+                model: lock.confirmPower === "" ? [["suspend", "Uśpij"]].concat(PowerControl.canHibernate ? [["hibernate", "Hibernuj"]] : [], [["reboot", "Uruchom ponownie"], ["poweroff", "Zamknij"]])
                      : [[lock.confirmPower, lock.confirmPower === "reboot" ? "Uruchom ponownie mimo to" : "Zamknij mimo to"], ["", "Anuluj"]]
                 Rectangle {
                     required property var modelData

@@ -79,6 +79,8 @@ Zrzuty (poza ekranem Start) odtwarza `scripts/zrzuty.sh` – Kafel na Xvfb w kon
 - **Bluetooth** – parowanie z kodem, także rozpoczęte na telefonie; klawiatury i starsze urządzenia z kodem PIN.
 - **Hasło administratora** – własne okno potwierdzenia (agent polkit), rysowane nad wszystkimi programami; żaden
   z nich nie przejmie wpisywanego hasła. Nie potrzeba agenta z KDE ani GNOME.
+- **Usypianie i hibernacja** – uśpienie po bezczynności (osobno na baterii i przy zasilaczu), wybór, co robi przycisk
+  zasilania i zamknięcie pokrywy, hibernacja tam, gdzie system ją obsługuje
 - **Słaba bateria** – przypomnienie o ładowarce przy 15%, a przy 5% ostrzeżenie z odliczaniem i uśpienie, żeby otwarte
   programy przetrwały (do wyłączenia w Ustawieniach).
 - **Spójny wygląd programów** – własny styl Qt „Kafel” i motyw GTK „Kafel” w kolorach akcentu; jasny/ciemny

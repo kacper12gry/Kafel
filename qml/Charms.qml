@@ -236,7 +236,7 @@ Item {
                 width: parent.width
                 spacing: 8
                 Repeater {
-                    model: [["lock", "Zablokuj"], ["logout", "Wyloguj"], ["suspend", "Uśpij"], ["reboot", "Uruchom ponownie"], ["poweroff", "Zamknij"]]
+                    model: [["lock", "Zablokuj"], ["logout", "Wyloguj"], ["suspend", "Uśpij"]].concat(PowerControl.canHibernate ? [["hibernate", "Hibernuj"]] : [], [["reboot", "Uruchom ponownie"], ["poweroff", "Zamknij"]])
                     Rectangle {
                         required property var modelData
                         width: 140; height: 36

@@ -100,6 +100,19 @@ bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
         case Qt::Key_MonBrightnessDown: emit shortcut(QStringLiteral("BrightnessDown")); return true;
         default: break;
         }
+        if (m_powerKeys) {      // także za blokadą i przy skrótach przejętych przez program
+            QString name;
+            switch (ke->key()) {
+            case Qt::Key_PowerOff: case Qt::Key_PowerDown: name = QStringLiteral("power"); break;
+            case Qt::Key_Sleep: case Qt::Key_Suspend: case Qt::Key_Standby: name = QStringLiteral("sleep"); break;
+            case Qt::Key_Hibernate: name = QStringLiteral("hibernate"); break;
+            default: break;
+            }
+            if (!name.isEmpty()) {
+                if (!ke->isAutoRepeat()) emit powerKey(name);
+                return true;
+            }
+        }
         // klawisze odtwarzacza: do odtwarzacza MPRIS, gdy jakiś jest; inaczej zostają dla programu z fokusem
         if (m_mediaKeys) {
             switch (ke->key()) {

@@ -36,7 +36,8 @@ class SystemConfig : public QObject
     // { dnd, sounds, volume, apps: { program: { name, icon, show: all | list | off, sound, priority } } }
     Q_PROPERTY(QVariantMap notifications READ notifications NOTIFY notificationsChanged)
     Q_PROPERTY(QVariantMap shortcuts READ shortcuts NOTIFY shortcutsChanged)          // opis i sprawdzanie: src/shortcuts.*
-    Q_PROPERTY(bool criticalSleep READ criticalSleep NOTIFY powerChanged)             // uśpienie przy prawie pustej baterii
+    // przyciski, pokrywa, uśpienie po bezczynności, prawie pusta bateria (pola: normalizePower)
+    Q_PROPERTY(QVariantMap power READ power NOTIFY powerChanged)
     Q_PROPERTY(int blankMinutes READ blankMinutes NOTIFY powerChanged)                // wygaszenie ekranu; 0 = nigdy
     Q_PROPERTY(bool screencastAllowAny READ screencastAllowAny NOTIFY screencastChanged)   // pozwól każdemu programowi przechwytywać ekran
     Q_PROPERTY(int workspaces READ workspaces NOTIFY workspacesChanged)           // liczba pulpitów wirtualnych 1..8
@@ -144,7 +145,9 @@ public:
     int lockMinutes() const { return m_lockMinutes; }
     bool lockOnSleep() const { return m_lockOnSleep; }
     Q_INVOKABLE void setPower(int lockMinutes, bool lockOnSleep);
-    bool criticalSleep() const { return m_criticalSleep; }
+    QVariantMap power() const { return m_power; }
+    static QVariantMap normalizePower(const QVariantMap &m);
+    Q_INVOKABLE void setPowerOption(const QString &name, const QVariant &value);
     bool autoMount() const { return m_autoMount; }
     QVariantMap shortcuts() const { return m_shortcuts; }
     void setShortcuts(const QVariantMap &map);
@@ -153,7 +156,6 @@ public:
     Q_INVOKABLE void setNotificationRule(const QString &app, const QString &key, const QVariant &value);
     void addNotificationApp(const QString &app, const QString &name, const QString &icon);     // pierwszy raz widziany program
     Q_INVOKABLE void setAutoMount(bool on);
-    Q_INVOKABLE void setCriticalSleep(bool on);
     int blankMinutes() const { return m_blankMinutes; }
     Q_INVOKABLE void setBlankMinutes(int minutes);
 
@@ -247,7 +249,7 @@ private:
     int m_lockMinutes = 10;
     bool m_lockOnSleep = true;
     int m_blankMinutes = 15;
-    bool m_criticalSleep = true;
+    QVariantMap m_power = normalizePower({});
     bool m_autoMount = true;
     QVariantMap m_notifications, m_shortcuts;
     static QVariantMap normalizeNotifications(const QVariantMap &map);

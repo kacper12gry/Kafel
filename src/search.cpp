@@ -185,6 +185,8 @@ const SettingItem kSettings[] = {
     { "Blokada ekranu", "Blokada i zasilanie", "power", "lock", "blokada haslo blokuj ekran" },
     { "Wygaszanie ekranu", "Blokada i zasilanie", "power", "display", "wygaszanie wylacz ekran bezczynnosc" },
     { "Słaba bateria", "Blokada i zasilanie", "power", "power", "slaba bateria krytyczna uspij uspienie rozladowana" },
+    { "Usypianie i hibernacja", "Blokada i zasilanie", "power", "moon", "usypianie uspij uspienie hibernacja hibernuj automatyczne bezczynnosc sen" },
+    { "Przycisk zasilania i pokrywa", "Blokada i zasilanie", "power", "power", "przycisk zasilania pokrywa klapa laptopa zamkniecie wylacznik" },
     { "Tryb zasilania", "Blokada i zasilanie", "power", "power", "zasilanie bateria oszczedzanie wydajnosc energia" },
     { "Bluetooth", "Bluetooth", "bluetooth", "bluetooth", "bluetooth sluchawki parowanie urzadzenia" },
     { "Wi-Fi", "Sieć", "network", "network", "wifi wi fi siec internet haslo polaczenie vpn wireguard openvpn adres ip dns kabel eduroam" },

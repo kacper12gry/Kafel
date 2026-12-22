@@ -82,13 +82,19 @@ ScreenSaverService::ScreenSaverService(QObject *portalHost, QObject *parent) : Q
     else
         qWarning("kafel: nazwa org.freedesktop.ScreenSaver zajęta – programy nie wstrzymają blokady przez D-Bus");
 
+    auto *pm = new QObject(this);
+    new PowerManagementAdaptor(pm, this);
+    bus.registerObject(QStringLiteral("/org/freedesktop/PowerManagement/Inhibit"), pm, QDBusConnection::ExportAdaptors);
+    bus.registerService(QStringLiteral("org.freedesktop.PowerManagement"));
+
     if (portalHost) new InhibitPortalAdaptor(portalHost, this);
 }
 
-QStringList ScreenSaverService::apps() const
+QStringList ScreenSaverService::names(bool sleepOnly) const
 {
     QStringList out;
-    auto add = [&out](const Entry &e) {
+    auto add = [&out, sleepOnly](const Entry &e) {
+        if (e.sleepOnly != sleepOnly) return;
         const QString name = e.app.isEmpty() ? QStringLiteral("program") : e.app;
         if (!out.contains(name)) out.append(name);
     };
@@ -110,12 +116,12 @@ uint ScreenSaverService::activeSeconds() const
     return m_locked ? uint((QDateTime::currentMSecsSinceEpoch() - m_lockedSince) / 1000) : 0;
 }
 
-uint ScreenSaverService::inhibit(const QString &owner, const QString &app, const QString &reason)
+uint ScreenSaverService::inhibit(const QString &owner, const QString &app, const QString &reason, bool sleepOnly)
 {
     const uint cookie = m_next++;
-    m_cookies.insert(cookie, { owner, app, reason });
+    m_cookies.insert(cookie, { owner, app, reason, sleepOnly });
     if (m_watcher && !owner.isEmpty()) m_watcher->addWatchedService(owner);
-    qInfo("kafel: %s wstrzymuje blokadę ekranu (%s)", qUtf8Printable(app), qUtf8Printable(reason));
+    qInfo("kafel: %s wstrzymuje %s (%s)", qUtf8Printable(app), sleepOnly ? "uśpienie" : "blokadę ekranu", qUtf8Printable(reason));
     emit appsChanged();
     return cookie;
 }
@@ -141,8 +147,8 @@ void ScreenSaverService::ownerGone(const QString &owner)
 
 void ScreenSaverService::portalInhibit(const QDBusObjectPath &handle, const QString &appId, uint flags, const QString &reason)
 {
-    constexpr uint kIdle = 8;     // INHIBIT_IDLE; wylogowanie/przełączanie użytkownika/uśpienie nas tu nie dotyczą
-    if (!(flags & kIdle)) return;
+    constexpr uint kSuspend = 4, kIdle = 8;     // wylogowanie i przełączanie użytkownika nas tu nie dotyczą
+    if (!(flags & (kSuspend | kIdle))) return;
     const QString path = handle.path();
     auto *host = new QObject(this);
     new InhibitRequestAdaptor(host, this, path);
@@ -151,8 +157,8 @@ void ScreenSaverService::portalInhibit(const QDBusObjectPath &handle, const QStr
         return;
     }
     host->setObjectName(path);
-    m_portal.insert(path, { QString(), appId, reason });
-    qInfo("kafel: %s wstrzymuje blokadę ekranu przez portal (%s)", qUtf8Printable(appId), qUtf8Printable(reason));
+    m_portal.insert(path, { QString(), appId, reason, !(flags & kIdle) });
+    qInfo("kafel: %s wstrzymuje %s przez portal (%s)", qUtf8Printable(appId), flags & kIdle ? "blokadę ekranu" : "uśpienie", qUtf8Printable(reason));
     emit appsChanged();
 }
 
@@ -196,6 +202,19 @@ bool ScreenSaverAdaptor::SetActive(bool active)
 
 uint ScreenSaverAdaptor::GetActiveTime() { return m_service->activeSeconds(); }
 uint ScreenSaverAdaptor::GetSessionIdleTime() { return m_service->idleMs ? uint(m_service->idleMs() / 1000) : 0; }
+
+PowerManagementAdaptor::PowerManagementAdaptor(QObject *host, ScreenSaverService *service) : QDBusAbstractAdaptor(host), m_service(service)
+{
+    connect(service, &ScreenSaverService::appsChanged, this, [this] { emit HasInhibitChanged(HasInhibit()); });
+}
+
+uint PowerManagementAdaptor::Inhibit(const QString &application, const QString &reason, const QDBusMessage &message)
+{
+    return m_service->inhibit(message.service(), application, reason, true);
+}
+
+void PowerManagementAdaptor::UnInhibit(uint cookie, const QDBusMessage &message) { m_service->uninhibit(message.service(), cookie); }
+bool PowerManagementAdaptor::HasInhibit() { return !m_service->sleepApps().isEmpty() || !m_service->apps().isEmpty(); }
 
 InhibitPortalAdaptor::InhibitPortalAdaptor(QObject *host, ScreenSaverService *service)
     : QDBusAbstractAdaptor(host), m_service(service) {}

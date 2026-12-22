@@ -61,7 +61,8 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
         const auto oldLayouts = m_layouts; const auto oldToggle = m_toggle, oldCaps = m_capsLock;
         const int oldDelay = m_repeatDelay, oldRate = m_repeatRate; const QVariantMap oldMouse = m_mouse, oldPad = m_touchpad, oldClock = m_clock;
         const QStringList oldLook { m_scheme, m_qtStyle, m_gtkTheme, m_iconTheme, m_accent };
-        const int oldLock = m_lockMinutes, oldBlank = m_blankMinutes; const bool oldSleep = m_lockOnSleep, oldCrit = m_criticalSleep, oldMount = m_autoMount;
+        const QVariantMap oldPower = m_power;
+        const int oldLock = m_lockMinutes, oldBlank = m_blankMinutes; const bool oldSleep = m_lockOnSleep, oldMount = m_autoMount;
         const QVariantMap oldNotes = m_notifications, oldKeys = m_shortcuts;
         const int oldWs = m_workspaces; const bool oldSc = m_scAny; const double oldStart = m_startScale;
         const QString oldTablet = m_tablet;
@@ -75,7 +76,7 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
         if (oldMouse != m_mouse || oldPad != m_touchpad) emit pointerChanged();
         if (oldClock != m_clock) emit clockChanged();
         if (oldLook != QStringList { m_scheme, m_qtStyle, m_gtkTheme, m_iconTheme, m_accent }) emit appearanceChanged();
-        if (oldLock != m_lockMinutes || oldSleep != m_lockOnSleep || oldBlank != m_blankMinutes || oldCrit != m_criticalSleep) emit powerChanged();
+        if (oldLock != m_lockMinutes || oldSleep != m_lockOnSleep || oldBlank != m_blankMinutes || oldPower != m_power) emit powerChanged();
         if (oldMount != m_autoMount) emit mediaChanged();
         if (oldNotes != m_notifications) emit notificationsChanged();
         if (oldKeys != m_shortcuts) emit shortcutsChanged();
@@ -280,7 +281,7 @@ void SystemConfig::load()
     m_autoMount = root.value(QStringLiteral("media")).toMap().value(QStringLiteral("autoMount"), true).toBool();
     m_shortcuts = root.value(QStringLiteral("shortcuts")).toMap();
     m_notifications = normalizeNotifications(root.value(QStringLiteral("notifications")).toMap());
-    m_criticalSleep = pw.value(QStringLiteral("criticalSleep"), true).toBool();
+    m_power = normalizePower(pw);
     m_blankMinutes = qBound(0, pw.value(QStringLiteral("blankMinutes"), 15).toInt(), 24 * 60);
     const QVariantMap ap = root.value(QStringLiteral("appearance")).toMap();
     m_qtStyle = ap.value(QStringLiteral("qtStyle")).toString();
@@ -296,6 +297,10 @@ void SystemConfig::save() const
 {
     QJsonObject kb{ { "layouts", QJsonArray::fromVariantList(m_layouts) }, { "toggle", m_toggle }, { "capsLock", m_capsLock },
                     { "repeatDelay", m_repeatDelay }, { "repeatRate", m_repeatRate } };
+    QJsonObject power = QJsonObject::fromVariantMap(m_power);
+    power.insert(QStringLiteral("lockMinutes"), m_lockMinutes);
+    power.insert(QStringLiteral("lockOnSleep"), m_lockOnSleep);
+    power.insert(QStringLiteral("blankMinutes"), m_blankMinutes);
     QJsonObject root{ { "keyboard", kb }, { "mouse", QJsonObject::fromVariantMap(m_mouse) }, { "touchpad", QJsonObject::fromVariantMap(m_touchpad) },
                       { "clock", QJsonObject::fromVariantMap(m_clock) },
                       { "shortcuts", QJsonObject::fromVariantMap(m_shortcuts) },
@@ -307,8 +312,7 @@ void SystemConfig::save() const
                                                 { "primary", m_primary }, { "off", QJsonArray::fromStringList(m_off) } } },
                       { "nightLight", QJsonObject{ { "mode", m_nightMode }, { "temperature", m_nightTemp }, { "from", m_nightFrom }, { "to", m_nightTo } } },
                       { "gestures", QJsonObject{ { "touch", m_gTouch }, { "touchpad", m_gTouchpad }, { "sensitivity", m_gSens }, { "invertWorkspace", m_gInvert } } },
-                      { "power", QJsonObject{ { "lockMinutes", m_lockMinutes }, { "lockOnSleep", m_lockOnSleep }, { "blankMinutes", m_blankMinutes },
-                                               { "criticalSleep", m_criticalSleep } } } };
+                      { "power", power } };
     QDir().mkpath(QFileInfo(path()).absolutePath());
     QSaveFile f(path());
     if (f.open(QIODevice::WriteOnly)) {
@@ -524,9 +528,33 @@ void SystemConfig::addNotificationApp(const QString &app, const QString &name, c
     setNotification(QStringLiteral("apps"), apps);
 }
 
-void SystemConfig::setCriticalSleep(bool on)
+// sleepBattery/sleepAc: uśpienie po tylu minutach bezczynności (0 = nigdy); hibernateAfterSleep: uśpiony komputer po czasie
+// (HibernateDelaySec) przechodzi w hibernację; powerButton: ask|suspend|hibernate|poweroff|nothing; lidAction:
+// suspend|hibernate|lock|nothing; criticalAction (prawie pusta bateria): suspend|hibernate|nothing
+QVariantMap SystemConfig::normalizePower(const QVariantMap &m)
 {
-    m_criticalSleep = on;
+    const auto minutes = [&](const char *key, int def) { return qBound(0, m.value(QLatin1String(key), def).toInt(), 24 * 60); };
+    const auto pick = [&](const char *key, const QStringList &allowed, const QString &def) {
+        const QString v = m.value(QLatin1String(key)).toString();
+        return allowed.contains(v) ? v : def;
+    };
+    const QString suspend = QStringLiteral("suspend"), hibernate = QStringLiteral("hibernate"), nothing = QStringLiteral("nothing");
+    // do wersji 0.4.0 był tylko wyłącznik criticalSleep
+    const QString critical = m.value(QStringLiteral("criticalSleep"), true).toBool() ? suspend : nothing;
+    return { { "sleepBattery", minutes("sleepBattery", 30) }, { "sleepAc", minutes("sleepAc", 0) },
+             { "hibernateAfterSleep", m.value(QStringLiteral("hibernateAfterSleep"), false).toBool() },
+             { "powerButton", pick("powerButton", { QStringLiteral("ask"), suspend, hibernate, QStringLiteral("poweroff"), nothing }, QStringLiteral("ask")) },
+             { "lidAction", pick("lidAction", { suspend, hibernate, QStringLiteral("lock"), nothing }, suspend) },
+             { "criticalAction", pick("criticalAction", { suspend, hibernate, nothing }, critical) } };
+}
+
+void SystemConfig::setPowerOption(const QString &name, const QVariant &value)
+{
+    QVariantMap m = m_power;
+    m.insert(name, value);
+    m = normalizePower(m);
+    if (m == m_power) return;
+    m_power = m;
     save();
     emit powerChanged();
 }

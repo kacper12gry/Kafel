@@ -1,5 +1,6 @@
 #include "kmsinput.h"
 #include "../osk.h"
+#include "../powercontrol.h"
 #include "seat.h"
 #include "kms.h"
 #include "../gestures.h"
@@ -170,6 +171,14 @@ void KmsInput::dispatch()
 void KmsInput::handle(libinput_event *ev)
 {
     const auto type = libinput_event_get_type(ev);
+    if (type == LIBINPUT_EVENT_SWITCH_TOGGLE) {        // także przy wygaszonym ekranie; samo niczego nie budzi
+        auto *sw = libinput_event_get_switch_event(ev);
+        const bool on = libinput_event_switch_get_switch_state(sw) == LIBINPUT_SWITCH_STATE_ON;
+        // laptop 2 w 1: ekran odchylony (tryb tabletu) – klawiatura ekranowa pokazuje się sama
+        if (libinput_event_switch_get_switch(sw) == LIBINPUT_SWITCH_TABLET_MODE) Osk::instance()->setTabletMode(on);
+        else if (PowerControl::instance()) PowerControl::instance()->setLidClosed(on);
+        return;
+    }
     if (Kms::blanked() && type != LIBINPUT_EVENT_DEVICE_ADDED && type != LIBINPUT_EVENT_DEVICE_REMOVED) {
         // wygaszony ekran: zdarzenie tylko budzi (klawisz, przycisk, ruch, dotyk), puszczenia są pomijane
         bool wakes = true;
@@ -208,13 +217,6 @@ void KmsInput::handle(libinput_event *ev)
     case LIBINPUT_EVENT_TOUCH_UP:
     case LIBINPUT_EVENT_TOUCH_FRAME:
     case LIBINPUT_EVENT_TOUCH_CANCEL: handleTouch(ev); break;
-    case LIBINPUT_EVENT_SWITCH_TOGGLE: {
-        // laptop 2 w 1: ekran odchylony (tryb tabletu) – klawiatura ekranowa pokazuje się sama
-        auto *sw = libinput_event_get_switch_event(ev);
-        if (libinput_event_switch_get_switch(sw) == LIBINPUT_SWITCH_TABLET_MODE)
-            Osk::instance()->setTabletMode(libinput_event_switch_get_switch_state(sw) == LIBINPUT_SWITCH_STATE_ON);
-        break;
-    }
     case LIBINPUT_EVENT_GESTURE_SWIPE_BEGIN:
         if (m_gestures) m_gestures->padSwipeBegin(libinput_event_gesture_get_finger_count(libinput_event_get_gesture_event(ev)));
         break;
@@ -246,6 +248,9 @@ void KmsInput::deviceChanged(libinput_event *ev, bool added)
         m_deviceKinds.insert(dev, kind);
         if (libinput_device_has_capability(dev, LIBINPUT_DEVICE_CAP_TABLET_TOOL)) TabletInput::deviceAdded(tabletDevice(dev));
         configurePointer(dev);
+        // libinput zgłasza zaraz po dodaniu tylko pokrywę zamkniętą – po powrocie z innej konsoli stary stan mógł minąć
+        if (PowerControl::instance() && libinput_device_has_capability(dev, LIBINPUT_DEVICE_CAP_SWITCH)
+            && libinput_device_switch_has_switch(dev, LIBINPUT_SWITCH_LID) > 0) PowerControl::instance()->setLidClosed(false);
         qInfo("kafel: KMS: urządzenie wejścia %s", libinput_device_get_name(dev));
     } else {
         if (libinput_device_has_capability(dev, LIBINPUT_DEVICE_CAP_TABLET_TOOL)) TabletInput::deviceRemoved(dev);

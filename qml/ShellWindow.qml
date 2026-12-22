@@ -692,7 +692,7 @@ Window {
                                 taskItems: taskItems.length, workspace: currentWorkspace,
                                 tablet: { on: tabletMode, front: tabletFront ? tabletFront.title : "", list: windowListOpen }, start: startOpen,
                                 windowMenu: windowMenuChrome !== null, media: Media.available,
-                                snapPreview: snapPreviewZone, picker: screenPicker.mode, idleInhibitors: idleInhibitors, locked: locked, runDialog: runDialog.opened,
+                                snapPreview: snapPreviewZone, picker: screenPicker.mode, idleInhibitors: idleInhibitors, locked: locked, runDialog: runDialog.opened, power: { menu: powerMenu.opened, current: powerMenu.current, items: powerMenu.actions.map(a => a.id), rect: rect(powerMenu.card), lid: PowerControl.lidClosed, docked: PowerControl.docked, hibernate: PowerControl.canHibernate, minutes: sleepMinutes, sleepApps: ScreenSaver.sleepApps },
                                 battery: { level: batteryWatch.level, percent: SysStatus.batteryPercent, shown: batteryWatch.visible, left: batteryWatch.secondsLeft,
                                            rect: rect(batteryWatch) }, unread: unread, auth: { shown: authDialog.opened, asking: authDialog.asking, focused: authDialog.fieldFocused, action: PolkitAgent.actionId, program: PolkitAgent.program,
                                         users: PolkitAgent.users.length, error: PolkitAgent.error, rect: rect(authDialog.card) }, clock: taskbar.clockTexts, toasts: toastModel.count,
@@ -802,7 +802,7 @@ Window {
         hideTaskMenu(); hideTrayPanel(); hideDesktopMenu(); hideWindowMenu()
         charms.close(); charms.pane = ""
         switcherFinish(false)
-        runDialog.close()
+        runDialog.close(); powerMenu.close()
         clipboardPanel.close()
         oskHide()
         taskManager.close()
@@ -835,10 +835,66 @@ Window {
             Clipboard.sendPasteKeys(terminal)
         }
     }
+    // --- uśpienie i hibernacja ---
+    // Hibernacja, której system nie umie (zmienione ustawienie, dysk wymiany wyjęty), staje się zwykłym uśpieniem.
+    function sleepNow(kind, interactive) {
+        powerMenu.close()
+        if (kind === "hibernate" && PowerControl.canHibernate) Launcher.power("hibernate", interactive)
+        else Launcher.power(SystemConfig.power.hibernateAfterSleep && PowerControl.canSuspendThenHibernate ? "suspend-then-hibernate" : "suspend", interactive)
+    }
+    Binding { target: ShellKeys; property: "powerKeys"; value: Launcher.session }
+    Connections {
+        target: ShellKeys
+        function onPowerKey(name) {
+            const what = name === "sleep" ? "suspend" : name === "hibernate" ? "hibernate" : SystemConfig.power.powerButton
+            if (powerMenu.opened) { powerMenu.close(); return }
+            // za blokadą programy nie zapytają o zapis – pyta ekran blokady, jak przy jego przycisku „Zamknij”
+            if (what === "poweroff" && shell.locked) { lockScreen.raise(); lockScreen.power(what) }
+            else if (what !== "nothing") shell.powerAction(what)
+        }
+    }
+    // Pokrywa: działa tylko, gdy nie ma innego monitora – także gdy odłączono go już po zamknięciu. Po wybudzeniu
+    // z wciąż zamkniętą pokrywą (komputer obudziło coś innego) usypia jeszcze raz.
+    readonly property bool lidActs: PowerControl.lidClosed && !PowerControl.docked
+    onLidActsChanged: {
+        if (lidActs) { lidTimer.interval = 1000; lidTimer.restart(); return }
+        lidTimer.stop()
+        if (!PowerControl.lidClosed) { ShellKeys.resetIdle(); ScreenPower.unblank() }
+    }
+    Timer {
+        id: lidTimer
+        interval: 1000
+        onTriggered: {
+            // przełącznik, który nie zgłosił otwarcia: ktoś używa komputera
+            if (!shell.lidActs || !ScreenPower.seatActive() || (interval > 1000 && ShellKeys.idleMs() < interval - 3000)) return
+            const what = SystemConfig.power.lidAction
+            if (what === "lock") { shell.lock(); ScreenPower.blank() }
+            else if (what !== "nothing") shell.sleepNow(what, false)
+        }
+    }
+    // Uśpienie po bezczynności: osobny czas na baterii. sleepFrom – od kiedy najwcześniej liczyć: koniec wstrzymania,
+    // zmiana zasilania, poprzednia próba (nieudana nie powtarza się co chwilę).
+    readonly property int sleepMinutes: SysStatus.discharging ? SystemConfig.power.sleepBattery : SystemConfig.power.sleepAc
+    property double sleepFrom: 0
+    onSleepMinutesChanged: sleepFrom = Date.now()
+    Timer {
+        interval: Math.min(5000, ShellKeys.minuteMs() / 4)
+        running: shell.sleepMinutes > 0 && Launcher.session
+        repeat: true
+        onTriggered: {
+            if (shell.idleInhibitors.length || ScreenSaver.sleepApps.length || Media.playing || !ScreenPower.seatActive()) shell.sleepFrom = Date.now()
+            else if (Math.min(ShellKeys.idleMs(), Date.now() - shell.sleepFrom) >= shell.sleepMinutes * ShellKeys.minuteMs()) {
+                shell.sleepFrom = Date.now()
+                PowerControl.askIdleSleep()
+            }
+        }
+    }
+    Connections { target: PowerControl; function onIdleSleepAllowed() { console.info("kafel: uśpienie po bezczynności"); shell.sleepNow("suspend", false) } }
     // zasilanie i sesja z menu (Start, pasek boczny, pulpit)
     function powerAction(name) {
         if (name === "lock") lock()
-        else if (name === "suspend") Launcher.power(name)
+        else if (name === "suspend" || name === "hibernate") sleepNow(name, true)
+        else if (name === "ask") locked ? lockScreen.raise() : passwordShown ? null : powerMenu.open()
         else sessionEnd.begin(name, locked)      // najpierw okna: programy pytają o niezapisane zmiany
     }
     // Programy wstrzymujące automatyczną blokadę: zwp_idle_inhibitor_v1 działa tylko, gdy okno jest widoczne
@@ -928,6 +984,14 @@ Window {
         function onAboutToSleep() {
             if (SystemConfig.lockOnSleep) shell.lock()
             SessionEvents.sleepReady(shell.locked)
+        }
+        // wybudzenie to aktywność: bez tego bezczynność sprzed snu uśpiłaby komputer od razu
+        function onResumed() {
+            ShellKeys.resetIdle()
+            shell.sleepFrom = Date.now()
+            if (shell.lidActs) { lidTimer.interval = 15000; lidTimer.restart() }
+            else ScreenPower.unblank()
+            PowerControl.refresh()
         }
     }
     Connections {
@@ -1716,6 +1780,13 @@ Window {
                 onOpenedChanged: if (opened) shell.takeKeyboard()
                 shell: shell
                 z: 272000
+            }
+
+            PowerMenu {
+                id: powerMenu
+                onOpenedChanged: if (opened) shell.takeKeyboard()
+                shell: shell
+                z: 277500
             }
 
             RunDialog {

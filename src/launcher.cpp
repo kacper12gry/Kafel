@@ -397,7 +397,7 @@ QString Launcher::screenshotPath() const
     return dir + QStringLiteral("/Zrzut ekranu ") + QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd HH-mm-ss")) + QStringLiteral(".png");
 }
 
-void Launcher::power(const QString &action)
+void Launcher::power(const QString &action, bool interactive)
 {
     if (action == QLatin1String("logout")) {
         requestQuit();
@@ -413,6 +413,8 @@ void Launcher::power(const QString &action)
     // wyłączenia przez aktualizację), a odmowa wraca z opisem – systemctl w tle zawiódłby po cichu.
     static const QHash<QString, QString> methods {
         { QStringLiteral("suspend"), QStringLiteral("Suspend") },
+        { QStringLiteral("hibernate"), QStringLiteral("Hibernate") },
+        { QStringLiteral("suspend-then-hibernate"), QStringLiteral("SuspendThenHibernate") },
         { QStringLiteral("reboot"), QStringLiteral("Reboot") },
         { QStringLiteral("poweroff"), QStringLiteral("PowerOff") },
     };
@@ -420,15 +422,15 @@ void Launcher::power(const QString &action)
     if (method.isEmpty()) return;
     auto msg = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.login1"), QStringLiteral("/org/freedesktop/login1"),
                                               QStringLiteral("org.freedesktop.login1.Manager"), method);
-    msg << true;
-    msg.setInteractiveAuthorizationAllowed(true);
+    msg << interactive;
+    msg.setInteractiveAuthorizationAllowed(interactive);
     // długi czas: odpowiedź przychodzi dopiero po wpisaniu hasła w oknie polkit
     auto *w = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(msg, 5 * 60 * 1000), this);
-    connect(w, &QDBusPendingCallWatcher::finished, this, [this, action](QDBusPendingCallWatcher *w) {
+    connect(w, &QDBusPendingCallWatcher::finished, this, [this, action, interactive](QDBusPendingCallWatcher *w) {
         w->deleteLater();
         if (!w->isError()) return;
         qWarning("kafel: %s: %s", qPrintable(action), qPrintable(w->error().message()));
-        emit powerFailed(w->error().message());
+        if (interactive) emit powerFailed(w->error().message());
     });
 }
 

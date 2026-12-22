@@ -102,8 +102,11 @@ expect("program znika bez UnInhibit – wstrzymanie też", "idleInhibitors", [])
 xdp = conn()
 H = "/org/freedesktop/portal/desktop/request/1_1/test"
 call(xdp, PORTAL, "/org/freedesktop/portal/desktop", "org.freedesktop.impl.portal.Inhibit", "Inhibit",
-     "(ossua{sv})", (H, "org.videolan.VLC", "", 4, {"reason": GLib.Variant("s", "wylogowanie")}))
+     "(ossua{sv})", (H, "org.videolan.VLC", "", 4, {"reason": GLib.Variant("s", "pobieranie")}))
 expect("portal: bez flagi INHIBIT_IDLE blokada nie jest wstrzymana", "idleInhibitors", [])
+time.sleep(0.5)
+check("…tylko uśpienie (INHIBIT_SUSPEND)", json.load(open(STATE))["power"]["sleepApps"] == ["org.videolan.VLC"])
+call(xdp, PORTAL, H, "org.freedesktop.impl.portal.Request", "Close")
 call(xdp, PORTAL, "/org/freedesktop/portal/desktop", "org.freedesktop.impl.portal.Inhibit", "Inhibit",
      "(ossua{sv})", (H, "org.videolan.VLC", "", 12, {"reason": GLib.Variant("s", "wideo")}))
 expect("portal Inhibit wstrzymuje blokadę", "idleInhibitors", ["org.videolan.VLC"])

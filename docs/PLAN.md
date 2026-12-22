@@ -33,7 +33,9 @@ Wielkość pracy: **M** mała, **Ś** średnia, **D** duża. Zrobione pozycje za
   Zostaje: powiadomienia na ekranie blokady, pasek postępu, odnośniki w treści, „Nie przeszkadzaj” według godzin.
 - [x] **Własne skróty klawiszowe** (Ś) – zmiana skrótów Kafla i własne: program albo polecenie (`src/shortcuts.*`,
   `qml/settings/ShortcutsPage.qml`, 2026-12-22). Zostaje: skróty zgłaszane przez programy (portal GlobalShortcuts), Alt+Tab na innym klawiszu.
-- [ ] **Zasilanie** (M) – hibernacja, automatyczne uśpienie, pokrywa i przycisk zasilania.
+- [x] **Zasilanie** (M) – hibernacja, uśpienie po bezczynności, pokrywa i przycisk zasilania (`src/powercontrol.*`,
+  `qml/PowerMenu.qml`, 2026-12-22). Zostaje: wyłączanie ekranu laptopa przy zamkniętej pokrywie z drugim monitorem,
+  pomoc w przygotowaniu hibernacji (swap na dysku, wznawianie).
 - [ ] **Nagrywanie ekranu** (Ś) – są tylko zrzuty i udostępnianie.
 - [ ] **Magazyn haseł** (Ś) – Kafel polega na KWallet lub GNOME Keyring; sprawdzić odblokowanie przy logowaniu.
 

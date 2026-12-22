@@ -464,8 +464,8 @@ FocusScope {
             y: 4
             width: parent.width
             Repeater {
-                model: [["lock", "Zablokuj", "lock"], ["suspend", "Uśpij", "sleep"], ["poweroff", "Zamknij", "power"],
-                        ["reboot", "Uruchom ponownie", "restart"], ["logout", "Wyloguj", "logout"]]
+                model: [["lock", "Zablokuj", "lock"], ["suspend", "Uśpij", "sleep"]].concat(PowerControl.canHibernate ? [["hibernate", "Hibernuj", "sleep"]] : [], [["poweroff", "Zamknij", "power"],
+                        ["reboot", "Uruchom ponownie", "restart"], ["logout", "Wyloguj", "logout"]])
                 Rectangle {
                     required property var modelData
                     width: powerCol.width; height: 36

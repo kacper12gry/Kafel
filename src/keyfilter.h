@@ -25,6 +25,8 @@ class KeyFilter : public QObject
     Q_PROPERTY(bool shortcutsInhibited MEMBER m_inhibited)
     // …a tym oknem są Ustawienia, które nagrywają skrót: dostają też Print Screen
     Q_PROPERTY(bool recording MEMBER m_recording)
+    // sesja: przyciski zasilania i uśpienia obsługuje Kafel (PowerControl), nie programy
+    Q_PROPERTY(bool powerKeys MEMBER m_powerKeys)
     // Caps Lock włączony (ostrzeżenie przy haśle). KMS i X11: dokładnie ze stanu klawiatury przy każdym klawiszu,
     // inaczej z wielkości wpisanych liter.
     Q_PROPERTY(bool capsLock READ capsLock NOTIFY capsLockChanged)
@@ -64,6 +66,7 @@ signals:
     void superTapped();
     void shortcut(const QString &name);
     void triggered(const QString &action);
+    void powerKey(const QString &name);        // "power" | "sleep" | "hibernate"
     void pointerMoved(qreal x, qreal y);
     void pointerReleased(qreal x, qreal y);
     void trackPointerChanged();
@@ -83,6 +86,7 @@ private:
     bool m_mediaKeys = false;
     bool m_inhibited = false;
     bool m_recording = false;
+    bool m_powerKeys = false;
     QHash<QString, QString> m_bindings;
     bool m_caps = false;
     void trackCapsLock(const QKeyEvent *ke);

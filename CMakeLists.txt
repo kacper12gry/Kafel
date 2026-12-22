@@ -39,6 +39,7 @@ qt_add_executable(kafel
     src/portal/pipewirestream.h src/portal/pipewirestream.cpp
     src/portal/framegrabber.h src/portal/framegrabber.cpp
     src/sessionevents.h src/sessionevents.cpp
+    src/powercontrol.h src/powercontrol.cpp
     src/polkitagent.h src/polkitagent.cpp
     src/disks.h src/disks.cpp
     src/bluetooth.h src/bluetooth.cpp
@@ -100,6 +101,7 @@ qt_add_qml_module(kafel
         qml/LockScreen.qml
         qml/SessionEnd.qml
         qml/BatteryWatch.qml
+        qml/PowerMenu.qml
         qml/AuthDialog.qml
         qml/DiskPrompt.qml
         qml/PairingDialog.qml
@@ -393,6 +395,7 @@ qt_add_executable(kafel-settings
     src/sysinfo.h src/sysinfo.cpp
     src/powerprofiles.h src/powerprofiles.cpp
     src/timedate.h src/timedate.cpp
+    src/powercontrol.h src/powercontrol.cpp
     src/bluetooth.h src/bluetooth.cpp
     src/network.h src/network.cpp
     src/audio.h src/audio.cpp
@@ -612,6 +615,10 @@ if(TARGET Qt6::Test)
         src/sharedconfig.h src/sharedconfig.cpp)
     target_link_libraries(tst_shortcuts PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
     add_test(NAME shortcuts COMMAND tst_shortcuts)
+    qt_add_executable(tst_power tests/tst_power.cpp src/powercontrol.h src/powercontrol.cpp src/sysconfig.h src/sysconfig.cpp
+        src/sharedconfig.h src/sharedconfig.cpp)
+    target_link_libraries(tst_power PRIVATE Qt6::Core Qt6::Gui Qt6::DBus Qt6::Test)
+    add_test(NAME power COMMAND tst_power)
     qt_add_executable(tst_search tests/tst_search.cpp src/search.h src/search.cpp src/appmodel.h src/appmodel.cpp)
     target_link_libraries(tst_search PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
     add_test(NAME search COMMAND tst_search)

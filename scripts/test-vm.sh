@@ -9,6 +9,7 @@
 #   scripts/test-vm.sh shot PLIK.png | key COMBO (np. ctrl-alt-f2, meta_l-r, ret) | type "TEKST" | click X Y | rclick X Y
 #   scripts/test-vm.sh blank [software]  wygaszanie ekranu: DPMS wyłączony/włączony, budzenie klawiszem, zmiana konsoli
 #   scripts/test-vm.sh sleep        uśpienie i wybudzenie maszyny: najpierw ekran blokady, potem sen (na końcu VM zatrzymana)
+#   scripts/test-vm.sh power        przycisk zasilania (ACPI) i pokrywa (uinput) z prawdziwym logind; na końcu uśpienie (VM zatrzymana)
 #   scripts/test-vm.sh poweroff     „Zamknij” na ekranie blokady naprawdę wyłącza maszynę (logind)
 #   scripts/test-vm.sh night [software]  światło nocne: krzywe gamma przez DRM, ponownie po zmianie konsoli
 #   scripts/test-vm.sh screencast   udostępnianie ekranu jak OBS: portal -> Kafel (wybór w oknie) -> klatka z PipeWire
@@ -183,6 +184,57 @@ sleep_lock() {
     # virtio-gpu i wejście virtio nie wracają po S3 (czarna także konsola tekstowa, zero zdarzeń w /dev/input),
     # więc obrazu po wybudzeniu tu nie sprawdzimy, a maszyna nie nadaje się do następnych testów
     "$ENGINE" rm -f kafel-vm >/dev/null
+    return $fail
+}
+
+# Przyciski zasilania i pokrywa: logind widzi te same urządzenia, więc bez blokady Kafla sam wyłączyłby albo uśpił maszynę
+power_buttons() {
+    setup; start; push
+    vssh "printf 'export KAFEL_WM_STATE=/tmp/kafel-wm.json\n' | sudo tee /etc/profile.d/00-kafel-test.sh >/dev/null"
+    conf() { vssh "mkdir -p ~/.config/kafel; echo '{\"power\":{\"lockMinutes\":0,\"blankMinutes\":0,$1}}' > ~/.config/kafel/system.json"; sleep 1; }
+    session; conf '"lidAction":"lock"'
+    local out="$V/power"; mkdir -p "$out"; rm -f "$out"/*.png
+    local fail=0
+    ok() { echo "OK    $1"; }
+    bad() { echo "BŁĄD  $1"; fail=1; }
+    st() { vssh "python3 -c 'import json; s=json.load(open(\"/tmp/kafel-wm.json\")); print($1)'"; }
+    is() { local got; for _ in $(seq 12); do got="$(st "$2")"; [ "$got" = "$3" ] && { ok "$1"; return; }; sleep 0.4; done; bad "$1 ($2 = $got)"; }
+    asleep() { qmp '{"execute":"query-status"}' | grep -q '"suspended"'; }
+    lid() { vssh "echo $1 > /tmp/lid"; }
+    vssh "sudo modprobe uinput; mkfifo /tmp/lid 2>/dev/null; cat > /tmp/lid.py" <<'PY'
+import fcntl, os, struct
+f = os.open('/dev/uinput', os.O_WRONLY)
+fcntl.ioctl(f, 0x40045564, 5); fcntl.ioctl(f, 0x4004556d, 0)       # EV_SW, SW_LID
+os.write(f, struct.pack('80sHHHHi', b'Lid Switch (test)', 0x19, 1, 5, 1, 0) + bytes(4 * 64 * 4)); fcntl.ioctl(f, 0x5501)
+while True:
+    for line in open('/tmp/lid'):
+        os.write(f, struct.pack('qqHHi', 0, 0, 5, 0, int(line)) + struct.pack('qqHHi', 0, 0, 0, 0, 0))
+PY
+    vssh "sudo setsid -f python3 /tmp/lid.py >/dev/null 2>&1 </dev/null"; sleep 1.5
+    vssh "systemd-inhibit --list --no-legend" | grep "Kafel.*block" | grep -q "handle-power-key.*handle-lid-switch" && ok "logind: przyciski i pokrywę ma Kafel" || bad "brak blokady: $(vssh 'systemd-inhibit --list --no-legend')"
+    vssh "udevadm info -q property -p /sys/class/input/\$(basename \$(ls -d /sys/devices/virtual/input/input*/event* | tail -1))" | grep -q "ID_INPUT_SWITCH=1" && ok "pokrywa widoczna dla logind i libinput" || bad "urządzenie pokrywy bez ID_INPUT_SWITCH"
+    is "monitor maszyny liczy się jako wbudowany" 's["power"]["docked"]' False
+    hmp system_powerdown; is "przycisk zasilania (ACPI): okno zamiast wyłączenia" 's["power"]["menu"]' True; shot "$out/1-okno.png"
+    key esc; is "Esc zamyka okno" 's["power"]["menu"]' False
+    lid 1; is "pokrywa zamknięta: blokada" 's["locked"]' True; is "…i wygaszony ekran" 's["blanked"]' True
+    [ "$(vssh 'cat /sys/class/drm/card*-Virtual-1/dpms')" = Off ] && ok "…wyjście karty wyłączone" || bad "wyjście karty dalej włączone"
+    lid 0; is "otwarcie włącza ekran" 's["blanked"]' False; is "…dalej zablokowany" 's["locked"]' True; sleep 1; shot "$out/2-otwarta.png"
+    conf '"lidAction":"nothing"'; lid 1; sleep 3; is "„Nic nie rób”: ekran zostaje włączony" 's["blanked"]' False
+    asleep && bad "maszyna zasnęła mimo „Nic nie rób”" || ok "…maszyna nie śpi (logind też nie reaguje)"
+    # pm_test=freezer: pełny cykl logind i zamrożenie procesów na 5 s, ale urządzenia działają (virtio-gpu po S3 nie wraca)
+    lid 0; vssh "echo freezer | sudo tee /sys/power/pm_test" >/dev/null; conf '"lidAction":"suspend"'
+    naps() { vssh "sudo journalctl -b -k --no-pager | grep -c 'PM: suspend entry'"; }
+    until_naps() { for _ in $(seq "$2"); do [ "$(naps || echo 0)" -ge "$1" ] 2>/dev/null && return 0; sleep 1; done; return 1; }
+    local n; n="$(naps)"; lid 1
+    until_naps $((n + 1)) 6 && ok "zamknięcie usypia" || bad "zamknięcie nie uśpiło"
+    until_naps $((n + 2)) 30 && ok "obudzona z zamkniętą pokrywą zasypia ponownie" || bad "z zamkniętą pokrywą nie zasnęła ponownie"
+    sleep 6; lid 0; n="$(naps)"; is "po otwarciu ekran włączony" 's["blanked"]' False; sleep 18
+    [ "$(naps)" = "$n" ] && ok "…i komputer już nie zasypia" || bad "zasnęła z otwartą pokrywą"; shot "$out/3-po-wybudzeniu.png"
+    vssh "echo none | sudo tee /sys/power/pm_test" >/dev/null; key sleep
+    for _ in $(seq 12); do asleep && break; sleep 0.5; done; asleep && ok "klawisz uśpienia: prawdziwe uśpienie maszyny" || bad "klawisz uśpienia nie uśpił maszyny"
+    hmp system_wakeup; for _ in $(seq 15); do vssh true && break; sleep 0.5; done
+    vssh "grep -E 'pokrywa|TypeError|ReferenceError' ~/.local/state/kafel/session.log; sudo rm -f /etc/profile.d/00-kafel-test.sh; rm -f ~/.config/kafel/system.json; sync"
+    "$ENGINE" rm -f kafel-vm >/dev/null      # po S3 virtio nie wraca (jak w teście sleep)
     return $fail
 }
 
@@ -1146,7 +1198,7 @@ multi() {
 }
 
 case "${1:-}" in
-    setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;  sleep) sleep_lock ;;  poweroff) poweroff_lock ;;
+    setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;  sleep) sleep_lock ;;  poweroff) poweroff_lock ;;  power) power_buttons ;;
     stop) "$ENGINE" rm -f kafel-vm >/dev/null ;;
     screencast) screencast ;;  pointer) pointer ;;  input) input ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  bluetooth) bluetooth ;;  audio) audio ;;  notes) notes ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
     wheel) for _ in $(seq "${4:-1}"); do click "$2" "$3" wheel-down; done ;;

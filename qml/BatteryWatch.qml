@@ -4,7 +4,7 @@ import Kafel.Ui
 
 // Słaba bateria (tylko na baterii, nie przy ładowarce):
 //  - 15%: dymek, raz na rozładowanie – także przy „Nie przeszkadzaj”,
-//  - 5%: okno z odliczaniem i uśpienie (Ustawienia → Blokada i zasilanie; bez niego samo ostrzeżenie).
+//  - 5%: okno z odliczaniem i uśpienie albo hibernacja (Ustawienia → Blokada i zasilanie; bez niego samo ostrzeżenie).
 // UPower robi to samo dopiero przy ok. 2% i bez ostrzeżenia – zostaje jako ostatnia deska ratunku.
 Dialog {
     id: bat
@@ -19,7 +19,8 @@ Dialog {
     property bool dismissed: false            // okno zamknięte przez użytkownika (do ładowarki albo wybudzenia)
     property int secondsLeft: graceSeconds
     // usypia tylko sesja, która naprawdę zarządza komputerem (nie Kafel w oknie na innym pulpicie)
-    readonly property bool willSleep: SystemConfig.criticalSleep && Launcher.session
+    readonly property bool willSleep: SystemConfig.power.criticalAction !== "nothing" && Launcher.session
+    readonly property bool hibernates: SystemConfig.power.criticalAction === "hibernate" && PowerControl.canHibernate
 
     onLevelChanged: evaluate()
     Component.onCompleted: evaluate()
@@ -51,7 +52,7 @@ Dialog {
             if (!ScreenPower.seatActive()) return     // widoczna jest inna konsola: tam nie widać ostrzeżenia
             if (--bat.secondsLeft > 0) return
             bat.dismissed = true
-            Launcher.power("suspend")
+            shell.sleepNow(SystemConfig.power.criticalAction, false)
         }
     }
 
@@ -61,9 +62,9 @@ Dialog {
     y: parent.height * 0.3
     danger: true
     title: "Bateria prawie pusta: " + SysStatus.batteryPercent + "%"
-    text: willSleep ? "Podłącz ładowarkę. Komputer uśpi się za " + secondsLeft + " s, żeby otwarte programy przetrwały."
+    text: willSleep ? "Podłącz ładowarkę. Komputer " + (hibernates ? "zahibernuje się" : "uśpi się") + " za " + secondsLeft + " s, żeby otwarte programy przetrwały."
                     : "Podłącz ładowarkę i zapisz pracę – komputer może się zaraz wyłączyć."
-    buttons: willSleep ? [{ id: "sleep", label: "Uśpij teraz", kind: "accent" }, { id: "ignore", label: "Nie usypiaj" }]
+    buttons: willSleep ? [{ id: "sleep", label: hibernates ? "Hibernuj teraz" : "Uśpij teraz", kind: "accent" }, { id: "ignore", label: hibernates ? "Nie hibernuj" : "Nie usypiaj" }]
                        : [{ id: "ignore", label: "Rozumiem", kind: "accent" }]
-    onClicked: (id) => { dismissed = true; if (id === "sleep") Launcher.power("suspend") }
+    onClicked: (id) => { dismissed = true; if (id === "sleep") shell.sleepNow(SystemConfig.power.criticalAction, true) }
 }
