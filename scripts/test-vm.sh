@@ -22,6 +22,7 @@
 #   scripts/test-vm.sh network [wifi|firmowa|certyfikat|vpn]  sieć: emulowane Wi-Fi (tests/wifi_lab.sh), 802.1X, WireGuard i OpenVPN
 #   scripts/test-vm.sh bluetooth    parowanie: kod, odmowa, z telefonu, zablokowany ekran, PIN, klawiatura
 #   scripts/test-vm.sh disks        pendrive'y: montowanie, wysuwanie, zajęty, wyrwany, zaszyfrowany, zablokowany ekran
+#   scripts/test-vm.sh record       nagranie ekranu z dźwiękiem: prawdziwy ffmpeg i PipeWire, film sprawdzony ffprobe (ffmpeg też na komputerze)
 #   scripts/test-vm.sh users        konta: własne hasło (passwd), nazwa, obraz, nowe konto (polkit), przełączenie na jego sesję, usunięcie
 #   scripts/test-vm.sh polkit       okno hasła administratora (agent polkit): pkexec, złe hasło, anulowanie, próba przejęcia klawiatury
 #   scripts/test-vm.sh presentation czas wyświetlenia klatek (wp_presentation) z page flip karty: vsync, kolejne vblank
@@ -236,6 +237,59 @@ PY
     hmp system_wakeup; for _ in $(seq 15); do vssh true && break; sleep 0.5; done
     vssh "grep -E 'pokrywa|TypeError|ReferenceError' ~/.local/state/kafel/session.log; sudo rm -f /etc/profile.d/00-kafel-test.sh; rm -f ~/.config/kafel/system.json; sync"
     "$ENGINE" rm -f kafel-vm >/dev/null      # po S3 virtio nie wraca (jak w teście sleep)
+    return $fail
+}
+
+# Nagrywanie ekranu (src/recorder.*): sesja KMS, prawdziwy ffmpeg i dźwięk z monitora wyjścia; film ściągnięty i sprawdzony tutaj
+record() {
+    command -v ffprobe >/dev/null || { echo "POMINIĘTO: brak ffprobe na komputerze"; return 77; }
+    setup; start; push
+    vssh "rpm -q ffmpeg-free pipewire wireplumber pipewire-utils kernel-modules-\$(uname -r) >/dev/null || sudo dnf -y -q install ffmpeg-free pipewire wireplumber pipewire-utils kernel-modules-\$(uname -r) >/dev/null 2>&1
+          sudo modprobe snd-hda-intel; printf 'export KAFEL_WM_STATE=/tmp/kafel-wm.json\n' | sudo tee /etc/profile.d/00-kafel-test.sh >/dev/null; rm -f ~/.config/kafel/system.json; rm -rf ~/Videos/'Nagrania ekranu'
+          systemctl --user restart wireplumber pipewire; pkill -x pw-play; pkill -x pw-cat
+          python3 -c \"
+import wave,math,array
+w=wave.open('/tmp/ton440.wav','wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(48000)
+w.writeframes(array.array('h',[int(9000*math.sin(i*2*math.pi*440/48000)) for i in range(48000*60)]).tobytes()); w.close()\"; wpctl set-volume @DEFAULT_AUDIO_SINK@ 1.0"
+    session
+    local out="$V/record"; mkdir -p "$out"; rm -f "$out"/*
+    local fail=0 got n
+    ok() { echo "OK    $1"; }
+    bad() { echo "BŁĄD  $1"; fail=1; }
+    st() { echo "python3 -c 'import json,sys; s=json.load(open(\"/tmp/kafel-wm.json\")); r=s[\"record\"]; sys.exit(not ($1))'"; }
+    is() { local i; for i in $(seq 25); do vssh "$2" >/dev/null 2>&1 && { ok "$1"; return; }; sleep 0.3; done; bad "$1"; shot "$out/blad-$SECONDS.png"; }
+    key esc; key meta_l-shift-r; is "panel nagrywania" "$(st 'r["open"] and r["available"]')"; sleep 0.5; shot "$out/1-panel.png"
+    key ret; is "nagrywa" "$(st 'r["state"]=="recording"')"
+    sleep 1.5; vssh "nohup pw-play /tmp/ton440.wav >/dev/null 2>&1 </dev/null &"; sleep 1; key meta_l-r; sleep 0.8; typetext "abc"; sleep 1.2; vssh "pkill -x pw-play; pkill -x pw-cat"; sleep 1; shot "$out/2-zegar.png"
+    vssh "ps -o %cpu,ni,args -C ffmpeg | cut -c1-90; ps -o %cpu,args -C kafel | tail -1 | cut -c1-60"
+    key esc; key meta_l-shift-r; is "zapisane" "$(st 'r["state"]==""')"
+    vssh "cat ~/Videos/'Nagrania ekranu'/*" > "$out/film"; vssh "ls -l ~/Videos/'Nagrania ekranu'; grep -a 'nagrywanie' ~/.local/state/kafel/session.log | tail -5"
+    got="$(ffprobe -v error -count_frames -show_entries stream=codec_name,width,height,nb_read_frames,duration -of csv=p=0 "$out/film")"; echo "$got"
+    [ "$(grep -c . <<< "$got")" = 2 ] && grep -q '1280,800' <<< "$got" && ok "film z obrazem 1280×800 i dźwiękiem" || bad "film: $got"
+    # klatki na bieżąco: bez cyfry odliczania na początku, zegar na filmie zgodny z czasem filmu (bufor sprzed kilku klatek)
+    for n in 0.05 3.7; do ffmpeg -v error -y -ss $n -i "$out/film" -frames:v 1 -vf "crop=100:100:590:350,format=gray" -f rawvideo "$out/srodek-$n"; done
+    python3 -c "import sys; sys.exit(max(open('$out/srodek-0.05','rb').read()) > 190)" && ok "na początku filmu nie ma odliczania" || bad "odliczanie na filmie"
+    # pole z wynikiem zegara (sekundy) zmienia się co sekundę: liczymy różne obrazy
+    n="$(ffmpeg -v error -i "$out/film" -vf "fps=30,crop=70:30:1170:765" -f framemd5 - | awk -F, '!/^#/{print $NF}' | uniq | wc -l)"
+    [ "$n" -ge 7 ] && ok "zegar na filmie zmienia się co sekundę" || bad "zegar na filmie: $n zmian"; rm -f "$out"/srodek-*
+    # dźwięk: cisza, ton, cisza – długość tonu i jego częstotliwość; obraz: okno Uruchom na drugiej połowie
+    ffmpeg -v error -y -i "$out/film" -ac 1 -ar 48000 -f s16le "$out/dzwiek.raw"; ffmpeg -v error -y -ss 0.2 -i "$out/film" -frames:v 1 "$out/3-poczatek.png"; ffmpeg -v error -y -ss 5 -i "$out/film" -frames:v 1 "$out/4-dalej.png"
+    n="$(python3 - "$out/dzwiek.raw" <<'P'
+import array, sys
+a = array.array('h', open(sys.argv[1], 'rb').read()); B = 480
+loud = [i for i in range(len(a) // B) if max(map(abs, a[i * B:i * B + B])) > 200]
+if not loud: print("cisza"); sys.exit()
+part = a[loud[0] * B + 9600:loud[0] * B + 57600]; hz = sum(1 for x, y in zip(part, part[1:]) if x < 0 <= y) / (len(part) / 48000)
+gaps = (loud[-1] - loud[0] + 1) - len(loud)
+print("dobrze" if loud[0] > 80 and 200 < len(loud) < 700 and abs(hz - 440) < 6 and gaps < 3 else "źle", f"od {loud[0] / 100} s, {len(loud) / 100} s, {hz:.0f} Hz, przerwy {gaps}")
+P
+)"; [[ "$n" == dobrze* ]] && ok "dźwięk komputera: $n" || bad "dźwięk: $n"
+    vssh "grep -qE 'TypeError|ReferenceError' ~/.local/state/kafel/session.log" && bad "błędy QML w logu" || ok "log bez błędów QML"
+    # brutalne wyłączenie Kafla: ffmpeg widzi koniec danych i domyka plik
+    vssh "rm -f ~/Videos/'Nagrania ekranu'/*"; key meta_l-shift-r; sleep 0.8; key ret; is "drugie nagranie" "$(st 'r["state"]=="recording"')"; sleep 2; vssh "touch /tmp/kafel-stop; pkill -KILL -x kafel"; sleep 2.5
+    vssh "cat ~/Videos/'Nagrania ekranu'/*" > "$out/film-po-awarii"; [ "$(ffprobe -v error -count_frames -select_streams v -show_entries stream=nb_read_frames -of csv=p=0 "$out/film-po-awarii" 2>/dev/null | tr -dc 0-9)" -gt 30 ] 2>/dev/null && ok "po zabiciu Kafla film się otwiera" || bad "film po awarii"
+    vssh "sudo rm -f /etc/profile.d/00-kafel-test.sh; rm -rf ~/Videos/'Nagrania ekranu' /tmp/ton440.wav; sync"; rm -f "$out/dzwiek.raw"
+    echo "zrzuty: $out/"
     return $fail
 }
 
@@ -1168,7 +1222,7 @@ screencast() {
     vssh 'rm -f /tmp/sc.node /tmp/frame.png; K=$(pgrep -x kafel); eval $(tr "\0" "\n" < /proc/$K/environ | grep -E "^(DBUS_SESSION_BUS_ADDRESS|XDG_RUNTIME_DIR|WAYLAND_DISPLAY|XDG_CURRENT_DESKTOP)=" | sed "s/^/export /")
           nohup python3 /tmp/sc.py 40 40 > /tmp/sc.out 2>&1 &'
     sleep 4; shot "$out/1-wybor.png"
-    click 413 436; sleep 2      # „Udostępnij” (domyślnie zaznaczony „Cały ekran”)
+    click 413 466; sleep 2      # „Udostępnij” (domyślnie zaznaczony „Cały ekran”)
     vssh 'K=$(pgrep -x kafel); eval $(tr "\0" "\n" < /proc/$K/environ | grep -E "^(XDG_RUNTIME_DIR)=" | sed "s/^/export /")
           for i in $(seq 30); do [ -s /tmp/sc.node ] && break; sleep 0.5; done
           nohup timeout 30 gst-launch-1.0 -q pipewiresrc path=$(cat /tmp/sc.node) num-buffers=3 ! videoconvert ! pngenc snapshot=true ! filesink location=/tmp/frame.png > /tmp/gst.out 2>&1 &'
@@ -1244,7 +1298,7 @@ multi() {
 }
 
 case "${1:-}" in
-    setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;  sleep) sleep_lock ;;  poweroff) poweroff_lock ;;  power) power_buttons ;;  users) users ;;
+    setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;  sleep) sleep_lock ;;  poweroff) poweroff_lock ;;  power) power_buttons ;;  users) users ;;  record) record ;;
     stop) "$ENGINE" rm -f kafel-vm >/dev/null ;;
     screencast) screencast ;;  pointer) pointer ;;  input) input ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  bluetooth) bluetooth ;;  audio) audio ;;  notes) notes ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
     wheel) for _ in $(seq "${4:-1}"); do click "$2" "$3" wheel-down; done ;;

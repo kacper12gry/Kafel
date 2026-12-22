@@ -66,6 +66,7 @@ qt_add_executable(kafel
     src/datacontrol.h src/datacontrol.cpp
     src/xdgoutputs.h src/globalversion.h
     src/screenshots.h src/screenshots.cpp
+    src/recorder.h src/recorder.cpp src/recordwriter.h src/recordwriter.cpp src/recordaudio.h src/recordaudio.cpp
     src/screenshotdbus.h src/screenshotdbus.cpp
     src/protocolcompat.h src/protocolcompat.cpp
     src/securitycontext.h src/securitycontext.cpp
@@ -104,6 +105,7 @@ qt_add_qml_module(kafel
         qml/SessionEnd.qml
         qml/BatteryWatch.qml
         qml/PowerMenu.qml
+        qml/RecordPanel.qml
         qml/AuthDialog.qml
         qml/DiskPrompt.qml
         qml/PairingDialog.qml
@@ -620,6 +622,9 @@ if(TARGET Qt6::Test)
     qt_add_executable(tst_notes tests/tst_notes.cpp src/notedata.h src/notedata.cpp src/sounds.h src/sounds.cpp)
     target_link_libraries(tst_notes PRIVATE Qt6::Core Qt6::Gui Qt6::DBus Qt6::Test PkgConfig::PIPEWIRE)
     add_test(NAME notes COMMAND tst_notes)
+    qt_add_executable(tst_recorder tests/tst_recorder.cpp src/recordwriter.h src/recordwriter.cpp src/recordaudio.h src/recordaudio.cpp)
+    target_link_libraries(tst_recorder PRIVATE Qt6::Core Qt6::Gui Qt6::Test PkgConfig::PIPEWIRE)
+    add_test(NAME recorder COMMAND tst_recorder)
     qt_add_executable(tst_shortcuts tests/tst_shortcuts.cpp src/shortcuts.h src/shortcuts.cpp src/sysconfig.h src/sysconfig.cpp
         src/sharedconfig.h src/sharedconfig.cpp)
     target_link_libraries(tst_shortcuts PRIVATE Qt6::Core Qt6::Gui Qt6::Test)

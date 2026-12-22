@@ -140,6 +140,7 @@ Window {
         ShellKeys.setCursor(clientCursorShown ? Qt.BlankCursor : effectiveCursor)
     }
     property bool clientCursorShown: false
+    readonly property bool clientCursorHidden: clientCursorShown && !clientCursor.surface      // program schował kursor (film, gra)
 
     // --- stan ---
     property bool startOpen: false
@@ -698,7 +699,7 @@ Window {
                                 taskItems: taskItems.length, workspace: currentWorkspace,
                                 tablet: { on: tabletMode, front: tabletFront ? tabletFront.title : "", list: windowListOpen }, start: startOpen,
                                 windowMenu: windowMenuChrome !== null, media: Media.available,
-                                snapPreview: snapPreviewZone, picker: screenPicker.mode, idleInhibitors: idleInhibitors, locked: locked, runDialog: runDialog.opened, power: { menu: powerMenu.opened, current: powerMenu.current, items: powerMenu.actions.map(a => a.id), rect: rect(powerMenu.card), lid: PowerControl.lidClosed, docked: PowerControl.docked, hibernate: PowerControl.canHibernate, minutes: sleepMinutes, sleepApps: ScreenSaver.sleepApps },
+                                snapPreview: snapPreviewZone, picker: screenPicker.mode, record: { state: Recorder.state, seconds: Recorder.seconds, open: recordPanel.opened, count: recordPanel.count, kind: recordPanel.kind, options: recordPanel.options, rect: rect(recordPanel.card), available: Recorder.available }, idleInhibitors: idleInhibitors, locked: locked, runDialog: runDialog.opened, power: { menu: powerMenu.opened, current: powerMenu.current, items: powerMenu.actions.map(a => a.id), rect: rect(powerMenu.card), lid: PowerControl.lidClosed, docked: PowerControl.docked, hibernate: PowerControl.canHibernate, minutes: sleepMinutes, sleepApps: ScreenSaver.sleepApps },
                                 battery: { level: batteryWatch.level, percent: SysStatus.batteryPercent, shown: batteryWatch.visible, left: batteryWatch.secondsLeft,
                                            rect: rect(batteryWatch) }, unread: unread, auth: { shown: authDialog.opened, asking: authDialog.asking, focused: authDialog.fieldFocused, action: PolkitAgent.actionId, program: PolkitAgent.program,
                                         users: PolkitAgent.users.length, error: PolkitAgent.error, rect: rect(authDialog.card) }, clock: taskbar.clockTexts, toasts: toastModel.count,
@@ -952,6 +953,7 @@ Window {
             if (names.indexOf(n) < 0) names.push(n)
         }
         ScreenSaver.apps.forEach(n => { if (names.indexOf(n) < 0) names.push(n) })
+        if (Recorder.state !== "") names.push("Nagrywanie ekranu")
         return names
     }
     // automatyczna blokada po bezczynności
@@ -1173,6 +1175,7 @@ Window {
 
     // portal Kafla: wybór, co udostępnić (cały ekran albo jedno okno)
     Binding { target: ScreenCastPortal; property: "blocked"; value: shell.locked }
+    Binding { target: Recorder; property: "blocked"; value: shell.locked }
     Connections {
         target: ScreenCastPortal
         function onChooseRequested(app, screen, windows) {
@@ -1329,7 +1332,7 @@ Window {
     Binding { target: ShellKeys; property: "escapeCloses"
               value: !shell.locked && (charms.opened || charms.pane !== "" || shell.trayPanel !== "" || shell.taskMenuEntry !== null
                                        || shell.desktopMenuOpen || shell.windowMenuChrome !== null || shell.windowListOpen
-                                       || screenPicker.active) }
+                                       || screenPicker.active || recordPanel.count > 0) }
     function closeOverlays() {
         charms.close(); charms.pane = ""
         hideTrayPanel(); hideTaskMenu(); hideDesktopMenu(); hideWindowMenu()
@@ -1418,6 +1421,7 @@ Window {
             case "shotScreen": shell.screenshot(false); break
             case "shotWindow": shell.screenshot(true); break
             case "shotRegion": Screenshots.captureRegionToFile(); break
+            case "record": recordPanel.toggle(); break
             }
         }
         function onShortcut(name) {
@@ -1431,6 +1435,7 @@ Window {
             case "AltEscape": shell.switcherFinish(false); break
             case "Escape":
                 if (screenPicker.active) { screenPicker.cancel(); break }
+                if (recordPanel.count > 0) { recordPanel.cancel(); break }
                 shell.windowListOpen = false; shell.closeOverlays(); break
             case "MediaPlayPause": Media.playPause(); shell.showOsd("media"); break
             case "MediaNext": Media.next(); shell.showOsd("media"); break
@@ -1632,6 +1637,7 @@ Window {
                     { id: "personalize", icon: "appearance", label: "Personalizuj" },
                     { id: "settings", icon: "about", label: "Ustawienia" },
                     { id: "shot", icon: "display", label: "Zrzut ekranu" },
+                    { id: "record", icon: "screenshare", label: Recorder.state === "" ? "Nagraj ekran…" : "Zakończ nagrywanie" },
                     { id: "sep2", separator: true },
                     { id: "lock", icon: "lock", label: "Zablokuj ekran" }
                 ]
@@ -1643,6 +1649,7 @@ Window {
                     case "personalize": shell.openSettings("appearance"); break
                     case "settings": shell.openSettings(""); break
                     case "shot": Qt.callLater(() => shell.screenshot(false)); break
+                    case "record": recordPanel.toggle(); break
                     case "lock": shell.lock(); break
                     }
                 }
@@ -1787,6 +1794,12 @@ Window {
                 onOpenedChanged: if (opened) shell.takeKeyboard()
                 shell: shell
                 z: 272000
+            }
+
+            RecordPanel {
+                id: recordPanel
+                shell: shell
+                z: 277400
             }
 
             PowerMenu {

@@ -109,6 +109,8 @@ Zrzuty (poza ekranem Start) odtwarza `scripts/zrzuty.sh` – Kafel na Xvfb w kon
   wszystkie skróty, także Super i Alt+Tab; Kafel mówi o tym dymkiem, a **Super+Esc** przywraca skróty Kafla.
 - **Skala 125 %, 150 %** – programy GTK 4, Qt 6, Firefox i Chromium rysują dokładnie w pikselach ekranu
   (skala ułamkowa), bez rozmycia; kursory programów z motywu Kafla (kształty po nazwie), jednakowe wszędzie.
+- **Nagrywanie ekranu** (Super+Shift+R) – cały ekran, obszar albo okno, z dźwiękiem komputera i mikrofonem; koduje karta
+  graficzna, jeśli potrafi. Wymaga programu `ffmpeg`
 - **Zrzuty ekranu** – cały ekran, okno albo zaznaczony obszar (Shift+Print) w natywnej rozdzielczości, od razu
   w schowku. Działa też **Spectacle** z KDE (wszystkie tryby: ekran, okno, okno pod kursorem, obszar) oraz programy
   korzystające z portalu – flameshot, ksnip, programy z Flatpaka i próbnik koloru w GIMP-ie i Inkscapie.
@@ -199,6 +201,7 @@ To skróty domyślne. Zmienisz je i dodasz własne w **Ustawienia → Skróty kl
 | Przywrócenie skrótów Kafla | **Super+Esc** (gdy przejęła je maszyna wirtualna albo zdalny pulpit) |
 | Odtwarzacz | klawisze ⏯ ⏭ ⏮ ⏹ (działający odtwarzacz MPRIS; inaczej trafiają do programu) |
 | Zrzut ekranu | **Print** (cały ekran), **Alt+Print** (okno), **Shift+Print** (obszar) → `~/Obrazy/Zrzuty ekranu/` i schowek |
+| Nagrywanie ekranu | **Super+Shift+R** (początek i koniec) → `~/Wideo/Nagrania ekranu/` |
 | Zamknij okno | **Alt+F4** |
 | Gesty | 3 palce w górę – Start, w dół – pulpit, w bok – pulpit wirtualny; 4 palce – poprzednia aplikacja |
 

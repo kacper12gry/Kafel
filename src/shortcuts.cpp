@@ -41,6 +41,7 @@ const QList<Action> &catalog()
         { "shotScreen", "Zrzuty ekranu", "Cały ekran", { "Print" } },
         { "shotWindow", "Zrzuty ekranu", "Aktywne okno", { "Alt+Print" } },
         { "shotRegion", "Zrzuty ekranu", "Wybrany obszar", { "Shift+Print" } },
+        { "record", "Zrzuty ekranu", "Nagrywanie (początek i koniec)", { "Super+Shift+R" } },
     };
     return list;
 }

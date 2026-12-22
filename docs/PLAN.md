@@ -36,7 +36,9 @@ Wielkość pracy: **M** mała, **Ś** średnia, **D** duża. Zrobione pozycje za
 - [x] **Zasilanie** (M) – hibernacja, uśpienie po bezczynności, pokrywa i przycisk zasilania (`src/powercontrol.*`,
   `qml/PowerMenu.qml`, 2026-12-22). Zostaje: wyłączanie ekranu laptopa przy zamkniętej pokrywie z drugim monitorem,
   pomoc w przygotowaniu hibernacji (swap na dysku, wznawianie).
-- [ ] **Nagrywanie ekranu** (Ś) – są tylko zrzuty i udostępnianie.
+- [x] **Nagrywanie ekranu** (Ś) – ekran, obszar albo okno, dźwięk komputera i mikrofon, kursor, 30/60 kl./s, zapis przez ffmpeg
+  (`src/recorder.*`, `src/recordwriter.*`, `src/recordaudio.*`, `qml/RecordPanel.qml`, 2026-12-22). Zostaje: wstrzymanie i wznowienie,
+  obszar na dodatkowym monitorze.
 - [ ] **Magazyn haseł** (Ś) – Kafel polega na KWallet lub GNOME Keyring; sprawdzić odblokowanie przy logowaniu.
 
 ## 3. Brakujące ustawienia

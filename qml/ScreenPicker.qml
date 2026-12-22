@@ -2,7 +2,7 @@ import QtQuick
 import Kafel.Core
 import Kafel.Ui
 
-// Wybór na ekranie dla zrzutów (src/screenshots.*): obszar (przeciągnięcie na zamrożonym ekranie), okno (kliknięcie),
+// Wybór na ekranie dla zrzutów i nagrań (src/screenshots.*): obszar (przeciągnięcie na zamrożonym ekranie), okno (kliknięcie),
 // ekran (kliknięcie), kolor (kliknięcie, z lupą). Zamawiają go Shift+Print, Spectacle (CaptureInteractive) i portal
 // Screenshot / PickColor. Esc albo prawy przycisk – anulowanie.
 Item {
@@ -111,7 +111,7 @@ Item {
             anchors.centerIn: parent
             color: KTheme.text; font.family: KTheme.font; font.pixelSize: 14
             text: picker.mode === "area" ? "Przeciągnij, aby zaznaczyć obszar  ·  Enter – cały ekran  ·  Esc – anuluj"
-                : picker.mode === "window" ? "Kliknij okno do zrzutu  ·  Esc – anuluj"
+                : picker.mode === "window" ? "Kliknij okno  ·  Esc – anuluj"
                 : picker.mode === "screen" ? "Kliknij ekran do zrzutu  ·  Esc – anuluj"
                 : "Kliknij, aby wybrać kolor  ·  Esc – anuluj"
         }

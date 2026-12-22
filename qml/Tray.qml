@@ -190,6 +190,26 @@ Row {
         }
     }
 
+    // nagrywanie do pliku: czerwony zegar, klik kończy
+    Rectangle {
+        id: rec
+        readonly property string panel: "record"          // położenie dla testów (slots)
+        readonly property bool saving: Recorder.state === "saving"
+        visible: Recorder.state !== ""
+        width: visible ? recRow.width + 20 : 0
+        height: tray.height
+        color: recMa.containsMouse && !saving ? "#e0352b" : "#c42b1c"
+        Row {
+            id: recRow
+            anchors.centerIn: parent
+            spacing: 7
+            Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 10; height: 10; radius: recMa.containsMouse ? 0 : 5; color: "white" }
+            Text { anchors.verticalCenter: parent.verticalCenter; color: "white"; font.family: KTheme.font; font.pixelSize: 13
+                   text: rec.saving ? "Zapis…" : Math.floor(Recorder.seconds / 60) + ":" + String(Recorder.seconds % 60).padStart(2, "0") }
+        }
+        MouseArea { id: recMa; anchors.fill: parent; hoverEnabled: true; onClicked: Recorder.stop() }
+    }
+
     // udostępnianie ekranu trwa (nagrywanie / transmisja)
     Rectangle {
         visible: tray.shell.screenSharing

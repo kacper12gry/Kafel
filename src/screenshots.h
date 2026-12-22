@@ -62,6 +62,10 @@ public:
     Q_INVOKABLE QColor frozenColorAt(qreal x, qreal y) const;     // współrzędne logiczne okna powłoki
     QImage frozen() const { return m_frozen; }
 
+    QQuickWindow *screenNamed(const QString &name) const;
+    // sam wybór na ekranie głównym ("area" | "window"), bez zrzutu – nagrywanie
+    void pickTarget(const QString &mode, std::function<void(const QVariantMap &)> cb) { requestPick(mode, std::move(cb)); }
+
 signals:
     void pickRequested(int id, const QString &mode, const QString &source);   // source: image://shot/N (zamrożony ekran)
     void saved(const QString &path, bool ok);
@@ -69,7 +73,6 @@ signals:
 private:
     explicit Screenshots(QObject *parent = nullptr) : QObject(parent) {}
     QList<QQuickWindow *> screens() const;
-    QQuickWindow *screenNamed(const QString &name) const;
     QQuickWindow *pointerScreen() const;
     QImage grab(QQuickWindow *w, const Options &o);
     QImage grabAll(const Options &o, QRect *bounds);

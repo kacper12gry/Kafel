@@ -82,6 +82,7 @@ Q_IMPORT_QML_PLUGIN(Kafel_UiPlugin)
 #include "securitycontext.h"
 #include "screenshots.h"
 #include "screenshotdbus.h"
+#include "recorder.h"
 #include "screenpower.h"
 #include "nightlight.h"
 #include "clipboard.h"
@@ -416,6 +417,8 @@ int main(int argc, char *argv[])
     // zrzuty: Spectacle (interfejs KWin) i portal Screenshot / PickColor (flameshot, ksnip, GIMP, Flatpak)
     KWinScreenShot kwinScreenShot;
     if (screenCastPortal.available()) new ScreenshotPortalAdaptor(screenCastPortal.dbusHost());
+    Recorder recorder;                      // nagrywanie ekranu do pliku (ffmpeg)
+    qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Recorder", &recorder);
     screenSaver.idleMs = [&keys] { return keys.idleMs(); };
     QObject::connect(&screenSaver, &ScreenSaverService::activity, &keys, &KeyFilter::resetIdle);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "ScreenSaver", &screenSaver);

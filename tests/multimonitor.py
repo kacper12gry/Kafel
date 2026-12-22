@@ -143,8 +143,21 @@ def xorg():
 
 
 # ---------------------------------------------------------------------------------------------------------
+FFMPEG = """#!/usr/bin/env python3
+import json, sys
+a = sys.argv[1:]
+data = b"" if "lavfi" in a else sys.stdin.buffer.read()
+if a[-1].startswith("file:/") and "lavfi" not in a:
+    w, h = map(int, a[a.index("-s") + 1].split("x")); f = data[-(w * h * 3 // 2):]
+    at = lambda x, y: b"".join(f[(y + i) * w + x:(y + i) * w + x + 16] for i in range(16))
+    json.dump({"size": f"{w}x{h}", "cursor": max(at(300, 300)) - min(at(300, 300)) > 80}, open(a[-1][5:], "w"))
+"""
+
+
 def main():
     xorg()
+    os.makedirs(os.path.join(run, "bin")); fake = os.path.join(run, "bin/ffmpeg"); open(fake, "w").write(FFMPEG); os.chmod(fake, 0o755)
+    env.update(PATH=os.path.join(run, "bin") + ":" + env["PATH"], KAFEL_RECORD_ENCODER="libx264")
     print("     ", sh("xrandr", "--listmonitors").replace("\n", " | "))
     kafel = subprocess.Popen([KAFEL], env=env, stdout=open(os.path.join(OUT, "kafel.log"), "w"), stderr=subprocess.STDOUT)
     procs.append(kafel)
@@ -168,6 +181,20 @@ def main():
     xdo("key", "Escape")
     time.sleep(0.5)
     shot("01-start")
+
+    # nagranie drugiego ekranu (atrapa ffmpeg: rozmiar i ostatnia klatka w pliku)
+    xdo("mousemove", P_W + 300, 300)
+    xdo("key", "super+shift+r")
+    r = wait(lambda s: s["record"]["open"] and s["record"])
+    if r:
+        time.sleep(0.4); shot("01b-nagrywanie")
+        xdo("mousemove", r["rect"]["x"] + 24 + 130, r["rect"]["y"] + 116); xdo("click", 1); time.sleep(0.2)
+        xdo("mousemove", P_W + 300, 300); xdo("key", "Return")
+        wait(lambda s: s["record"]["state"] == "recording", 8); time.sleep(0.6); xdo("key", "super+shift+r")
+        wait(lambda s: s["record"]["state"] == "", 10)
+    folder = os.path.join(home, "Videos/Nagrania ekranu")
+    film = [json.load(open(os.path.join(folder, f))) for f in os.listdir(folder)] if os.path.isdir(folder) else []
+    check("nagranie drugiego ekranu", len(film) == 1 and film[0]["size"] == f"{S_W}x{S_H}" and film[0]["cursor"] is True, film)
 
     # --- nowe okna: na ekranie z kursorem ---
     xdo("mousemove", P_W + 500, 300)

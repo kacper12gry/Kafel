@@ -7,6 +7,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QRunnable>
+#include <QScopeGuard>
 #include <QSGTexture>
 #include <QSGTextureProvider>
 
@@ -99,7 +100,7 @@ QSize FrameGrabber::currentSize() const
         return {};
     const qreal dpr = m_window->devicePixelRatio();
     QMutexLocker lock(&m_mutex);
-    QSizeF s = m_item ? (m_crop.isEmpty() ? m_item->size() : QSizeF(m_crop.size())) : QSizeF(m_window->size());
+    QSizeF s = m_item ? (m_crop.isEmpty() ? m_item->size() : QSizeF(m_crop.size())) : m_crop.isEmpty() ? QSizeF(m_window->size()) : QSizeF(m_crop.size());
     return (s * dpr).toSize();
 }
 
@@ -125,6 +126,9 @@ void FrameGrabber::afterRendering()
     QOpenGLContext *ctx = QOpenGLContext::currentContext();
     if (!ctx)
         return;
+    // Qt tylko zapisał polecenia tej klatki; bez wykonania ich teraz odczyt dałby starszą zawartość bufora
+    m_window->beginExternalCommands();
+    const auto end = qScopeGuard([this] { m_window->endExternalCommands(); });
     const qreal dpr = m_window->devicePixelRatio();
     QRect crop;
     QSGTextureProvider *provider;
@@ -136,7 +140,9 @@ void FrameGrabber::afterRendering()
     if (!m_item) {
         // cały ekran: bufor okna (jeszcze przed zamianą buforów)
         const QSize s = (QSizeF(m_window->size()) * dpr).toSize();
-        readGl(0, s, QRect(QPoint(0, 0), s), true, false);
+        QRect rect(QPoint(0, 0), s);
+        if (!crop.isEmpty()) rect &= QRect((QPointF(crop.topLeft()) * dpr).toPoint(), (QSizeF(crop.size()) * dpr).toSize());
+        if (!rect.isEmpty()) readGl(0, s, rect, true, false);
         return;
     }
     QSGTexture *tex = provider ? provider->texture() : nullptr;
@@ -215,6 +221,8 @@ void FrameGrabber::grabSoftware()
         QRectF r = m_crop.isEmpty() ? QRectF(QPointF(0, 0), m_item->size()) : QRectF(m_crop);
         r = m_item->mapRectToScene(r);
         img = img.copy(QRectF(r.topLeft() * dpr, r.size() * dpr).toRect());
+    } else if (const QRect area = this->crop(); !area.isEmpty()) {
+        img = img.copy(QRectF(QPointF(area.topLeft()) * dpr, QSizeF(area.size()) * dpr).toRect() & img.rect());
     }
     QByteArray pixels(reinterpret_cast<const char *>(img.constBits()), int(img.sizeInBytes()));
     emit frame(pixels, img.size(), int(img.bytesPerLine()), false);

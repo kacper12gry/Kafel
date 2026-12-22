@@ -7,7 +7,7 @@ from desktop_protocols import bus, check, env, pump, shot, state, wait, xdo
 from gi.repository import Gio, GLib
 
 assert os.environ["DBUS_SYSTEM_BUS_ADDRESS"] != os.environ["DBUS_SESSION_BUS_ADDRESS"]
-k.DISPLAY = env["DISPLAY"] = ":87"
+k.DISPLAY = env["DISPLAY"] = ":84"
 cfg, supply = os.path.join(k.home, ".config/kafel/system.json"), os.path.join(k.run, "supply/BAT0")
 M = "org.freedesktop.login1.Manager"
 STR = ("CanSuspend", "CanHibernate", "CanSuspendThenHibernate")

@@ -56,6 +56,7 @@ i wejściem (tryb KMS), bez kompozytora pod spodem. Komentarze w kodzie i komuni
 | `src/powercontrol.*`, `qml/PowerMenu.qml` | co umie logind (hibernacja i powód jej braku), blokada `block` na przyciski zasilania i pokrywę (tylko prawdziwa sesja; pokrywa tylko w KMS – stan z libinput), „czy coś wstrzymuje uśpienie”. Decyzje (przycisk, pokrywa, bezczynność, ponowne uśpienie) w `ShellWindow.qml`; ustawienia: `SystemConfig::normalizePower` |
 | `src/accounts.*`, `src/passwordchange.*` | konta przez AccountsService (nazwa, obraz, typ, nowe, usuwanie; cudze hasło jako skrót z libcrypt), własne hasło przez systemowy `passwd` na pseudoterminalu (bez administratora, zasady PAM), sesje innych osób z logind i ekran logowania SDDM/LightDM/GDM. Przełączenie zawsze po zablokowaniu ekranu |
 | `src/fingerprint.*` | czytnik palców (fprintd): dodawanie i usuwanie w Ustawieniach, odblokowanie w `LockScreen.qml` (5 prób). Czytnik zajęty tylko na czas dodawania i widocznej blokady – zwalniany przed uśpieniem i na innej konsoli |
+| `src/recorder.*`, `src/recordwriter.*`, `src/recordaudio.*` | nagrywanie ekranu: obraz z `FrameGrabber`, przeliczenie na NV12 i stałe tempo klatek w osobnym wątku, dźwięk z własnych strumieni PipeWire, zapis w osobnym procesie `ffmpeg` (VAAPI → x264 → OpenH264 → VP8, pierwszy, który przejdzie próbę). Panel: `qml/RecordPanel.qml`. Blokada ekranu kończy nagranie |
 | `qml/WindowChrome.qml` – ekrany | `host` = ekran okna (rodzic wizualny: jego `windowLayer`; właścicielem QObject zostaje warstwa ekranu głównego, więc okno przeżywa odłączenie monitora), `output` powierzchni = wyjście ekranu (wywołania frame, `wl_surface.enter`), `transferTo` (przeliczenie położenia, nowy rozmiar trybu), `followPointer` – przeciąganie przez granicę ekranów przechodzi na śledzenie wskaźnika powłoki |
 
 ### Powłoka
@@ -175,10 +176,12 @@ testowego; sesja Kafla żadnego innego kompozytora nie potrzebuje.
 | `scripts/test-sleep-lock.sh` | blokada przed uśpieniem z atrapą logind na prywatnej magistrali |
 | `scripts/test-power.sh` | `tests/power.py`: przycisk zasilania, uśpienie po bezczynności i jego wstrzymywanie, hibernacja, prawie pusta bateria – z atrapą logind w kontenerze |
 | `scripts/test-users.sh` | `tests/users.py`: odblokowanie i dodawanie palca, „Zmień użytkownika” – z atrapami fprintd i menedżera logowania w kontenerze |
+| `scripts/test-record.sh` | `tests/record.py`: panel, odliczanie, ekran / obszar / okno, kursor, blokada, błąd kodera, brak ffmpeg – z atrapą ffmpeg w kontenerze. Prawdziwe kodery: `tst_recorder` na komputerze z ffmpeg |
 | `scripts/test-battery.sh` | słaba i prawie pusta bateria na sztucznym `power_supply` (`KAFEL_TEST_POWER_SUPPLY`), bez usypiania komputera |
 | `scripts/test-vm.sh sleep`, `poweroff` | prawdziwe uśpienie i wybudzenie maszyny wirtualnej (kolejność: blokada, potem sen; obrazu po wybudzeniu virtio nie pokaże); wyłączenie przyciskiem Zamknij na ekranie blokady |
 | `scripts/test-vm.sh power` | przycisk ACPI i pokrywa (uinput) z prawdziwym logind, na końcu uśpienie i ponowne uśpienie z zamkniętą pokrywą |
 | `scripts/test-vm.sh users` | prawdziwe AccountsService, `passwd` i logind: hasło, nazwa, obraz, nowe konto, przełączenie na jego sesję, usunięcie |
+| `scripts/test-vm.sh record` | nagranie w sesji KMS z prawdziwym ffmpeg i PipeWire: rozmiar, aktualność klatek, ton 440 Hz bez przerw, plik po zabiciu Kafla |
 | `scripts/test-vm.sh input` | ustawienia myszy, gładzika i klawiatury zmieniane na żywo: wirtualne urządzenia (`tools/uinput-input.c`) → libinput → program (`tools/pointer-test.c free`) |
 | `scripts/test-vm.sh time` | data i czas z prawdziwym timedated: zmiany z zewnątrz od razu na pasku, format zegara, ustawienie czasu, strefy i synchronizacji w Ustawieniach (odmowa i zgoda polkit) |
 | `scripts/test-vm.sh polkit` | okno hasła administratora z prawdziwym polkitd i PAM: pkexec, złe hasło, anulowanie, nowe okno w trakcie wpisywania, blokada ekranu, restart polkitd, oba sposoby uruchamiania pomocnika |

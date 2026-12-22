@@ -23,7 +23,7 @@ class FrameGrabber : public QObject
 {
     Q_OBJECT
 public:
-    // window: okno powłoki; item: powierzchnia okna programu (nullptr = cały ekran); crop: część elementu
+    // window: okno powłoki; item: powierzchnia okna programu (nullptr = cały ekran); crop: część elementu albo ekranu
     // (współrzędne logiczne, pusty = całość) – np. bez cienia rysowanego przez program
     FrameGrabber(QQuickWindow *window, QQuickItem *item, QObject *parent = nullptr);
     ~FrameGrabber() override;
