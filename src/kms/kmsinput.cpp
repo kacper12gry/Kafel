@@ -12,6 +12,8 @@
 #include <QSocketNotifier>
 #include <QWindow>
 #include <QtGui/private/qguiapplication_p.h>
+#include <QtGui/private/qhighdpiscaling_p.h>
+#include <qpa/qplatformscreen.h>
 #include <QtGui/private/qinputdevicemanager_p_p.h>
 #include <QtGui/private/qxkbcommon_p.h>
 #include "kms.h"
@@ -378,14 +380,34 @@ QPointF KmsInput::clampToScreens(const QPointF &from, const QPointF &to) const
 {
     const QList<QScreen *> screens = QGuiApplication::screens();
     if (screens.isEmpty()) return to;
-    for (const QScreen *s : screens)
-        if (QRectF(s->geometry()).contains(to)) return to;
     const QScreen *src = nullptr;
     for (const QScreen *s : screens)
         if (QRectF(s->geometry()).contains(from)) { src = s; break; }
     if (!src) src = QGuiApplication::primaryScreen() ? QGuiApplication::primaryScreen() : screens.first();
     const QRectF g = src->geometry();
+    if (g.contains(to)) return to;
+    // na sąsiedni ekran: w pikselach, bo przy skali ekrany we współrzędnych Kafla nie stykają się (Qt skaluje
+    // rozmiar ekranu, ale nie jego położenie)
+    const QPointF pixels = g.topLeft() + (to - g.topLeft()) * src->devicePixelRatio();
+    for (const QScreen *s : screens)
+        if (s != src && QRectF(s->handle()->geometry()).contains(pixels)) return fromPixels(pixels);
     return QPointF(qBound(g.left(), to.x(), g.left() + g.width() - 1), qBound(g.top(), to.y(), g.top() + g.height() - 1));
+}
+
+QPointF KmsInput::fromPixels(const QPointF &pixels)
+{
+    const QScreen *best = nullptr;
+    QPointF at;
+    double distance = 0;
+    for (const QScreen *s : QGuiApplication::screens()) {
+        const QRectF g = s->handle()->geometry();
+        const QPointF in(qBound(g.left(), pixels.x(), g.right() - 1), qBound(g.top(), pixels.y(), g.bottom() - 1));
+        const double d = QPointF(in - pixels).manhattanLength();
+        if (!best || d < distance) { best = s; at = in; distance = d; }
+    }
+    if (!best) return pixels;
+    const QPointF origin = best->handle()->geometry().topLeft();
+    return QPointF(best->geometry().topLeft()) + (at - origin) / best->devicePixelRatio();
 }
 
 QWindow *KmsInput::targetWindow(const QPointF &global) const
@@ -446,6 +468,12 @@ void KmsInput::sendKey(uint32_t code, bool pressed, bool autoRepeat)
 }
 
 // ---------- wskaźnik ----------
+void KmsInput::screensChanged()
+{
+    m_pos = clampToScreens(m_pos, m_pos);
+    sendMouse(Qt::NoButton, QEvent::MouseMove);
+}
+
 void KmsInput::sendMouse(Qt::MouseButton button, QEvent::Type type)
 {
     // przycisk wciśnięty: wszystko do okna, w którym go wciśnięto (przeciąganie okna na drugi ekran)
@@ -457,15 +485,16 @@ void KmsInput::sendMouse(Qt::MouseButton button, QEvent::Type type)
         if (QGuiApplication::focusWindow() != w) QWindowSystemInterface::handleFocusWindowChanged(w, Qt::MouseFocusReason);
     }
     if (type == QEvent::MouseButtonRelease && m_buttons == Qt::NoButton) m_grab = nullptr;
-    const QPointF local = m_pos - QPointF(w->geometry().topLeft());
+    // Qt przyjmuje piksele i sam dzieli je przez skalę (KAFEL_SCALE)
+    const QPointF local = QHighDpi::toNativeLocalPosition(m_pos - QPointF(w->geometry().topLeft()), w), global = QHighDpi::toNativeGlobalPosition(m_pos, w);
     if (m_tabletSync) {
         // rysik: zdarzenie przechodzi przez powłokę teraz, między TabletInput::begin i end (najpierw zaległe)
         QWindowSystemInterface::flushWindowSystemEvents();
         QWindowSystemInterface::handleMouseEvent<QWindowSystemInterface::SynchronousDelivery>(
-            w, local, m_pos, m_buttons, button, type, modifiers());
+            w, local, global, m_buttons, button, type, modifiers());
         return;
     }
-    QWindowSystemInterface::handleMouseEvent(w, local, m_pos, m_buttons, button, type, modifiers());
+    QWindowSystemInterface::handleMouseEvent(w, local, global, m_buttons, button, type, modifiers());
 }
 
 void KmsInput::handlePointerMotion(const PointerInput::Motion &m)
@@ -479,16 +508,19 @@ void KmsInput::handlePointerMotion(const PointerInput::Motion &m)
 
 void KmsInput::warp(const QPointF &global)
 {
-    m_pos = clampToScreens(m_pos, global);
+    m_pos = QGuiApplication::screenAt(global.toPoint()) ? global : clampToScreens(m_pos, global);
     sendMouse(Qt::NoButton, QEvent::MouseMove);
 }
 
 void KmsInput::handlePointerAbsolute(libinput_event *ev)
 {
     auto *p = libinput_event_get_pointer_event(ev);
-    const QRectF g = screenGeometry();
+    QRect all;
+    for (const QScreen *s : QGuiApplication::screens()) all |= s->handle()->geometry();
+    const QRectF g = all.isEmpty() ? QRectF(0, 0, 1024, 768) : QRectF(all);
     m_pos = QPointF(g.left() + libinput_event_pointer_get_absolute_x_transformed(p, uint32_t(g.width())),
                     g.top() + libinput_event_pointer_get_absolute_y_transformed(p, uint32_t(g.height())));
+    m_pos = fromPixels(m_pos);
     sendMouse(Qt::NoButton, QEvent::MouseMove);
 }
 
@@ -545,7 +577,7 @@ void KmsInput::handleScroll(libinput_event *ev)
     if (angle.isNull() && pixel.isNull()) return;
     QWindow *w = targetWindow(m_pos);
     if (!w) return;
-    QWindowSystemInterface::handleWheelEvent(w, m_pos - QPointF(w->geometry().topLeft()), m_pos,
+    QWindowSystemInterface::handleWheelEvent(w, QHighDpi::toNativeLocalPosition(m_pos - QPointF(w->geometry().topLeft()), w), QHighDpi::toNativeGlobalPosition(m_pos, w),
                                              wheel ? QPoint() : pixel, angle, modifiers());
 }
 
@@ -591,6 +623,7 @@ void KmsInput::handleTouch(libinput_event *ev)
         m_touchWindow = w;
         if (QGuiApplication::focusWindow() != w) QWindowSystemInterface::handleFocusWindowChanged(w, Qt::OtherFocusReason);
     }
+    if (w) for (auto &p : points) p.area = QHighDpi::toNativePixels(p.area, w);
     if (w && !points.isEmpty()) QWindowSystemInterface::handleTouchEvent(w, m_touchDevice, points, modifiers());
     for (auto it = m_touch.begin(); it != m_touch.end();) {
         if (it->state == int(QEventPoint::State::Released)) it = m_touch.erase(it);

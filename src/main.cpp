@@ -320,7 +320,9 @@ int main(int argc, char *argv[])
         launcher.terminateChildren();
         Launcher::stopSessionTarget();
         Launcher::restoreActivationEnvironment();
-        QCoreApplication::quit();
+        // nie quit(): zamyka okna po kolei, a eglfs przy kilku ekranach pada na odświeżeniu zamkniętego okna –
+        // przed aboutToQuit, więc bez przywrócenia ustawień innym pulpitom
+        QCoreApplication::exit(0);
     };
 
     if (::socketpair(AF_UNIX, SOCK_STREAM, 0, signalPipe) == 0) {

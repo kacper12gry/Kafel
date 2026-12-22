@@ -26,6 +26,7 @@ Displays::Displays(QObject *parent) : QAbstractListModel(parent)
 
 void Displays::watch(QScreen *s)
 {
+    connect(s, &QScreen::refreshRateChanged, this, &Displays::refreshRateChanged);
     connect(s, &QScreen::geometryChanged, this, [this, s] {
         const int row = m_extra.indexOf(s);
         if (row >= 0) emit dataChanged(index(row), index(row), { GeometryRole });

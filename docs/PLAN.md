@@ -69,7 +69,9 @@ Wielkość pracy: **M** mała, **Ś** średnia, **D** duża. Zrobione pozycje za
 
 ## 4. Monitory i obraz
 
-- [ ] Zmiana rozdzielczości, układu i skali bez ponownego logowania (D).
+- [x] Zmiana rozdzielczości i częstotliwości bez ponownego logowania, z powrotem po 20 s bez potwierdzenia
+  (`src/kms/kmsoutputs.*`, `Kms::setMode`, 2026-12-22). Przy okazji: mysz, dotyk i rysik przy skali powyżej 100%.
+- [ ] Zmiana układu ekranów (kolejność, główny, wyłączony) i skali bez ponownego logowania (D).
 - [ ] Osobna skala dla każdego ekranu (D).
 - [ ] Pasek zadań na każdym ekranie (Ś).
 - [ ] Udostępnianie wybranego monitora (Ś).

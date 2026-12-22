@@ -18,7 +18,8 @@ Page {
     property double selHz: 0
     property bool applying: false
     property bool confirming: false
-    property string savedForLogin: ""      // tryb KMS: rozdzielczość zapisana, zmieni się po zalogowaniu
+    property string savedForLogin: ""      // rozdzielczość wyłączonego ekranu: zapisana, zacznie działać po zalogowaniu
+    property bool refused: false           // karta albo monitor nie przyjęły trybu
     property int countdown: 15
     property var prevMode: null
     readonly property var head: outs.length > outIndex ? outs[outIndex] : null
@@ -100,6 +101,7 @@ Page {
         target: Backend
         function onOutputModeApplied(ok) {
             page.applying = false
+            page.refused = !ok
             if (ok && page.head && page.head.applyOnLogin) page.savedForLogin = page.selW + " × " + page.selH
             else if (ok) { page.confirming = true; page.countdown = 15; confirmTimer.restart() }
             page.refreshOutputs()
@@ -200,6 +202,7 @@ Page {
 
     // --- rozdzielczość ---
     Section {
+        visible: !page.confirming
         title: page.multi && page.head ? "Rozdzielczość – ekran " + (page.order.indexOf(page.head.name) + 1) : "Rozdzielczość"
         SettingRow {
             visible: !page.head
@@ -236,7 +239,7 @@ Page {
             Row {
                 spacing: Style.s2
                 Button { text: page.applying ? "Stosowanie…" : "Zastosuj"; kind: "accent"; enabled: !page.applying && !page.sameAsCurrent()
-                         onClicked: { page.applying = true; Backend.outputSetMode(page.head.name, page.selW, page.selH, page.selHz) } }
+                         onClicked: { page.applying = true; page.refused = false; page.savedForLogin = ""; Backend.outputSetMode(page.head.name, page.selW, page.selH, page.selHz) } }
                 Button { icon: "refresh"; text: "Odśwież"; onClicked: page.refreshOutputs() }
             }
         }
@@ -244,8 +247,9 @@ Page {
     InfoBar {
         visible: page.savedForLogin !== ""
         kind: "info"
-        text: "Zapisano rozdzielczość " + page.savedForLogin + ". Kafel rysuje bezpośrednio na karcie graficznej, więc nowa rozdzielczość zacznie obowiązywać po ponownym zalogowaniu."
+        text: "Zapisano rozdzielczość " + page.savedForLogin + ". Zacznie obowiązywać po ponownym zalogowaniu."
     }
+    InfoBar { visible: page.refused; kind: "error"; text: "Nie udało się ustawić tej rozdzielczości. Została poprzednia." }
     InfoBar {
         visible: page.confirming
         kind: "warning"

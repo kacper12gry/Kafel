@@ -43,6 +43,15 @@ bool setSoftwareGamma(double r, double g, double b);
 void setConsoleHandlers(std::function<void()> leaving, std::function<void()> back);
 // Po powrocie na konsolę: wymuś ustawienie trybu ekranu przy następnej klatce (inna konsola mogła go zmienić)
 void resetModes();
+// Zmiana trybu ekranu w trakcie sesji (tylko eglfs). setMode chowa okna (rysowanie stoi), wymienia powierzchnię
+// i pokazuje je z powrotem; sam tryb karta dostaje z pierwszą klatką – modeOnScreen mówi, czy go przyjęła.
+bool setMode(QScreen *screen, int mode);         // mode: numer na liście trybów wyjścia (findMode)
+bool swapMode(QScreen *screen, int mode);        // część w kmsplugin.cpp – tylko przy ukrytych oknach
+bool modeOnScreen(QScreen *screen);
+int findMode(QScreen *screen, int width, int height, double hz);     // -1 = nie ma takiego
+int currentMode(QScreen *screen);
+QScreen *screenNamed(const QString &name);
+bool showing();                                  // Kafel ma kartę i ekran nie jest wygaszony
 QString pickCard();
 // Wyjścia dla Ustawień → Wyświetlacz: [{name, description, enabled, current, modes, applyOnLogin}]
 QJsonArray describeOutputs();

@@ -41,6 +41,7 @@ public:
 signals:
     void primaryChanged();
     void geometryChanged();
+    void refreshRateChanged();
     void countChanged();
 
 private:

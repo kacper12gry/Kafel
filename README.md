@@ -49,7 +49,7 @@ Zrzuty (poza ekranem Start) odtwarza `scripts/zrzuty.sh` – Kafel na Xvfb w kon
 - **Kilka monitorów** – ekrany obok siebie, podłączanie i odłączanie w trakcie pracy (okna wracają wtedy na ekran
   główny); okno przechodzi na inny ekran przeciągnięciem albo Super+Shift+←/→ i dostaje jego rozmiar
   (maksymalizacja, przyciąganie, pełny ekran). W Ustawieniach: kolejność ekranów, ekran główny, wyłączenie ekranu
-  i rozdzielczość każdego z osobna.
+  i rozdzielczość każdego z osobna – zmienia się od razu, a bez potwierdzenia wraca poprzednia.
 - **Pasek zadań i zasobnik** – przypinanie, grupy okien z podglądem, sieć, dźwięk, jasność, bateria i tryb
   zasilania, powiadomienia (z „Nie przeszkadzaj”; kliknięcie dymka otwiera to, czego dotyczy – np. rozmowę,
   przyciski akcji programu), ikony programów działających w tle. Klawisze multimediów sterują odtwarzaczem
@@ -214,7 +214,7 @@ To skróty domyślne. Zmienisz je i dodasz własne w **Ustawienia → Skróty kl
 ## Znane ograniczenia
 
 - Kilka monitorów: ekran Start, pasek zadań i paski boczne są tylko na ekranie głównym; wspólna skala dla wszystkich
-  ekranów; układ ekranów i rozdzielczość zmieniają się po ponownym zalogowaniu. Udostępnianie „Cały ekran” pokazuje
+  ekranów; układ ekranów i skala zmieniają się po ponownym zalogowaniu. Udostępnianie „Cały ekran” pokazuje
   ekran główny. Okno przeciągane przez granicę ekranów widać w danej chwili na jednym z nich. Tryb programowy
   (zapasowy, bez GPU) obsługuje jeden ekran.
 - Programy X11 wymagają `xwayland-satellite`; przy skalowaniu powyżej 100% mogą być rozmyte (tak jak starsze

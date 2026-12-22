@@ -61,8 +61,9 @@ bool prepare()
 }
 
 namespace {
-enum HideReason { Paused = 1, Blanked = 2 };
+enum HideReason { Paused = 1, Blanked = 2, ModeSet = 4 };
 int g_hideReasons = 0;
+KmsInput *g_input = nullptr;
 QList<QPointer<QWindow>> g_hidden;
 std::function<void()> g_wake;
 
@@ -96,6 +97,20 @@ void setConsoleHandlers(std::function<void()> leaving, std::function<void()> bac
     g_back = std::move(back);
 }
 
+bool showing() { return !g_hideReasons; }
+
+bool setMode(QScreen *screen, int mode)
+{
+    if (software()) return false;
+    setHidden(ModeSet, true);
+    const bool ok = swapMode(screen, mode);
+    setHidden(ModeSet, false);
+    if (g_input) g_input->screensChanged();
+    // niektóre sterowniki zerują krzywe gamma razem z trybem (światło nocne)
+    if (ok) QTimer::singleShot(300, qApp, [] { if (g_back && !(g_hideReasons & Paused)) g_back(); });
+    return ok;
+}
+
 bool setGamma(double r, double g, double b)
 {
     if (g_hideReasons & Paused) return false;          // kartę ma inna konsola
@@ -126,6 +141,7 @@ void setBlanked(bool on)
 void start(Gestures *gestures, SystemConfig *config)
 {
     auto *input = new KmsInput(gestures, qApp);
+    g_input = input;
     auto applyKeymap = [input, config] {
         input->setKeymap(config->keyboardLayout(), config->keyboardVariant(), config->keyboardOptions());
     };

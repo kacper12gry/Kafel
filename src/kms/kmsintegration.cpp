@@ -206,7 +206,7 @@ QJsonArray describeOutputs()
                                  { QStringLiteral("enabled"), true }, { QStringLiteral("current"), cur }, { QStringLiteral("modes"), modeList(o.modes, o.preferred_mode) },
                                  { QStringLiteral("x"), s->geometry().x() }, { QStringLiteral("y"), s->geometry().y() },
                                  { QStringLiteral("primary"), s == QGuiApplication::primaryScreen() },
-                                 { QStringLiteral("internal"), internalName(o.name) }, { QStringLiteral("applyOnLogin"), true } });
+                                 { QStringLiteral("internal"), internalName(o.name) }, { QStringLiteral("applyOnLogin"), false } });
     }
     // złącza z monitorem, które Kafel ma wyłączone (Ustawienia) – żeby dało się je z powrotem włączyć
     const int fd = int(reinterpret_cast<qintptr>(QGuiApplication::platformNativeInterface()->nativeResourceForIntegration("dri_fd")));
@@ -233,6 +233,32 @@ QJsonArray describeOutputs()
     return out;
 }
 
+QScreen *screenNamed(const QString &name)
+{
+    for (QScreen *s : QGuiApplication::screens())
+        if (auto *ks = dynamic_cast<QEglFSKmsScreen *>(s->handle()); ks && ks->output().name == name) return s;
+    return nullptr;
+}
+
+int currentMode(QScreen *screen)
+{
+    auto *ks = screen ? dynamic_cast<QEglFSKmsScreen *>(screen->handle()) : nullptr;
+    return ks ? ks->output().mode : -1;
+}
+
+int findMode(QScreen *screen, int width, int height, double hz)
+{
+    auto *ks = screen ? dynamic_cast<QEglFSKmsScreen *>(screen->handle()) : nullptr;
+    if (!ks) return -1;
+    int best = -1;
+    double diff = 0.6;
+    const auto &modes = ks->output().modes;
+    for (int i = 0; i < modes.size(); ++i)
+        if (modes.at(i).hdisplay == width && modes.at(i).vdisplay == height)
+            if (const double d = qAbs(modeHz(modes.at(i)) - hz); d < diff) { diff = d; best = i; }
+    return best;
+}
+
 QScreen *touchScreen()
 {
     for (QScreen *s : QGuiApplication::screens())
@@ -244,13 +270,14 @@ QScreen *touchScreen()
 QRectF panelImageArea()
 {
     static QRectF area(0, 0, 1, 1);
-    static bool known = false;
-    if (known) return area;
+    static int known = -1;                 // tryb, dla którego policzono obszar
     QScreen *scr = touchScreen();
     auto *ks = scr ? dynamic_cast<QEglFSKmsScreen *>(scr->handle()) : nullptr;
     if (!ks) return area;
-    known = true;
     const QKmsOutput &o = ks->output();
+    if (known == o.mode) return area;
+    known = o.mode;
+    area = QRectF(0, 0, 1, 1);
     if (o.mode < 0 || o.mode >= o.modes.size() || o.preferred_mode < 0 || o.preferred_mode >= o.modes.size()) return area;
     const drmModeModeInfo &m = o.modes.at(o.mode), &n = o.modes.at(o.preferred_mode);
     if (m.hdisplay == n.hdisplay && m.vdisplay == n.vdisplay) return area;

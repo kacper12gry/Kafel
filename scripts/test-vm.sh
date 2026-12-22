@@ -1431,6 +1431,59 @@ screencast() {
     return $fail
 }
 
+# Zmiana rozdzielczości bez wylogowania (prawdziwy KMS na virtio-gpu): przez Ustawienia i przez D-Bus
+resolution() {
+    setup; start; push
+    vssh "printf 'export KAFEL_WM_STATE=/tmp/kafel-wm.json\n' | sudo tee /etc/profile.d/00-kafel-test.sh >/dev/null"
+    session
+    local out="$V/resolution"; mkdir -p "$out"; rm -f "$out"/*; local fail=0 log='~/.local/state/kafel/session.log'
+    ok() { echo "OK    $1"; }
+    bad() { echo "BŁĄD  $1"; fail=1; }
+    is() { local i; for i in $(seq "${3:-15}"); do vssh "$2" >/dev/null 2>&1 && { ok "$1"; return; }; sleep 0.3; done; bad "$1"; shot "$out/blad-$SECONDS.png"; }
+    local call='XDG_RUNTIME_DIR=/run/user/$(id -u) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus gdbus call --session -d org.kafel.Shell -o /org/kafel/Output -m org.kafel.Output'
+    hz() { vssh "$call.Describe" | grep -o "\"h\":$2,\"hz\":[0-9.]*,\"preferred\":[a-z]*,\"w\":$1}" | head -1 | grep -o '"hz":[0-9.]*' | cut -d: -f2; }
+    crtc() { echo "sudo sh -c 'cat /sys/kernel/debug/dri/*/state' | grep -q 'crtc-pos=$1x$2+0+0'"; }
+    area() { echo "python3 -c \"import json; s=json.load(open('/tmp/kafel-wm.json')); assert (s['screen']['w'],s['screen']['h'])==($1,$2)\""; }
+    local pid head big small; pid="$(vssh 'pgrep -x kafel')"; head="$(vssh "$call.Describe" | grep -o '"name":"[^"]*"' | head -1 | cut -d'"' -f4)"
+    small="$(hz 1024 768)"; big="$(hz 1920 1080)"; echo "      $head, 1024x768@$small, 1920x1080@$big"
+    [ -n "$small" ] && [ -n "$big" ] || { bad "karta nie podaje trybów do testu"; return 1; }
+    key esc; key meta_l-r; sleep 0.8; typetext "/opt/kafel/kafel-settings --page display"; key ret; sleep 3; key meta_l-up; sleep 1; shot "$out/1-przed.png"
+    # z okna Ustawień: następna na liście (1280×768), Zastosuj, potem Zachowaj
+    click 1075 224; sleep 0.6; key down; key ret; sleep 0.4; click 362 288; is "Zastosuj w Ustawieniach zmienia od razu" "$(crtc 1280 768)"; sleep 1; shot "$out/1-pytanie.png"
+    H=768; click 1018 187; is "Zachowaj zapisuje" "grep -q '\"h\": 768' ~/.config/kafel/system.json"; H=800
+    is "powrót do 1280x800" "$call.SetMode $head 1280 800 $(hz 1280 800) false | grep -q true"
+    is "mniejsza rozdzielczość przyjęta" "$call.SetMode $head 1024 768 $small false | grep -q true"
+    is "karta pokazuje 1024x768" "$(crtc 1024 768)"; is "powłoka ma nowy rozmiar" "$(area 1024 768)"
+    is "zmaksymalizowane okno dopasowane" "python3 -c \"import json; w=[w for w in json.load(open('/tmp/kafel-wm.json'))['windows'] if w['mode']=='maximized'][0]; assert w['frame']['w']==1024\""
+    sleep 1; shot "$out/2-1024.png"
+    is "niepotwierdzona nie trafia do ustawień" "! grep -q '\"w\": 1024' ~/.config/kafel/system.json" 1
+    is "bez potwierdzenia wraca poprzednia" "$(crtc 1280 800)" 80; is "powłoka też" "$(area 1280 800)"; sleep 0.5; shot "$out/3-powrot.png"
+    is "większa rozdzielczość przyjęta" "$call.SetMode $head 1920 1080 $big false | grep -q true"; is "karta pokazuje 1920x1080" "$(crtc 1920 1080)"; is "powłoka 1920x1080" "$(area 1920 1080)"
+    vssh "$call.Confirm" >/dev/null; is "potwierdzona zapisana" "grep -q '\"w\": 1920' ~/.config/kafel/system.json"; sleep 0.5; shot "$out/4-1920.png"
+    key ctrl-alt-f2; sleep 2; key ctrl-alt-f1; sleep 2; is "po zmianie konsoli dalej 1920x1080" "$(crtc 1920 1080)"
+    is "nieistniejący tryb odrzucony" "$call.SetMode $head 1111 777 60 false | grep -q false" 1
+    is "dziesięć zmian z rzędu" "for i in 1 2 3 4 5; do $call.SetMode $head 1024 768 $small false | grep -q true || exit 1; $call.SetMode $head 1920 1080 $big false | grep -q true || exit 1; done" 1
+    vssh "$call.Confirm" >/dev/null; sleep 0.5; shot "$out/5-po-serii.png"
+    [ "$(vssh 'pgrep -x kafel')" = "$pid" ] && ok "ta sama sesja przez cały czas" || bad "Kafel uruchomił się ponownie"
+    # skala 150% i zapisany tryb: po zalogowaniu, a potem zmiana na mniejszy z kursorem poza nowym ekranem
+    vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel; sleep 2; rm -f /tmp/kafel-stop; sed -i 's/^KAFEL_SCALE=.*/KAFEL_SCALE=1.50/' ~/.config/kafel/session.env; sed -i 's/\"scale\": 1,/\"scale\": 1.5,/' ~/.config/kafel/system.json; rm -f $log; sudo systemctl restart getty@tty1"
+    is "po zalogowaniu zapisane 1920x1080" "grep -q 'gniazdo Wayland' $log && $(crtc 1920 1080)" 60; sleep 3; is "powłoka w skali 150%" "$(area 1280 720)"
+    W=1920 H=1080; click 1900 1000
+    is "mysz przy 150% trafia w to, co wskazuje" "sudo sh -c 'cat /sys/kernel/debug/dri/*/state' | grep 'crtc-pos=64x64' | grep -qE '\+18[89][0-9]\+9[89][0-9]'"
+    # palec w zegar na pasku: otwiera kalendarz (zrzut przed i po musi się różnić w miejscu kalendarza)
+    key esc; sleep 0.5; shot "$out/6-przed-dotykiem.png"
+    local tx=$((1800*32767/W)) ty=$((1050*32767/H)); mt() { qmp "{\"execute\":\"input-send-event\",\"arguments\":{\"events\":[$1]}}" >/dev/null; }
+    mt "{\"type\":\"mtt\",\"data\":{\"type\":\"begin\",\"slot\":0,\"tracking-id\":1,\"axis\":\"x\",\"value\":$tx}},{\"type\":\"mtt\",\"data\":{\"type\":\"data\",\"slot\":0,\"tracking-id\":1,\"axis\":\"x\",\"value\":$tx}},{\"type\":\"mtt\",\"data\":{\"type\":\"data\",\"slot\":0,\"tracking-id\":1,\"axis\":\"y\",\"value\":$ty}},{\"type\":\"btn\",\"data\":{\"down\":true,\"button\":\"touch\"}}"; sleep 0.15
+    mt "{\"type\":\"mtt\",\"data\":{\"type\":\"end\",\"slot\":0,\"tracking-id\":-1,\"axis\":\"x\",\"value\":$tx}},{\"type\":\"btn\",\"data\":{\"down\":false,\"button\":\"touch\"}}"; sleep 1; shot "$out/6-dotyk.png"
+    python3 -c "from PIL import Image,ImageChops; import sys; a,b=[Image.open(f).convert('RGB').crop((1400,500,1850,900)) for f in sys.argv[1:]]; sys.exit(0 if ImageChops.difference(a,b).getbbox() else 1)" "$out/6-przed-dotykiem.png" "$out/6-dotyk.png" && ok "dotyk przy 150% trafia w zegar" || bad "dotyk przy 150% nie trafił w zegar"
+    key esc; click 1900 1000; W=1280 H=800
+    is "mniejsza rozdzielczość w skali 150%" "$call.SetMode $head 1024 768 $small false | grep -q true"; is "powłoka 1024x768 w skali 150%" "$(area 683 512)"; sleep 0.5; shot "$out/6-skala.png"
+    is "kursor wrócił na ekran" "sudo sh -c 'cat /sys/kernel/debug/dri/*/state' | grep 'crtc-pos=64x64' | grep -qE '\+(9[5-9][0-9]|10[0-2][0-9])\+(6|7)[0-9][0-9]'"
+    vssh "grep -aE 'ReferenceError|TypeError|Unable to assign|Could not|nie udało się utworzyć pow' $log" && bad "błędy w dzienniku" || ok "dziennik bez błędów"
+    vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel; sleep 2; sudo rm -f /etc/profile.d/00-kafel-test.sh" 2>/dev/null
+    echo "zrzuty: $out/"; return $fail
+}
+
 # Dwa monitory w prawdziwej sesji KMS. virtio-gpu pokazuje drugie wyjście dopiero z interfejsem QEMU, więc Kafel
 # rysuje tu na wirtualnej karcie vkms (jądro: configfs), która ma dwa wyjścia 1024×768 i daje się „odłączać”.
 multi() {
@@ -1477,6 +1530,16 @@ multi() {
     key meta_l-shift-right; sleep 2
     local second; second=$(log | grep -o 'kafel: ekran dodatkowy [^ ]*' | head -1 | awk '{print $4}')
     st | grep -q "\"screen\":\"$second\"" && ok "Super+Shift+→: okno na drugim ekranie ($second)" || bad "okno nie przeszło na drugi ekran: $(st | grep -o '"screen":"[^"]*"' | tr '\n' ' ')"
+    # zmiana rozdzielczości: sąsiedni ekran przesuwa się, a potwierdzony tryb przetrwa odłączenie monitora
+    local call='XDG_RUNTIME_DIR=/run/user/$(id -u) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus gdbus call --session -d org.kafel.Shell -o /org/kafel/Output -m org.kafel.Output' first
+    first=$(log | grep -o 'kafel: ekrany: [^ ]*' | head -1 | awk '{print $3}')
+    layout() { vssh "$call.Describe" | grep -o '"name":"[^"]*"\|"x":[0-9]*\|"current":{[^}]*}' | tr '\n' ' '; }
+    is() { for _ in $(seq 15); do layout | grep -q "$2" && { ok "$1"; return; }; sleep 0.3; done; bad "$1: $(layout)"; }
+    vssh "$call.SetMode $first 800 600 60 false" | grep -q true && ok "pierwszy ekran 800x600" || bad "zmiana trybu pierwszego ekranu"
+    is "drugi ekran przysunięty do pierwszego" "\"name\":\"$second\" \"x\":800"
+    vssh "$call.SetMode $second 1280 720 60 false" | grep -q true && ok "drugi ekran 1280x720" || bad "zmiana trybu drugiego ekranu"
+    vssh "$call.Confirm" >/dev/null; sleep 1
+    st | grep -q "\"screen\":\"$second\"" && ok "okno zostało na drugim ekranie" || bad "okno zmieniło ekran"
     # odłączenie monitora: okna wracają na ekran główny
     vssh 'echo 2 | sudo tee /sys/kernel/config/vkms/kafel/connectors/n1/status >/dev/null'; sleep 4
     log | grep -q "kafel: ekran .* odłączony" && ok "odłączenie monitora wykryte" || bad "Kafel nie zauważył odłączenia"
@@ -1484,17 +1547,24 @@ multi() {
     st | grep -q "\"screen\":\"$second\"" && bad "okno zostało na odłączonym ekranie" || ok "okna wróciły na ekran główny"
     vssh 'echo 1 | sudo tee /sys/kernel/config/vkms/kafel/connectors/n1/status >/dev/null'; sleep 4
     [ "$(log | grep -c "kafel: ekran dodatkowy $second")" -ge 2 ] && ok "ponowne podłączenie: drugi ekran wraca" || bad "drugi ekran nie wrócił po podłączeniu"
+    is "podłączony ponownie ma potwierdzoną rozdzielczość" "\"h\":720,\"hz\":[0-9.]*,\"w\":1280} \"name\":\"$second\""
     key ctrl-alt-f2; sleep 3; key ctrl-alt-f1; sleep 3
     [ "$(log | grep "kafel: konsola" | tail -1)" = "kafel: konsola aktywna" ] && ok "przełączenie VT z dwoma ekranami" || bad "przełączanie VT"
     vssh 'pgrep -x kafel >/dev/null' && ok "Kafel działa po zmianie konsoli" || bad "Kafel padł po zmianie konsoli"
     log > "$out/session.log"
+    # mały ekran główny obok większego, skala 150%: powłoka ma wstać na swoim ekranie (dawniej qFatal w eglfs), a sesja się zamknąć
+    vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel; sleep 2; rm -f /tmp/kafel-stop; sed -i 's/^KAFEL_SCALE=.*/KAFEL_SCALE=1.50/' ~/.config/kafel/session.env
+          python3 -c \"import json,os; p=os.path.expanduser('~/.config/kafel/system.json'); d=json.load(open(p)); d['display']['heads']={'$first':{'w':800,'h':600,'hz':60},'$second':{'w':1280,'h':720,'hz':60}}; json.dump(d,open(p,'w'))\"
+          sudo systemctl restart getty@tty1; sleep 8"
+    log | grep -q "ekrany: $first 533x400+0+0 (główny), $second 853x480+800+0" && ok "start w skali 150% z małym ekranem głównym" || bad "start w skali 150%: $(log | grep 'kafel: ekrany')"
+    log | grep -q "platforma eglfs" && ok "dalej na karcie graficznej (nie w trybie awaryjnym)" || bad "Kafel wrócił w trybie awaryjnym"
     vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel; sleep 3; sudo rm -f /etc/profile.d/00-kafel-test.sh" 2>/dev/null
     echo "dziennik: $out/session.log"
     return $fail
 }
 
 case "${1:-}" in
-    setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;  sleep) sleep_lock ;;  poweroff) poweroff_lock ;;  power) power_buttons ;;  users) users ;;  wallet) wallet ;;  keys) keys ;;  printers) printers ;;  privacy) privacy ;;  system) system_pages ;;  record) record ;;
+    setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;  sleep) sleep_lock ;;  poweroff) poweroff_lock ;;  power) power_buttons ;;  users) users ;;  wallet) wallet ;;  keys) keys ;;  printers) printers ;;  privacy) privacy ;;  system) system_pages ;;  resolution) resolution ;;  record) record ;;
     stop) "$ENGINE" rm -f kafel-vm >/dev/null ;;
     screencast) screencast ;;  pointer) pointer ;;  input) input ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  bluetooth) bluetooth ;;  audio) audio ;;  notes) notes ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
     wheel) for _ in $(seq "${4:-1}"); do click "$2" "$3" wheel-down; done ;;

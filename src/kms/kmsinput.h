@@ -39,6 +39,7 @@ public:
     bool start();
     void suspend();     // przełączenie na inną konsolę: urządzenia zamykane
     void resume();
+    void screensChanged();                       // inna rozdzielczość: wskaźnik wraca na ekran
     void setKeymap(const QString &layout, const QString &variant, const QString &options);
     void turnNumLockOn();                        // po zalogowaniu, gdy powłoka jest już na ekranie
     void setKeyRepeat(int delay, int rate);      // ms, znaków/s (0 = bez powtarzania)
@@ -69,6 +70,7 @@ private:
     void sendMouse(Qt::MouseButton button, QEvent::Type type);
     QWindow *targetWindow(const QPointF &global) const;
     QRectF screenGeometry() const;
+    static QPointF fromPixels(const QPointF &pixels);      // piksele karty -> współrzędne Kafla (skala); poza ekranami: najbliższy brzeg
     QPointF clampToScreens(const QPointF &from, const QPointF &to) const;
     Qt::KeyboardModifiers modifiers() const;
 

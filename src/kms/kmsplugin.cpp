@@ -16,6 +16,13 @@
 #include <QtEglFsKmsGbmSupport/private/qeglfskmsgbmdevice_p.h>
 #include <QtEglFsKmsGbmSupport/private/qeglfskmsgbmintegration_p.h>
 #include <QtEglFsKmsGbmSupport/private/qeglfskmsgbmscreen_p.h>
+#include <QtEglFsKmsGbmSupport/private/qeglfskmsgbmwindow_p.h>
+#include <qpa/qplatformnativeinterface.h>
+#include <qpa/qwindowsysteminterface.h>
+#include <xf86drmMode.h>
+
+#include <algorithm>
+#include <cstring>
 
 // Destruktor QKmsDevice nie jest eksportowany przez Qt (moduł KmsSupport jest wewnętrzny), a podklasa urządzenia
 // odwołuje się do niego. Podajemy sam symbol (etykieta asemblera; definicja w C++ wciągnęłaby tablicę wirtualną
@@ -78,8 +85,21 @@ public:
     }
 };
 
+// Okno, któremu można wymienić powierzchnię (gbm + EGL) bez niszczenia go. QWindow::destroy() się nie nadaje: przy
+// kilku ekranach eglfs zwalnia powierzchnię tylko jednego z okien, a ponowne utworzenie kończy się qFatal.
+class KafelKmsWindow : public QEglFSKmsGbmWindow
+{
+public:
+    using QEglFSKmsGbmWindow::QEglFSKmsGbmWindow;
+    void releaseSurface() { invalidateSurface(); }      // zdejmuje też znacznik Created i główną powierzchnię ekranu,
+    void renewSurface() { create(); }                   // więc create() tworzy je od nowa w rozmiarze ekranu
+};
+
 class KafelKmsIntegration : public QEglFSKmsGbmIntegration
 {
+public:
+    QEglFSWindow *createWindow(QWindow *window) const override { return new KafelKmsWindow(window, this); }
+
 protected:
     QKmsDevice *createDevice() override
     {
@@ -116,6 +136,56 @@ void reloadCursor()
     auto *screen = primary ? dynamic_cast<KafelKmsScreen *>(primary->handle()) : nullptr;
     if (!g_device || !screen || writeCursorAtlas().isEmpty()) return;     // ścieżka atlasu się nie zmienia
     g_device->recreateCursor(screen);
+}
+
+bool swapMode(QScreen *screen, int mode)
+{
+    auto *target = screen ? dynamic_cast<KafelKmsScreen *>(screen->handle()) : nullptr;
+    if (!target || mode < 0 || mode >= target->output().modes.size()) return false;
+
+    QList<KafelKmsWindow *> windows;
+    for (QWindow *w : QGuiApplication::topLevelWindows())
+        if (auto *k = dynamic_cast<KafelKmsWindow *>(w->handle()); k && k->hasNativeWindow()) windows << k;
+
+    target->waitForFlip();                     // karta oddała ostatni bufor – starą powierzchnię można zwolnić
+    for (KafelKmsWindow *w : std::as_const(windows))
+        if (w->QEglFSWindow::screen() == target) w->releaseSurface();
+    const drmModeModeInfo &m = target->output().modes.at(mode);
+    target->output().mode = mode;
+    target->output().size = QSize(m.hdisplay, m.vdisplay);
+    target->output().mode_set = false;
+    for (KafelKmsWindow *w : std::as_const(windows))
+        if (w->QEglFSWindow::screen() == target) w->renewSurface();
+
+    // ekrany stoją obok siebie: te po prawej przesuwają się o różnicę szerokości (jak układ poziomy w Qt)
+    QList<KafelKmsScreen *> screens;
+    for (QScreen *s : QGuiApplication::screens())
+        if (auto *k = dynamic_cast<KafelKmsScreen *>(s->handle())) screens << k;
+    std::stable_sort(screens.begin(), screens.end(), [](KafelKmsScreen *a, KafelKmsScreen *b) { return a->geometry().x() < b->geometry().x(); });
+    int x = 0;
+    for (KafelKmsScreen *s : std::as_const(screens)) {
+        s->setVirtualPosition(QPoint(x, 0));
+        x += s->geometry().width();
+        QWindowSystemInterface::handleScreenGeometryChange(s->screen(), s->geometry(), s->availableGeometry());
+    }
+    QWindowSystemInterface::handleScreenRefreshRateChange(screen, target->refreshRate());
+    for (KafelKmsWindow *w : std::as_const(windows)) w->setGeometry(QRect());        // cały ekran, w nowym miejscu
+    QWindowSystemInterface::flushWindowSystemEvents(QEventLoop::ExcludeUserInputEvents);
+    return true;
+}
+
+bool modeOnScreen(QScreen *screen)
+{
+    auto *s = screen ? dynamic_cast<KafelKmsScreen *>(screen->handle()) : nullptr;
+    if (!s) return false;
+    const QKmsOutput &o = s->output();
+    const int fd = int(reinterpret_cast<qintptr>(QGuiApplication::platformNativeInterface()->nativeResourceForIntegration("dri_fd")));
+    drmModeCrtc *c = drmModeGetCrtc(fd, o.crtc_id);
+    const drmModeModeInfo &m = o.modes.at(o.mode);
+    const bool same = c && c->mode_valid && c->mode.hdisplay == m.hdisplay && c->mode.vdisplay == m.vdisplay && c->mode.clock == m.clock
+                      && c->mode.htotal == m.htotal && c->mode.vtotal == m.vtotal;
+    if (c) drmModeFreeCrtc(c);
+    return same;
 }
 
 bool hasPageFlipEvents(QScreen *screen)

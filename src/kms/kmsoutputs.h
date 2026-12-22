@@ -1,11 +1,18 @@
 #pragma once
 
+#include <QDBusContext>
+#include <QDBusMessage>
+#include <QMap>
 #include <QObject>
+#include <QTimer>
+
+class QScreen;
 
 // Rozdzielczość w trybie KMS – ten sam interfejs D-Bus co OutputControl (org.kafel.Output), więc strona
-// Ustawienia → Wyświetlacz działa bez zmian. Qt (eglfs_kms) nie zmienia trybu ekranu w trakcie pracy, więc
-// wybrany tryb jest zapisywany i stosowany przy następnym logowaniu (konfiguracja eglfs w Kms::prepare).
-class KmsOutputs : public QObject
+// Ustawienia → Wyświetlacz działa bez zmian. Tryb zmienia się od razu (Kms::setMode); bez potwierdzenia w 20 s wraca
+// poprzedni, a do ustawień trafia dopiero potwierdzony. Od razu się nie da: ekran wyłączony i tryb programowy
+// (linuxfb) – wtedy tryb jest tylko zapisywany i działa po zalogowaniu (Kms::prepare).
+class KmsOutputs : public QObject, protected QDBusContext
 {
     Q_OBJECT
     Q_CLASSINFO("D-Bus Interface", "org.kafel.Output")
@@ -14,11 +21,25 @@ public:
     bool start();
 
 public slots:
-    QString Describe() const;      // jak OutputControl + "applyOnLogin": true
-    bool SetMode(const QString &head, int width, int height, double hz, bool custom);
-    void Confirm() {}
-    void Revert() {}
+    QString Describe() const;      // jak OutputControl + "applyOnLogin"
+    bool SetMode(const QString &head, int width, int height, double hz, bool custom);    // odpowiedź, gdy karta przyjmie tryb
+    void Confirm();
+    void Revert();
 
 signals:
     void modeConfirmed(const QString &head, int width, int height, double hz);
+
+private:
+    struct Mode { int w = 0, h = 0; double hz = 0; };
+    void check();                  // czy karta przyjęła tryb (pierwsza klatka idzie z wątku rysowania)
+    void answer(bool ok);
+    void replugged(QScreen *screen);
+
+    QString m_head;                // ekran w trakcie zmiany; "" = nic się nie dzieje
+    Mode m_new;
+    int m_previous = -1;           // tryb sprzed zmiany
+    int m_checks = 0;
+    QDBusMessage m_request;
+    QTimer m_check, m_revert;
+    QMap<QString, Mode> m_confirmed;   // potwierdzone w tej sesji (Qt pamięta konfigurację z logowania)
 };

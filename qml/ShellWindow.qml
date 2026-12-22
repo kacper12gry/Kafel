@@ -8,8 +8,10 @@ import "layout.js" as L
 // Okno powłoki: pulpit, okna klientów, pasek zadań, ekran Start, paski boczne.
 Window {
     id: shell
-    width: 1366
-    height: 768
+    // w trybie KMS od razu rozmiar ekranu głównego: Qt wybiera ekran po środku okna, a okno większe od małego ekranu
+    // głównego trafiało na sąsiedni, gdzie stoi już ExtraScreen (eglfs kończy wtedy program)
+    width: Launcher.nested ? 1366 : Displays.primaryGeometry.width
+    height: Launcher.nested ? 768 : Displays.primaryGeometry.height
     visible: true
     visibility: Launcher.nested ? Window.Windowed : Window.FullScreen
     title: "Kafel"

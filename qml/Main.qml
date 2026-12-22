@@ -26,6 +26,11 @@ KafelCompositor {
     // KafelXdgOutput (src/xdgoutputs.h) z jawnym menedżerem; bez niego programy Qt dostają błąd protokołu
     XdgOutputManagerV1 { id: xdgOutputManager }
 
+    // sama częstotliwość (bez zmiany rozmiaru): QtWayland podaje ją programom tylko przy ustawianiu sizeFollowsWindow
+    Connections {
+        target: Displays
+        function onRefreshRateChanged() { output.sizeFollowsWindow = false; output.sizeFollowsWindow = true }
+    }
     WaylandOutput {
         id: output
         // logiczna geometria (zxdg_output_v1): w jednostkach programów = jednostkach powłoki (skala ułamkowa)
@@ -69,6 +74,10 @@ KafelCompositor {
             readonly property var mainShell: shell
             compositor: kafelCompositor
             sizeFollowsWindow: true
+            readonly property Connections rateWatch: Connections {
+                target: Displays
+                function onRefreshRateChanged() { extraOutput.sizeFollowsWindow = false; extraOutput.sizeFollowsWindow = true }
+            }
             position: Qt.point(geometry.x, geometry.y)
             scaleFactor: output.scaleFactor
             manufacturer: "Kafel"
