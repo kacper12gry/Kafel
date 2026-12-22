@@ -10,6 +10,7 @@ class SysStatus : public QObject
     Q_PROPERTY(bool hasBattery READ hasBattery NOTIFY batteryChanged)
     Q_PROPERTY(int batteryPercent READ batteryPercent NOTIFY batteryChanged)
     Q_PROPERTY(bool charging READ charging NOTIFY batteryChanged)
+    Q_PROPERTY(bool discharging READ discharging NOTIFY batteryChanged)   // na baterii (≠ !charging: próg ładowania, nieznany stan)
     Q_PROPERTY(bool hasVolume READ hasVolume NOTIFY volumeChanged)
     Q_PROPERTY(double volume READ volume NOTIFY volumeChanged)      // 0..1
     Q_PROPERTY(bool muted READ muted NOTIFY volumeChanged)
@@ -24,6 +25,7 @@ public:
     bool hasBattery() const { return m_hasBattery; }
     int batteryPercent() const { return m_battery; }
     bool charging() const { return m_charging; }
+    bool discharging() const { return m_discharging; }
     bool hasVolume() const { return m_hasVolume; }
     double volume() const { return m_volume; }
     bool muted() const { return m_muted; }
@@ -51,7 +53,7 @@ private:
     void runTool(const QString &program, const QStringList &args, std::function<void(const QString &)> done);
 
     QTimer m_fast, m_slow;
-    bool m_hasBattery = false, m_charging = false;
+    bool m_hasBattery = false, m_charging = false, m_discharging = false;
     int m_battery = 0;
     bool m_hasVolume = false, m_muted = false;
     double m_volume = 0;

@@ -48,6 +48,7 @@ void SessionEvents::onPrepareForSleep(bool start)
         stopWatchingFrames();
         m_giveUp.stop();
         if (!m_delay.isValid()) takeSleepDelay();
+        emit resumed();
         return;
     }
     m_giveUp.start();

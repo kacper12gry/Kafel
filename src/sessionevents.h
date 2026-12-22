@@ -22,6 +22,7 @@ signals:
     void lockRequested();
     void unlockRequested();
     void aboutToSleep();
+    void resumed();
 
 private slots:
     void onPrepareForSleep(bool start);

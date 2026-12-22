@@ -70,6 +70,8 @@ Zrzuty (poza ekranem Start) odtwarza `scripts/zrzuty.sh` – Kafel na Xvfb w kon
 - **Aplikacja Ustawienia** – klawiatura i układy, wygląd (jasny/ciemny, kolor akcentu), motywy programów,
   język, wyświetlacz, gesty, dźwięk, Bluetooth, sieć Wi-Fi, programy domyślne, autostart (wyłączany tylko w Kaflu),
   blokada, wygaszanie ekranu i tryb zasilania.
+- **Słaba bateria** – przypomnienie o ładowarce przy 15%, a przy 5% ostrzeżenie z odliczaniem i uśpienie, żeby otwarte
+  programy przetrwały (do wyłączenia w Ustawieniach).
 - **Spójny wygląd programów** – własny styl Qt „Kafel” i motyw GTK „Kafel” w kolorach akcentu; jasny/ciemny
   i akcent zmieniają się od razu, także w otwartych programach Qt. Wygląd obowiązuje tylko w sesji Kafla –
   po wylogowaniu Plasma czy GNOME wracają do swoich ustawień.

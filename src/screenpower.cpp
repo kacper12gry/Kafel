@@ -4,6 +4,7 @@
 
 #ifdef KAFEL_HAVE_KMS
 #include "kms/kms.h"
+#include "kms/seat.h"
 #endif
 
 ScreenPower::ScreenPower(QObject *parent) : QObject(parent)
@@ -18,6 +19,14 @@ ScreenPower::ScreenPower(QObject *parent) : QObject(parent)
 #endif
     // wyjście z sesji przy wygaszonym ekranie: oddajemy konsolę z włączonym wyjściem
     connect(qApp, &QCoreApplication::aboutToQuit, this, &ScreenPower::unblank);
+}
+
+bool ScreenPower::seatActive() const
+{
+#ifdef KAFEL_HAVE_KMS
+    if (m_hardware) return Seat::instance()->active();
+#endif
+    return true;
 }
 
 void ScreenPower::blank()

@@ -110,8 +110,13 @@ finally:
     kafel.wait(10)
 
 config(lockOnSleep=False)
+BAT = os.path.join(RUN, "power", "BAT0")        # sztuczna bateria: prawie pusta
+os.makedirs(BAT)
+for name, value in (("type", "Battery"), ("status", "Discharging"), ("capacity", "4")):
+    with open(os.path.join(BAT, name), "w") as f:
+        f.write(value + "\n")
 kafel = subprocess.Popen([KAFEL], stdout=open(LOG, "w"), stderr=subprocess.STDOUT,
-                         env=dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software"))
+                         env=dict(os.environ, KAFEL_TEST_POWER_SUPPLY=os.path.dirname(BAT), QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software"))
 try:
     until(lambda: len(taken) == 4, 15)
     until(lambda: False, 1.5)
@@ -119,6 +124,10 @@ try:
     check("blokowanie wyłączone w Ustawieniach: uśpienie od razu", len(taken) == 4 and until(lambda: released(taken[3][1]), 1))
     until(lambda: False, 0.5)
     check("…bez blokady ekranu", state("locked") is False)
+    left = lambda: (state("battery") or {}).get("left", 99)
+    check("prawie pusta bateria: trwa odliczanie", until(lambda: left() <= 57, 6), left())
+    sleep_signal(False)
+    check("po wybudzeniu odliczanie od nowa", until(lambda: left() >= 59, 1), left())
 finally:
     kafel.terminate()
     kafel.wait(10)

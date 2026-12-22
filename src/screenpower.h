@@ -19,6 +19,8 @@ public:
 
     Q_INVOKABLE void blank();
     Q_INVOKABLE void unblank();
+    // Konsola Kafla jest na ekranie (nie przełączono na inną sesję); poza trybem KMS zawsze true
+    Q_INVOKABLE bool seatActive() const;
 
 signals:
     void blankedChanged();

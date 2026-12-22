@@ -19,6 +19,7 @@ SysStatus::SysStatus(QObject *parent) : QObject(parent)
 {
     m_fast.setInterval(2000);     // głośność (zmienia się też z klawiszy / innych aplikacji)
     m_slow.setInterval(15000);    // bateria, sieć
+    if (qEnvironmentVariableIsSet("KAFEL_TEST_POWER_SUPPLY")) m_slow.setInterval(300);
     connect(&m_fast, &QTimer::timeout, this, &SysStatus::readVolume);
     connect(&m_slow, &QTimer::timeout, this, [this] { readBattery(); readNetwork(); readBrightness(); });
     m_fast.start();
@@ -75,24 +76,46 @@ void SysStatus::runTool(const QString &program, const QStringList &args, std::fu
     p->start(program, args);
 }
 
+// Wszystkie baterie laptopa razem (ThinkPady mają dwie: jedna pusta nie znaczy, że komputer zaraz zgaśnie).
 void SysStatus::readBattery()
 {
-    bool has = false, charging = false;
-    int pct = 0;
-    const auto supplies = QDir(QStringLiteral("/sys/class/power_supply")).entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+    static const QString root = qEnvironmentVariable("KAFEL_TEST_POWER_SUPPLY", QStringLiteral("/sys/class/power_supply"));
+    int count = 0, full = 0, percents = 0;
+    double now = 0, max = 0;
+    bool charging = false, discharging = false, sameUnit = true;
+    QString unit;
+    const auto supplies = QDir(root).entryList(QDir::Dirs | QDir::NoDotAndDotDot);
     for (const QString &n : supplies) {
-        const QString base = QStringLiteral("/sys/class/power_supply/") + n;
+        const QString base = root + QLatin1Char('/') + n;
         if (readFile(base + QStringLiteral("/type")) != QLatin1String("Battery")
-            || readFile(base + QStringLiteral("/scope")) == QLatin1String("Device"))
+            || readFile(base + QStringLiteral("/scope")) == QLatin1String("Device")
+            || readFile(base + QStringLiteral("/present")) == QLatin1String("0"))
             continue;
-        has = true;
-        pct = readFile(base + QStringLiteral("/capacity")).toInt();
+        bool ok = false;
+        const int pct = readFile(base + QStringLiteral("/capacity")).toInt(&ok);
+        // chwilowy błąd odczytu (np. zaraz po wybudzeniu) to nie 0% – zostaje poprzedni stan
+        if (!ok) return;
+        ++count;
+        percents += qBound(0, pct, 100);
         const QString st = readFile(base + QStringLiteral("/status"));
-        charging = st == QLatin1String("Charging") || st == QLatin1String("Full");
-        break;
+        if (st == QLatin1String("Charging")) charging = true;
+        else if (st == QLatin1String("Discharging")) discharging = true;
+        else if (st == QLatin1String("Full")) ++full;
+        // pojemność w µWh albo µAh – sumować wolno tylko w tej samej jednostce
+        const QString u = QFile::exists(base + QStringLiteral("/energy_full")) ? QStringLiteral("energy") : QStringLiteral("charge");
+        const double m = readFile(base + QLatin1Char('/') + u + QStringLiteral("_full")).toDouble();
+        if (m <= 0 || (!unit.isEmpty() && unit != u)) sameUnit = false;
+        unit = u;
+        max += m;
+        now += readFile(base + QLatin1Char('/') + u + QStringLiteral("_now")).toDouble();
     }
-    if (has != m_hasBattery || pct != m_battery || charging != m_charging) {
-        m_hasBattery = has; m_battery = pct; m_charging = charging;
+    const bool has = count > 0;
+    // jedna bateria: liczba od sterownika (ta sama co w innych programach)
+    const int pct = count > 1 && sameUnit ? qBound(0, qRound(100 * now / max), 100) : has ? percents / count : 0;
+    if (discharging) charging = false;
+    else if (has && full == count) charging = true;
+    if (has != m_hasBattery || pct != m_battery || charging != m_charging || discharging != m_discharging) {
+        m_hasBattery = has; m_battery = pct; m_charging = charging; m_discharging = discharging;
         emit batteryChanged();
     }
 }

@@ -19,6 +19,7 @@ class SettingsBackend : public QObject
     Q_PROPERTY(bool wifiKnown READ wifiKnown NOTIFY wifiChanged)          // stan Wi-Fi już sprawdzony (do tego czasu „Sprawdzanie…”)
     Q_PROPERTY(bool btKnown READ btKnown NOTIFY btChanged)
     Q_PROPERTY(QString activeSsid READ activeSsid NOTIFY wifiChanged)
+    Q_PROPERTY(bool hasBattery READ hasBattery CONSTANT)
     Q_PROPERTY(QString cpuModel READ cpuModel CONSTANT)
     Q_PROPERTY(QString gpuName READ gpuName CONSTANT)
 
@@ -35,6 +36,7 @@ public:
     QString gpuName() const;
 
     // --- klawiatura ---
+    bool hasBattery() const;      // laptop (bateria komputera, nie myszy)
     Q_INVOKABLE QVariantList allLayouts() const;                 // [{code, name}]
     Q_INVOKABLE QVariantList variantsFor(const QString &layout) const;   // [{code, name}]
     Q_INVOKABLE QString layoutName(const QString &code, const QString &variant) const;

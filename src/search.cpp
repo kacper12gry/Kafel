@@ -174,6 +174,7 @@ const SettingItem kSettings[] = {
     { "Mikrofon", "Dźwięk", "sound", "microphone", "mikrofon wejscie nagrywanie" },
     { "Blokada ekranu", "Blokada i zasilanie", "power", "lock", "blokada haslo blokuj ekran" },
     { "Wygaszanie ekranu", "Blokada i zasilanie", "power", "display", "wygaszanie wylacz ekran bezczynnosc" },
+    { "Słaba bateria", "Blokada i zasilanie", "power", "power", "slaba bateria krytyczna uspij uspienie rozladowana" },
     { "Tryb zasilania", "Blokada i zasilanie", "power", "power", "zasilanie bateria oszczedzanie wydajnosc energia" },
     { "Bluetooth", "Bluetooth", "bluetooth", "bluetooth", "bluetooth sluchawki parowanie urzadzenia" },
     { "Wi-Fi", "Sieć", "network", "network", "wifi wi fi siec internet haslo polaczenie" },

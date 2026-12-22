@@ -59,6 +59,17 @@ Page {
             Switch { checked: SystemConfig.lockOnSleep; onToggled: (v) => SystemConfig.setPower(SystemConfig.lockMinutes, v) }
         }
     }
+    Section {
+        width: parent.width
+        visible: Backend.hasBattery
+        title: "Bateria"
+        SettingRow {
+            icon: "power"
+            title: "Uśpij, gdy bateria jest prawie pusta"
+            description: "Przy 5% Kafel ostrzega i po minucie usypia komputer, żeby otwarte programy przetrwały. Przy 15% przypomina o ładowarce."
+            Switch { checked: SystemConfig.criticalSleep; onToggled: (v) => SystemConfig.setCriticalSleep(v) }
+        }
+    }
     Label {
         width: parent.width; secondary: true; level: "caption"
         text: "Odtwarzane wideo (przeglądarka, mpv, VLC) wstrzymuje wygaszanie i blokadę, dopóki jego okno jest widoczne. Zachowanie przycisku zasilania i zamknięcia pokrywy obsługuje logind (np. HandlePowerKey w logind.conf)."

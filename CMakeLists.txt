@@ -90,6 +90,7 @@ qt_add_qml_module(kafel
         qml/Taskbar.qml
         qml/LockScreen.qml
         qml/SessionEnd.qml
+        qml/BatteryWatch.qml
         qml/RunDialog.qml
         qml/ClipboardPanel.qml
         qml/OnScreenKeyboard.qml

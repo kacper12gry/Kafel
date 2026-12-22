@@ -691,6 +691,8 @@ Window {
                                 tablet: { on: tabletMode, front: tabletFront ? tabletFront.title : "", list: windowListOpen }, start: startOpen,
                                 windowMenu: windowMenuChrome !== null, media: Media.available,
                                 snapPreview: snapPreviewZone, picker: screenPicker.mode, idleInhibitors: idleInhibitors, locked: locked,
+                                battery: { level: batteryWatch.level, percent: SysStatus.batteryPercent, shown: batteryWatch.visible, left: batteryWatch.secondsLeft,
+                                           rect: rect(batteryWatch) }, unread: unread, toasts: toastModel.count,
                                 ending: { action: sessionEnd.action, shown: sessionEnd.visible, remaining: sessionEnd.remaining.length, rect: rect(sessionEnd) },
                                 blanked: ScreenPower.blanked, pointerOp: pointerOp !== null, cursor: shellCursor, applied: ShellKeys.appliedCursor(), clientShape: clientShape, clientCursor: clientCursorShown, cursorPid: clientCursor.surface && clientCursor.surface.client ? clientCursor.surface.client.processId : 0, pointerFocus: compositor.defaultSeat.mouseFocus !== null, mouseInside: !!mouseTracker.mouseInside, shortcutsInhibited: ShellKeys.shortcutsInhibited, osk: { shown: shell.oskShown, auto: shell.oskAuto, pan: Math.round(shell.oskPan), maxPan: Math.round(shell.oskMaxPan), manual: shell.oskPanManual,
                                        cursor: [Math.round(Qt.inputMethod.cursorRectangle.y), Math.round(Qt.inputMethod.cursorRectangle.height)], tablet: Osk.tabletMode, textField: Osk.textFieldFocused, shellField: shell.shellFieldFocused, height: Math.round(osk.height) }, clipboard: { open: clipboardPanel.opened, texts: Clipboard.entries.map(e => e.kind === "image" ? "[obraz " + e.size + "]" : e.text) }, nightLight: { temperature: NightLight.temperature, wanted: NightLight.wanted, available: NightLight.available }, accent: KTheme.accent + "", startScale: startScreen.k, startSize: [Math.round(startScreen.width), Math.round(startScreen.height)], windows: ws, popups: pops })
@@ -926,10 +928,11 @@ Window {
     function clearHistory() { historyModel.clear(); unread = 0 }
 
     // krótkie powiadomienie wewnętrzne (zrzut ekranu, błędy)
-    function toast(summary, body) {
+    // urgent: także przy „Nie przeszkadzaj” i dłużej (np. słaba bateria)
+    function toast(summary, body, urgent) {
         pushHistory("Kafel", "", summary, body || "")
-        if (dnd) return
-        toastModel.append({ nid: 900000 + (++toastSeq), app: "Kafel", icon: "", summary: summary, body: body || "", timeout: 5000, stamp: Date.now(),
+        if (dnd && !urgent) return
+        toastModel.append({ nid: 900000 + (++toastSeq), app: "Kafel", icon: "", summary: summary, body: body || "", timeout: urgent ? 20000 : 5000, stamp: Date.now(),
                            actions: "[]", hasDefault: false })
         while (toastModel.count > 5) toastModel.remove(0)
     }
@@ -1601,6 +1604,13 @@ Window {
                 buttons: [{ id: "kill", label: "Zakończ program", kind: "danger" }, { id: "wait", label: "Czekaj" }]
                 onClicked: (id) => { var w = hungDialog.w; if (!w) return
                                      if (id === "kill") Launcher.killPid(w.pid); else w.hungDismissed = true }
+            }
+
+            // słaba bateria: dymek, a przy prawie pustej odliczanie do uśpienia
+            BatteryWatch {
+                id: batteryWatch
+                shell: shell
+                z: 276500
             }
 
             // koniec sesji: programy, które jeszcze się nie zamknęły

@@ -12,7 +12,8 @@ Wielkość pracy: **M** mała, **Ś** średnia, **D** duża. Zrobione pozycje za
   (`qml/SessionEnd.qml`, 2026-12-22).
 - [x] **Blokada przed uśpieniem** (M) – uśpienie czeka, aż ekran blokady jest na monitorze
   (`src/sessionevents.*`, 2026-12-22).
-- [ ] **Słaba bateria** (M) – tylko czerwona ikona od 15%; brak powiadomienia i akcji przy stanie krytycznym.
+- [x] **Słaba bateria** (M) – dymek przy 15%, przy 5% odliczanie minuty i uśpienie (`qml/BatteryWatch.qml`,
+  2026-12-22).
 
 ## 2. Codzienna praca
 

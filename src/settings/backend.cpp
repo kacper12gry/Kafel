@@ -749,3 +749,16 @@ bool SettingsBackend::setAutostartEnabled(const QString &file, bool on)
 {
     return Autostart::setEnabled(file, on);
 }
+
+bool SettingsBackend::hasBattery() const
+{
+    const QString root = QStringLiteral("/sys/class/power_supply/");
+    auto read = [](const QString &path) {
+        QFile f(path);
+        return f.open(QIODevice::ReadOnly) ? f.readAll().trimmed() : QByteArray();
+    };
+    const auto supplies = QDir(root).entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+    for (const QString &n : supplies)
+        if (read(root + n + QStringLiteral("/type")) == "Battery" && read(root + n + QStringLiteral("/scope")) != "Device") return true;
+    return false;
+}
