@@ -15,6 +15,7 @@ Window {
     visible: true
     visibility: Launcher.nested ? Window.Windowed : Window.FullScreen
     title: "Kafel"
+    objectName: "kafel-shell"             // Kms: okno, które ma stać na ekranie głównym
     color: "black"
 
     property var xdgShell
@@ -39,6 +40,22 @@ Window {
     function removeScreen(h) {
         windows.filter(w => w.host === h).forEach(w => moveToHost(w, shell))
         hosts = hosts.filter(x => x !== h)
+    }
+    // Inny ekran główny: powłoka i okno dodatkowego ekranu zamieniają się monitorami, a okna programów zostają tam,
+    // gdzie były – zmieniają więc gospodarza (z tym samym położeniem)
+    Connections {
+        target: Displays
+        function onSwapping(name) {
+            var old = shell.windows.map(w => ({ w: w, host: w.host, g: w.normalGeometry }))
+            Qt.callLater(() => shell.swapHosts(old, name))
+        }
+    }
+    function swapHosts(old, name) {
+        var h = hostNamed(name)
+        if (!h) return
+        var alive = old.filter(o => windows.indexOf(o.w) >= 0 && (o.host === shell || o.host === h))
+        alive.filter(o => !o.w.parentChrome).forEach(o => moveToHost(o.w, o.host === shell ? h : shell))
+        alive.forEach(o => { o.w.normalGeometry = o.g; o.w.relayout() })
     }
     function hostNamed(name) {
         for (var i = 0; i < hosts.length; ++i) if (hosts[i].screenName === name) return hosts[i]
@@ -1531,7 +1548,7 @@ Window {
                 y: mouseTracker.mouseY
                 // jak powierzchnie okien (WindowChrome.surfaceScale): kursor programu w rozmiarze powłoki
                 transformOrigin: Item.TopLeft
-                scale: shell.output && shell.output.scaleFactor > 0 ? Screen.devicePixelRatio / shell.output.scaleFactor : 1
+                scale: shell.output && shell.output.scaleFactor > 0 ? Displays.pixelRatio / shell.output.scaleFactor : 1
                 // kursor należy do programu (jego powierzchnia albo żadna – ukryty); nie z „visible”: Qt chowa element
                 // przy pustej powierzchni kursora, a wtedy pokazałaby się strzałka zamiast ukrytego kursora
                 readonly property bool wanted: !!mouseTracker.mouseInside && shell.clientUnderCursor
@@ -1949,7 +1966,7 @@ Window {
                 // ma rozmiar logiczny ekranu / k i jest powiększany o k – kafelki, tekst i wyszukiwanie razem.
                 // Bezwzględna względem pikseli: 150 % to 150 % niezależnie od skali reszty (zmiana od razu).
                 readonly property real k: SystemConfig.startScale > 0
-                                          ? SystemConfig.startScale / Math.max(0.5, Screen.devicePixelRatio) : 1
+                                          ? SystemConfig.startScale / Math.max(0.5, Displays.pixelRatio) : 1
                 width: parent.width / k
                 height: parent.height / k
                 transform: Scale { xScale: startScreen.k; yScale: startScreen.k }

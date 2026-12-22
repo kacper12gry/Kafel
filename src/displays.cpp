@@ -1,12 +1,35 @@
 #include "displays.h"
 
+#include <QtGui/private/qhighdpiscaling_p.h>
+#include <QtWaylandCompositor/QWaylandOutput>
+#include <QtWaylandCompositor/QWaylandQuickItem>
+#include <QQuickWindow>
+#include <QTimer>
+#include <qpa/qplatformscreen.h>
+#include <qpa/qplatformwindow.h>
+#include <qpa/qwindowsysteminterface.h>
+
 #include <QGuiApplication>
 #include <QWindow>
 
 #include <algorithm>
 
+namespace ActiveScreens {
+static QStringList g_off;
+void setOff(const QStringList &names) { g_off = names; }
+QStringList off() { return g_off; }
+bool isOff(const QScreen *s) { return s && s != QGuiApplication::primaryScreen() && g_off.contains(s->name()); }
+QList<QScreen *> list()
+{
+    QList<QScreen *> out;
+    for (QScreen *s : QGuiApplication::screens()) if (!isOff(s)) out << s;
+    return out;
+}
+}
+
 Displays::Displays(QObject *parent) : QAbstractListModel(parent)
 {
+    m_scale = qMax(1.0, qEnvironmentVariable("QT_SCALE_FACTOR").toDouble());
     connect(qApp, &QGuiApplication::screenAdded, this, [this](QScreen *s) { watch(s); rebuild(); });
     connect(qApp, &QGuiApplication::screenRemoved, this, [this](QScreen *s) {
         qInfo("kafel: ekran %s odłączony", qPrintable(s->name()));
@@ -40,8 +63,21 @@ void Displays::rebuild()
 {
     QScreen *primary = QGuiApplication::primaryScreen();
     const QString primaryName = primary ? primary->name() : QString();
+    // Inny ekran główny, a dawny dalej działa: ten sam wiersz (i okno ExtraScreen) przechodzi na dawny główny.
+    // Usunięcie i dodanie postawiłoby na chwilę dwa okna na jednym ekranie (eglfs: koniec programu).
+    if (const int row = primary && !m_primary.isEmpty() && primaryName != m_primary ? int(m_extra.indexOf(primary)) : -1; row >= 0) {
+        QScreen *old = nullptr;
+        for (QScreen *s : QGuiApplication::screens()) if (s->name() == m_primary) old = s;
+        if (old) {
+            emit swapping(m_primary);
+            m_extra[row] = old;
+            m_primary = primaryName;
+            emit dataChanged(index(row), index(row), { NameRole, GeometryRole, DescriptionRole });
+            emit primaryChanged();
+        }
+    }
     QList<QScreen *> want;
-    for (QScreen *s : QGuiApplication::screens())
+    for (QScreen *s : ActiveScreens::list())
         if (s != primary) want << s;
     std::sort(want.begin(), want.end(), [](QScreen *a, QScreen *b) {
         return a->geometry().x() != b->geometry().x() ? a->geometry().x() < b->geometry().x() : a->geometry().y() < b->geometry().y();
@@ -99,7 +135,57 @@ QRect Displays::primaryGeometry() const
     return p ? p->geometry() : QRect();
 }
 
-int Displays::count() const { return int(QGuiApplication::screens().size()); }
+int Displays::count() const { return int(ActiveScreens::list().size()); }
+
+qreal Displays::pixelRatio() const
+{
+    const QScreen *p = QGuiApplication::primaryScreen();
+    return p ? p->devicePixelRatio() : 1.0;
+}
+
+static void updateSurfaceSizes(QQuickItem *item)
+{
+    // QWaylandQuickItem dzieli rozmiar przez skalę okna tylko przy zmianach powierzchni i wyjścia
+    if (auto *w = qobject_cast<QWaylandQuickItem *>(item)) QMetaObject::invokeMethod(w, "updateSize");
+    for (QQuickItem *c : item->childItems()) updateSurfaceSizes(c);
+}
+
+void Displays::setScale(double scale)
+{
+    scale = qBound(1.0, scale, 4.0);
+    if (qFuzzyCompare(scale, m_scale)) return;
+    m_scale = scale;
+    qInfo("kafel: skala %d%%", qRound(scale * 100));
+    qputenv("KAFEL_SCALE", QByteArray::number(scale, 'f', 2));            // rozmiar kursora sprzętowego
+    // Qt ostrzega, że to przed oknami; rozmiary i skalę okien podajemy niżej sami
+    const QtMessageHandler handler = qInstallMessageHandler([](QtMsgType, const QMessageLogContext &, const QString &) {});
+    QHighDpiScaling::setGlobalFactor(scale);
+    qInstallMessageHandler(handler);
+    for (QScreen *s : QGuiApplication::screens())
+        QWindowSystemInterface::handleScreenGeometryChange(s, s->handle()->geometry(), s->handle()->availableGeometry());
+    for (QWindow *w : QGuiApplication::topLevelWindows())
+        if (w->handle()) {
+            QWindowSystemInterface::handleWindowDevicePixelRatioChanged(w);
+            QWindowSystemInterface::handleGeometryChange(w, w->handle()->geometry());
+        }
+    QWindowSystemInterface::flushWindowSystemEvents(QEventLoop::ExcludeUserInputEvents);
+    emit pixelRatioChanged();
+    QTimer::singleShot(0, this, [] {                                       // po zmianie skali wl_output (powiązania QML)
+        for (QWindow *w : QGuiApplication::topLevelWindows())
+            if (auto *q = qobject_cast<QQuickWindow *>(w)) { updateSurfaceSizes(q->contentItem()); q->update(); }
+    });
+}
+
+void Displays::syncRate(QObject *object) const
+{
+    auto *o = qobject_cast<QWaylandOutput *>(object);
+    const QWindow *w = o ? o->window() : nullptr;
+    if (!w || !w->screen()) return;
+    const QWaylandOutputMode now = o->currentMode(), mode((QSizeF(w->size()) * w->devicePixelRatio()).toSize(), qRound(w->screen()->refreshRate() * 1000));
+    if (!mode.isValid() || now == mode) return;
+    if (!o->modes().contains(mode)) o->addMode(mode, true);
+    o->setCurrentMode(mode);
+}
 
 QScreen *Displays::find(const QString &name) const
 {
@@ -129,7 +215,7 @@ QRect Displays::geometryOf(const QString &name) const
 
 QString Displays::screenAt(qreal x, qreal y) const
 {
-    for (QScreen *s : QGuiApplication::screens())
+    for (QScreen *s : ActiveScreens::list())
         if (QRectF(s->geometry()).contains(QPointF(x, y))) return s->name();
     return {};
 }
@@ -138,7 +224,7 @@ QString Displays::neighbour(const QString &name, int direction) const
 {
     QScreen *from = find(name);
     if (!from) return {};
-    QList<QScreen *> all = QGuiApplication::screens();
+    QList<QScreen *> all = ActiveScreens::list();
     std::sort(all.begin(), all.end(), [](QScreen *a, QScreen *b) {
         return a->geometry().x() != b->geometry().x() ? a->geometry().x() < b->geometry().x() : a->geometry().y() < b->geometry().y();
     });
@@ -148,7 +234,7 @@ QString Displays::neighbour(const QString &name, int direction) const
 
 QVariantList Displays::all() const
 {
-    QList<QScreen *> all = QGuiApplication::screens();
+    QList<QScreen *> all = ActiveScreens::list();
     std::sort(all.begin(), all.end(), [](QScreen *a, QScreen *b) { return a->geometry().x() < b->geometry().x(); });
     QVariantList out;
     for (QScreen *s : std::as_const(all)) {

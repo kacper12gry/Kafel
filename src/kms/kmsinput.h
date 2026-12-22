@@ -39,7 +39,8 @@ public:
     bool start();
     void suspend();     // przełączenie na inną konsolę: urządzenia zamykane
     void resume();
-    void screensChanged();                       // inna rozdzielczość: wskaźnik wraca na ekran
+    void holdPointer();                          // zapamiętaj ekran i miejsce wskaźnika (w pikselach)
+    void screensChanged();                       // inny układ ekranów: wskaźnik wraca w to miejsce albo na główny ekran
     void setKeymap(const QString &layout, const QString &variant, const QString &options);
     void turnNumLockOn();                        // po zalogowaniu, gdy powłoka jest już na ekranie
     void setKeyRepeat(int delay, int rate);      // ms, znaków/s (0 = bez powtarzania)
@@ -86,6 +87,8 @@ private:
     QString m_composeText;                 // tekst ostatniego klawisza zmieniony przez składanie (null = bez zmian)
 
     QPointF m_pos;
+    QPointer<QScreen> m_heldScreen;
+    QPointF m_heldPixels { -1, -1 };
     Qt::MouseButtons m_buttons;
     // okno, w którym wciśnięto przycisk: dostaje ruch i puszczenie, choćby wskaźnik był już na innym ekranie
     QPointer<QWindow> m_grab;

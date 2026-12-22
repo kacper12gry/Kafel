@@ -50,6 +50,16 @@ bool swapMode(QScreen *screen, int mode);        // część w kmsplugin.cpp –
 bool modeOnScreen(QScreen *screen);
 int findMode(QScreen *screen, int width, int height, double hz);     // -1 = nie ma takiego
 int currentMode(QScreen *screen);
+// Układ ekranów w trakcie sesji (tylko eglfs)
+void arrange(const QStringList &order);          // obok siebie w tej kolejności, wyłączone na końcu
+void makePrimary(QScreen *screen);               // powłoka przechodzi na ten ekran, okna się zamieniają
+void darkenOff();                                // gasi ekrany wyłączone w Ustawieniach (ActiveScreens)
+void followScreens();                            // okna przy zmianie ekranu głównego i odłączaniu – przed Displays
+void moveShellTo(QScreen *primary);              // części w kmsplugin.cpp
+void abandon(QScreen *screen);
+// Kursor zostaje w tym samym miejscu na szkle: przed zmianą zapamiętać, po zmianie ustawić
+void holdPointer();
+void scaleChanged();
 QScreen *screenNamed(const QString &name);
 bool showing();                                  // Kafel ma kartę i ekran nie jest wygaszony
 QString pickCard();

@@ -392,8 +392,21 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Media", &media);
     static Search search;                     // wyszukiwanie na ekranie Start: kalkulator, ustawienia, pliki, polecenia
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Search", &search);
+    ActiveScreens::setOff(sysconfig.displayOff());
     static Displays displays;                 // ekrany: główny (powłoka) i dodatkowe (Main.qml: ExtraScreen)
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Displays", &displays);
+    QObject::connect(&sysconfig, &SystemConfig::displayChanged, &displays, [&] {
+        const qreal before = displays.pixelRatio();
+#ifdef KAFEL_HAVE_KMS
+        Kms::holdPointer();
+#endif
+        displays.setScale(sysconfig.displayScale());
+#ifdef KAFEL_HAVE_KMS
+        if (!qFuzzyCompare(before, displays.pixelRatio())) Kms::scaleChanged();
+#else
+        Q_UNUSED(before)
+#endif
+    });
     static WindowGeometry windowGeometry;     // obliczenia geometrii okien (testy: tests/tst_windowgeometry.cpp)
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "WindowGeometry", &windowGeometry);
     qmlRegisterType<PopupGrab>("Kafel.Core", 1, 0, "PopupGrab");
@@ -484,6 +497,9 @@ int main(int argc, char *argv[])
         auto *kmsOutputs = new KmsOutputs(&app);     // zmiana rozdzielczości: zapis, stosowana przy logowaniu
         QObject::connect(kmsOutputs, &KmsOutputs::modeConfirmed, &sysconfig,
                          [&](const QString &head, int w, int h, double hz) { sysconfig.setDisplayMode(head, w, h, hz); });
+        QObject::connect(kmsOutputs, &KmsOutputs::layoutConfirmed, &sysconfig, &SystemConfig::setDisplayLayout);
+        QObject::connect(kmsOutputs, &KmsOutputs::screensChanged, &displays, &Displays::refresh);
+        kmsOutputs->setLayout(sysconfig.displayOrder(), sysconfig.displayPrimary(), sysconfig.displayOff());
         kmsOutputs->start();
     }
 #endif

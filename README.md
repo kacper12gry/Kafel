@@ -214,7 +214,7 @@ To skróty domyślne. Zmienisz je i dodasz własne w **Ustawienia → Skróty kl
 ## Znane ograniczenia
 
 - Kilka monitorów: ekran Start, pasek zadań i paski boczne są tylko na ekranie głównym; wspólna skala dla wszystkich
-  ekranów; układ ekranów i skala zmieniają się po ponownym zalogowaniu. Udostępnianie „Cały ekran” pokazuje
+  ekranów. Udostępnianie „Cały ekran” pokazuje
   ekran główny. Okno przeciągane przez granicę ekranów widać w danej chwili na jednym z nich. Tryb programowy
   (zapasowy, bez GPU) obsługuje jeden ekran.
 - Programy X11 wymagają `xwayland-satellite`; przy skalowaniu powyżej 100% mogą być rozmyte (tak jak starsze

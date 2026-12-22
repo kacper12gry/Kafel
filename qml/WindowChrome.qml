@@ -103,7 +103,7 @@ Item {
     // więc program byłby w praktyce w 200 % i wychodził poza ramkę. Odwrotna skala: jednostka powierzchni = jednostka
     // powłoki (bufor w skali ułamkowej – wp_fractional_scale_v1 – trafia wtedy 1:1 w piksele ekranu).
     readonly property real surfaceScale: host && host.output && host.output.scaleFactor > 0
-                                         ? Screen.devicePixelRatio / host.output.scaleFactor : 1
+                                         ? Displays.pixelRatio / host.output.scaleFactor : 1
     width: contentWidth + 2 * border
     height: contentHeight + titleHeight + border
 
@@ -690,7 +690,7 @@ Item {
         // bufor dokładnie w pikselach ekranu (skala ułamkowa programu): bez wygładzania, ostro także wtedy, gdy okno
         // stoi w ułamku piksela (523 × 1,25 = 653,75); bufory skalowane – wygładzane
         smooth: !(surface && surface.destinationSize.width > 0
-                  && Math.abs(surface.bufferSize.width / surface.destinationSize.width - Screen.devicePixelRatio) < 0.01)
+                  && Math.abs(surface.bufferSize.width / surface.destinationSize.width - Displays.pixelRatio) < 0.01)
         focusOnClick: true
         onSurfaceDestroyed: chrome.gone()
     }

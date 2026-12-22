@@ -31,6 +31,7 @@
 #   scripts/test-vm.sh presentation czas wyświetlenia klatek (wp_presentation) z page flip karty: vsync, kolejne vblank
 #   scripts/test-vm.sh cursor       kursor po dotknięciu krawędzi okna palcem (virtio-multitouch) wraca do zwykłego
 #   scripts/test-vm.sh tablet       rysik (zwp_tablet_v2): wirtualny rysik uinput -> libinput -> program do rysowania
+#   scripts/test-vm.sh layout       kolejność, główny i wyłączony ekran bez wylogowania (karta vkms); scale – skala interfejsu
 #   scripts/test-vm.sh multi        dwa monitory w trybie KMS: wirtualna karta vkms z dwoma wyjściami (configfs),
 #                                   okna na obu ekranach, odłączenie i podłączenie monitora w trakcie sesji
 #   scripts/test-vm.sh ssh POLECENIE | log
@@ -1484,18 +1485,8 @@ resolution() {
     echo "zrzuty: $out/"; return $fail
 }
 
-# Dwa monitory w prawdziwej sesji KMS. virtio-gpu pokazuje drugie wyjście dopiero z interfejsem QEMU, więc Kafel
-# rysuje tu na wirtualnej karcie vkms (jądro: configfs), która ma dwa wyjścia 1024×768 i daje się „odłączać”.
-multi() {
-    setup; start; push
-    local out="$V/multi"; mkdir -p "$out"; rm -f "$out"/*
-    local fail=0
-    ok() { echo "OK    $1"; }
-    bad() { echo "BŁĄD  $1"; fail=1; }
-    log() { vssh "cat ~/.local/state/kafel/session.log" 2>/dev/null; }
-    st() { vssh "cat /tmp/kafel-wm.json" 2>/dev/null; }
-    local card
-    card=$(vssh 'set -e
+vkms_card() {   # wirtualna karta z dwoma wyjściami; wypisuje /dev/dri/cardN
+    vssh 'set -e
         mountpoint -q /sys/kernel/config || sudo mount -t configfs none /sys/kernel/config
         D=/sys/kernel/config/vkms/kafel
         if [ "$(cat $D/enabled 2>/dev/null)" != 1 ]; then
@@ -1514,7 +1505,21 @@ multi() {
         fi
         for i in 0 1; do echo 1 | sudo tee $D/connectors/n$i/status >/dev/null; done
         sleep 1
-        for c in /sys/class/drm/card[0-9]; do [ "$(readlink -f $c/device)" = /sys/devices/faux/kafel ] && echo /dev/dri/${c##*/}; done' | tail -1)
+        for c in /sys/class/drm/card[0-9]; do [ "$(readlink -f $c/device)" = /sys/devices/faux/kafel ] && echo /dev/dri/${c##*/}; done' | tail -1
+}
+
+# Dwa monitory w prawdziwej sesji KMS. virtio-gpu pokazuje drugie wyjście dopiero z interfejsem QEMU, więc Kafel
+# rysuje tu na wirtualnej karcie vkms (jądro: configfs), która ma dwa wyjścia 1024×768 i daje się „odłączać”.
+multi() {
+    setup; start; push
+    local out="$V/multi"; mkdir -p "$out"; rm -f "$out"/*
+    local fail=0
+    ok() { echo "OK    $1"; }
+    bad() { echo "BŁĄD  $1"; fail=1; }
+    log() { vssh "cat ~/.local/state/kafel/session.log" 2>/dev/null; }
+    st() { vssh "cat /tmp/kafel-wm.json" 2>/dev/null; }
+    local card
+    card="$(vkms_card)"
     [ -n "$card" ] && ok "karta vkms z dwoma wyjściami: $card" || { bad "nie udało się utworzyć karty vkms"; return 1; }
     vssh "printf 'export KAFEL_KMS_CARD=$card KAFEL_WM_STATE=/tmp/kafel-wm.json\n' | sudo tee /etc/profile.d/00-kafel-test.sh >/dev/null"
     session
@@ -1563,10 +1568,127 @@ multi() {
     return $fail
 }
 
+# Układ dwóch ekranów (kolejność, główny, wyłączony) na działającej sesji, karta vkms jak w multi
+screens_layout() {
+    setup; start; push
+    local out="$V/layout" fail=0 card log='~/.local/state/kafel/session.log'; mkdir -p "$out"; rm -f "$out"/*
+    ok() { echo "OK    $1"; }
+    bad() { echo "BŁĄD  $1"; fail=1; }
+    is() { local i; for i in $(seq "${3:-15}"); do vssh "$2" >/dev/null 2>&1 && { ok "$1"; return; }; sleep 0.3; done; bad "$1"; vssh "python3 /tmp/ekrany.py show" | cut -c1-400; }
+    card="$(vkms_card)"; [ -n "$card" ] || { bad "nie udało się utworzyć karty vkms"; return 1; }
+    vssh "printf 'export KAFEL_KMS_CARD=$card KAFEL_WM_STATE=/tmp/kafel-wm.json\n' | sudo tee /etc/profile.d/00-kafel-test.sh >/dev/null"
+    vssh "cat > /tmp/ekrany.py" <<'PY'
+import json, os, re, subprocess, sys
+os.environ['XDG_RUNTIME_DIR'] = r = f'/run/user/{os.getuid()}'; os.environ['DBUS_SESSION_BUS_ADDRESS'] = f'unix:path={r}/bus'
+def call(m, *a):
+    return subprocess.run(['gdbus', 'call', '--session', '-d', 'org.kafel.Shell', '-o', '/org/kafel/Output', '-m', 'org.kafel.Output.' + m, *a],
+                          capture_output=True, text=True).stdout
+def outs():
+    t = call('Describe'); d = json.loads(t[t.index("'") + 1:t.rindex("'")])
+    return d if isinstance(d, list) else d.get('outputs', d)
+def lst(x): return '[' + ','.join(f"'{i}'" for i in x.split(',') if i) + ']'
+c = sys.argv[1]
+if c == 'set':          # kolejność główny wyłączone
+    sys.exit(0 if 'true' in call('SetLayout', lst(sys.argv[2]), sys.argv[3], lst(sys.argv[4] if len(sys.argv) > 4 else '')) else 1)
+if c == 'confirm': call('Confirm')
+if c == 'show': print(json.dumps([{k: o.get(k) for k in ('name', 'x', 'primary', 'enabled')} for o in outs()])); print(open('/tmp/kafel-wm.json').read()[:900])
+if c == 'is':           # kolejność główny wyłączone okno_na
+    o = {x['name']: x for x in outs()}; s = json.load(open('/tmp/kafel-wm.json')); off = [x for x in sys.argv[4].split(',') if x]
+    lit = [n for n in sys.argv[2].split(',') if n not in off]
+    assert sorted((n for n in o if o[n].get('enabled')), key=lambda n: o[n]['x']) == lit
+    assert o[sys.argv[3]]['primary'] and o[lit[0]]['x'] == 0
+    assert sorted(x['name'] for x in s['screens']) == sorted(lit) and [x['name'] for x in s['screens'] if x['primary']] == [sys.argv[3]]
+    if len(sys.argv) > 5: assert s['windows'][0]['screen'] == sys.argv[5], s['windows'][0]['screen']
+if c == 'lit':          # ile wyjść karty naprawdę świeci
+    t = subprocess.run("sudo sh -c 'cat /sys/kernel/debug/dri/*/state'", shell=True, capture_output=True, text=True).stdout
+    lit = {n for n, c in re.findall(r'^connector\[\d+\]: (Virtual-[23])\n\s*crtc=(\S+)', t, re.M) if c != '(null)'}      # karta jest w debugfs pod kilkoma nazwami
+    assert len(lit) == int(sys.argv[2]), lit
+PY
+    session
+    local since; since="$(vssh 'date +%s')"
+    local E='python3 /tmp/ekrany.py' a b pid; pid="$(vssh 'pgrep -x kafel')"
+    read -r a b < <(vssh "$E show" | head -1 | python3 -c "import json,sys; o=json.load(sys.stdin); o.sort(key=lambda x: x['x']); print(o[0]['name'], o[1]['name'])")
+    echo "      ekrany: $a $b"; [ -n "$b" ] || { bad "brak dwóch ekranów"; return 1; }
+    is "początek: $a główny" "$E is $a,$b $a '' && $E lit 2"
+    key esc; sleep 1; key meta_l-r; sleep 1.5; typetext /opt/kafel/kafel-settings; key ret; sleep 5; key meta_l-shift-right
+    is "okno na drugim ekranie" "$E is $a,$b $a '' $b"
+    is "kolejność odwrócona" "$E set $b,$a $a && $E is $b,$a $a '' $b" 3
+    is "drugi ekran główny, okno zostaje na swoim" "$E set $b,$a $b && sleep 1 && $E is $b,$a $b '' $b && $E lit 2" 3
+    is "niepotwierdzony układ nie jest zapisany" "! grep -q '\"primary\": \"$b\"' ~/.config/kafel/system.json" 1
+    vssh "$E confirm"; is "potwierdzony zapisany" "grep -q '\"primary\": \"$b\"' ~/.config/kafel/system.json"
+    is "okno na ekranie głównym zostaje przy zamianie z powrotem" "$E set $a,$b $a && sleep 1 && $E is $a,$b $a '' $b" 1
+    is "bez potwierdzenia wraca poprzedni układ" "$E is $b,$a $b '' $b" 85
+    is "drugi ekran wyłączony" "$E set $b,$a $b $a && sleep 1 && $E is $b,$a $b $a $b && $E lit 1" 3
+    is "z powrotem włączony" "$E set $b,$a $b && sleep 1 && $E is $b,$a $b '' $b && $E lit 2" 3
+    is "wyłączenie ekranu z oknem: okno na główny" "$E set $a,$b $a $b && sleep 1 && $E is $a,$b $a $b $a && $E lit 1" 1
+    vssh "$E confirm"; key ctrl-alt-f2; sleep 2; key ctrl-alt-f1; sleep 2
+    is "po zmianie konsoli dalej wyłączony" "$E is $a,$b $a $b $a && $E lit 1"
+    is "odrzucone: wyłączony główny, nieznany ekran" "! $E set $a,$b $a $a && ! $E set $a,$b Brak-1" 1
+    vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel; sleep 2; rm -f /tmp/kafel-stop $log; sudo systemctl restart getty@tty1"
+    is "po zalogowaniu układ zapisany" "grep -q 'gniazdo Wayland' $log && $E is $a,$b $a $b && $E lit 1" 60
+    pid="$(vssh 'pgrep -x kafel')"
+    is "włączenie po zalogowaniu" "$E set $a,$b $a && sleep 1 && $E is $a,$b $a '' && $E lit 2" 3
+    is "seria zmian" "for i in 1 2 3 4 5 6; do $E set $b,$a $b && $E set $a,$b $a $b && $E set $a,$b $a || exit 1; done; sleep 1; $E is $a,$b $a '' && $E lit 2" 1
+    # to samo z Ustawień: kafelek drugiego ekranu, „Ekran główny”, Zastosuj, Zachowaj (współrzędne w układzie obu ekranów)
+    vssh "$E confirm"; key esc; sleep 0.5; W=2048 H=768; click 500 600; sleep 0.5; key esc      # okno otworzy się na ekranie z kursorem
+    key meta_l-r; sleep 1; typetext "/opt/kafel/kafel-settings --page display"; key ret; sleep 3; key meta_l-up; sleep 1
+    click 712 360; sleep 0.6; click 952 552; sleep 0.6; click 382 681
+    is "Zastosuj układ w Ustawieniach działa od razu" "$E is $a,$b $b '' $a" 10
+    sleep 1; click 830 190; sleep 0.5; is "Zachowaj zapisuje układ" "grep -q '\"primary\": \"$b\"' ~/.config/kafel/system.json"
+    W=1280 H=800
+    # odłączenie ekranu głównego: powłoka przechodzi na drugi; ponowne podłączenie nie kończy sesji
+    is "główny na złączu n1" "$E set $a,$b $b && $E confirm && sleep 1 && $E is $a,$b $b ''" 3
+    vssh 'echo 2 | sudo tee /sys/kernel/config/vkms/kafel/connectors/n1/status >/dev/null'; sleep 4
+    is "odłączony główny: powłoka na pozostałym" "$E is $a $a ''"
+    vssh 'echo 1 | sudo tee /sys/kernel/config/vkms/kafel/connectors/n1/status >/dev/null'; sleep 4
+    is "podłączony ponownie: dwa ekrany świecą" "$E lit 2 && $E show | grep -q $b"
+    is "zapisany ekran główny wraca" "$E is $a,$b $b ''"
+    # to samo z ekranem, który był główny przy zalogowaniu (Qt sam robi go głównym po podłączeniu)
+    vssh 'echo 2 | sudo tee /sys/kernel/config/vkms/kafel/connectors/n0/status >/dev/null'; sleep 4; is "odłączony drugi: zostaje główny" "$E is $b $b ''"
+    vssh 'echo 1 | sudo tee /sys/kernel/config/vkms/kafel/connectors/n0/status >/dev/null'; sleep 4; is "podłączony wraca na swoje miejsce" "$E is $a,$b $b '' && $E lit 2"
+    [ "$(vssh 'pgrep -x kafel')" = "$pid" ] && ok "ta sama sesja przez cały czas" || bad "Kafel uruchomił się ponownie"
+    vssh "grep -aE 'ReferenceError|TypeError|Unable to assign|Could not|nie udało się utworzyć pow' $log" && bad "błędy w dzienniku" || ok "dziennik bez błędów"
+    vssh "cat $log" > "$out/session.log"
+    vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel; sleep 3; sudo rm -f /etc/profile.d/00-kafel-test.sh; ! sudo coredumpctl list --since @$since kafel 2>/dev/null | grep -q kafel" && ok "bez awarii" || bad "awaria Kafla (coredumpctl)"
+    echo "dziennik: $out/session.log"; return $fail
+}
+
+# Skala interfejsu na działającej sesji, jeden ekran
+live_scale() {
+    setup; start; push
+    vssh "printf 'export KAFEL_WM_STATE=/tmp/kafel-wm.json\n' | sudo tee /etc/profile.d/00-kafel-test.sh >/dev/null"
+    session
+    local out="$V/scale" fail=0 log='~/.local/state/kafel/session.log' pid; mkdir -p "$out"; rm -f "$out"/*; pid="$(vssh 'pgrep -x kafel')"
+    ok() { echo "OK    $1"; }
+    bad() { echo "BŁĄD  $1"; fail=1; }
+    is() { local i; for i in $(seq "${3:-15}"); do vssh "$2" >/dev/null 2>&1 && { ok "$1"; return; }; sleep 0.3; done; bad "$1"; shot "$out/blad-$SECONDS.png"; }
+    area() { echo "python3 -c \"import json; s=json.load(open('/tmp/kafel-wm.json')); assert abs(s['screen']['w']-$1)<2 and abs(s['screen']['h']-$2)<2; w=[w for w in s['windows'] if w['mode']=='maximized']; assert not w or abs(w[0]['frame']['w']-$1)<2\""; }
+    # tak zapisują Ustawienia: podmiana system.json
+    setscale() { vssh "python3 -c \"import json,os; p=os.path.expanduser('~/.config/kafel/system.json'); d=json.load(open(p)) if os.path.exists(p) else {}; d.setdefault('display',{})['scale']=$1; json.dump(d,open(p+'.t','w')); os.replace(p+'.t',p)\"; sed -i 's/^KAFEL_SCALE=.*/KAFEL_SCALE=$1/' ~/.config/kafel/session.env"; }
+    key esc; key meta_l-r; sleep 0.8; typetext "/opt/kafel/kafel-settings --page display"; key ret; sleep 3; key meta_l-up; sleep 1; shot "$out/1-100.png"
+    is "początek 100%" "$(area 1280 800)"
+    setscale 1.5; is "150% od razu, okno zmaksymalizowane dopasowane" "$(area 853 533)"; sleep 1; shot "$out/2-150.png"
+    click 1200 700; is "mysz przy 150% tam, gdzie wskazuje" "sudo sh -c 'cat /sys/kernel/debug/dri/*/state' | grep 'crtc-pos=64x64' | grep -qE '\+(1[12][0-9][0-9])\+(6[89][0-9]|70[0-9])'"
+    setscale 1.25; is "125%" "$(area 1024 640)"; sleep 1; shot "$out/3-125.png"
+    setscale 2.0; is "200%" "$(area 640 400)"; sleep 1; shot "$out/4-200.png"
+    setscale 1.0; is "powrót do 100%" "$(area 1280 800)"; sleep 1; click 640 795; sleep 0.3; shot "$out/5-100.png"
+    python3 -c "from PIL import Image,ImageChops; import sys; a,b=[Image.open(f).convert('RGB').crop((0,60,1280,700)) for f in sys.argv[1:]]; d=ImageChops.difference(a,b).convert('L').point(lambda v: 255*(v>40)); n=sum(1 for v in d.getdata() if v); print('      różne piksele:',n); sys.exit(0 if n<20000 else 1)" "$out/1-100.png" "$out/5-100.png" && ok "obraz po powrocie jak na początku" || bad "obraz po powrocie inny"
+    setscale 1.5; is "ponownie 150%" "$(area 853 533)"
+    key meta_l-r; sleep 0.8; typetext "/opt/kafel/kafel-settings --page sound"; key ret; sleep 2; shot "$out/6-nowe.png"
+    key ctrl-alt-f2; sleep 2; key ctrl-alt-f1; sleep 2; is "po zmianie konsoli 150%" "$(area 853 533)"
+    for s in 1.0 1.75 1.25 2.0 1.0 1.5; do setscale $s; sleep 0.4; done; is "po serii 150%" "$(area 853 533)"
+    [ "$(vssh 'pgrep -x kafel')" = "$pid" ] && ok "ta sama sesja przez cały czas" || bad "Kafel uruchomił się ponownie"
+    vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel; sleep 2; rm -f /tmp/kafel-stop; cp $log /tmp/przed.log; rm -f $log; sudo systemctl restart getty@tty1"
+    is "po zalogowaniu 150%" "grep -q 'gniazdo Wayland' $log && $(area 853 533)" 60; sleep 2; shot "$out/7-po-zalogowaniu.png"
+    vssh "cat /tmp/przed.log $log | grep -aE 'ReferenceError|TypeError|Unable to assign|Could not|nie udało się utworzyć pow'" && bad "błędy w dzienniku" || ok "dziennik bez błędów"
+    vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel; sleep 2; sudo rm -f /etc/profile.d/00-kafel-test.sh" 2>/dev/null
+    echo "zrzuty: $out/"; return $fail
+}
+
 case "${1:-}" in
     setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;  sleep) sleep_lock ;;  poweroff) poweroff_lock ;;  power) power_buttons ;;  users) users ;;  wallet) wallet ;;  keys) keys ;;  printers) printers ;;  privacy) privacy ;;  system) system_pages ;;  resolution) resolution ;;  record) record ;;
     stop) "$ENGINE" rm -f kafel-vm >/dev/null ;;
-    screencast) screencast ;;  pointer) pointer ;;  input) input ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  bluetooth) bluetooth ;;  audio) audio ;;  notes) notes ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
+    screencast) screencast ;;  pointer) pointer ;;  input) input ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  bluetooth) bluetooth ;;  audio) audio ;;  notes) notes ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  layout) screens_layout ;;  scale) live_scale ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
     wheel) for _ in $(seq "${4:-1}"); do click "$2" "$3" wheel-down; done ;;
     shot) shot "$2" ;;  key) key "$2" ;;  type) typetext "$2" ;;  click) click "$2" "$3" ;;  rclick) click "$2" "$3" right ;;
     ssh) shift; vssh "$@" ;;  log) vssh "cat ~/.local/state/kafel/session.log" ;;

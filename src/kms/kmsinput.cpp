@@ -3,6 +3,7 @@
 #include "../powercontrol.h"
 #include "seat.h"
 #include "kms.h"
+#include "../displays.h"
 #include "../gestures.h"
 #include "../keyfilter.h"
 
@@ -370,7 +371,7 @@ QPointF KmsInput::panelToScreen(double nx, double ny) const
 QRectF KmsInput::screenGeometry() const
 {
     QRect r;
-    for (const QScreen *s : QGuiApplication::screens()) r |= s->geometry();
+    for (const QScreen *s : ActiveScreens::list()) r |= s->geometry();
     return r.isEmpty() ? QRectF(0, 0, 1024, 768) : QRectF(r);
 }
 
@@ -378,7 +379,7 @@ QRectF KmsInput::screenGeometry() const
 // ekranu, z którego przyszedł
 QPointF KmsInput::clampToScreens(const QPointF &from, const QPointF &to) const
 {
-    const QList<QScreen *> screens = QGuiApplication::screens();
+    const QList<QScreen *> screens = ActiveScreens::list();
     if (screens.isEmpty()) return to;
     const QScreen *src = nullptr;
     for (const QScreen *s : screens)
@@ -399,7 +400,7 @@ QPointF KmsInput::fromPixels(const QPointF &pixels)
     const QScreen *best = nullptr;
     QPointF at;
     double distance = 0;
-    for (const QScreen *s : QGuiApplication::screens()) {
+    for (const QScreen *s : ActiveScreens::list()) {
         const QRectF g = s->handle()->geometry();
         const QPointF in(qBound(g.left(), pixels.x(), g.right() - 1), qBound(g.top(), pixels.y(), g.bottom() - 1));
         const double d = QPointF(in - pixels).manhattanLength();
@@ -468,8 +469,23 @@ void KmsInput::sendKey(uint32_t code, bool pressed, bool autoRepeat)
 }
 
 // ---------- wskaźnik ----------
+void KmsInput::holdPointer()
+{
+    m_heldScreen = nullptr;
+    m_heldPixels = QPointF(-1, -1);
+    for (QScreen *s : ActiveScreens::list())
+        if (QRectF(s->geometry()).contains(m_pos)) {
+            m_heldScreen = s;
+            m_heldPixels = (m_pos - QPointF(s->geometry().topLeft())) * s->devicePixelRatio();
+        }
+}
+
 void KmsInput::screensChanged()
 {
+    if (QScreen *s = m_heldScreen; s && !ActiveScreens::isOff(s)) m_pos = QPointF(s->geometry().topLeft()) + m_heldPixels / s->devicePixelRatio();
+    else if (m_heldPixels != QPointF(-1, -1) && QGuiApplication::primaryScreen()) m_pos = QGuiApplication::primaryScreen()->geometry().center();
+    m_heldScreen = nullptr;
+    m_heldPixels = QPointF(-1, -1);
     m_pos = clampToScreens(m_pos, m_pos);
     sendMouse(Qt::NoButton, QEvent::MouseMove);
 }
@@ -508,7 +524,8 @@ void KmsInput::handlePointerMotion(const PointerInput::Motion &m)
 
 void KmsInput::warp(const QPointF &global)
 {
-    m_pos = QGuiApplication::screenAt(global.toPoint()) ? global : clampToScreens(m_pos, global);
+    const QScreen *under = QGuiApplication::screenAt(global.toPoint());
+    m_pos = under && !ActiveScreens::isOff(under) ? global : clampToScreens(m_pos, global);
     sendMouse(Qt::NoButton, QEvent::MouseMove);
 }
 
@@ -516,7 +533,7 @@ void KmsInput::handlePointerAbsolute(libinput_event *ev)
 {
     auto *p = libinput_event_get_pointer_event(ev);
     QRect all;
-    for (const QScreen *s : QGuiApplication::screens()) all |= s->handle()->geometry();
+    for (const QScreen *s : ActiveScreens::list()) all |= s->handle()->geometry();
     const QRectF g = all.isEmpty() ? QRectF(0, 0, 1024, 768) : QRectF(all);
     m_pos = QPointF(g.left() + libinput_event_pointer_get_absolute_x_transformed(p, uint32_t(g.width())),
                     g.top() + libinput_event_pointer_get_absolute_y_transformed(p, uint32_t(g.height())));

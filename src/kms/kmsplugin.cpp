@@ -4,6 +4,7 @@
 // biblioteki do instalowania; Qt znajduje ją po kluczu (QT_QPA_EGLFS_INTEGRATION=kafel_kms, kms.cpp).
 
 #include "kms.h"
+#include "../displays.h"
 
 #include <QCursor>
 #include <QGuiApplication>
@@ -17,12 +18,13 @@
 #include <QtEglFsKmsGbmSupport/private/qeglfskmsgbmintegration_p.h>
 #include <QtEglFsKmsGbmSupport/private/qeglfskmsgbmscreen_p.h>
 #include <QtEglFsKmsGbmSupport/private/qeglfskmsgbmwindow_p.h>
+#include <QtOpenGL/private/qopenglcompositor_p.h>
 #include <qpa/qplatformnativeinterface.h>
 #include <qpa/qwindowsysteminterface.h>
 #include <xf86drmMode.h>
 
 #include <algorithm>
-#include <cstring>
+#include <tuple>
 
 // Destruktor QKmsDevice nie jest eksportowany przez Qt (moduł KmsSupport jest wewnętrzny), a podklasa urządzenia
 // odwołuje się do niego. Podajemy sam symbol (etykieta asemblera; definicja w C++ wciągnęłaby tablicę wirtualną
@@ -91,6 +93,14 @@ class KafelKmsWindow : public QEglFSKmsGbmWindow
 {
 public:
     using QEglFSKmsGbmWindow::QEglFSKmsGbmWindow;
+    // eglfs zwalnia powierzchnię tylko oknu, które utworzył jako ostatnie; reszta zostawiałaby ekran „zajęty”
+    ~KafelKmsWindow() override
+    {
+        if (!hasNativeWindow() || m_surface == EGL_NO_SURFACE || !QPlatformWindow::screen() || screen()->primarySurface() != m_surface) return;
+        QOpenGLCompositor::instance()->removeWindow(this);
+        static_cast<QEglFSKmsGbmScreen *>(screen())->waitForFlip();
+        invalidateSurface();
+    }
     void releaseSurface() { invalidateSurface(); }      // zdejmuje też znacznik Created i główną powierzchnię ekranu,
     void renewSurface() { create(); }                   // więc create() tworzy je od nowa w rozmiarze ekranu
 };
@@ -138,14 +148,84 @@ void reloadCursor()
     g_device->recreateCursor(screen);
 }
 
+static QList<KafelKmsWindow *> kmsWindows()
+{
+    QList<KafelKmsWindow *> out;
+    for (QWindow *w : QGuiApplication::topLevelWindows())
+        if (auto *k = dynamic_cast<KafelKmsWindow *>(w->handle()); k && k->hasNativeWindow() && !w->property("kafelGone").toBool()) out << k;
+    return out;
+}
+
+void arrange(const QStringList &order)
+{
+    QList<KafelKmsScreen *> screens;
+    for (QScreen *s : QGuiApplication::screens())
+        if (auto *k = dynamic_cast<KafelKmsScreen *>(s->handle())) screens << k;
+    const auto rank = [&](KafelKmsScreen *s) {
+        const int i = int(order.indexOf(s->name()));
+        return std::tuple(ActiveScreens::isOff(s->screen()), i < 0 ? int(order.size()) : i, s->geometry().x());
+    };
+    std::stable_sort(screens.begin(), screens.end(), [&](KafelKmsScreen *a, KafelKmsScreen *b) { return rank(a) < rank(b); });
+    int x = 0;
+    for (KafelKmsScreen *s : std::as_const(screens)) {
+        s->setVirtualPosition(QPoint(x, 0));
+        x += s->geometry().width();
+        QWindowSystemInterface::handleScreenGeometryChange(s->screen(), s->geometry(), s->availableGeometry());
+    }
+    for (KafelKmsWindow *w : kmsWindows()) w->setGeometry(QRect());                  // cały ekran, w nowym miejscu
+    QWindowSystemInterface::flushWindowSystemEvents(QEventLoop::ExcludeUserInputEvents);
+}
+
+void moveShellTo(QScreen *primary)
+{
+    KafelKmsWindow *shell = nullptr, *other = nullptr;
+    for (KafelKmsWindow *w : kmsWindows()) {
+        if (w->window()->objectName() == QLatin1String("kafel-shell")) shell = w;
+        else if (w->window()->screen() == primary) other = w;
+    }
+    if (!shell || shell->window()->screen() == primary) return;
+    QScreen *old = shell->window()->screen();
+    // Podłączany ekran Qt zgłasza, zanim dopisze go do rodzeństwa pozostałych – bez tego setScreen tworzyłby okno od nowa
+    QList<QPlatformScreen *> all;
+    for (QScreen *s : QGuiApplication::screens()) all << s->handle();
+    for (QPlatformScreen *s : std::as_const(all))
+        if (auto *k = dynamic_cast<KafelKmsScreen *>(s)) k->setVirtualSiblings(all);
+    const bool oldStays = QGuiApplication::screens().contains(old);       // false: właśnie odłączany
+    for (KafelKmsWindow *w : { shell, other })
+        if (w) { static_cast<KafelKmsScreen *>(w->QEglFSWindow::screen())->waitForFlip(); w->releaseSurface(); }
+    // rodzeństwo na jednej karcie: Qt zmienia tylko ekran, okna nie tworzy od nowa
+    shell->window()->setScreen(primary);
+    shell->renewSurface();
+    if (other && oldStays) {
+        other->window()->setScreen(old);
+        other->renewSurface();
+    } else if (other) {
+        // Zniknie razem z wierszem Displays. Bez setScreen: odłączany ekran nie jest już rodzeństwem, więc Qt
+        // utworzyłoby okno od nowa – drugie na ekranie powłoki (eglfs: koniec programu)
+        other->window()->setProperty("kafelGone", true);
+    }
+    for (KafelKmsWindow *w : kmsWindows()) w->setGeometry(QRect());
+    QWindowSystemInterface::flushWindowSystemEvents(QEventLoop::ExcludeUserInputEvents);
+    qInfo("kafel: KMS: powłoka na ekranie %s", qPrintable(primary->name()));
+}
+
+void abandon(QScreen *screen)
+{
+    for (KafelKmsWindow *w : kmsWindows())
+        if (w->window()->screen() == screen) {
+            w->window()->setProperty("kafelGone", true);
+            w->window()->hide();
+            static_cast<KafelKmsScreen *>(w->QEglFSWindow::screen())->waitForFlip();
+            w->releaseSurface();
+        }
+}
+
 bool swapMode(QScreen *screen, int mode)
 {
     auto *target = screen ? dynamic_cast<KafelKmsScreen *>(screen->handle()) : nullptr;
     if (!target || mode < 0 || mode >= target->output().modes.size()) return false;
 
-    QList<KafelKmsWindow *> windows;
-    for (QWindow *w : QGuiApplication::topLevelWindows())
-        if (auto *k = dynamic_cast<KafelKmsWindow *>(w->handle()); k && k->hasNativeWindow()) windows << k;
+    const QList<KafelKmsWindow *> windows = kmsWindows();
 
     target->waitForFlip();                     // karta oddała ostatni bufor – starą powierzchnię można zwolnić
     for (KafelKmsWindow *w : std::as_const(windows))
@@ -157,20 +237,8 @@ bool swapMode(QScreen *screen, int mode)
     for (KafelKmsWindow *w : std::as_const(windows))
         if (w->QEglFSWindow::screen() == target) w->renewSurface();
 
-    // ekrany stoją obok siebie: te po prawej przesuwają się o różnicę szerokości (jak układ poziomy w Qt)
-    QList<KafelKmsScreen *> screens;
-    for (QScreen *s : QGuiApplication::screens())
-        if (auto *k = dynamic_cast<KafelKmsScreen *>(s->handle())) screens << k;
-    std::stable_sort(screens.begin(), screens.end(), [](KafelKmsScreen *a, KafelKmsScreen *b) { return a->geometry().x() < b->geometry().x(); });
-    int x = 0;
-    for (KafelKmsScreen *s : std::as_const(screens)) {
-        s->setVirtualPosition(QPoint(x, 0));
-        x += s->geometry().width();
-        QWindowSystemInterface::handleScreenGeometryChange(s->screen(), s->geometry(), s->availableGeometry());
-    }
+    arrange({});
     QWindowSystemInterface::handleScreenRefreshRateChange(screen, target->refreshRate());
-    for (KafelKmsWindow *w : std::as_const(windows)) w->setGeometry(QRect());        // cały ekran, w nowym miejscu
-    QWindowSystemInterface::flushWindowSystemEvents(QEventLoop::ExcludeUserInputEvents);
     return true;
 }
 

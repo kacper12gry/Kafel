@@ -1,11 +1,14 @@
 #include "kmsoutputs.h"
 #include "kms.h"
+#include "../displays.h"
 
 #include <QDBusConnection>
 #include <QGuiApplication>
 #include <QJsonDocument>
 #include <QPointer>
 #include <QScreen>
+
+#include <algorithm>
 
 KmsOutputs::KmsOutputs(QObject *parent) : QObject(parent)
 {
@@ -40,6 +43,10 @@ bool KmsOutputs::SetMode(const QString &head, int width, int height, double hz, 
     if (m_check.isActive()) return false;                       // poprzednia zmiana jeszcze trwa
     if (m_revert.isActive()) Confirm();                         // nowy wybór = poprzedni przyjęty
     QScreen *screen = Kms::software() ? nullptr : Kms::screenNamed(head);
+    if (ActiveScreens::isOff(screen)) {                          // zgaszony: nie ma czego sprawdzać, tryb zadziała po włączeniu
+        if (const int m = Kms::findMode(screen, width, height, hz); m >= 0 && Kms::setMode(screen, m)) { emit modeConfirmed(head, width, height, hz); return true; }
+        return false;
+    }
     if (!screen) {
         qInfo("kafel: KMS: tryb %s %dx%d@%.2f zapisany – zostanie użyty po ponownym zalogowaniu", qPrintable(head), width, height, hz);
         emit modeConfirmed(head, width, height, hz);            // zapis w system.json (main)
@@ -85,13 +92,75 @@ void KmsOutputs::Confirm()
 {
     if (!m_revert.isActive()) return;
     m_revert.stop();
+    if (m_layoutPending) {
+        m_layoutPending = false;
+        emit layoutConfirmed(m_layout.order, m_layout.primary, m_layout.off);
+        return;
+    }
     m_confirmed.insert(m_head, m_new);
     emit modeConfirmed(m_head, m_new.w, m_new.h, m_new.hz);
     m_head.clear();
 }
 
+void KmsOutputs::setLayout(const QStringList &order, const QString &primary, const QStringList &off)
+{
+    m_layout = { order, primary, off };
+    if (!Kms::software() && !off.isEmpty()) QTimer::singleShot(1000, this, [] { if (Kms::showing()) Kms::darkenOff(); });
+}
+
+KmsOutputs::Layout KmsOutputs::currentLayout()
+{
+    QList<QScreen *> all = QGuiApplication::screens();
+    std::sort(all.begin(), all.end(), [](QScreen *a, QScreen *b) { return a->geometry().x() < b->geometry().x(); });
+    Layout l;
+    for (QScreen *s : std::as_const(all)) {
+        l.order << s->name();
+        if (ActiveScreens::isOff(s)) l.off << s->name();
+    }
+    if (const QScreen *p = QGuiApplication::primaryScreen()) l.primary = p->name();
+    return l;
+}
+
+void KmsOutputs::apply(const Layout &l)
+{
+    qInfo("kafel: KMS: układ ekranów: %s, główny %s, wyłączone: %s", qPrintable(l.order.join(QLatin1Char(' '))), qPrintable(l.primary),
+          l.off.isEmpty() ? "brak" : qPrintable(l.off.join(QLatin1Char(' '))));
+    Kms::holdPointer();
+    // kolejno: najpierw włączone (nowy główny musi mieć okno), potem główny, na końcu wyłączone
+    QStringList stay;
+    for (const QString &n : ActiveScreens::off()) if (l.off.contains(n)) stay << n;
+    ActiveScreens::setOff(stay);
+    emit screensChanged();
+    if (QScreen *p = Kms::screenNamed(l.primary)) Kms::makePrimary(p);
+    ActiveScreens::setOff(l.off);
+    emit screensChanged();
+    Kms::arrange(l.order);
+    Kms::scaleChanged();                        // wskaźnik i kursor sprzętowy na nowych miejscach
+    // po usunięciu okna wyłączonego ekranu (deleteLater)
+    QTimer::singleShot(200, this, [] { if (Kms::showing()) Kms::darkenOff(); });
+}
+
+bool KmsOutputs::SetLayout(const QStringList &order, const QString &primary, const QStringList &off)
+{
+    if (Kms::software() || !Kms::showing() || m_check.isActive() || !Kms::screenNamed(primary) || off.contains(primary)) return false;
+    if (m_revert.isActive()) Confirm();
+    m_layoutBefore = currentLayout();
+    m_layout = { order, primary, off };
+    apply(m_layout);
+    m_layoutPending = true;
+    m_revert.start();
+    return true;
+}
+
 void KmsOutputs::Revert()
 {
+    if (m_layoutPending) {
+        m_layoutPending = false;
+        m_revert.stop();
+        m_layout = m_layoutBefore;
+        apply(m_layout);
+        return;
+    }
     if (m_head.isEmpty()) return;
     m_revert.stop();
     if (m_check.isActive()) { m_check.stop(); answer(false); }
@@ -109,5 +178,12 @@ void KmsOutputs::replugged(QScreen *screen)
         if (Kms::screenNamed(it.key()) != screen || m_head == it.key()) continue;
         const int mode = Kms::findMode(screen, it->w, it->h, it->hz);
         if (mode >= 0 && mode != Kms::currentMode(screen)) Kms::setMode(screen, mode);
+    }
+    // Qt układa ekrany według konfiguracji z logowania
+    if (!m_layout.order.isEmpty()) apply(m_layout);
+    else {
+        Kms::arrange({});                       // Qt przestawił ekrany bez zgłaszania nowej geometrii
+        Kms::scaleChanged();
+        if (Kms::showing()) Kms::darkenOff();
     }
 }

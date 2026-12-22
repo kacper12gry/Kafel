@@ -24,8 +24,9 @@ Page {
     property var prevMode: null
     readonly property var head: outs.length > outIndex ? outs[outIndex] : null
     function refreshOutputs() {
+        var picked = head ? head.name : ""         // lista zaczyna się od głównego – po jego zmianie kolejność jest inna
         outs = Backend.outputs()
-        if (outIndex >= outs.length) outIndex = 0
+        outIndex = Math.max(0, outs.findIndex(o => o.name === picked))
         loadLayout()
         if (head) {
             var c = head.current
@@ -63,7 +64,7 @@ Page {
         else if (head && head.modes.length) { var m = head.modes.find(x => x.preferred) || head.modes[0]; selW = m.w; selH = m.h; selHz = m.hz }
     }
 
-    // --- układ kilku ekranów: kolejność od lewej, ekran główny, wyłączone (zapis w system.json, po zalogowaniu) ---
+    // --- układ kilku ekranów: kolejność od lewej, ekran główny, wyłączone (od razu, z potwierdzeniem) ---
     property var order: []
     property string primaryName: ""
     property var offList: []
@@ -93,16 +94,21 @@ Page {
         offList = offList.indexOf(head.name) >= 0 ? offList.filter(n => n !== head.name) : offList.concat([head.name])
         layoutSaved = false
     }
-    function saveLayout() {
-        SystemConfig.setDisplayLayout(order, primaryName, offList)
-        layoutSaved = true
-    }
+    property bool confirmingLayout: false
+    function saveLayout() { applying = true; layoutSaved = false; Backend.outputSetLayout(order, primaryName, offList) }
+    Connections { target: SystemConfig; function onDisplayChanged() { if (!page.confirming) page.refreshOutputs() } }
     Connections {
         target: Backend
+        function onOutputLayoutApplied(ok) {
+            page.applying = false
+            if (ok) { page.confirmingLayout = true; page.confirming = true; page.countdown = 15; confirmTimer.restart() }
+            else { SystemConfig.setDisplayLayout(page.order, page.primaryName, page.offList); page.layoutSaved = true }
+        }
         function onOutputModeApplied(ok) {
+            page.confirmingLayout = false
             page.applying = false
             page.refused = !ok
-            if (ok && page.head && page.head.applyOnLogin) page.savedForLogin = page.selW + " × " + page.selH
+            if (ok && page.head && (page.head.applyOnLogin || !page.head.enabled)) page.savedForLogin = page.selW + " × " + page.selH
             else if (ok) { page.confirming = true; page.countdown = 15; confirmTimer.restart() }
             page.refreshOutputs()
         }
@@ -118,6 +124,16 @@ Page {
 
     readonly property bool multi: outs.length > 1
     function screenLabel(n) { var i = order.indexOf(n); return (i + 1) + "  ·  " + n }
+
+    // na górze strony: bez odpowiedzi wraca poprzednie ustawienie, więc musi być widoczne
+    InfoBar {
+        visible: page.confirming
+        kind: "warning"
+        title: page.confirmingLayout ? "Zachować ten układ ekranów?" : "Zachować tę rozdzielczość?"
+        text: "Jeśli nic nie zrobisz, za " + page.countdown + " s wróci " + (page.confirmingLayout ? "poprzedni." : "poprzednia.")
+        Button { text: "Zachowaj"; kind: "accent"; onClicked: { confirmTimer.stop(); page.confirming = false; Backend.outputConfirm(); page.refreshOutputs() } }
+        Button { text: "Przywróć"; onClicked: { confirmTimer.stop(); page.confirming = false; Backend.outputRevert(); page.refreshOutputs() } }
+    }
 
     // --- kilka ekranów: schemat, kolejność, ekran główny ---
     Section {
@@ -158,7 +174,7 @@ Page {
                                 Label { anchors.horizontalCenter: parent.horizontalCenter; level: "caption"; color: parent.ink; wrapMode: Text.NoWrap
                                         visible: text !== ""; text: scr.off ? "wyłączony" : (page.primaryName === scr.modelData ? "główny" : "") }
                             }
-                            MouseArea { id: scrMa; anchors.fill: parent; hoverEnabled: true; onClicked: page.selectOutput(page.outs.indexOf(scr.o)) }
+                            MouseArea { id: scrMa; anchors.fill: parent; hoverEnabled: true; onClicked: page.selectOutput(page.outs.findIndex(o => o.name === scr.modelData)) }
                         }
                     }
                 }
@@ -193,8 +209,8 @@ Page {
         CardBlock {
             Row {
                 spacing: Style.s3
-                Button { text: "Zapisz układ"; kind: "accent"; onClicked: page.saveLayout() }
-                Label { anchors.verticalCenter: parent.verticalCenter; secondary: true; text: "Układ ekranów zmienia się po ponownym zalogowaniu." }
+                Button { text: "Zastosuj układ"; kind: "accent"; enabled: !page.applying && !page.confirming; onClicked: page.saveLayout() }
+                Label { anchors.verticalCenter: parent.verticalCenter; secondary: true; text: "Zmienia się od razu. Bez potwierdzenia wróci poprzedni." }
             }
         }
     }
@@ -247,17 +263,9 @@ Page {
     InfoBar {
         visible: page.savedForLogin !== ""
         kind: "info"
-        text: "Zapisano rozdzielczość " + page.savedForLogin + ". Zacznie obowiązywać po ponownym zalogowaniu."
+        text: "Zapisano rozdzielczość " + page.savedForLogin + (page.head && !page.head.enabled ? ". Zacznie obowiązywać, gdy włączysz ekran." : ". Zacznie obowiązywać po ponownym zalogowaniu.")
     }
     InfoBar { visible: page.refused; kind: "error"; text: "Nie udało się ustawić tej rozdzielczości. Została poprzednia." }
-    InfoBar {
-        visible: page.confirming
-        kind: "warning"
-        title: "Zachować tę rozdzielczość?"
-        text: "Jeśli nic nie zrobisz, za " + page.countdown + " s wróci poprzednia."
-        Button { text: "Zachowaj"; kind: "accent"; onClicked: { confirmTimer.stop(); page.confirming = false; Backend.outputConfirm(); page.refreshOutputs() } }
-        Button { text: "Przywróć"; onClicked: { confirmTimer.stop(); page.confirming = false; Backend.outputRevert(); page.refreshOutputs() } }
-    }
 
     // --- skala ---
     Section {
@@ -265,7 +273,7 @@ Page {
         SettingRow {
             icon: "display"
             title: "Skala interfejsu"
-            description: "Pasek zadań, okna, panele i programy. Zmiana obowiązuje po ponownym zalogowaniu."
+            description: "Pasek zadań, okna, panele i programy. Od razu; starsze programy (X11) po ponownym uruchomieniu."
             Dropdown {
                 model: [1.0, 1.25, 1.5, 1.75, 2.0].map(v => ({ id: v, label: Math.round(v * 100) + "%" }))
                 current: [1.0, 1.25, 1.5, 1.75, 2.0].find(v => Math.abs(SystemConfig.displayScale - v) < 0.01)
@@ -285,7 +293,7 @@ Page {
         SettingRow {
             icon: "info"; iconColor: Style.subtext
             title: "Bieżąca sesja"
-            description: "Ekran " + Screen.width + " × " + Screen.height + " (rozmiar logiczny), skala " + Math.round(Screen.devicePixelRatio * 100) + "%"
+            description: "Ekran " + Screen.width + " × " + Screen.height + " (rozmiar logiczny), skala " + Math.round(SystemConfig.displayScale * 100) + "%"
         }
     }
 

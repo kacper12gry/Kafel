@@ -385,6 +385,16 @@ void SettingsBackend::outputSetMode(const QString &head, int w, int h, double hz
     });
 }
 
+void SettingsBackend::outputSetLayout(const QStringList &order, const QString &primary, const QStringList &off)
+{
+    auto *w = new QDBusPendingCallWatcher(outputIface()->asyncCall(QStringLiteral("SetLayout"), order, primary, off), this);
+    connect(w, &QDBusPendingCallWatcher::finished, this, [this, w] {
+        const QDBusPendingReply<bool> r = *w;
+        emit outputLayoutApplied(!r.isError() && r.value());
+        w->deleteLater();
+    });
+}
+
 void SettingsBackend::outputConfirm() { if (outputIface()->isValid()) outputIface()->asyncCall(QStringLiteral("Confirm")); }
 void SettingsBackend::outputRevert() { if (outputIface()->isValid()) outputIface()->asyncCall(QStringLiteral("Revert")); }
 

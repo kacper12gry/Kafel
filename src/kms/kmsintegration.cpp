@@ -4,6 +4,7 @@
 // Po powrocie na konsolę resetModes() wymusza ponowne ustawienie trybu ekranu.
 
 #include "kms.h"
+#include "../displays.h"
 #include "../cursortheme.h"
 
 #include <QDir>
@@ -130,6 +131,7 @@ QString writeEglfsConfig(const QString &card)
     if (primary.isEmpty())        // domyślnie panel laptopa – tam jest dotyk i pasek zadań był do tej pory
         for (const QString &c : std::as_const(lit))
             if (c.startsWith(QLatin1String("eDP")) || c.startsWith(QLatin1String("LVDS")) || c.startsWith(QLatin1String("DSI"))) { primary = c; break; }
+    if (primary.isEmpty() && !off.isEmpty() && !lit.isEmpty()) primary = lit.first();      // główny nie może być wyłączony
 
     QStringList names = order;
     for (const QString &h : heads.keys()) if (!names.contains(h)) names << h;
@@ -141,9 +143,7 @@ QString writeEglfsConfig(const QString &card)
         QJsonObject o { { QStringLiteral("name"), name } };
         const int idx = order.indexOf(name);
         if (idx >= 0) o.insert(QStringLiteral("virtualIndex"), idx);
-        if (off.contains(name)) {
-            o.insert(QStringLiteral("mode"), QStringLiteral("off"));
-        } else {
+        {   // wyłączone też: Qt musi je znać, żeby dało się je włączyć bez wylogowania (gasi je Kafel – darkenOff)
             const QJsonObject m = heads.value(name).toObject();
             const int w = m.value(QStringLiteral("w")).toInt(), h = m.value(QStringLiteral("h")).toInt();
             const int hz = qRound(m.value(QStringLiteral("hz")).toDouble());
@@ -203,7 +203,7 @@ QJsonArray describeOutputs()
             cur = { { QStringLiteral("w"), m.hdisplay }, { QStringLiteral("h"), m.vdisplay }, { QStringLiteral("hz"), qRound(modeHz(m) * 100) / 100.0 } };
         }
         out.append(QJsonObject { { QStringLiteral("name"), o.name }, { QStringLiteral("description"), s->model().isEmpty() ? o.name : s->manufacturer() + QLatin1Char(' ') + s->model() },
-                                 { QStringLiteral("enabled"), true }, { QStringLiteral("current"), cur }, { QStringLiteral("modes"), modeList(o.modes, o.preferred_mode) },
+                                 { QStringLiteral("enabled"), !ActiveScreens::isOff(s) }, { QStringLiteral("current"), cur }, { QStringLiteral("modes"), modeList(o.modes, o.preferred_mode) },
                                  { QStringLiteral("x"), s->geometry().x() }, { QStringLiteral("y"), s->geometry().y() },
                                  { QStringLiteral("primary"), s == QGuiApplication::primaryScreen() },
                                  { QStringLiteral("internal"), internalName(o.name) }, { QStringLiteral("applyOnLogin"), false } });
@@ -261,7 +261,7 @@ int findMode(QScreen *screen, int width, int height, double hz)
 
 QScreen *touchScreen()
 {
-    for (QScreen *s : QGuiApplication::screens())
+    for (QScreen *s : ActiveScreens::list())
         if (auto *ks = dynamic_cast<QEglFSKmsScreen *>(s->handle()))
             if (internalName(ks->output().name)) return s;
     return QGuiApplication::primaryScreen();
@@ -366,9 +366,19 @@ bool setHardwareGamma(double r, double g, double b)
     return any;
 }
 
+void darkenOff()
+{
+    const int fd = int(reinterpret_cast<qintptr>(QGuiApplication::platformNativeInterface()->nativeResourceForIntegration("dri_fd")));
+    for (QScreen *s : QGuiApplication::screens())
+        if (auto *ks = dynamic_cast<QEglFSKmsScreen *>(s->handle()); ks && fd > 0 && ActiveScreens::isOff(s)) {
+            drmModeSetCrtc(fd, ks->output().crtc_id, 0, 0, 0, nullptr, 0, nullptr);
+            ks->output().mode_set = false;                  // po włączeniu pierwsza klatka ustawi tryb
+        }
+}
+
 void setOutputsPower(bool on)
 {
-    for (QScreen *s : QGuiApplication::screens())
+    for (QScreen *s : ActiveScreens::list())
         if (auto *ks = dynamic_cast<QEglFSKmsScreen *>(s->handle()))
             ks->setPowerState(on ? QPlatformScreen::PowerStateOn : QPlatformScreen::PowerStateOff);
 }

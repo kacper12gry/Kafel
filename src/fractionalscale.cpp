@@ -41,6 +41,10 @@ void FractionalScale::initialize()
     auto follow = [this] { if (const QScreen *s = QGuiApplication::primaryScreen()) setScale(s->devicePixelRatio()); };
     follow();
     connect(qGuiApp, &QGuiApplication::primaryScreenChanged, this, follow);
+    // zmiana skali w trakcie sesji zmienia rozmiar logiczny ekranu
+    auto watch = [this, follow](QScreen *s) { connect(s, &QScreen::geometryChanged, this, follow); };
+    for (QScreen *s : QGuiApplication::screens()) watch(s);
+    connect(qGuiApp, &QGuiApplication::screenAdded, this, watch);
 }
 
 uint32_t FractionalScale::scale120() const

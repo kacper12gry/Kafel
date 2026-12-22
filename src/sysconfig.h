@@ -59,7 +59,7 @@ class SystemConfig : public QObject
     Q_PROPERTY(bool gesturesTouchpad READ gesturesTouchpad NOTIFY gesturesChanged)
     Q_PROPERTY(double gesturesSensitivity READ gesturesSensitivity NOTIFY gesturesChanged)
     Q_PROPERTY(bool gesturesInvert READ gesturesInvert NOTIFY gesturesChanged)
-    Q_PROPERTY(double displayScale READ displayScale NOTIFY displayChanged)        // 1.0 .. 2.0 (po ponownym zalogowaniu)
+    Q_PROPERTY(double displayScale READ displayScale NOTIFY displayChanged)        // 1.0 .. 2.0, od razu
     // Światło nocne: tryb off | schedule | always, temperatura barwowa (K), godziny „HH:mm” (harmonogram)
     Q_PROPERTY(QString nightMode READ nightMode NOTIFY nightLightChanged)
     Q_PROPERTY(int nightTemperature READ nightTemperature NOTIFY nightLightChanged)
@@ -262,7 +262,8 @@ private:
     int m_workspaces = 4;
     QString m_tablet = QStringLiteral("auto");
     bool m_scAny = false;
-    double m_scale = 1.0, m_savedScale = 1.0;     // z którą Kafel wystartował (KAFEL_SCALE) | wybrana, od następnego logowania
+    double m_scale = 1.0, m_savedScale = 1.0;     // obowiązująca (przy starcie KAFEL_SCALE) | zapisana w Ustawieniach
+    bool m_scaleLoaded = false;
     QVariantMap m_mode;
     QVariantMap m_heads;
     QStringList m_order;

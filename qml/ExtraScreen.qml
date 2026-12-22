@@ -58,7 +58,7 @@ Window {
                 y: mouseTracker.mouseY
                 // jak powierzchnie okien (WindowChrome.surfaceScale): kursor programu w rozmiarze powłoki
                 transformOrigin: Item.TopLeft
-                scale: host.output && host.output.scaleFactor > 0 ? Screen.devicePixelRatio / host.output.scaleFactor : 1
+                scale: host.output && host.output.scaleFactor > 0 ? Displays.pixelRatio / host.output.scaleFactor : 1
                 readonly property bool wanted: !!mouseTracker.mouseInside && !!host.shell && host.shell.clientUnderCursor
                                                && !host.shell.locked && host.shell.clientShape < 0 && host.shell.clientHasCursor && !host.shell.capturing
                 visible: wanted

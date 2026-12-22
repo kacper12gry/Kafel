@@ -1,6 +1,7 @@
 #include "kms.h"
 #include "kmsinput.h"
 #include "seat.h"
+#include "../displays.h"
 #include "../gestures.h"
 #include "../sysconfig.h"
 
@@ -8,6 +9,7 @@
 #include <QPointer>
 #include <QTimer>
 #include <QWindow>
+#include <qpa/qwindowsysteminterface.h>
 
 #include <cstdio>
 
@@ -76,14 +78,18 @@ void setHidden(int reason, bool on)
         g_hidden.clear();
         for (QWindow *w : QGuiApplication::topLevelWindows())
             if (w->isVisible()) { g_hidden << w; w->hide(); }
+        // Zaległe zdarzenia odsłonięcia muszą dojść teraz: okno, które straci powierzchnię, narysowałoby się inaczej na
+        // głównej powierzchni ekranu (QEglFSWindow::surface) i zablokowało ją oknu powłoki
+        QWindowSystemInterface::flushWindowSystemEvents(QEventLoop::ExcludeUserInputEvents);
     } else if (before && !g_hideReasons) {
         if (software())
             restoreSoftwareMode();
         else
             resetModes();
         for (const QPointer<QWindow> &w : std::as_const(g_hidden))
-            if (w) w->showFullScreen();
+            if (w && !w->property("kafelGone").toBool()) w->showFullScreen();
         g_hidden.clear();
+        if (!software()) darkenOff();                    // konsola tekstowa mogła zapalić ekrany wyłączone w Ustawieniach
     }
 }
 }
@@ -102,6 +108,7 @@ bool showing() { return !g_hideReasons; }
 bool setMode(QScreen *screen, int mode)
 {
     if (software()) return false;
+    holdPointer();
     setHidden(ModeSet, true);
     const bool ok = swapMode(screen, mode);
     setHidden(ModeSet, false);
@@ -109,6 +116,43 @@ bool setMode(QScreen *screen, int mode)
     // niektóre sterowniki zerują krzywe gamma razem z trybem (światło nocne)
     if (ok) QTimer::singleShot(300, qApp, [] { if (g_back && !(g_hideReasons & Paused)) g_back(); });
     return ok;
+}
+
+void holdPointer() { if (g_input) g_input->holdPointer(); }
+void scaleChanged()
+{
+    if (!software()) reloadCursor();
+    if (g_input) g_input->screensChanged();
+}
+
+void makePrimary(QScreen *screen)
+{
+    if (software() || !screen || screen == QGuiApplication::primaryScreen()) return;
+    // Qt zgłasza primaryScreenChanged: najpierw followScreens (okna), potem Displays (model)
+    QWindowSystemInterface::handlePrimaryScreenChanged(screen->handle());
+}
+
+void followScreens()
+{
+    if (software()) return;
+    const auto follow = [](QScreen *primary) {
+        QWindow *shell = nullptr;
+        for (QWindow *w : QGuiApplication::topLevelWindows()) if (w->objectName() == QLatin1String("kafel-shell")) shell = w;
+        if (!primary || !shell || shell->screen() == primary) return;
+        setHidden(ModeSet, true);
+        moveShellTo(primary);
+        setHidden(ModeSet, false);
+    };
+    QObject::connect(qApp, &QGuiApplication::primaryScreenChanged, qApp, follow);
+    // Podłączony ekran, który Qt uważa za główny (był nim przy logowaniu): Qt zgłasza screenAdded przed
+    // primaryScreenChanged, a Displays już wtedy stawia okno na dawnym głównym – powłoka musi zejść wcześniej.
+    // Nowy ekran dostaje na razie położenie 0,0, takie jak inny – okna trafiałyby na niewłaściwy.
+    QObject::connect(qApp, &QGuiApplication::screenAdded, qApp, [follow](QScreen *) {
+        arrange({});
+        follow(QGuiApplication::primaryScreen());
+    });
+    // zanim Qt przeniesie okna odłączonego ekranu na główny (z powierzchnią, której już nie ma)
+    QObject::connect(qApp, &QGuiApplication::screenRemoved, qApp, [](QScreen *s) { abandon(s); });
 }
 
 bool setGamma(double r, double g, double b)
@@ -142,6 +186,7 @@ void start(Gestures *gestures, SystemConfig *config)
 {
     auto *input = new KmsInput(gestures, qApp);
     g_input = input;
+    followScreens();
     auto applyKeymap = [input, config] {
         input->setKeymap(config->keyboardLayout(), config->keyboardVariant(), config->keyboardOptions());
     };

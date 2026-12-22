@@ -94,7 +94,7 @@ Item {
         Text {
             id: sizeText
             anchors.centerIn: parent
-            text: Math.round(picker.selection.width * Screen.devicePixelRatio) + " × " + Math.round(picker.selection.height * Screen.devicePixelRatio)
+            text: Math.round(picker.selection.width * Displays.pixelRatio) + " × " + Math.round(picker.selection.height * Displays.pixelRatio)
             color: KTheme.text; font.family: KTheme.font; font.pixelSize: 12
         }
     }

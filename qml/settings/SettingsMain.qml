@@ -6,8 +6,9 @@ import KafelSettings.Core
 
 Window {
     id: win
-    width: 1060; height: 700
-    minimumWidth: 760; minimumHeight: 480
+    // mały ekran albo duża skala (1280×800 przy 200% to 640×400): okno razem z belką i paskiem zadań się mieści
+    width: Math.min(1060, Screen.width - 20); height: Math.min(700, Screen.height - 90)
+    minimumWidth: 600; minimumHeight: 300
     visible: true
     title: "Ustawienia"
     color: Style.bg
@@ -55,6 +56,7 @@ Window {
                                  && (q === "" || (p.label + " " + p.keys).toLowerCase().indexOf(q) >= 0))
     }
     Component.onCompleted: {
+        width = width; height = height              // rozmiar tylko na start (potem ustala go Kafel)
         for (var i = 0; i < pages.length; ++i)
             if (pages[i].id === Backend.initialPage) current = pages[i].id
     }

@@ -71,7 +71,8 @@ Wielkość pracy: **M** mała, **Ś** średnia, **D** duża. Zrobione pozycje za
 
 - [x] Zmiana rozdzielczości i częstotliwości bez ponownego logowania, z powrotem po 20 s bez potwierdzenia
   (`src/kms/kmsoutputs.*`, `Kms::setMode`, 2026-12-22). Przy okazji: mysz, dotyk i rysik przy skali powyżej 100%.
-- [ ] Zmiana układu ekranów (kolejność, główny, wyłączony) i skali bez ponownego logowania (D).
+- [x] Zmiana układu ekranów (kolejność, główny, wyłączony) i skali bez ponownego logowania (D). Układ z potwierdzeniem
+  jak rozdzielczość, skala od razu (`KmsOutputs::SetLayout`, `Kms::moveShellTo`, `Displays::setScale`, 2026-12-22).
 - [ ] Osobna skala dla każdego ekranu (D).
 - [ ] Pasek zadań na każdym ekranie (Ś).
 - [ ] Udostępnianie wybranego monitora (Ś).

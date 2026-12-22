@@ -7,6 +7,15 @@
 
 class QWindow;
 
+// Ekrany, których Kafel używa. Wyłączony w Ustawieniach ekran Qt dalej zna (nie umie go usunąć i dodać w trakcie
+// pracy), ale Kafel nie stawia na nim okien, nie wpuszcza kursora i gasi go. Główny jest zawsze włączony.
+namespace ActiveScreens {
+void setOff(const QStringList &names);
+QStringList off();
+bool isOff(const QScreen *screen);
+QList<QScreen *> list();
+}
+
 // Ekrany Kafla. Główny ekran ma okno powłoki (ShellWindow: Start, pasek zadań, paski boczne); model zawiera
 // pozostałe ekrany – dla każdego Main.qml tworzy wyjście Wayland i okno ExtraScreen (tapeta, okna programów).
 // Model zmienia się wierszami (dodanie/usunięcie jednego ekranu), więc okna pozostałych ekranów zostają.
@@ -15,6 +24,7 @@ class Displays : public QAbstractListModel
     Q_OBJECT
     Q_PROPERTY(QString primaryName READ primaryName NOTIFY primaryChanged)
     Q_PROPERTY(QRect primaryGeometry READ primaryGeometry NOTIFY geometryChanged)
+    Q_PROPERTY(qreal pixelRatio READ pixelRatio NOTIFY pixelRatioChanged)     // skala Kafla; Screen.devicePixelRatio w QML nie zgłasza zmian
     Q_PROPERTY(int count READ count NOTIFY countChanged)          // wszystkie ekrany (z głównym)
 public:
     enum Roles { NameRole = Qt::UserRole + 1, GeometryRole, DescriptionRole };
@@ -27,6 +37,13 @@ public:
     QString primaryName() const;
     QRect primaryGeometry() const;
     int count() const;
+    qreal pixelRatio() const;
+    // Skala powłoki i programów od razu (bez okien od nowa): współczynnik Qt, rozmiar logiczny ekranów i okien
+    void setScale(double scale);
+    // Po zmianie listy wyłączonych (ActiveScreens::setOff): wiersze modelu
+    void refresh() { rebuild(); }
+    // Częstotliwość odświeżania ekranu do wl_output (QtWayland przy zmianie rozmiaru zostawia starą)
+    Q_INVOKABLE void syncRate(QObject *waylandOutput) const;
 
     // Okno powłoki na ekranie o tej nazwie, na cały ekran ("" = główny)
     Q_INVOKABLE void place(QWindow *window, const QString &name);
@@ -43,6 +60,9 @@ signals:
     void geometryChanged();
     void refreshRateChanged();
     void countChanged();
+    void pixelRatioChanged();
+    // Główny zamienia się miejscami z ekranem name (okna powłoki już się przestawiły albo zaraz to zrobią)
+    void swapping(const QString &name);
 
 private:
     void rebuild();
@@ -51,4 +71,5 @@ private:
 
     QList<QPointer<QScreen>> m_extra;      // kolejność wierszy modelu
     QString m_primary;
+    double m_scale = 1.0;
 };

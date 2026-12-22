@@ -66,6 +66,8 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
         const QVariantMap oldNotes = m_notifications, oldKeys = m_shortcuts;
         const int oldWs = m_workspaces; const bool oldSc = m_scAny; const double oldStart = m_startScale;
         const QString oldTablet = m_tablet;
+        const double oldScale = m_scale, oldSavedScale = m_savedScale; const QVariantMap oldHeads = m_heads;
+        const QStringList oldOrder = m_order, oldOff = m_off; const QString oldPrimary = m_primary;
         const bool oldLocation = m_location; const QVariantMap oldLocationApps = m_locationApps;
         const QStringList oldNight { m_nightMode, QString::number(m_nightTemp), m_nightFrom, m_nightTo };
         const bool oldGT = m_gTouch, oldGP = m_gTouchpad, oldInv = m_gInvert; const double oldSens = m_gSens;
@@ -84,6 +86,8 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
         if (oldKeys != m_shortcuts) emit shortcutsChanged();
         if (oldWs != m_workspaces) emit workspacesChanged();
         if (oldTablet != m_tablet) emit tabletModeChanged();
+        if (!qFuzzyCompare(oldScale, m_scale) || !qFuzzyCompare(oldSavedScale, m_savedScale) || oldHeads != m_heads
+            || oldOrder != m_order || oldOff != m_off || oldPrimary != m_primary) emit displayChanged();
         if (!qFuzzyCompare(oldStart + 1, m_startScale + 1)) emit startScaleChanged();
         if (oldNight != QStringList { m_nightMode, QString::number(m_nightTemp), m_nightFrom, m_nightTo }) emit nightLightChanged();
         if (oldSc != m_scAny) emit screencastChanged();
@@ -342,7 +346,14 @@ void SystemConfig::load()
     m_gSens = qBound(0.5, gs.value(QStringLiteral("sensitivity"), 1.0).toDouble(), 1.5);
     m_gInvert = gs.value(QStringLiteral("invertWorkspace"), false).toBool();
     const QVariantMap dp = root.value(QStringLiteral("display")).toMap();
-    m_scale = m_savedScale = qBound(1.0, dp.value(QStringLiteral("scale"), 1.0).toDouble(), 2.0);
+    const double savedBefore = m_savedScale;
+    const bool first = !m_scaleLoaded;
+    m_scaleLoaded = true;
+    m_savedScale = qBound(1.0, dp.value(QStringLiteral("scale"), 1.0).toDouble(), 2.0);
+    // KAFEL_SCALE (zmienna środowiska) ma pierwszeństwo przy starcie – tak Kafel faktycznie wystartował; potem
+    // liczy się każda zmiana w Ustawieniach
+    if (first) m_scale = qEnvironmentVariableIsEmpty("KAFEL_SCALE") ? m_savedScale : qBound(1.0, qEnvironmentVariable("KAFEL_SCALE").toDouble(), 2.0);
+    else if (!qFuzzyCompare(savedBefore, m_savedScale)) m_scale = m_savedScale;
     m_mode = dp.value(QStringLiteral("mode")).toMap();
     m_heads = dp.value(QStringLiteral("heads")).toMap();
     // dawny zapis: jeden tryb jednego wyjścia
@@ -356,8 +367,6 @@ void SystemConfig::load()
     const QVariantMap nl = root.value(QStringLiteral("nightLight")).toMap();
     normalizeNight(nl.value(QStringLiteral("mode"), QStringLiteral("off")).toString(), nl.value(QStringLiteral("temperature"), 3500).toInt(),
                    nl.value(QStringLiteral("from"), QStringLiteral("21:00")).toString(), nl.value(QStringLiteral("to"), QStringLiteral("07:00")).toString());
-    // KAFEL_SCALE (zmienna środowiska) ma pierwszeństwo – tak Kafel faktycznie wystartował
-    if (!qEnvironmentVariableIsEmpty("KAFEL_SCALE")) m_scale = qBound(1.0, qEnvironmentVariable("KAFEL_SCALE").toDouble(), 2.0);
     const QVariantMap pw = root.value(QStringLiteral("power")).toMap();
     m_lockMinutes = qBound(0, pw.value(QStringLiteral("lockMinutes"), 10).toInt(), 24 * 60);
     m_lockOnSleep = pw.value(QStringLiteral("lockOnSleep"), true).toBool();
