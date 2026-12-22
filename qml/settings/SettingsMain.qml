@@ -35,6 +35,7 @@ Window {
         { id: "bluetooth",  label: "Bluetooth",         icon: "bluetooth",   comp: "BluetoothPage.qml",   keys: "słuchawki urządzenia parowanie" },
         { id: "network",    label: "Sieć",              icon: "network",     comp: "NetworkPage.qml",     keys: "wifi wi-fi internet hasło vpn wireguard openvpn adres ip dns kabel eduroam" },
         { id: "printers",   label: "Drukarki",          icon: "printer",     comp: "PrintersPage.qml",    keys: "drukowanie wydruk kolejka cups tusz toner" },
+        { id: "privacy",    label: "Prywatność",        icon: "privacy",     comp: "PrivacyPage.qml",     keys: "uprawnienia kamera mikrofon lokalizacja położenie gps flatpak dostęp zgody" },
         { id: "defaults",   label: "Domyślne aplikacje", icon: "defaults",   comp: "DefaultAppsPage.qml", keys: "przeglądarka poczta otwieranie pendrive dysk nośnik montowanie" },
         { id: "autostart",  label: "Autostart",         icon: "autostart",   comp: "AutostartPage.qml",   keys: "uruchamianie programy startowe" },
         { id: "about",      label: "O systemie",        icon: "about",       comp: "AboutPage.qml",       keys: "wersja komputer procesor pamięć" },

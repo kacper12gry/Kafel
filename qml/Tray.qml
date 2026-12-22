@@ -210,6 +210,38 @@ Row {
         MouseArea { id: recMa; anchors.fill: parent; hoverEnabled: true; onClicked: Recorder.stop() }
     }
 
+    // mikrofon, kamera i położenie w użyciu: ikony tylko wtedy, gdy ktoś z nich korzysta; klik otwiera Prywatność
+    readonly property var micUsers: Audio.recorders.map((id) => (Audio.items[id] || {}).name).filter((n) => n)
+    readonly property var cameraUsers: Audio.cameras.map((id) => (Audio.items[id] || {}).name).concat(CameraWatch.users.map(appName)).filter((n, i, all) => n && all.indexOf(n) === i)
+    function appName(id) { return Apps.nameForAppId(id) || id }
+    readonly property string privacyText: [
+        micUsers.length ? "Mikrofon: " + micUsers.filter((n, i) => micUsers.indexOf(n) === i).join(", ") : "",
+        cameraUsers.length ? "Kamera: " + cameraUsers.join(", ") : "",
+        LocationAgent.inUse ? "Położenie" + (LocationAgent.lastApp && LocationAgent.lastApp !== "xdg-desktop-portal" ? ": " + appName(LocationAgent.lastApp) : "") : ""].filter((s) => s).join("\n")
+    Rectangle {
+        readonly property string panel: "privacy"
+        visible: tray.privacyText !== ""
+        width: visible ? privacyRow.width + 14 : 0
+        height: tray.height
+        color: privacyMa.containsMouse ? Qt.rgba(1, 1, 1, 0.15) : "transparent"
+        Row {
+            id: privacyRow
+            anchors.centerIn: parent
+            spacing: 5
+            Icon { visible: tray.micUsers.length > 0; name: "microphone"; size: 18; color: "white" }
+            Icon { visible: tray.cameraUsers.length > 0; name: "camera"; size: 18; color: "white" }
+            Icon { visible: LocationAgent.inUse; name: "location"; size: 18; color: "white" }
+        }
+        MouseArea { id: privacyMa; anchors.fill: parent; hoverEnabled: true; onClicked: tray.shell.openSettings("privacy") }
+        Rectangle {
+            visible: privacyMa.containsMouse
+            y: -height - 6; x: (parent.width - width) / 2
+            width: privacyTip.implicitWidth + 16; height: privacyTip.implicitHeight + 10
+            color: KTheme.surface; border.color: KTheme.outline
+            Text { id: privacyTip; anchors.centerIn: parent; text: tray.privacyText; textFormat: Text.PlainText; font.family: KTheme.font; font.pixelSize: 12; color: KTheme.text }
+        }
+    }
+
     // udostępnianie ekranu trwa (nagrywanie / transmisja)
     Rectangle {
         visible: tray.shell.screenSharing

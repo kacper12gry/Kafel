@@ -6,6 +6,7 @@ Rectangle {
     id: bar
     property var shell
     function traySlots() { return tray.slots() }                            // testy
+    readonly property alias privacyText: tray.privacyText
     readonly property var clockTexts: [clock.timeText, clock.dateText]        // testy
 
     color: Qt.rgba(KTheme.accentDark.r * 0.6, KTheme.accentDark.g * 0.6, KTheme.accentDark.b * 0.6, 0.92)

@@ -58,7 +58,10 @@ Wielkość pracy: **M** mała, **Ś** średnia, **D** duża. Zrobione pozycje za
 - [x] **Drukarki** (Ś) – lista, stan i tusz, kolejka, strona testowa, dodawanie znalezionych i z adresu, także ze sterownikiem
   (`src/printers.*`, `src/ipp.*`, `qml/settings/PrintersPage.qml`, 2026-12-22). Zostaje: powiadomienia o wydrukach
   i braku papieru, domyślne opcje (format, dwustronnie), skanery.
-- [ ] **Prywatność** (Ś) – uprawnienia Flatpaka, kamera, mikrofon, lokalizacja.
+- [x] **Prywatność** (Ś) – kto używa mikrofonu, kamery i położenia (ikony w zasobniku), zgody na położenie, uprawnienia
+  i zgody programów z Flatpaka (`src/flatpakaccess.*`, `src/locationagent.*`, `src/camerawatch.*`,
+  `qml/settings/PrivacyPage.qml`, 2026-12-22). Zostaje: pojedyncze katalogi i szyny D-Bus (jak Flatseal), historia
+  ostatnio używanych plików, mikrofon otwarty wprost przez ALSA.
 - [ ] **Pozostałe** (M/Ś) – czcionki, wybór kursora, zajętość dysku, aktualizacje.
 
 ## 4. Monitory i obraz

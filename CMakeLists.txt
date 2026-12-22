@@ -46,6 +46,8 @@ qt_add_executable(kafel
     src/polkitagent.h src/polkitagent.cpp
     src/disks.h src/disks.cpp
     src/bluetooth.h src/bluetooth.cpp
+    src/camerawatch.h src/camerawatch.cpp
+    src/locationagent.h src/locationagent.cpp
     src/network.h src/network.cpp
     src/audio.h src/audio.cpp
     src/sounds.h src/sounds.cpp
@@ -109,6 +111,7 @@ qt_add_qml_module(kafel
         qml/RecordPanel.qml
         qml/AuthDialog.qml
         qml/DiskPrompt.qml
+        qml/LocationDialog.qml
         qml/PairingDialog.qml
         qml/NoteContent.qml
         qml/RunDialog.qml
@@ -405,6 +408,8 @@ qt_add_executable(kafel-settings
     src/accounts.h src/accounts.cpp src/passwordchange.h src/passwordchange.cpp
     src/fingerprint.h src/fingerprint.cpp
     src/ipp.h src/ipp.cpp src/printers.h src/printers.cpp
+    src/flatpakaccess.h src/flatpakaccess.cpp
+    src/camerawatch.h src/camerawatch.cpp
     src/bluetooth.h src/bluetooth.cpp
     src/network.h src/network.cpp
     src/audio.h src/audio.cpp
@@ -440,6 +445,8 @@ qt_add_qml_module(kafel-settings
         qml/settings/AutostartPage.qml
         qml/settings/BluetoothPage.qml
         qml/settings/PrintersPage.qml
+        qml/settings/PrivacyPage.qml
+        qml/settings/FlatpakDialog.qml
         qml/settings/PrinterDialog.qml
         qml/settings/AddPrinterDialog.qml
         qml/settings/DisplayPage.qml
@@ -616,6 +623,9 @@ if(TARGET Qt6::Test)
     qt_add_executable(tst_disks tests/tst_disks.cpp src/disks.h src/disks.cpp)
     target_link_libraries(tst_disks PRIVATE Qt6::Core Qt6::DBus Qt6::Test)
     add_test(NAME disks COMMAND tst_disks)
+    qt_add_executable(tst_privacy tests/tst_privacy.cpp src/flatpakaccess.h src/flatpakaccess.cpp src/camerawatch.h src/camerawatch.cpp src/appmodel.h src/appmodel.cpp)
+    target_link_libraries(tst_privacy PRIVATE Qt6::Core Qt6::Gui Qt6::DBus Qt6::Test)
+    add_test(NAME privacy COMMAND tst_privacy)
     qt_add_executable(tst_printers tests/tst_printers.cpp src/ipp.h src/ipp.cpp src/printers.h src/printers.cpp src/distro.h src/distro.cpp)
     target_link_libraries(tst_printers PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
     add_test(NAME printers COMMAND tst_printers)

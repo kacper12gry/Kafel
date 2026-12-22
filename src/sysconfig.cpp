@@ -66,6 +66,7 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
         const QVariantMap oldNotes = m_notifications, oldKeys = m_shortcuts;
         const int oldWs = m_workspaces; const bool oldSc = m_scAny; const double oldStart = m_startScale;
         const QString oldTablet = m_tablet;
+        const bool oldLocation = m_location; const QVariantMap oldLocationApps = m_locationApps;
         const QStringList oldNight { m_nightMode, QString::number(m_nightTemp), m_nightFrom, m_nightTo };
         const bool oldGT = m_gTouch, oldGP = m_gTouchpad, oldInv = m_gInvert; const double oldSens = m_gSens;
         load();
@@ -75,6 +76,7 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
         if (oldDelay != m_repeatDelay || oldRate != m_repeatRate) emit keyRepeatChanged();
         if (oldMouse != m_mouse || oldPad != m_touchpad) emit pointerChanged();
         if (oldClock != m_clock) emit clockChanged();
+        if (oldLocation != m_location || oldLocationApps != m_locationApps) emit locationChanged();
         if (oldLook != QStringList { m_scheme, m_qtStyle, m_gtkTheme, m_iconTheme, m_accent }) emit appearanceChanged();
         if (oldLock != m_lockMinutes || oldSleep != m_lockOnSleep || oldBlank != m_blankMinutes || oldPower != m_power) emit powerChanged();
         if (oldMount != m_autoMount) emit mediaChanged();
@@ -266,6 +268,29 @@ void SystemConfig::setNumLock(bool on)
     emit keyboardChanged();
 }
 
+void SystemConfig::setLocationEnabled(bool on)
+{
+    if (on == m_location) return;
+    m_location = on;
+    save();
+    emit locationChanged();
+}
+
+void SystemConfig::setLocationApp(const QString &app, bool allow)
+{
+    if (app.isEmpty() || (m_locationApps.contains(app) && m_locationApps.value(app).toBool() == allow)) return;
+    m_locationApps.insert(app, allow);
+    save();
+    emit locationChanged();
+}
+
+void SystemConfig::forgetLocationApp(const QString &app)
+{
+    if (!m_locationApps.remove(app)) return;
+    save();
+    emit locationChanged();
+}
+
 void SystemConfig::setCompose(const QString &key)
 {
     if (normalizeCompose(key) == m_compose) return;
@@ -338,6 +363,9 @@ void SystemConfig::load()
     m_lockOnSleep = pw.value(QStringLiteral("lockOnSleep"), true).toBool();
     m_autoMount = root.value(QStringLiteral("media")).toMap().value(QStringLiteral("autoMount"), true).toBool();
     m_shortcuts = root.value(QStringLiteral("shortcuts")).toMap();
+    const QVariantMap location = root.value(QStringLiteral("location")).toMap();
+    m_location = location.value(QStringLiteral("enabled"), false).toBool();
+    m_locationApps = location.value(QStringLiteral("apps")).toMap();
     m_notifications = normalizeNotifications(root.value(QStringLiteral("notifications")).toMap());
     m_power = normalizePower(pw);
     m_blankMinutes = qBound(0, pw.value(QStringLiteral("blankMinutes"), 15).toInt(), 24 * 60);
@@ -363,6 +391,7 @@ void SystemConfig::save() const
                       { "clock", QJsonObject::fromVariantMap(m_clock) },
                       { "shortcuts", QJsonObject::fromVariantMap(m_shortcuts) },
                       { "notifications", QJsonObject::fromVariantMap(m_notifications) },
+                      { "location", QJsonObject{ { "enabled", m_location }, { "apps", QJsonObject::fromVariantMap(m_locationApps) } } },
                       { "media", QJsonObject{ { "autoMount", m_autoMount } } },
                       { "workspaces", m_workspaces }, { "tablet", QJsonObject{ { "mode", m_tablet } } }, { "screencast", QJsonObject{ { "allowAny", m_scAny } } }, { "appearance", QJsonObject{ { "scheme", m_scheme }, { "qtStyle", m_qtStyle }, { "gtkTheme", m_gtkTheme }, { "iconTheme", m_iconTheme }, { "accent", m_accent } } },
                       { "display", QJsonObject{ { "scale", m_savedScale }, { "startScale", m_startScale }, { "mode", QJsonObject::fromVariantMap(m_mode) },

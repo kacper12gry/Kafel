@@ -34,6 +34,8 @@ class SystemConfig : public QObject
     Q_PROPERTY(QString dateFormat READ dateFormat NOTIFY clockChanged)
     Q_PROPERTY(int lockMinutes READ lockMinutes NOTIFY powerChanged)                  // 0 = nigdy
     Q_PROPERTY(bool lockOnSleep READ lockOnSleep NOTIFY powerChanged)
+    Q_PROPERTY(bool locationEnabled READ locationEnabled NOTIFY locationChanged)       // domyślnie wyłączone: zwykłym programom GeoClue daje położenie bez pytania
+    Q_PROPERTY(QVariantMap locationApps READ locationApps NOTIFY locationChanged)      // zapamiętane odpowiedzi: program → bool
     Q_PROPERTY(bool autoMount READ autoMount NOTIFY mediaChanged)                      // nowe nośniki montują się same
     // { dnd, sounds, volume, apps: { program: { name, icon, show: all | list | off, sound, priority } } }
     Q_PROPERTY(QVariantMap notifications READ notifications NOTIFY notificationsChanged)
@@ -84,6 +86,11 @@ public:
     Q_INVOKABLE void setCapsLock(const QString &mode);
     bool numLock() const { return m_numLock; }
     Q_INVOKABLE void setNumLock(bool on);
+    bool locationEnabled() const { return m_location; }
+    QVariantMap locationApps() const { return m_locationApps; }
+    Q_INVOKABLE void setLocationEnabled(bool on);
+    Q_INVOKABLE void setLocationApp(const QString &app, bool allow);
+    Q_INVOKABLE void forgetLocationApp(const QString &app);
     QString compose() const { return m_compose; }
     Q_INVOKABLE void setCompose(const QString &key);
     int repeatDelay() const { return m_repeatDelay; }
@@ -223,6 +230,7 @@ signals:
     void tabletModeChanged();
     void screencastChanged();
     void applyingChanged();
+    void locationChanged();
 
 private:
     void load();
@@ -233,7 +241,8 @@ private:
     QVariantList m_layouts;
     QString m_toggle = QStringLiteral("alt_shift");
     QString m_capsLock = QStringLiteral("default"), m_compose = QStringLiteral("off");
-    bool m_numLock = false;
+    bool m_numLock = false, m_location = false;
+    QVariantMap m_locationApps;
     int m_repeatDelay = 400, m_repeatRate = 40;      // jak dotąd w programach (domyślne Qt)
     QVariantMap m_mouse, m_touchpad, m_clock;
     QString m_scheme = QStringLiteral("light");

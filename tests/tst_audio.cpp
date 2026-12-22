@@ -32,6 +32,20 @@ private slots:
         QCOMPARE(s.streams, (QVariantList{ 91, 41 }));
     }
 
+    void cameras()      // obraz z kamery tak, udostępniany ekran nie
+    {
+        Audio::Graph g;
+        g.nodes[30] = node("Video/Source", "v4l2", { { "media.role", "Camera" } });
+        g.nodes[31] = node("Video/Source", "ekran");
+        g.nodes[80] = node("Stream/Input/Video", "a", { { "application.name", "Rozmowa" } });
+        g.nodes[81] = node("Stream/Input/Video", "b", { { "application.name", "OBS" } });
+        g.links[90] = { 30, 80 }; g.links[91] = { 31, 81 };
+        const auto s = Audio::describe(g);
+        QCOMPARE(s.cameras, QVariantList{ 80 });
+        QCOMPARE(s.items["80"].toMap()["name"].toString(), QString("Rozmowa"));
+        QVERIFY(s.recorders.isEmpty());
+    }
+
     void describes()
     {
         Audio::Graph g;

@@ -69,13 +69,14 @@ Zrzuty (poza ekranem Start) odtwarza `scripts/zrzuty.sh` – Kafel na Xvfb w kon
   szybki przełącznik w zasobniku. Kafel ustawia krzywe gamma karty sam, bez dodatkowych programów.
 - **Aplikacja Ustawienia** – klawiatura (układy, powtarzanie, rola Caps Lock, Num Lock, Compose), mysz i gładzik (szybkość, przewijanie,
   stuknięcie, zamiana przycisków), wygląd (jasny/ciemny, kolor akcentu), motywy programów,
-  język, data i czas (strefa, synchronizacja, format zegara), wyświetlacz, gesty, dźwięk, Bluetooth, sieć, drukarki, programy domyślne, autostart (wyłączany tylko w Kaflu),
+  język, data i czas (strefa, synchronizacja, format zegara), wyświetlacz, gesty, dźwięk, Bluetooth, sieć, drukarki, prywatność, programy domyślne, autostart (wyłączany tylko w Kaflu),
   blokada, wygaszanie ekranu i tryb zasilania.
 - **Pendrive'y i dyski** – nośnik jest gotowy zaraz po włożeniu, dymek i ikona na pasku pozwalają go otworzyć
   i bezpiecznie wysunąć; zaszyfrowane pytają o hasło, a zajęty nośnik pokazuje, który program go używa.
 - **Dźwięk** – głośność i wyjście osobno dla każdego programu, profile kart, klawisz wyciszenia mikrofonu.
 - **Powiadomienia** – obrazki, odpowiadanie wprost w dymku i z listy, dźwięki, reguły dla każdego programu.
 - **Sieć** – Wi-Fi (także ukryte i firmowe 802.1X), ręczne adresy IP, VPN z plików WireGuard i OpenVPN, włączany też z paska.
+- **Prywatność** – ikony, gdy ktoś używa mikrofonu, kamery albo położenia, uprawnienia programów z Flatpaka.
 - **Drukarki** – kolejka, stan i tusz, strona testowa, dodawanie znalezionych w sieci i z adresu (CUPS).
 - **Bluetooth** – parowanie z kodem, także rozpoczęte na telefonie; klawiatury i starsze urządzenia z kodem PIN.
 - **Hasło administratora** – własne okno potwierdzenia (agent polkit), rysowane nad wszystkimi programami; żaden

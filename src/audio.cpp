@@ -63,6 +63,17 @@ Audio::State Audio::describe(const Graph &g)
             return QString(); };
         QVariantMap m { { "volume", level(it->volumes) }, { "muted", it->muted } };
         const bool output = cls == QLatin1String("Stream/Output/Audio");
+        if (cls == QLatin1String("Stream/Input/Video")) {
+            // obraz z kamery, a nie udostępniany ekran
+            const bool camera = std::any_of(g.links.begin(), g.links.end(), [&](const QPair<int, int> &l) {
+                return l.second == it.key() && g.nodes.value(l.first).props.value(QStringLiteral("media.role")) == QLatin1String("Camera"); });
+            if (!camera) continue;
+            m.insert(QStringLiteral("name"), first({ "application.name", "pipewire.access.portal.app_id", "node.description", "node.name" }));
+            m.insert(QStringLiteral("icon"), first({ "application.icon-name", "pipewire.access.portal.app_id", "application.process.binary", "node.name" }).toLower());
+            s.cameras << it.key();
+            s.items.insert(QString::number(it.key()), m);
+            continue;
+        }
         if (output || cls == QLatin1String("Stream/Input/Audio")) {
             const QString name = first({ "application.name", "node.description", "node.name" }), title = p.value(QStringLiteral("media.name"));
             m.insert(QStringLiteral("name"), name);
@@ -107,6 +118,7 @@ Audio::State Audio::describe(const Graph &g)
     order(s.sources, "node.name");
     order(s.streams, nullptr);
     order(s.recorders, nullptr);
+    order(s.cameras, nullptr);
     for (auto it = g.cards.begin(); it != g.cards.end(); ++it) {
         QVariantList profiles;
         for (const Profile &p : it->profiles) if (p.available || p.index == it->profile) profiles << QVariantMap{ { "id", p.index }, { "label", p.label } };
@@ -221,8 +233,15 @@ struct Audio::Private {
             pw_metadata_add_listener(metadata, &metadataHook, &metadataEvents, this);
             return;
         }
+        if (!strcmp(type, PW_TYPE_INTERFACE_Link)) {
+            const char *from = props ? spa_dict_lookup(props, PW_KEY_LINK_OUTPUT_NODE) : nullptr, *to = props ? spa_dict_lookup(props, PW_KEY_LINK_INPUT_NODE) : nullptr;
+            if (!from || !to) return;
+            q->m_graph.links.insert(int(id), { atoi(from), atoi(to) });
+            touch();
+            return;
+        }
         const bool node = !strcmp(type, PW_TYPE_INTERFACE_Node), card = !strcmp(type, PW_TYPE_INTERFACE_Device);
-        if (!cls || !((node && strstr(cls, "Audio") && !strstr(cls, "Midi")) || (card && !strcmp(cls, "Audio/Device")))) return;
+        if (!cls || !((node && ((strstr(cls, "Audio") && !strstr(cls, "Midi")) || !strcmp(cls, "Video/Source") || !strcmp(cls, "Stream/Input/Video"))) || (card && !strcmp(cls, "Audio/Device")))) return;
         auto *proxy = static_cast<pw_proxy *>(pw_registry_bind(registry, id, type, node ? PW_VERSION_NODE : PW_VERSION_DEVICE, 0));
         if (!proxy) return;
         auto *b = new Bound { this, int(id), proxy, card };
@@ -263,6 +282,7 @@ struct Audio::Private {
         q->m_graph.nodes.remove(int(id));
         q->m_graph.cards.remove(int(id));
         q->m_graph.targets.remove(int(id));
+        q->m_graph.links.remove(int(id));
         touch();
     }
 
@@ -435,7 +455,7 @@ void Audio::publish()
 {
     m_timer.stop();
     State s = describe(m_graph);
-    const bool lists = s.sinks != m_state.sinks || s.sources != m_state.sources || s.streams != m_state.streams || s.recorders != m_state.recorders || s.cards != m_state.cards;
+    const bool lists = s.sinks != m_state.sinks || s.sources != m_state.sources || s.streams != m_state.streams || s.recorders != m_state.recorders || s.cards != m_state.cards || s.cameras != m_state.cameras;
     m_state = std::move(s);
     emit changed();                         // najpierw dane, potem wiersze, które z nich korzystają
     if (lists) emit listsChanged();

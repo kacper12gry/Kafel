@@ -20,6 +20,7 @@ class Audio : public QObject
     Q_PROPERTY(QVariantList sources READ sources NOTIFY listsChanged)
     Q_PROPERTY(QVariantList streams READ streams NOTIFY listsChanged)   // programy, które odtwarzają
     Q_PROPERTY(QVariantList recorders READ recorders NOTIFY listsChanged)   // programy, które nagrywają
+    Q_PROPERTY(QVariantList cameras READ cameras NOTIFY listsChanged)   // programy, które biorą obraz z kamery przez PipeWire
     Q_PROPERTY(QVariantList cards READ cards NOTIFY listsChanged)       // karty z więcej niż jednym profilem
     // urządzenie: { name, detail, volume, muted, isDefault, port, ports: [{ id, label }] }; program: { name, detail, icon, volume, muted, target };
     // karta: { name, profile, profiles: [{ id, label }] }
@@ -39,10 +40,11 @@ public:
         QMap<int, Node> nodes;
         QMap<int, Card> cards;
         QString defaultSink, defaultSource;         // node.name
+        QMap<int, QPair<int, int>> links;           // połączenie: węzeł źródła → węzeł odbiorcy
         QMap<int, QString> targets;                 // program → object.serial wybranego urządzenia
     };
     struct State {
-        QVariantList sinks, sources, streams, recorders, cards;
+        QVariantList sinks, sources, streams, recorders, cards, cameras;
         QVariantMap items;
         int sink = 0, source = 0;
     };
@@ -56,6 +58,7 @@ public:
     QVariantList sources() const { return m_state.sources; }
     QVariantList streams() const { return m_state.streams; }
     QVariantList recorders() const { return m_state.recorders; }
+    QVariantList cameras() const { return m_state.cameras; }
     QVariantList cards() const { return m_state.cards; }
     QVariantMap items() const { return m_state.items; }
     int sink() const { return m_state.sink; }

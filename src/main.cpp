@@ -83,6 +83,8 @@ Q_IMPORT_QML_PLUGIN(Kafel_UiPlugin)
 #include "screenshots.h"
 #include "screenshotdbus.h"
 #include "recorder.h"
+#include "locationagent.h"
+#include "camerawatch.h"
 #include "screenpower.h"
 #include "nightlight.h"
 #include "clipboard.h"
@@ -255,6 +257,9 @@ int main(int argc, char *argv[])
     QObject::connect(&launcher, &Launcher::polkitAgentWanted, &polkitAgent, &PolkitAgent::registerAgent);
     QObject::connect(&polkitAgent, &PolkitAgent::unavailable, &launcher, &Launcher::startForeignPolkitAgent);
     BluetoothAgent bluetoothAgent;          // kody i zgody przy parowaniu Bluetooth
+    LocationAgent locationAgent(&sysconfig);    // zgody na położenie (GeoClue)
+    CameraWatch cameraWatch;                // kamera otwarta z pominięciem PipeWire
+    cameraWatch.start();
     Network network;                        // VPN w panelu sieci
     Audio audio;                            // głośność w zasobniku i klawisze
     audio.start();
@@ -403,6 +408,8 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "PolkitAgent", &polkitAgent);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Disks", &disks);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "BluetoothAgent", &bluetoothAgent);
+    qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "LocationAgent", &locationAgent);
+    qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "CameraWatch", &cameraWatch);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Network", &network);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Audio", &audio);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Sounds", &sounds);
@@ -501,6 +508,7 @@ int main(int argc, char *argv[])
     qInfo("kafel %s: gniazdo Wayland %s, platforma %s", KAFEL_VERSION,
           qPrintable(launcher.socketName()), qPrintable(QGuiApplication::platformName()));
     if (realSession) bluetoothAgent.registerAgent();
+    if (realSession) locationAgent.start();
     disks.start(realSession);               // samo montowanie tylko w prawdziwej sesji (obok innego pulpitu robi to tamten)
     return app.exec();
 }

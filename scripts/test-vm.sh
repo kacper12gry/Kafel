@@ -297,6 +297,49 @@ P
 }
 
 # Drukarki (src/printers.*, src/ipp.*): CUPS z drukarką udawaną przez ippeveprinter, która zapisuje wydruki do /tmp/spool
+# Prywatność: pytanie o położenie (prawdziwy GeoClue), ikony mikrofonu i kamery (vivid: wprost i przez PipeWire), uprawnienia Flatpaka, zgody portalu
+privacy() {
+    setup; start; push
+    vssh "rpm -q flatpak v4l-utils pipewire-gstreamer geoclue2-demos >/dev/null || sudo dnf -y -q install flatpak v4l-utils pipewire-gstreamer geoclue2-demos >/dev/null 2>&1
+          printf 'export KAFEL_WM_STATE=/tmp/kafel-wm.json\n' | sudo tee /etc/profile.d/00-kafel-test.sh >/dev/null; sudo modprobe vivid; sudo systemctl stop geoclue
+          rm -rf ~/.local/share/flatpak/overrides ~/.local/share/flatpak/app/org.test.Proba; mkdir -p ~/.local/share/flatpak/app/org.test.Proba/current/active
+          printf '[Application]\nname=org.test.Proba\n\n[Context]\nshared=network;ipc;\nsockets=pulseaudio;\ndevices=all;\nfilesystems=xdg-download;\n' > ~/.local/share/flatpak/app/org.test.Proba/current/active/metadata"
+    session
+    local out="$V/privacy"; mkdir -p "$out"; rm -f "$out"/*; local fail=0 env='export XDG_RUNTIME_DIR=/run/user/$(id -u) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus;'
+    ok() { echo "OK    $1"; }
+    bad() { echo "BŁĄD  $1"; fail=1; }
+    is() { local i; for i in $(seq "${3:-15}"); do vssh "$env $2" >/dev/null 2>&1 && { ok "$1"; return; }; sleep 0.4; done; bad "$1"; shot "$out/blad-$SECONDS.png"; }
+    st() { echo "python3 -c 'import json,sys; s=json.load(open(\"/tmp/kafel-wm.json\")); sys.exit(not ($1))'"; }
+    bg() { vssh "$env nohup $1 </dev/null >/tmp/$2.log 2>&1 &"; }
+    # GeoClue pyta tylko o programy z Flatpaka, a poznaje je po nazwie grupy systemd
+    where() { vssh "pkill -f demos/where-am-i"; sleep 0.5; bg "${1:+systemd-run --user --scope -q --unit=app-flatpak-org.test.Proba-$RANDOM} /usr/libexec/geoclue-2.0/demos/where-am-i -t 40" where; }
+    location() { vssh "python3 -c 'import json,os; p=os.path.expanduser(\"~/.config/kafel/system.json\"); d=json.load(open(p)); d[\"location\"]=$1; open(p,\"w\").write(json.dumps(d))'"; sleep 0.8; }
+    key esc; is "nic nie używa: bez ikony" "$(st 's["privacyTip"]=="" and "privacy" not in s["traySlots"]')"
+    where; is "domyślnie nikt nie dostaje położenia" "grep -qi disabled /tmp/where.log"
+    key meta_l-r; sleep 0.8; typetext "/opt/kafel/kafel-settings --page privacy"; key ret; sleep 2.5; key meta_l-up; sleep 1.2; shot "$out/1-strona.png"
+    click 1142 434; is "włączone w Ustawieniach" "grep -q '\"enabled\": true' ~/.config/kafel/system.json"
+    where flatpak; is "pytanie o położenie" "$(st 's["location"]["shown"] and s["location"]["app"]=="org.test.Proba"')"; sleep 0.5; shot "$out/2-pytanie.png"
+    key ret; sleep 0.5; is "Enter nic nie potwierdza" "$(st 's["location"]["shown"]')" 2
+    key esc; is "odmowa zapamiętana" "grep -q 'org.test.Proba\": false' ~/.config/kafel/system.json"; is "program nie dostał położenia" "grep -qi rejected /tmp/where.log"; sleep 0.5; shot "$out/3-zapamietany.png"
+    where flatpak; sleep 1.5; is "drugi raz nie pyta" "$(st 'not s["location"]["shown"] and not s["location"]["inUse"]')" 3
+    location '{"enabled": True, "apps": {"org.test.Proba": True}}'; where flatpak; is "dozwolony: ikona położenia" "$(st 's["location"]["inUse"] and "org.test.Proba" in s["privacyTip"]')"
+    bg "pw-record /tmp/m.wav" rec; is "ikona mikrofonu" "$(st '"Mikrofon: pw-" in s["privacyTip"]')"
+    bg "v4l2-ctl -d /dev/\$(basename \$(dirname \$(grep -l vid-cap /sys/class/video4linux/*/name))) --stream-mmap --stream-count=100000" v4l; is "kamera otwarta wprost" "$(st '"Kamera: v4l2-ctl" in s["privacyTip"]')"; sleep 0.5; shot "$out/4-w-uzyciu.png"
+    location '{"enabled": False, "apps": {}}'; is "wyłączenie zatrzymuje śledzenie" "$(st 'not s["location"]["inUse"]')"
+    vssh "pkill v4l2-ctl; pkill pw-record; pkill -f demos/where-am-i"; is "po zamknięciu ikony znikają" "$(st 's["privacyTip"]==""')"
+    bg "gst-launch-1.0 pipewiresrc target-object=v4l2_input.platform-vivid.0 ! video/x-raw ! videoconvert ! fakesink" gst
+    is "kamera przez PipeWire" "$(st '"Kamera: gst-launch" in s["privacyTip"]')"; vssh "pkill gst-launch"; is "i znika" "$(st 's["privacyTip"]==""')"
+    click 740 612; sleep 1; shot "$out/5-uprawnienia.png"
+    local store="busctl --user call org.freedesktop.impl.portal.PermissionStore /org/freedesktop/impl/portal/PermissionStore org.freedesktop.impl.portal.PermissionStore GetPermission sss devices camera org.test.Proba"
+    click 787 576; is "zgoda na kamerę w portalu" "$store | grep -q '\"yes\"'"
+    click 715 576; is "zgoda cofnięta" "$store | grep -q 'as 0'"
+    click 888 171; is "sieć odebrana (potwierdza flatpak)" "flatpak override --user --show org.test.Proba | grep -q 'shared=!network'"; sleep 0.7; shot "$out/6-bez-sieci.png"
+    click 888 171; is "przywrócona: plik zmian znika" "[ ! -e ~/.local/share/flatpak/overrides/org.test.Proba ]"
+    vssh "grep -aE 'ReferenceError|TypeError|Unable to assign' ~/.local/state/kafel/session.log" && bad "błędy QML" || ok "log bez błędów QML"
+    echo "zrzuty: $out/"
+    return $fail
+}
+
 printers() {
     setup; start; push
     vssh "rpm -q cups cups-client cups-printerapp cups-filters avahi >/dev/null || sudo dnf -y -q install cups cups-client cups-printerapp cups-filters avahi >/dev/null 2>&1
@@ -1414,7 +1457,7 @@ multi() {
 }
 
 case "${1:-}" in
-    setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;  sleep) sleep_lock ;;  poweroff) poweroff_lock ;;  power) power_buttons ;;  users) users ;;  wallet) wallet ;;  keys) keys ;;  printers) printers ;;  record) record ;;
+    setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;  sleep) sleep_lock ;;  poweroff) poweroff_lock ;;  power) power_buttons ;;  users) users ;;  wallet) wallet ;;  keys) keys ;;  printers) printers ;;  privacy) privacy ;;  record) record ;;
     stop) "$ENGINE" rm -f kafel-vm >/dev/null ;;
     screencast) screencast ;;  pointer) pointer ;;  input) input ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  bluetooth) bluetooth ;;  audio) audio ;;  notes) notes ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
     wheel) for _ in $(seq "${4:-1}"); do click "$2" "$3" wheel-down; done ;;

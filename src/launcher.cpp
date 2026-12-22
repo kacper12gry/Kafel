@@ -246,6 +246,7 @@ void Launcher::runAutostart()
             continue;
         }
         if (Wallet::replacesAutostart(program)) continue;               // zrobione w startSession
+        if (e.file == QLatin1String("geoclue-demo-agent.desktop")) continue;      // o położenie pyta Kafel (LocationAgent); dwóch agentów by się wypierało
         qInfo("kafel: autostart %s", qPrintable(e.file));
         run(e.exec);
     }
