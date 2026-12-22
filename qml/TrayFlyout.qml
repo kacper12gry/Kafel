@@ -168,21 +168,42 @@ Flyout {
     Column {
         visible: fly.panel === "volume"
         width: parent.width; spacing: Style.s3
-        Item {
+        component Volume: Item {
+            id: vol
+            property int target: 0
+            property string icon: "sound"
+            readonly property var info: Audio.items[target] || ({})
             width: parent.width; height: Style.controlHeight
-            Button { id: muteBtn; icon: "sound"; kind: "subtle"; checked: SysStatus.muted; onClicked: SysStatus.toggleMute() }
-            Slider {
-                x: muteBtn.width + Style.s2; width: parent.width - x - pct.width - Style.s2
-                anchors.verticalCenter: parent.verticalCenter
-                value: SysStatus.volume
-                onMoved: (v) => SysStatus.setVolume(v)
-                MouseArea { anchors.fill: parent; acceptedButtons: Qt.NoButton
-                            onWheel: (w) => SysStatus.setVolume(SysStatus.volume + (w.angleDelta.y > 0 ? 0.05 : -0.05)) }
-            }
+            Button { id: muteBtn; icon: vol.icon; kind: "subtle"; checked: vol.info.muted === true; onClicked: Audio.toggleMuted(vol.target) }
+            LevelSlider { x: muteBtn.width + Style.s2; width: parent.width - x - pct.width - Style.s2; anchors.verticalCenter: parent.verticalCenter
+                          level: vol.info.volume || 0; onMoved: (v) => Audio.setVolume(vol.target, v) }
             Label { id: pct; width: 44; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                    horizontalAlignment: Text.AlignRight; text: SysStatus.muted ? "wycisz." : Math.round(SysStatus.volume * 100) + "%" }
+                    horizontalAlignment: Text.AlignRight; text: vol.info.muted ? "wycisz." : Math.round((vol.info.volume || 0) * 100) + "%" }
         }
-        Button { width: parent.width; text: SysStatus.muted ? "Włącz dźwięk" : "Wycisz"; onClicked: SysStatus.toggleMute() }
+        Volume { target: Audio.sink }
+        Volume { visible: Audio.source !== 0; target: Audio.source; icon: "microphone" }
+        Repeater {
+            model: Audio.sinks.length > 1 ? Audio.sinks : []
+            PanelRow {
+                required property int modelData
+                readonly property var info: Audio.items[modelData] || ({})
+                icon: "sound"; text: info.name || ""; detail: info.detail || ""; chosen: info.isDefault === true
+                onClicked: Audio.setDefault(modelData)
+            }
+        }
+        Label { visible: Audio.streams.length > 0; text: "Programy"; level: "caption"; secondary: true }
+        Repeater {
+            model: Audio.streams.slice(0, 6)
+            Column {
+                id: app
+                required property int modelData
+                readonly property var info: Audio.items[modelData] || ({})
+                width: parent.width
+                Label { width: parent.width; text: (app.info.name || "") + (app.info.detail ? "  ·  " + app.info.detail : ""); textFormat: Text.PlainText; wrapMode: Text.NoWrap; elide: Text.ElideRight }
+                Volume { target: app.modelData }
+            }
+        }
+        Button { width: parent.width; text: "Ustawienia dźwięku"; onClicked: { fly.shell.hideTrayPanel(); fly.shell.openSettings("sound") } }
     }
 
     // --- jasność i światło nocne ---

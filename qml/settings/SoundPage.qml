@@ -6,88 +6,108 @@ import KafelSettings.Core
 Page {
     id: page
     title: "Dźwięk"
-    description: "Urządzenie domyślne i głośność. Głośność zmienisz też w zasobniku i klawiszami multimedialnymi."
-    property var sinks: []
-    property var sources: []
-    property bool loaded: false
-    // lista z serwera dźwięku przychodzi z tła (okno nie zamiera, gdy PipeWire nie odpowiada)
-    function refresh() { Backend.refreshAudio() }
-    Connections {
-        target: Backend
-        function onAudioListed(sinks, sources) {
-            page.loaded = true
-            if (outSlider.dragging || inSlider.dragging) return      // nie cofaj suwaka w trakcie przeciągania
-            page.sinks = sinks
-            page.sources = sources
-        }
-    }
-    Component.onCompleted: refresh()
-    Timer { interval: 2500; running: page.visible; repeat: true; onTriggered: page.refresh() }
+    description: "Urządzenia, głośność programów i profile kart. Głośność zmienisz też na pasku i klawiszami multimedialnymi."
+    Component.onCompleted: Audio.start()
+    function item(id) { return Audio.items[id] || ({}) }
+    function percent(i) { return i.muted ? "Wyciszone" : Math.round((i.volume || 0) * 100) + "%" }
 
-    // od razu w interfejsie (polecenie idzie w tle, odświeżenie potwierdzi)
-    function markDefault(kind, name) {
-        var f = x => Object.assign({}, x, { isDefault: x.name === name })
-        if (kind === "sink") sinks = sinks.map(f); else sources = sources.map(f)
-    }
-    function defaultOf(list) { for (var i = 0; i < list.length; ++i) if (list[i].isDefault) return list[i]; return list.length ? list[0] : null }
-    function setVolume(kind, v) {
-        var d = defaultOf(kind === "sink" ? sinks : sources)
-        if (!d) return
-        Backend.setAudioVolume(kind, d.name, v)
-        var f = x => x.isDefault ? Object.assign({}, x, { volume: v }) : x
-        if (kind === "sink") sinks = sinks.map(f); else sources = sources.map(f)
-    }
-    function toggleMute(kind) {
-        var d = defaultOf(kind === "sink" ? sinks : sources)
-        if (!d) return
-        Backend.setAudioMute(kind, d.name, !d.muted)
-        var f = x => x.isDefault ? Object.assign({}, x, { muted: !d.muted }) : x
-        if (kind === "sink") sinks = sinks.map(f); else sources = sources.map(f)
-    }
+    InfoBar { visible: Audio.known && !Audio.available; kind: "error"; text: "Serwer dźwięku (PipeWire) nie działa. Kafel połączy się z nim, gdy tylko wystartuje." }
 
-    Label { visible: !page.loaded; text: "Sprawdzanie urządzeń…"; secondary: true }
+    component Level: Row {
+        property int target: 0
+        readonly property var info: page.item(target)
+        spacing: Style.s2
+        LevelSlider { width: 200; anchors.verticalCenter: parent.verticalCenter; level: parent.info.volume || 0; onMoved: (v) => Audio.setVolume(parent.target, v) }
+        Button { text: parent.info.muted ? "Włącz" : "Wycisz"; width: 84; onClicked: Audio.toggleMuted(parent.target) }
+    }
 
     component Devices: Section {
         id: sec
-        property string kind
+        property bool output: true
         property var devices: []
-        property alias slider: vol
-        readonly property var current: page.defaultOf(devices)
-        visible: page.loaded
+        readonly property int current: output ? Audio.sink : Audio.source
+        readonly property var info: page.item(current)
+        visible: Audio.available
         SettingRow {
-            visible: sec.current !== null
-            icon: sec.kind === "sink" ? "sound" : "microphone"
+            visible: sec.current !== 0
+            icon: sec.output ? "sound" : "microphone"
             title: "Głośność"
-            description: sec.current ? (sec.current.muted ? "Wyciszone" : Math.round(Math.min(1, sec.current.volume) * 100) + "%") : ""
-            Slider { id: vol; width: 240; anchors.verticalCenter: parent.verticalCenter
-                     value: sec.current ? Math.min(1, sec.current.volume) : 0
-                     onMoved: (v) => page.setVolume(sec.kind, v) }
-            Button { text: sec.current && sec.current.muted ? "Włącz" : "Wycisz"; onClicked: page.toggleMute(sec.kind) }
+            description: page.percent(sec.info)
+            Level { target: sec.current }
+        }
+        SettingRow {
+            visible: (sec.info.ports || []).length > 1
+            title: sec.output ? "Gniazdo" : "Mikrofon w użyciu"
+            description: sec.output ? "Głośniki czy słuchawki tej samej karty. Po podłączeniu zmienia się samo." : "Wbudowany czy podłączony. Po podłączeniu zmienia się samo."
+            Dropdown { model: sec.info.ports || []; current: sec.info.port; onSelected: (id) => Audio.setPort(sec.current, id) }
         }
         Repeater {
             model: sec.devices
             SettingRow {
                 id: dev
-                required property var modelData
-                title: modelData.description || modelData.name
-                icon: sec.kind === "sink" ? "sound" : "microphone"
-                iconColor: modelData.isDefault ? Style.accentInk : Style.subtext
+                required property int modelData
+                readonly property var info: page.item(modelData)
+                title: info.name || ""
+                description: info.detail || ""
+                icon: sec.output ? "sound" : "microphone"
+                iconColor: selected ? Style.accentInk : Style.subtext
                 clickable: true
-                selected: modelData.isDefault
-                onClicked: { Backend.setDefaultAudio(sec.kind, modelData.name); page.markDefault(sec.kind, modelData.name) }
+                selected: info.isDefault === true
+                onClicked: Audio.setDefault(modelData)
                 Radio { checked: dev.selected; anchors.verticalCenter: parent.verticalCenter }
             }
         }
         SettingRow {
-            visible: sec.devices.length === 0
+            visible: Audio.known && sec.devices.length === 0
             icon: "warning"; iconColor: Style.subtext
-            title: sec.kind === "sink" ? "Nie znaleziono urządzeń wyjściowych" : "Nie znaleziono mikrofonów"
-            description: sec.kind === "sink" ? "Serwer dźwięku (PipeWire) nie odpowiada albo brak karty dźwiękowej." : ""
+            title: sec.output ? "Nie znaleziono urządzeń wyjściowych" : "Nie znaleziono mikrofonów"
+            description: "Jeśli karta jest podłączona, sprawdź jej profil na dole strony."
         }
     }
 
-    Devices { id: outSec; title: "Wyjście (głośniki, słuchawki)"; kind: "sink"; devices: page.sinks }
-    Devices { id: inSec; title: "Wejście (mikrofon)"; kind: "source"; devices: page.sources }
-    property alias outSlider: outSec.slider
-    property alias inSlider: inSec.slider
+    component Programs: Section {
+        id: progs
+        property var streams: []
+        property var devices: []
+        visible: streams.length > 0
+        Repeater {
+            model: progs.streams
+            SettingRow {
+                id: prog
+                required property int modelData
+                readonly property var info: page.item(modelData)
+                image: "image://icon/" + (info.icon || "application-x-executable")
+                title: info.name || ""
+                description: (info.detail ? info.detail + "  ·  " : "") + page.percent(info)
+                Dropdown {
+                    visible: progs.devices.length > 1; width: 180
+                    model: [{ id: 0, label: "Domyślne" }].concat(progs.devices.map((d) => ({ id: d, label: page.item(d).name || "" })))
+                    current: prog.info.target || 0
+                    onSelected: (id) => Audio.setTarget(prog.modelData, id)
+                }
+                Level { target: prog.modelData }
+            }
+        }
+    }
+
+    Devices { title: "Wyjście (głośniki, słuchawki)"; devices: Audio.sinks }
+    Devices { title: "Wejście (mikrofon)"; output: false; devices: Audio.sources }
+    Programs { title: "Programy"; description: "Programy, które teraz odtwarzają dźwięk. Głośność każdego zostaje zapamiętana."; streams: Audio.streams; devices: Audio.sinks }
+    Programs { title: "Programy, które nagrywają"; streams: Audio.recorders; devices: Audio.sources }
+    Section {
+        title: "Karty dźwiękowe"
+        description: "Profil decyduje, które wyjścia i wejścia karty działają. W słuchawkach Bluetooth to wybór między lepszym dźwiękiem a działającym mikrofonem."
+        visible: Audio.cards.length > 0
+        Repeater {
+            model: Audio.cards
+            SettingRow {
+                id: card
+                required property int modelData
+                readonly property var info: page.item(modelData)
+                icon: "sound"
+                title: info.name || ""
+                Dropdown { width: 320; model: card.info.profiles || []; current: card.info.profile; onSelected: (id) => Audio.setProfile(card.modelData, id) }
+            }
+        }
+    }
 }

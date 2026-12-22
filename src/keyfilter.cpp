@@ -98,6 +98,7 @@ bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
         case Qt::Key_VolumeUp: emit shortcut(QStringLiteral("VolumeUp")); return true;
         case Qt::Key_VolumeDown: emit shortcut(QStringLiteral("VolumeDown")); return true;
         case Qt::Key_VolumeMute: emit shortcut(QStringLiteral("VolumeMute")); return true;
+        case Qt::Key_MicMute: emit shortcut(QStringLiteral("MicMute")); return true;
         case Qt::Key_MonBrightnessUp: emit shortcut(QStringLiteral("BrightnessUp")); return true;
         case Qt::Key_MonBrightnessDown: emit shortcut(QStringLiteral("BrightnessDown")); return true;
         default: break;

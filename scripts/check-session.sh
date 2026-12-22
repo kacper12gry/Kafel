@@ -24,7 +24,6 @@ pkg() {   # nazwa logiczna -> nazwa pakietu w tej dystrybucji ("" = brak pakietu
         xwayland:fedora) echo xorg-x11-server-Xwayland ;; xwayland:arch) echo xorg-xwayland ;; xwayland:*) echo xwayland ;;
         xwayland-satellite:debian) echo "" ;;
         gsettings:debian) echo libglib2.0-bin ;; gsettings:suse) echo glib2-tools ;; gsettings:*) echo glib2 ;;
-        pactl:arch) echo libpulse ;; pactl:*) echo pulseaudio-utils ;;
         nmcli:debian) echo network-manager ;; nmcli:arch) echo networkmanager ;; nmcli:*) echo NetworkManager ;;
         libseat-dev:fedora) echo libseat-devel ;; libseat-dev:debian) echo libseat-dev ;;
         libseat-dev:arch) echo seatd ;; libseat-dev:suse) echo seatd-devel ;;
@@ -76,7 +75,7 @@ pa=$(findhelper polkit-agent-helper-1 polkit-1 policykit-1)
 if [ -n "$pa" ] || [ -e /run/polkit/agent-helper.socket ]; then ok "agent polkit: wbudowany (pomocnik: ${pa:-gniazdo systemd})"
 else warn "brak polkit-agent-helper-1 (pakiet polkit) – okna z hasłem administratora się nie pojawią"; fi
 [ -n "$(ls /usr/share/xdg-desktop-portal/portals/*.portal /usr/local/share/xdg-desktop-portal/portals/*.portal 2>/dev/null)" ] && ok "portale XDG (okna plików itp.)" || warn "brak portali XDG"
-have wpctl && ok "wpctl (głośność w zasobniku i klawisze)" || warn "brak wpctl (PipeWire) – bez wskaźnika głośności"
+[ -S "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/pipewire-0" ] && ok "PipeWire (dźwięk, udostępnianie ekranu)" || warn "PipeWire nie działa – bez dźwięku i udostępniania ekranu"
 if { ldconfig -p 2>/dev/null || /sbin/ldconfig -p 2>/dev/null; } | grep -q "libpam.so.0" && [ -n "$(pamfile kscreensaver)$(pamfile login)" ]; then ok "PAM (blokada ekranu: $(pamfile kscreensaver || true)$( [ -z "$(pamfile kscreensaver)" ] && pamfile login))"; else warn "brak libpam lub usługi PAM – blokada ekranu będzie wyłączona"; fi
 if [ -x build-host/kafel ] && build-host/kafel --has-kms; then ok "gesty gładzika: przez libseat (grupa input niepotrzebna)"; elif id -nG | tr ' ' '\n' | grep -qx input; then ok "grupa input (gesty gładzika przez libinput)"; else warn "gesty gładzika wymagają trybu KMS albo grupy input; patrz Ustawienia → Gesty"; fi
 [ -f protocols/wlr-output-management-unstable-v1.xml ] && ok "protokół zarządzania wyjściami (zmiana rozdzielczości)" || warn "brak protocols/wlr-output-management-unstable-v1.xml – bez zmiany rozdzielczości"
@@ -89,7 +88,6 @@ else
     sat=""; [ -z "$(pkg xwayland-satellite)" ] && sat="; xwayland-satellite ze źródeł: cargo install --git https://github.com/Supreeeme/xwayland-satellite"
     warn "brak xwayland-satellite lub Xwayland – działają tylko programy Wayland ($(inst xwayland-satellite xwayland)$sat)"
 fi
-have pactl && ok "pactl (urządzenia dźwięku w Ustawieniach)" || warn "brak pactl – strona Dźwięk będzie pusta ($(inst pactl))"
 have localectl && ok "localectl (język systemu)" || warn "brak localectl – bez zmiany języka"
 have gsettings && ok "gsettings (motyw GTK)" || warn "brak gsettings – motyw ciemny nie obejmie GTK ($(inst gsettings))"
 have nmcli && ok "nmcli (sieć w zasobniku)" || warn "brak nmcli – bez wskaźnika sieci ($(inst nmcli))"

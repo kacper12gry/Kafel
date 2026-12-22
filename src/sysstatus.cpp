@@ -17,12 +17,9 @@ static QString readFile(const QString &path)
 
 SysStatus::SysStatus(QObject *parent) : QObject(parent)
 {
-    m_fast.setInterval(2000);     // głośność (zmienia się też z klawiszy / innych aplikacji)
     m_slow.setInterval(15000);    // bateria, sieć
     if (qEnvironmentVariableIsSet("KAFEL_TEST_POWER_SUPPLY")) m_slow.setInterval(300);
-    connect(&m_fast, &QTimer::timeout, this, &SysStatus::readVolume);
     connect(&m_slow, &QTimer::timeout, this, [this] { readBattery(); readNetwork(); readBrightness(); });
-    m_fast.start();
     m_slow.start();
     refresh();
 }
@@ -59,7 +56,6 @@ void SysStatus::refresh()
 {
     readBrightness();
     readBattery();
-    readVolume();
     readNetwork();
 }
 
@@ -118,40 +114,6 @@ void SysStatus::readBattery()
         m_hasBattery = has; m_battery = pct; m_charging = charging; m_discharging = discharging;
         emit batteryChanged();
     }
-}
-
-void SysStatus::readVolume()
-{
-    runTool(QStringLiteral("wpctl"), { QStringLiteral("get-volume"), QStringLiteral("@DEFAULT_AUDIO_SINK@") },
-            [this](const QString &out) {
-        // "Volume: 0.45" lub "Volume: 0.45 [MUTED]"
-        bool ok = false;
-        const double v = out.section(QLatin1Char(' '), 1, 1).toDouble(&ok);
-        const bool muted = out.contains(QLatin1String("[MUTED]"));
-        if (ok != m_hasVolume || (ok && (qAbs(v - m_volume) > 0.004 || muted != m_muted))) {
-            m_hasVolume = ok;
-            if (ok) { m_volume = v; m_muted = muted; }
-            emit volumeChanged();
-        }
-    });
-}
-
-void SysStatus::setVolume(double v)
-{
-    v = qBound(0.0, v, 1.0);
-    m_volume = v;
-    if (v > 0 && m_muted) m_muted = false;
-    emit volumeChanged();
-    QProcess::startDetached(QStringLiteral("wpctl"), { QStringLiteral("set-volume"), QStringLiteral("@DEFAULT_AUDIO_SINK@"),
-                                                       QString::number(v, 'f', 2) });
-}
-
-void SysStatus::toggleMute()
-{
-    m_muted = !m_muted;
-    emit volumeChanged();
-    QProcess::startDetached(QStringLiteral("wpctl"), { QStringLiteral("set-mute"), QStringLiteral("@DEFAULT_AUDIO_SINK@"),
-                                                       QStringLiteral("toggle") });
 }
 
 void SysStatus::readNetwork()

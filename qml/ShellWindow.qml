@@ -697,7 +697,7 @@ Window {
                                            rect: rect(batteryWatch) }, unread: unread, auth: { shown: authDialog.opened, asking: authDialog.asking, focused: authDialog.fieldFocused, action: PolkitAgent.actionId, program: PolkitAgent.program,
                                         users: PolkitAgent.users.length, error: PolkitAgent.error, rect: rect(authDialog.card) }, clock: taskbar.clockTexts, toasts: toastModel.count,
                                 toastBottoms: Array.from({ length: toastList.count }, (_, i) => toastList.itemAt(i) ? Math.round(toastList.itemAt(i).mapToItem(null, 0, toastList.itemAt(i).height).y) : 0),
-                                toastTexts: Array.from({ length: toastModel.count }, (_, i) => toastModel.get(i).summary + ": " + toastModel.get(i).body), trayPanel: trayPanel, vpns: Network.vpns,
+                                toastTexts: Array.from({ length: toastModel.count }, (_, i) => toastModel.get(i).summary + ": " + toastModel.get(i).body), trayPanel: trayPanel, vpns: Network.vpns, osd: osdKind, audio: { items: Audio.items, sinks: Audio.sinks, streams: Audio.streams, cards: Audio.cards, sink: Audio.sink, source: Audio.source },
                                 disks: Disks.drives, traySlots: taskbar.traySlots(), ejectAt: trayFlyout.ejectButtons(), diskPrompt: { shown: diskPrompt.opened, focused: diskPrompt.fieldFocused, error: diskPrompt.error, busy: diskPrompt.busy, rect: rect(diskPrompt.card) },
                                 pairing: { shown: pairingDialog.opened, kind: BluetoothAgent.kind, device: BluetoothAgent.device, code: BluetoothAgent.code, entered: BluetoothAgent.entered, focused: pairingDialog.fieldFocused, rect: rect(pairingDialog.card) },
                                 ending: { action: sessionEnd.action, shown: sessionEnd.visible, remaining: sessionEnd.remaining.length, rect: rect(sessionEnd) },
@@ -1266,7 +1266,7 @@ Window {
     }
     function showOsd(kind) {
         if (kind === "brightness" && !SysStatus.hasBrightness) return
-        if (kind === "volume" && !SysStatus.hasVolume) return
+        if ((kind === "volume" && !Audio.sink) || (kind === "mic" && !Audio.source)) return
         if (kind === "media" && !Media.available) return
         osdKind = kind
         osdHide.restart()
@@ -1300,7 +1300,7 @@ Window {
         target: ShellKeys
         function onSuperTapped() { if (!shell.locked && !shell.passwordShown) shell.toggleStart() }
         function onShortcut(name) {
-            if ((shell.locked || (shell.passwordShown && name !== "L")) && ["VolumeUp", "VolumeDown", "VolumeMute", "BrightnessUp", "BrightnessDown",
+            if ((shell.locked || (shell.passwordShown && name !== "L")) && ["VolumeUp", "VolumeDown", "VolumeMute", "MicMute", "BrightnessUp", "BrightnessDown",
                                  "MediaPlayPause", "MediaNext", "MediaPrevious", "MediaStop"].indexOf(name) < 0)
                 return
             switch (name) {
@@ -1336,9 +1336,10 @@ Window {
             case "MediaNext": Media.next(); shell.showOsd("media"); break
             case "MediaPrevious": Media.previous(); shell.showOsd("media"); break
             case "MediaStop": Media.stop(); shell.showOsd("media"); break
-            case "VolumeUp": SysStatus.setVolume(SysStatus.volume + 0.05); shell.showOsd("volume"); break
-            case "VolumeDown": SysStatus.setVolume(SysStatus.volume - 0.05); shell.showOsd("volume"); break
-            case "VolumeMute": SysStatus.toggleMute(); shell.showOsd("volume"); break
+            case "VolumeUp": Audio.setVolume(Audio.sink, Audio.volume + 0.05); shell.showOsd("volume"); break
+            case "VolumeDown": Audio.setVolume(Audio.sink, Audio.volume - 0.05); shell.showOsd("volume"); break
+            case "VolumeMute": Audio.toggleMuted(Audio.sink); shell.showOsd("volume"); break
+            case "MicMute": Audio.toggleMuted(Audio.source); shell.showOsd("mic"); break
             case "BrightnessUp": SysStatus.setBrightness(SysStatus.brightness + 0.1); shell.showOsd("brightness"); break
             case "BrightnessDown": SysStatus.setBrightness(SysStatus.brightness - 0.1); shell.showOsd("brightness"); break
             case "Alt+F4": if (shell.activeWindow && !shell.startOpen) shell.activeWindow.close(); break
@@ -2150,7 +2151,8 @@ Window {
                 readonly property int profileIndex: PowerProfiles.profiles.indexOf(PowerProfiles.active)
                 readonly property real level: profile ? (profileIndex + 1) / Math.max(1, PowerProfiles.profiles.length)
                                               : shell.osdKind === "brightness" ? SysStatus.brightness
-                                              : SysStatus.muted ? 0 : SysStatus.volume
+                                              : shell.osdKind === "mic" ? (Audio.micMuted ? 0 : (Audio.items[Audio.source] || {}).volume || 0)
+                                              : Audio.muted ? 0 : Audio.volume
                 // odtwarzacz: stan i tytuł zamiast paska
                 Column {
                     visible: osd.media
@@ -2169,7 +2171,7 @@ Window {
                 Text {
                     visible: !osd.media
                     x: 14; y: 8
-                    text: osd.profile ? "Tryb zasilania" : shell.osdKind === "brightness" ? "Jasność" : SysStatus.muted ? "Głośność: wyciszona" : "Głośność"
+                    text: osd.profile ? "Tryb zasilania" : shell.osdKind === "brightness" ? "Jasność" : shell.osdKind === "mic" ? (Audio.micMuted ? "Mikrofon wyłączony" : "Mikrofon włączony") : Audio.muted ? "Głośność: wyciszona" : "Głośność"
                     color: KTheme.text; font.family: KTheme.font; font.pixelSize: 13
                 }
                 Text {

@@ -16,6 +16,7 @@
 #   scripts/test-vm.sh pointer      gra w sesji KMS: zablokowany wskaźnik i ruch względny myszy (libinput)
 #   scripts/test-vm.sh input        ustawienia myszy, gładzika i klawiatury na żywo (wirtualne urządzenia uinput)
 #   scripts/test-vm.sh time         data i czas: zmiana strefy i skok zegara widoczne od razu, zmiana z Ustawień (polkit)
+#   scripts/test-vm.sh audio        dźwięk: urządzenia, programy, profile, klawisze
 #   scripts/test-vm.sh network [wifi|firmowa|certyfikat|vpn]  sieć: emulowane Wi-Fi (tests/wifi_lab.sh), 802.1X, WireGuard i OpenVPN
 #   scripts/test-vm.sh bluetooth    parowanie: kod, odmowa, z telefonu, zablokowany ekran, PIN, klawiatura
 #   scripts/test-vm.sh disks        pendrive'y: montowanie, wysuwanie, zajęty, wyrwany, zaszyfrowany, zablokowany ekran
@@ -92,6 +93,7 @@ start() {
         qemu-system-x86_64 -enable-kvm -m 3072 -smp 4 -cpu host -drive file=disk.qcow2,if=virtio -cdrom seed.iso \
         -device virtio-vga -display none -device virtio-keyboard-pci -device virtio-tablet-pci -device virtio-multitouch-pci -device virtio-mouse-pci \
         -netdev user,id=n,hostfwd=tcp:127.0.0.1:2222-:22 -device virtio-net-pci,netdev=n \
+        -audiodev none,id=snd -device intel-hda -device hda-duplex,audiodev=snd \
         -qmp "unix:$V/qmp.sock,server,nowait" -serial "file:$V/serial.log" >/dev/null
     echo "== czekam na maszynę (pierwszy start: instalacja pakietów, kilka minut)"
     for _ in $(seq 1 450); do vssh "test -e /var/tmp/cloud-ready" 2>/dev/null && return 0; sleep 2; done
@@ -514,6 +516,78 @@ P
     vssh "grep -iE 'TypeError|ReferenceError' ~/.local/state/kafel/session.log" && bad "błędy QML" || ok "log bez błędów QML"
     vssh "sudo pkill -f '^python3 /tmp/fake_bluez'; sudo systemctl unmask --runtime bluetooth >/dev/null 2>&1; touch /tmp/kafel-stop; pkill -TERM -x kafel; sleep 2
           sudo rm -f /etc/profile.d/00-kafel-test.sh /tmp/bz.* /tmp/fake_bluez.py /tmp/phone.*" 2>/dev/null
+    echo "zrzuty: $out/"
+    return $fail
+}
+
+# Dźwięk (src/audio.*, strona Dźwięk, panel na pasku, klawisze): prawdziwy PipeWire z emulowaną kartą, wynik sprawdza wpctl
+audio() {
+    setup; start; push
+    vssh "rpm -q kernel-modules-\$(uname -r) pipewire wireplumber pipewire-alsa pipewire-utils alsa-utils >/dev/null || sudo dnf -y -q install kernel-modules-\$(uname -r) pipewire wireplumber pipewire-alsa pipewire-utils alsa-utils alsa-ucm >/dev/null 2>&1
+          sudo modprobe snd-hda-intel; grep -q HDA /proc/asound/cards" || { echo "brak karty dźwiękowej w maszynie (uruchom ją od nowa: stop)"; return 1; }
+    vssh "printf 'export KAFEL_WM_STATE=/tmp/kafel-wm.json\n' | sudo tee /etc/profile.d/00-kafel-test.sh >/dev/null
+          cat > /tmp/dzwieki.sh" <<'P'
+pkill -x pw-cat; pkill -x pw-play; pkill -x pw-record; pkill -x pw-cli
+[ -f /tmp/ton.wav ] || python3 -c "
+import wave,math,struct
+w=wave.open('/tmp/ton.wav','wb'); w.setnchannels(2); w.setsampwidth(2); w.setframerate(48000)
+w.writeframes(b''.join(struct.pack('<hh',*[int(3000*math.sin(i/20))]*2) for i in range(48000*400))); w.close()"
+run() { nohup "$@" >/dev/null 2>&1 </dev/null & }
+run pw-cli -m create-node adapter '{ factory.name=support.null-audio-sink node.name=drugie node.description="Wyjście próbne" media.class=Audio/Sink audio.position=[FL FR] }'
+run pw-play -P '{ "application.name": "Odtwarzacz", "media.name": "Piosenka" }' /tmp/ton.wav
+run pw-play -P '{ "application.name": "Gra", "media.name": "Efekty" }' /tmp/ton.wav
+run pw-record -P '{ "application.name": "Rozmowa" }' /tmp/n.wav
+sleep 1.5
+P
+    # klawisz wyciszenia mikrofonu: QEMU go nie ma, więc klawiatura przez uinput
+    vssh "cat > /tmp/micmute.py" <<'P'
+import fcntl, os, struct, time
+f = os.open('/dev/uinput', os.O_WRONLY)
+fcntl.ioctl(f, 0x40045564, 1)                       # UI_SET_EVBIT EV_KEY
+for k in list(range(1, 60)) + [248]: fcntl.ioctl(f, 0x40045565, k)
+os.write(f, struct.pack('80sHHHHi', b'klawisze', 3, 1, 1, 1, 0) + bytes(4 * 64 * 4))
+fcntl.ioctl(f, 0x5501); time.sleep(1.5)
+for v in (1, 0): os.write(f, struct.pack('llHHi', 0, 0, 1, 248, v) + struct.pack('llHHi', 0, 0, 0, 0, 0)); time.sleep(0.05)
+time.sleep(0.5)
+P
+    vssh "rm -rf ~/.local/state/wireplumber; systemctl --user restart wireplumber pipewire; sleep 1; bash /tmp/dzwieki.sh"
+    session
+    local out="$V/audio"; mkdir -p "$out"; rm -f "$out"/*.png
+    local fail=0
+    ok() { echo "OK    $1"; }
+    bad() { echo "BŁĄD  $1"; fail=1; }
+    is() { local got; for _ in $(seq "${4:-15}"); do got="$(vssh "$2" 2>/dev/null)"; [[ "$got" == $3 ]] && { ok "$1"; return; }; sleep 0.3; done; bad "$1 (jest: $got, oczekiwano: $3)"; }
+    # wyrażenie na stanie Kafla: a = audio, n(nazwa) = wpis, s = całość
+    kf() { echo "python3 -c 'import json; s=json.load(open(\"/tmp/kafel-wm.json\")); a=s[\"audio\"]; n=lambda x: next((v for v in a[\"items\"].values() if v[\"name\"]==x), {}); print($1)'"; }
+    # głośność programu wg wpctl
+    vol() { echo "wpctl get-volume \$(pw-cli ls Node | awk '/^\tid/{i=\$2} /application.name = \"$1\"/{print i}' | tr -d , | head -1)"; }
+    is "urządzenia i programy" "$(kf 'len(a["sinks"]), len(a["streams"]), len(a["cards"]), n("Gra")["detail"]')" "2 2 1 Efekty"
+    # klawisze
+    vssh "wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.40"; is "zmiana z innego programu widoczna od razu" "$(kf 'round(a["items"][str(a["sink"])]["volume"],2)')" 0.4 4
+    key volumeup; is "klawisz głośniej" "wpctl get-volume @DEFAULT_AUDIO_SINK@" "Volume: 0.45"; is "…wskaźnik na ekranie" "$(kf 's["osd"]')" volume 2
+    key audiomute; is "klawisz wyciszenia" "wpctl get-volume @DEFAULT_AUDIO_SINK@" "Volume: 0.45 ?MUTED?"; key volumedown; is "ciszej zdejmuje wyciszenie" "wpctl get-volume @DEFAULT_AUDIO_SINK@" "Volume: 0.40"
+    vssh "sudo python3 /tmp/micmute.py"; shot "$out/1-mikrofon.png"; is "klawisz mikrofonu" "wpctl get-volume @DEFAULT_AUDIO_SOURCE@" "*MUTED*"; vssh "sudo python3 /tmp/micmute.py"; is "…i z powrotem" "wpctl get-volume @DEFAULT_AUDIO_SOURCE@" "Volume: 1.00"
+    # strona Dźwięk
+    key esc; key meta_l-r; sleep 0.8; typetext "/opt/kafel/kafel-settings --page sound"; key ret; sleep 2.5; key meta_l-up; sleep 1; shot "$out/2-strona.png"
+    local DEF="wpctl inspect @DEFAULT_AUDIO_SINK@ | grep -c drugie"
+    click 600 350; is "wybór wyjścia" "$DEF" 1; click 600 288; is "…i powrót" "$DEF" 0
+    for _ in 1 2 3 4 5 6 7 8; do click 1240 600 wheel-down; done; sleep 0.6
+    click 974 312; is "głośność jednego programu" "$(vol Gra)" "Volume: 0.5*"; is "…drugi bez zmian" "$(vol Odtwarzacz)" "Volume: 1.00" 1
+    click 1122 376; is "wyciszenie programu" "$(vol Odtwarzacz)" "*MUTED*"; click 1122 376; is "…i włączenie" "$(vol Odtwarzacz)" "Volume: 1.00"
+    click 774 312; sleep 0.4; key down; sleep 0.1; key down; sleep 0.1; key ret; is "program na innym wyjściu" "pw-link -l | grep -A1 '^pw-play:output_FL\|^Gra:output_FL' | grep -c drugie" 1; sleep 0.5; shot "$out/3-programy.png"
+    # nowe uruchomienie programu pamięta głośność
+    vssh "bash /tmp/dzwieki.sh"; is "głośność zapamiętana po ponownym uruchomieniu" "$(vol Gra)" "Volume: 0.5*"
+    # profil karty: Off (pierwszy) i z powrotem
+    for _ in 1 2 3 4 5 6 7 8; do click 1240 600 wheel-down; done; sleep 0.6; shot "$out/5-profil.png"
+    click 1005 680; sleep 0.4; key up; sleep 0.1; key ret; is "profil „wyłączone”: karta znika z wyjść" "$(kf 'n("Built-in Audio")["profile"], n("Line Out")')" "0 {}"
+    sleep 0.5; for _ in 1 2 3 4 5 6 7 8; do click 1240 600 wheel-down; done; sleep 0.5
+    click 1005 680; sleep 0.4; key down; sleep 0.1; key ret; is "…i wraca" "$(kf 'n("Built-in Audio")["profile"], n("Line Out")["isDefault"]')" "1 True"
+    vssh "pkill -x kafel-settings"; sleep 0.5; click 1169 780; sleep 1; shot "$out/4-panel.png"; key esc
+    # serwer dźwięku pada i wstaje
+    vssh "systemctl --user restart pipewire wireplumber"; is "restart PipeWire: Kafel łączy się od nowa" "$(kf 'n("Line Out")["isDefault"], n("Built-in Audio")["profile"]')" "True 1" 40
+    key volumeup; is "…a klawisze działają" "wpctl get-volume @DEFAULT_AUDIO_SINK@" "Volume: 0.45"
+    vssh "grep -qE 'TypeError|ReferenceError' ~/.local/state/kafel/session.log" && bad "błędy QML w logu" || ok "log bez błędów QML"
+    vssh "bash /tmp/dzwieki.sh; pkill -x pw-play; pkill -x pw-cat; pkill -x pw-cli; true"
     echo "zrzuty: $out/"
     return $fail
 }
@@ -1025,7 +1099,7 @@ multi() {
 case "${1:-}" in
     setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;  sleep) sleep_lock ;;  poweroff) poweroff_lock ;;
     stop) "$ENGINE" rm -f kafel-vm >/dev/null ;;
-    screencast) screencast ;;  pointer) pointer ;;  input) input ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  bluetooth) bluetooth ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
+    screencast) screencast ;;  pointer) pointer ;;  input) input ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  bluetooth) bluetooth ;;  audio) audio ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
     wheel) for _ in $(seq "${4:-1}"); do click "$2" "$3" wheel-down; done ;;
     shot) shot "$2" ;;  key) key "$2" ;;  type) typetext "$2" ;;  click) click "$2" "$3" ;;  rclick) click "$2" "$3" right ;;
     ssh) shift; vssh "$@" ;;  log) vssh "cat ~/.local/state/kafel/session.log" ;;

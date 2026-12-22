@@ -26,7 +26,8 @@ Wielkość pracy: **M** mała, **Ś** średnia, **D** duża. Zrobione pozycje za
   `qml/PairingDialog.qml`, 2026-12-22).
 - [x] **Sieć** (Ś) – Wi-Fi (ukryte, WPA3, firmowe 802.1X), adresy IP, WireGuard i OpenVPN wprost na NetworkManagerze
   (`src/network.*`, `qml/settings/NetworkPage.qml`, 2026-12-22). Zostaje: hasła jednorazowe do VPN, hasła trzymane w cudzym portfelu, proxy, punkt dostępu.
-- [ ] **Dźwięk** (Ś) – głośność osobno dla programów, profile urządzeń, klawisz wyciszenia mikrofonu.
+- [x] **Dźwięk** (Ś) – własny klient PipeWire zamiast pactl i wpctl: głośność i wyjście każdego programu, gniazda, profile kart,
+  klawisz mikrofonu (`src/audio.*`, `qml/settings/SoundPage.qml`, 2026-12-22). Zostaje: wskaźnik używanego mikrofonu, wzmocnienie ponad 100%, balans.
 - [ ] **Powiadomienia** (Ś) – obrazki w danych (`image-data`), odpowiedź w dymku, dźwięki, reguły dla programów.
 - [ ] **Własne skróty klawiszowe** (Ś) – dziś na stałe w `src/keyfilter.cpp` i `qml/ShellWindow.qml`.
 - [ ] **Zasilanie** (M) – hibernacja, automatyczne uśpienie, pokrywa i przycisk zasilania.

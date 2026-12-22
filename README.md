@@ -73,6 +73,7 @@ Zrzuty (poza ekranem Start) odtwarza `scripts/zrzuty.sh` – Kafel na Xvfb w kon
   blokada, wygaszanie ekranu i tryb zasilania.
 - **Pendrive'y i dyski** – nośnik jest gotowy zaraz po włożeniu, dymek i ikona na pasku pozwalają go otworzyć
   i bezpiecznie wysunąć; zaszyfrowane pytają o hasło, a zajęty nośnik pokazuje, który program go używa.
+- **Dźwięk** – głośność i wyjście osobno dla każdego programu, profile kart, klawisz wyciszenia mikrofonu.
 - **Sieć** – Wi-Fi (także ukryte i firmowe 802.1X), ręczne adresy IP, VPN z plików WireGuard i OpenVPN, włączany też z paska.
 - **Bluetooth** – parowanie z kodem, także rozpoczęte na telefonie; klawiatury i starsze urządzenia z kodem PIN.
 - **Hasło administratora** – własne okno potwierdzenia (agent polkit), rysowane nad wszystkimi programami; żaden

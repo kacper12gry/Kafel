@@ -275,14 +275,14 @@ Row {
     // głośność
     Slot {
         panel: "volume"
-        visible: SysStatus.hasVolume
+        visible: Audio.sink !== 0
         width: visible ? 30 : 0
         Canvas {
             id: vol
             anchors.centerIn: parent
             width: 18; height: 18
-            readonly property real level: SysStatus.muted ? 0 : SysStatus.volume
-            readonly property bool muted: SysStatus.muted
+            readonly property real level: Audio.muted ? 0 : Audio.volume
+            readonly property bool muted: Audio.muted
             onLevelChanged: requestPaint()
             onMutedChanged: requestPaint()
             onPaint: {

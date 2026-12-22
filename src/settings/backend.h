@@ -9,7 +9,7 @@
 #include <atomic>
 #include <functional>
 
-// Zaplecze aplikacji „Ustawienia”: układy klawiatury (xkb), motyw, język, dźwięk (pactl).
+// Zaplecze aplikacji „Ustawienia”: układy klawiatury (xkb), motyw, język.
 class SettingsBackend : public QObject
 {
     Q_OBJECT
@@ -22,7 +22,7 @@ class SettingsBackend : public QObject
 public:
     explicit SettingsBackend(const QString &initialPage, QObject *parent = nullptr);
     ~SettingsBackend() override;
-    // Polecenia systemowe (pactl…) nie blokują okna: listy odświeżane są w wątkach tła,
+    // Polecenia systemowe (localectl…) nie blokują okna: listy odświeżane są w wątkach tła,
     // a akcje w jednej kolejce tła (po kolei). Przed końcem programu czekamy na zaczęte prace.
     static void waitForBackground(int ms = 4000);
     static QString exec(const QString &program, const QStringList &args, int timeoutMs = 4000);
@@ -46,12 +46,6 @@ public:
     Q_INVOKABLE QString currentLocale() const;
     Q_INVOKABLE void setLocale(const QString &code);
 
-    // --- dźwięk ---
-    Q_INVOKABLE QVariantList audioDevices(const QString &kind) const;   // "sink" | "source" (blokuje – testy)
-    Q_INVOKABLE void refreshAudio();                                     // w tle; wynik: audioListed
-    Q_INVOKABLE void setDefaultAudio(const QString &kind, const QString &name);
-    Q_INVOKABLE void setAudioVolume(const QString &kind, const QString &name, double v);
-    Q_INVOKABLE void setAudioMute(const QString &kind, const QString &name, bool mute);
 
     // --- wybór pliku (FilePicker.qml) ---
     Q_INVOKABLE QString downloadDir() const;
@@ -98,7 +92,6 @@ public:
 
 signals:
     void outputModeApplied(bool ok);
-    void audioListed(const QVariantList &sinks, const QVariantList &sources);
     void defaultAppsChanged();
     void operationFinished(const QString &what, bool ok, const QString &message);
 
@@ -108,12 +101,8 @@ private:
     void background(std::function<QVariant()> work, std::function<void(const QVariant &)> done);
     // akcja w kolejce tła (wykonywane po kolei, w kolejności wywołań), potem opcjonalnie done w wątku okna
     void queueAction(std::function<void()> work, std::function<void()> done = {});
-    static QVariantList listAudio(const QString &kind);
     QThread m_worker;
     QObject *m_workerCtx = nullptr;
-    QMutex m_volMutex;
-    QHash<QString, double> m_volWanted;     // „kind|name” -> ostatnia wartość z suwaka (wysyłamy tylko ją)
 
     QString m_page;
-    bool m_audioBusy = false;
 };

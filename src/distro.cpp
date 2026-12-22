@@ -106,7 +106,6 @@ QString installCommand(const QStringList &packages)
         { QStringLiteral("xwayland"), { "xorg-x11-server-Xwayland", "xwayland", "xorg-xwayland", "xwayland" } },
         { QStringLiteral("polkit-agent"), { "polkit-kde", "polkit-kde-agent-1", "polkit-kde-agent", "polkit-kde-agent-6" } },
         { QStringLiteral("gsettings"), { "glib2", "libglib2.0-bin", "glib2", "glib2-tools" } },
-        { QStringLiteral("pactl"), { "pulseaudio-utils", "pulseaudio-utils", "libpulse", "pulseaudio-utils" } },
         { QStringLiteral("nmcli"), { "NetworkManager", "network-manager", "networkmanager", "NetworkManager" } },
         { QStringLiteral("nm-openvpn"), { "NetworkManager-openvpn", "network-manager-openvpn", "networkmanager-openvpn", "NetworkManager-openvpn" } },
     };

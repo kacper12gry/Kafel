@@ -42,6 +42,7 @@ qt_add_executable(kafel
     src/disks.h src/disks.cpp
     src/bluetooth.h src/bluetooth.cpp
     src/network.h src/network.cpp
+    src/audio.h src/audio.cpp
     src/displays.h src/displays.cpp
     src/search.h src/search.cpp
     src/media.h src/media.cpp
@@ -358,6 +359,7 @@ qt_add_qml_module(kafelui
         qml/ui/Button.qml
         qml/ui/Switch.qml
         qml/ui/Slider.qml
+        qml/ui/LevelSlider.qml
         qml/ui/Segmented.qml
         qml/ui/Dropdown.qml
         qml/ui/TextField.qml
@@ -388,6 +390,7 @@ qt_add_executable(kafel-settings
     src/timedate.h src/timedate.cpp
     src/bluetooth.h src/bluetooth.cpp
     src/network.h src/network.cpp
+    src/audio.h src/audio.cpp
     src/autostart.h src/autostart.cpp
 )
 qt_add_qml_module(kafel-settings
@@ -421,7 +424,7 @@ qt_add_qml_module(kafel-settings
 )
 target_compile_definitions(kafel-settings PRIVATE KAFEL_VERSION="${PROJECT_VERSION}")
 target_link_libraries(kafel PRIVATE kafeluiplugin)
-target_link_libraries(kafel-settings PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::DBus kafeluiplugin)
+target_link_libraries(kafel-settings PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::DBus kafeluiplugin PkgConfig::PIPEWIRE)
 find_package(Qt6 QUIET OPTIONAL_COMPONENTS Widgets)
 if(TARGET Qt6::Widgets)
     target_link_libraries(kafel-settings PRIVATE Qt6::Widgets)    # QStyleFactory – lista stylów Qt
@@ -574,6 +577,9 @@ if(TARGET Qt6::Test)
     qt_add_executable(tst_network tests/tst_network.cpp src/network.h src/network.cpp src/distro.h src/distro.cpp)
     target_link_libraries(tst_network PRIVATE Qt6::Core Qt6::DBus Qt6::Network Qt6::Test)
     add_test(NAME network COMMAND tst_network)
+    qt_add_executable(tst_audio tests/tst_audio.cpp src/audio.h src/audio.cpp)
+    target_link_libraries(tst_audio PRIVATE Qt6::Core Qt6::Test PkgConfig::PIPEWIRE)
+    add_test(NAME audio COMMAND tst_audio)
     qt_add_executable(tst_search tests/tst_search.cpp src/search.h src/search.cpp src/appmodel.h src/appmodel.cpp)
     target_link_libraries(tst_search PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
     add_test(NAME search COMMAND tst_search)
