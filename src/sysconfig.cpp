@@ -66,7 +66,7 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
         const QVariantMap oldNotes = m_notifications, oldKeys = m_shortcuts;
         const int oldWs = m_workspaces; const bool oldSc = m_scAny; const double oldStart = m_startScale;
         const QString oldTablet = m_tablet;
-        const double oldScale = m_scale, oldSavedScale = m_savedScale; const QVariantMap oldHeads = m_heads;
+        const double oldScale = m_scale, oldSavedScale = m_savedScale; const QVariantMap oldHeads = m_heads, oldScales = m_scales;
         const QStringList oldOrder = m_order, oldOff = m_off; const QString oldPrimary = m_primary;
         const bool oldLocation = m_location; const QVariantMap oldLocationApps = m_locationApps;
         const QStringList oldNight { m_nightMode, QString::number(m_nightTemp), m_nightFrom, m_nightTo };
@@ -86,7 +86,7 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
         if (oldKeys != m_shortcuts) emit shortcutsChanged();
         if (oldWs != m_workspaces) emit workspacesChanged();
         if (oldTablet != m_tablet) emit tabletModeChanged();
-        if (!qFuzzyCompare(oldScale, m_scale) || !qFuzzyCompare(oldSavedScale, m_savedScale) || oldHeads != m_heads
+        if (!qFuzzyCompare(oldScale, m_scale) || !qFuzzyCompare(oldSavedScale, m_savedScale) || oldHeads != m_heads || oldScales != m_scales
             || oldOrder != m_order || oldOff != m_off || oldPrimary != m_primary) emit displayChanged();
         if (!qFuzzyCompare(oldStart + 1, m_startScale + 1)) emit startScaleChanged();
         if (oldNight != QStringList { m_nightMode, QString::number(m_nightTemp), m_nightFrom, m_nightTo }) emit nightLightChanged();
@@ -354,6 +354,10 @@ void SystemConfig::load()
     // liczy się każda zmiana w Ustawieniach
     if (first) m_scale = qEnvironmentVariableIsEmpty("KAFEL_SCALE") ? m_savedScale : qBound(1.0, qEnvironmentVariable("KAFEL_SCALE").toDouble(), 2.0);
     else if (!qFuzzyCompare(savedBefore, m_savedScale)) m_scale = m_savedScale;
+    m_scales.clear();
+    const QVariantMap own = dp.value(QStringLiteral("scales")).toMap();
+    for (auto it = own.cbegin(); it != own.cend(); ++it)
+        if (const double v = it.value().toDouble(); v > 0) m_scales.insert(it.key(), qBound(1.0, v, 2.0));
     m_mode = dp.value(QStringLiteral("mode")).toMap();
     m_heads = dp.value(QStringLiteral("heads")).toMap();
     // dawny zapis: jeden tryb jednego wyjścia
@@ -407,7 +411,7 @@ void SystemConfig::save() const
                       { "location", QJsonObject{ { "enabled", m_location }, { "apps", QJsonObject::fromVariantMap(m_locationApps) } } },
                       { "media", QJsonObject{ { "autoMount", m_autoMount } } },
                       { "workspaces", m_workspaces }, { "tablet", QJsonObject{ { "mode", m_tablet } } }, { "screencast", QJsonObject{ { "allowAny", m_scAny } } }, { "appearance", appearance },
-                      { "display", QJsonObject{ { "scale", m_savedScale }, { "startScale", m_startScale }, { "mode", QJsonObject::fromVariantMap(m_mode) },
+                      { "display", QJsonObject{ { "scale", m_savedScale }, { "scales", QJsonObject::fromVariantMap(m_scales) }, { "startScale", m_startScale }, { "mode", QJsonObject::fromVariantMap(m_mode) },
                                                 { "heads", QJsonObject::fromVariantMap(m_heads) }, { "order", QJsonArray::fromStringList(m_order) },
                                                 { "primary", m_primary }, { "off", QJsonArray::fromStringList(m_off) } } },
                       { "nightLight", QJsonObject{ { "mode", m_nightMode }, { "temperature", m_nightTemp }, { "from", m_nightFrom }, { "to", m_nightTo } } },
@@ -544,6 +548,19 @@ void SystemConfig::setStartScale(double scale)
 void SystemConfig::setDisplayScale(double scale)
 {
     m_scale = m_savedScale = qBound(1.0, scale, 2.0);
+    save();
+    emit displayChanged();
+}
+
+void SystemConfig::setScreenScale(const QString &screen, double scale, bool only)
+{
+    scale = qBound(1.0, scale, 2.0);
+    if (only) {
+        m_scale = m_savedScale = scale;
+        m_scales.remove(screen);
+    } else {
+        m_scales.insert(screen, scale);
+    }
     save();
     emit displayChanged();
 }

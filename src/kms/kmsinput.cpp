@@ -469,6 +469,14 @@ void KmsInput::sendKey(uint32_t code, bool pressed, bool autoRepeat)
 }
 
 // ---------- wskaźnik ----------
+Kms::PointerAt KmsInput::pointerAt() const
+{
+    for (QScreen *s : ActiveScreens::list())
+        if (QRectF(s->geometry()).contains(m_pos))
+            return { s, ((m_pos - QPointF(s->geometry().topLeft())) * s->devicePixelRatio()).toPoint() + s->handle()->geometry().topLeft() };
+    return {};
+}
+
 void KmsInput::holdPointer()
 {
     m_heldScreen = nullptr;

@@ -60,6 +60,8 @@ void abandon(QScreen *screen);
 // Kursor zostaje w tym samym miejscu na szkle: przed zmianą zapamiętać, po zmianie ustawić
 void holdPointer();
 void scaleChanged();
+struct PointerAt { QScreen *screen = nullptr; QPoint pixels; };
+PointerAt pointerAt();                           // ekran i miejsce wskaźnika w pikselach
 QScreen *screenNamed(const QString &name);
 bool showing();                                  // Kafel ma kartę i ekran nie jest wygaszony
 QString pickCard();
@@ -71,7 +73,7 @@ QRectF panelImageArea();
 // Ekran, który pokrywa ekran dotykowy i rysik: panel wbudowany (eDP/LVDS/DSI), inaczej główny
 QScreen *touchScreen();
 // Atlas kursorów eglfs z motywu kursorów systemu (np. Breeze) – przed QGuiApplication; ścieżka JSON albo ""
-QString writeCursorAtlas();
+QString writeCursorAtlas(double scale);         // zestaw kursorów w tej skali; ustawia też QT_QPA_EGLFS_CURSOR
 // Po zmianie motywu kursora w trakcie sesji: nowy atlas i nowy kursor sprzętowy (tylko eglfs)
 void reloadCursor();
 QString writeEglfsConfig(const QString &card);

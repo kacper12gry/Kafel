@@ -316,14 +316,19 @@ QRectF panelImageArea()
     return area;
 }
 
-QString writeCursorAtlas()
+QString writeCursorAtlas(double scale)
 {
     const QString theme = CursorTheme::name();
     if (theme.isEmpty()) return {};
     int size = CursorTheme::baseSize();
-    const double scale = qEnvironmentVariable("KAFEL_SCALE").toDouble();
     if (scale > 1.0) size = qRound(size * scale);
     size = qMin(size, 64);
+    QString dir = qEnvironmentVariable("XDG_RUNTIME_DIR");
+    if (dir.isEmpty()) dir = QDir::tempPath();
+    const QString png = dir + QStringLiteral("/kafel-cursors-%1.png").arg(size), json = dir + QStringLiteral("/kafel-cursors-%1.json").arg(size);
+    // rozmiar już zapisany z tego motywu: przejście kursora między ekranami o różnej skali nie wczytuje go od nowa
+    static QHash<int, QString> written;
+    if (written.value(size) == theme && QFile::exists(json)) { qputenv("QT_QPA_EGLFS_CURSOR", json.toUtf8()); return json; }
 
     const int perRow = 8, cell = 64;
     QImage atlas(perRow * cell, ((Qt::LastCursor + perRow) / perRow) * cell, QImage::Format_ARGB32_Premultiplied);
@@ -341,14 +346,14 @@ QString writeCursorAtlas()
     }
     painter.end();
     if (!found) return {};
-    QString dir = qEnvironmentVariable("XDG_RUNTIME_DIR");
-    if (dir.isEmpty()) dir = QDir::tempPath();
-    const QString png = dir + QStringLiteral("/kafel-cursors.png"), json = dir + QStringLiteral("/kafel-cursors.json");
     if (!atlas.save(png, "PNG")) return {};
     QFile jf(json);
     if (!jf.open(QIODevice::WriteOnly | QIODevice::Truncate)) return {};
     jf.write(QJsonDocument(QJsonObject { { QStringLiteral("image"), png }, { QStringLiteral("cursorsPerRow"), perRow },
                                          { QStringLiteral("hotSpots"), hotSpots } }).toJson());
+    jf.close();
+    written.insert(size, theme);
+    qputenv("QT_QPA_EGLFS_CURSOR", json.toUtf8());
     qInfo("kafel: KMS: kursory z motywu %s (%d px, %d kształtów)", qPrintable(theme), size, found);
     return json;
 }

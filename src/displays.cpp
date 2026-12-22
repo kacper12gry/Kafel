@@ -13,6 +13,7 @@
 #include <QWindow>
 
 #include <algorithm>
+#include <cmath>
 
 namespace ActiveScreens {
 static QStringList g_off;
@@ -27,10 +28,11 @@ QList<QScreen *> list()
 }
 }
 
-Displays::Displays(QObject *parent) : QAbstractListModel(parent)
+Displays::Displays(const QVariantMap &scales, QObject *parent) : QAbstractListModel(parent)
 {
     m_scale = qMax(1.0, qEnvironmentVariable("QT_SCALE_FACTOR").toDouble());
-    connect(qApp, &QGuiApplication::screenAdded, this, [this](QScreen *s) { watch(s); rebuild(); });
+    setScales(m_scale, scales);                                            // zanim powstaną okna
+    connect(qApp, &QGuiApplication::screenAdded, this, [this](QScreen *s) { setScales(m_scale, m_own); watch(s); rebuild(); });
     connect(qApp, &QGuiApplication::screenRemoved, this, [this](QScreen *s) {
         qInfo("kafel: ekran %s odłączony", qPrintable(s->name()));
         QMetaObject::invokeMethod(this, &Displays::rebuild, Qt::QueuedConnection);
@@ -105,6 +107,7 @@ void Displays::rebuild()
     }
     emit geometryChanged();
     emit countChanged();
+    emit pixelRatioChanged();
 }
 
 int Displays::rowCount(const QModelIndex &parent) const { return parent.isValid() ? 0 : int(m_extra.size()); }
@@ -150,30 +153,58 @@ static void updateSurfaceSizes(QQuickItem *item)
     for (QQuickItem *c : item->childItems()) updateSurfaceSizes(c);
 }
 
-void Displays::setScale(double scale)
+QVariantMap Displays::scales() const
 {
-    scale = qBound(1.0, scale, 4.0);
-    if (qFuzzyCompare(scale, m_scale)) return;
-    m_scale = scale;
-    qInfo("kafel: skala %d%%", qRound(scale * 100));
-    qputenv("KAFEL_SCALE", QByteArray::number(scale, 'f', 2));            // rozmiar kursora sprzętowego
-    // Qt ostrzega, że to przed oknami; rozmiary i skalę okien podajemy niżej sami
-    const QtMessageHandler handler = qInstallMessageHandler([](QtMsgType, const QMessageLogContext &, const QString &) {});
-    QHighDpiScaling::setGlobalFactor(scale);
-    qInstallMessageHandler(handler);
-    for (QScreen *s : QGuiApplication::screens())
-        QWindowSystemInterface::handleScreenGeometryChange(s, s->handle()->geometry(), s->handle()->availableGeometry());
+    QVariantMap out;
+    for (const QScreen *s : QGuiApplication::screens()) out.insert(s->name(), s->devicePixelRatio());
+    return out;
+}
+
+void Displays::refreshWindows()
+{
     for (QWindow *w : QGuiApplication::topLevelWindows())
         if (w->handle()) {
             QWindowSystemInterface::handleWindowDevicePixelRatioChanged(w);
             QWindowSystemInterface::handleGeometryChange(w, w->handle()->geometry());
         }
     QWindowSystemInterface::flushWindowSystemEvents(QEventLoop::ExcludeUserInputEvents);
-    emit pixelRatioChanged();
-    QTimer::singleShot(0, this, [] {                                       // po zmianie skali wl_output (powiązania QML)
+    QTimer::singleShot(0, qApp, [] {                                       // po zmianie skali wl_output (powiązania QML)
         for (QWindow *w : QGuiApplication::topLevelWindows())
             if (auto *q = qobject_cast<QQuickWindow *>(w)) { updateSurfaceSizes(q->contentItem()); q->update(); }
     });
+}
+
+bool Displays::setScales(double base, const QVariantMap &own)
+{
+    base = qBound(1.0, base, 4.0);
+    bool changed = !qFuzzyCompare(base, m_scale);
+    if (changed) {
+        // Qt ostrzega, że to przed oknami; rozmiary i skalę okien podajemy niżej sami
+        const QtMessageHandler handler = qInstallMessageHandler([](QtMsgType, const QMessageLogContext &, const QString &) {});
+        QHighDpiScaling::setGlobalFactor(base);
+        qInstallMessageHandler(handler);
+    }
+    m_scale = base;
+    m_own = own;
+    // współczynnik ekranu mnoży się przez wspólny; ekrany bez własnej skali (też podłączone później) mają samą wspólną
+    for (QScreen *s : QGuiApplication::screens()) {
+        const double want = qBound(1.0, own.value(s->name(), base).toDouble(), 4.0);
+        if (qFuzzyCompare(QHighDpiScaling::factor(s), want)) continue;
+        double f = want / base;                                            // iloczyn ma dać dokładnie want (1,25, nie 1,2499…)
+        for (const double g : { f, std::nextafter(f, 0.0), std::nextafter(f, 9.0) }) if (g * base == want) { f = g; break; }
+        QHighDpiScaling::setScreenFactor(s, f);
+        changed = true;
+    }
+    if (!changed) return false;
+    QStringList text;
+    for (QScreen *s : QGuiApplication::screens()) {
+        text << QStringLiteral("%1 %2%").arg(s->name()).arg(qRound(s->devicePixelRatio() * 100));
+        QWindowSystemInterface::handleScreenGeometryChange(s, s->handle()->geometry(), s->handle()->availableGeometry());
+    }
+    qInfo("kafel: skala: %s", qPrintable(text.join(QStringLiteral(", "))));
+    refreshWindows();
+    emit pixelRatioChanged();
+    return true;
 }
 
 void Displays::syncRate(QObject *object) const

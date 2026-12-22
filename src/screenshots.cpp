@@ -79,6 +79,22 @@ QImage Screenshots::grabAll(const Options &o, QRect *bounds)
     for (QQuickWindow *w : list) { all |= w->geometry(); dpr = qMax(dpr, w->devicePixelRatio()); }
     if (bounds) *bounds = all;
     if (list.size() == 1) return grab(list.first(), o);
+    if (!bounds && o.nativeResolution) {
+        // cały pulpit piksel w piksel, każdy ekran w swojej skali (położenia ekranów Qt i tak podaje w pikselach)
+        QList<std::pair<QPoint, QImage>> parts;
+        QRect px;
+        for (QQuickWindow *w : list) {
+            parts.append({ w->geometry().topLeft(), grab(w, o) });
+            px |= QRect(parts.last().first, parts.last().second.size());
+        }
+        QImage out(px.size(), QImage::Format_ARGB32_Premultiplied);
+        out.fill(Qt::black);
+        QPainter p(&out);
+        for (auto &[at, img] : parts) { img.setDevicePixelRatio(1.0); p.drawImage(at - px.topLeft(), img); }
+        p.end();
+        out.setDevicePixelRatio(dpr);
+        return out;
+    }
     const qreal scale = o.nativeResolution ? dpr : 1.0;
     QImage out((QSizeF(all.size()) * scale).toSize(), QImage::Format_ARGB32_Premultiplied);
     out.fill(Qt::black);
@@ -128,7 +144,10 @@ void Screenshots::captureScreen(const QString &name, const Options &o, Done done
 void Screenshots::captureArea(const QRect &logical, const Options &o, Done done, Fail fail)
 {
     QRect all;
-    const QImage img = grabAll(o, &all);
+    QImage img;
+    for (QQuickWindow *w : screens())                       // na jednym ekranie: dokładnie w jego skali
+        if (w->geometry().contains(logical)) { all = w->geometry(); img = grab(w, o); break; }
+    if (img.isNull()) img = grabAll(o, &all);
     const QRect area = logical & all;
     if (area.isEmpty() || img.isNull()) { fail(QString::fromLatin1(InvalidArea), QStringLiteral("Invalid area requested")); return; }
     const qreal s = img.devicePixelRatio();

@@ -8,7 +8,9 @@ Page {
     id: page
     title: "Wyświetlacz"
     description: "Ekrany, rozdzielczość, skala interfejsu i światło nocne."
-    property double chosen: SystemConfig.displayScale
+    function scaleOf(name) { var own = SystemConfig.displayScales[name]; return own ? own : SystemConfig.displayScale }
+    readonly property double screenScale: scaleOf(head ? head.name : "")
+    readonly property double sessionScale: scaleOf(Screen.name)       // ekran, na którym stoi to okno
 
     // --- rozdzielczość ---
     property var outs: []
@@ -272,12 +274,13 @@ Page {
         title: "Skala"
         SettingRow {
             icon: "display"
-            title: "Skala interfejsu"
-            description: "Pasek zadań, okna, panele i programy. Od razu; starsze programy (X11) po ponownym uruchomieniu."
+            title: page.multi && page.head ? "Skala ekranu " + (page.order.indexOf(page.head.name) + 1) + " – " + page.head.name : "Skala interfejsu"
+            description: (page.multi ? "Każdy ekran ma własną skalę; inny wybierzesz u góry strony. " : "Pasek zadań, okna, panele i programy. ")
+                         + "Od razu; starsze programy (X11) po ponownym uruchomieniu."
             Dropdown {
                 model: [1.0, 1.25, 1.5, 1.75, 2.0].map(v => ({ id: v, label: Math.round(v * 100) + "%" }))
-                current: [1.0, 1.25, 1.5, 1.75, 2.0].find(v => Math.abs(SystemConfig.displayScale - v) < 0.01)
-                onSelected: (id) => SystemConfig.setDisplayScale(id)
+                current: [1.0, 1.25, 1.5, 1.75, 2.0].find(v => Math.abs(page.screenScale - v) < 0.01)
+                onSelected: (id) => SystemConfig.setScreenScale(page.head ? page.head.name : "", id, !page.multi)
             }
         }
         SettingRow {
@@ -293,7 +296,7 @@ Page {
         SettingRow {
             icon: "info"; iconColor: Style.subtext
             title: "Bieżąca sesja"
-            description: "Ekran " + Screen.width + " × " + Screen.height + " (rozmiar logiczny), skala " + Math.round(SystemConfig.displayScale * 100) + "%"
+            description: "Ekran " + Screen.width + " × " + Screen.height + " (rozmiar logiczny), skala " + Math.round(page.sessionScale * 100) + "%"
         }
     }
 

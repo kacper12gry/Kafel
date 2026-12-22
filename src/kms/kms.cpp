@@ -47,8 +47,7 @@ bool prepare()
     }
     // kursor sprzętowy eglfs: obrazy z motywu kursorów systemu zamiast wbudowanych w Qt
     if (!qEnvironmentVariableIsSet("QT_QPA_EGLFS_CURSOR"))
-        if (const QString atlas = writeCursorAtlas(); !atlas.isEmpty())
-            qputenv("QT_QPA_EGLFS_CURSOR", atlas.toLocal8Bit());
+        writeCursorAtlas(qEnvironmentVariable("KAFEL_SCALE").toDouble());
     qunsetenv("QT_QPA_EGLFS_HIDECURSOR");
     qputenv("QT_QPA_PLATFORM", "eglfs");
     // eglfs_kms z Qt rozszerzona o zgłaszanie page flip (kmsplugin.cpp) – czas wyświetlenia klatek dla programów
@@ -119,6 +118,7 @@ bool setMode(QScreen *screen, int mode)
 }
 
 void holdPointer() { if (g_input) g_input->holdPointer(); }
+PointerAt pointerAt() { return g_input ? g_input->pointerAt() : PointerAt(); }
 void scaleChanged()
 {
     if (!software()) reloadCursor();

@@ -1,6 +1,5 @@
 import QtQuick
 import QtWayland.Compositor
-import Kafel.Core
 
 // Kursor programu pod wskaźnikiem: jego własna powierzchnia kursora (CursorShape.surface – osobno dla każdego
 // programu). Zamiast WaylandCursorItem z Qt, który pokazuje ostatnią prośbę dowolnego programu: program w tle
@@ -9,6 +8,7 @@ WaylandQuickItem {
     id: cursorItem
     property QtObject seat
     property QtObject cursorShape
+    property real pixelRatio: 1          // skala ekranu, na którym stoi
     readonly property int hotspotX: cursorShape ? cursorShape.hotspotX : 0
     readonly property int hotspotY: cursorShape ? cursorShape.hotspotY : 0
 
@@ -17,8 +17,8 @@ WaylandQuickItem {
     enabled: false
     transform: Translate {
         // przy skali wyjścia innej niż devicePixelRatio element jest skalowany – przesunięcie punktu aktywnego też
-        x: -cursorItem.hotspotX * (cursorItem.output ? cursorItem.output.scaleFactor / Displays.pixelRatio : 1)
-        y: -cursorItem.hotspotY * (cursorItem.output ? cursorItem.output.scaleFactor / Displays.pixelRatio : 1)
+        x: -cursorItem.hotspotX * (cursorItem.output ? cursorItem.output.scaleFactor / cursorItem.pixelRatio : 1)
+        y: -cursorItem.hotspotY * (cursorItem.output ? cursorItem.output.scaleFactor / cursorItem.pixelRatio : 1)
     }
 
     // ikona przeciągania (jak w WaylandCursorItem)

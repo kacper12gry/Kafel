@@ -10,6 +10,7 @@
 #include <QVariantMap>
 
 #include "../pointerinput.h"
+#include "kms.h"
 #include "../tabletinput.h"
 
 struct libinput;
@@ -39,6 +40,7 @@ public:
     bool start();
     void suspend();     // przełączenie na inną konsolę: urządzenia zamykane
     void resume();
+    Kms::PointerAt pointerAt() const;
     void holdPointer();                          // zapamiętaj ekran i miejsce wskaźnika (w pikselach)
     void screensChanged();                       // inny układ ekranów: wskaźnik wraca w to miejsce albo na główny ekran
     void setKeymap(const QString &layout, const QString &variant, const QString &options);

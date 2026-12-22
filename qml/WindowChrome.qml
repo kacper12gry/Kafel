@@ -103,7 +103,7 @@ Item {
     // więc program byłby w praktyce w 200 % i wychodził poza ramkę. Odwrotna skala: jednostka powierzchni = jednostka
     // powłoki (bufor w skali ułamkowej – wp_fractional_scale_v1 – trafia wtedy 1:1 w piksele ekranu).
     readonly property real surfaceScale: host && host.output && host.output.scaleFactor > 0
-                                         ? Displays.pixelRatio / host.output.scaleFactor : 1
+                                         ? host.pixelRatio / host.output.scaleFactor : 1
     width: contentWidth + 2 * border
     height: contentHeight + titleHeight + border
 
@@ -255,12 +255,14 @@ Item {
     Connections {
         target: chrome.host
         // zmiana obszaru roboczego (rozdzielczość, pasek zadań): okna dopasowują się, normalne wracają na ekran
-        function onWorkAreaChanged() {
-            if (!chrome.placed) return
-            if (chrome.mode === "normal") chrome.keepNormalOnScreen()
-            else chrome.configure()
-            chrome.relayout()
-        }
+        // (później: w tej chwili „area” może mieć jeszcze poprzedni rozmiar)
+        function onWorkAreaChanged() { Qt.callLater(chrome.fitArea) }
+    }
+    function fitArea() {
+        if (!placed || !host) return
+        if (mode === "normal") keepNormalOnScreen()
+        else configure()
+        relayout()
     }
     function keepNormalOnScreen() {
         var fw = normalGeometry.width + 2 * borderFor("normal"), fh = normalGeometry.height + titleFor("normal") + borderFor("normal")
@@ -690,7 +692,7 @@ Item {
         // bufor dokładnie w pikselach ekranu (skala ułamkowa programu): bez wygładzania, ostro także wtedy, gdy okno
         // stoi w ułamku piksela (523 × 1,25 = 653,75); bufory skalowane – wygładzane
         smooth: !(surface && surface.destinationSize.width > 0
-                  && Math.abs(surface.bufferSize.width / surface.destinationSize.width - Displays.pixelRatio) < 0.01)
+                  && Math.abs(surface.bufferSize.width / surface.destinationSize.width - (chrome.host ? chrome.host.pixelRatio : 1)) < 0.01)
         focusOnClick: true
         onSurfaceDestroyed: chrome.gone()
     }

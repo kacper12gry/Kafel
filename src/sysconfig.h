@@ -59,6 +59,7 @@ class SystemConfig : public QObject
     Q_PROPERTY(bool gesturesTouchpad READ gesturesTouchpad NOTIFY gesturesChanged)
     Q_PROPERTY(double gesturesSensitivity READ gesturesSensitivity NOTIFY gesturesChanged)
     Q_PROPERTY(bool gesturesInvert READ gesturesInvert NOTIFY gesturesChanged)
+    Q_PROPERTY(QVariantMap displayScales READ displayScales NOTIFY displayChanged)  // ekrany z własną skalą: nazwa → skala
     Q_PROPERTY(double displayScale READ displayScale NOTIFY displayChanged)        // 1.0 .. 2.0, od razu
     // Światło nocne: tryb off | schedule | always, temperatura barwowa (K), godziny „HH:mm” (harmonogram)
     Q_PROPERTY(QString nightMode READ nightMode NOTIFY nightLightChanged)
@@ -154,6 +155,10 @@ public:
     QStringList displayOff() const { return m_off; }
     Q_INVOKABLE void setDisplayLayout(const QStringList &order, const QString &primary, const QStringList &off);
     double displayScale() const { return m_scale; }
+    QVariantMap displayScales() const { return m_scales; }
+    double scaleOf(const QString &screen) const { return m_scales.value(screen, m_scale).toDouble(); }
+    // Skala jednego ekranu. only – ekran jest jedyny: to też skala domyślna dla ekranów bez własnej
+    Q_INVOKABLE void setScreenScale(const QString &screen, double scale, bool only);
     Q_INVOKABLE void setDisplayScale(double scale);
     double startScale() const { return m_startScale; }
     QString nightMode() const { return m_nightMode; }
@@ -264,6 +269,7 @@ private:
     bool m_scAny = false;
     double m_scale = 1.0, m_savedScale = 1.0;     // obowiązująca (przy starcie KAFEL_SCALE) | zapisana w Ustawieniach
     bool m_scaleLoaded = false;
+    QVariantMap m_scales;
     QVariantMap m_mode;
     QVariantMap m_heads;
     QStringList m_order;

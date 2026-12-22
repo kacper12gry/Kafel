@@ -393,18 +393,14 @@ int main(int argc, char *argv[])
     static Search search;                     // wyszukiwanie na ekranie Start: kalkulator, ustawienia, pliki, polecenia
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Search", &search);
     ActiveScreens::setOff(sysconfig.displayOff());
-    static Displays displays;                 // ekrany: główny (powłoka) i dodatkowe (Main.qml: ExtraScreen)
+    static Displays displays(sysconfig.displayScales());                 // ekrany: główny (powłoka) i dodatkowe (Main.qml: ExtraScreen)
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Displays", &displays);
     QObject::connect(&sysconfig, &SystemConfig::displayChanged, &displays, [&] {
-        const qreal before = displays.pixelRatio();
 #ifdef KAFEL_HAVE_KMS
         Kms::holdPointer();
-#endif
-        displays.setScale(sysconfig.displayScale());
-#ifdef KAFEL_HAVE_KMS
-        if (!qFuzzyCompare(before, displays.pixelRatio())) Kms::scaleChanged();
+        if (displays.setScales(sysconfig.displayScale(), sysconfig.displayScales())) Kms::scaleChanged();
 #else
-        Q_UNUSED(before)
+        displays.setScales(sysconfig.displayScale(), sysconfig.displayScales());
 #endif
     });
     static WindowGeometry windowGeometry;     // obliczenia geometrii okien (testy: tests/tst_windowgeometry.cpp)

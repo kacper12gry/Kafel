@@ -48,7 +48,7 @@ KafelCompositor {
         manufacturer: "Kafel"
         model: Displays.primaryName || "Kafel"
         // klienci rysują w skali całkowitej (kompozytor zmniejsza do skali ułamkowej)
-        scaleFactor: Math.max(1, Math.ceil(SystemConfig.displayScale))
+        scaleFactor: Math.max(1, Math.ceil(shell.pixelRatio - 0.001))
         // obszar dla zmaksymalizowanych okien (bez paska zadań)
         availableGeometry: Qt.rect(0, 0, shell.workArea.width, shell.workArea.height)
         window: ShellWindow {
@@ -79,7 +79,7 @@ KafelCompositor {
                 function onRefreshRateChanged() { Qt.callLater(Displays.syncRate, extraOutput) }
             }
             position: Qt.point(geometry.x, geometry.y)
-            scaleFactor: output.scaleFactor
+            scaleFactor: Math.max(1, Math.ceil((Displays.scales[name] || 1) - 0.001))      // każdy ekran ma swoją skalę
             manufacturer: "Kafel"
             model: name
             KafelXdgOutput {

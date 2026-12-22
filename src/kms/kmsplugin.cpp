@@ -17,6 +17,7 @@
 #include <QtEglFsKmsGbmSupport/private/qeglfskmsgbmdevice_p.h>
 #include <QtEglFsKmsGbmSupport/private/qeglfskmsgbmintegration_p.h>
 #include <QtEglFsKmsGbmSupport/private/qeglfskmsgbmscreen_p.h>
+#include <qpa/qplatformcursor.h>
 #include <QtEglFsKmsGbmSupport/private/qeglfskmsgbmwindow_p.h>
 #include <QtOpenGL/private/qopenglcompositor_p.h>
 #include <qpa/qplatformnativeinterface.h>
@@ -38,9 +39,25 @@ QMutex g_flipLock;
 Kms::PageFlipHandler g_flipHandler;
 }
 
+// Kursor sprzętowy, jeden na wszystkie ekrany. Qt liczy jego miejsce według ekranu okna, które dostaje zdarzenie
+// (przy przeciąganiu – poprzedniego); tu decyduje ekran pod wskaźnikiem, także o rozmiarze (własna skala ekranu).
+class KafelKmsCursor : public QPlatformCursor
+{
+public:
+    void pointerEvent(const QMouseEvent &event) override;
+    void changeCursor(QCursor *cursor, QWindow *window) override;
+    void setPos(const QPoint &pos) override;
+    QPoint pos() const override;
+    void restore();                   // po utworzeniu kursora od nowa: ostatni kształt i miejsce
+private:
+    QCursor m_last;
+};
+
 class KafelKmsScreen : public QEglFSKmsGbmScreen
 {
 public:
+    ~KafelKmsScreen() override;
+    QPlatformCursor *cursor() const override;
     KafelKmsScreen(QEglFSKmsDevice *device, const QKmsOutput &output, bool headless)
         : QEglFSKmsGbmScreen(device, output, headless) {}
 
@@ -73,19 +90,48 @@ public:
         g_device = this;
         return screen;
     }
+    void dropCursor() { destroyGlobalCursor(); }
     // Qt czyta atlas tylko przy tworzeniu kursora, więc tworzymy go od nowa
     void recreateCursor(QEglFSKmsGbmScreen *screen)
     {
         destroyGlobalCursor();
         createGlobalCursor(screen);
-        if (QPlatformCursor *c = globalCursor()) c->setPos(QCursor::pos());
     }
+    qreal cursorScale = 0;             // skala, w której są obrazy kursora
     QPlatformScreen *createHeadlessScreen() override
     {
         destroyGlobalCursor();
         return new KafelKmsScreen(this, QKmsOutput(), true);
     }
 };
+
+// Koniec sesji: Qt usuwa ekrany po kolei, a kursor przy swoim końcu chowa się na wszystkich – także już usuniętych.
+// Dlatego znika z pierwszym z nich. (Przy odłączeniu monitora Qt samo przenosi go wcześniej na inny ekran.)
+KafelKmsScreen::~KafelKmsScreen() { if (QCoreApplication::closingDown() && g_device) g_device->dropCursor(); }
+
+static KafelKmsCursor *kmsCursor() { static auto *c = new KafelKmsCursor; return c; }
+QPlatformCursor *KafelKmsScreen::cursor() const { return g_device && g_device->globalCursor() ? kmsCursor() : nullptr; }
+
+void KafelKmsCursor::pointerEvent(const QMouseEvent &event)
+{
+    const Kms::PointerAt at = Kms::pointerAt();
+    if (at.screen && !qFuzzyCompare(at.screen->devicePixelRatio(), g_device->cursorScale)) Kms::reloadCursor();
+    else setPos(at.screen ? at.pixels : event.globalPosition().toPoint());
+}
+void KafelKmsCursor::changeCursor(QCursor *cursor, QWindow *window)
+{
+    m_last = cursor ? *cursor : QCursor(Qt::ArrowCursor);
+    if (QPlatformCursor *c = g_device->globalCursor()) c->changeCursor(cursor, window);
+}
+void KafelKmsCursor::setPos(const QPoint &pos) { if (QPlatformCursor *c = g_device->globalCursor()) c->setPos(pos); }
+QPoint KafelKmsCursor::pos() const { const QPlatformCursor *c = g_device->globalCursor(); return c ? c->pos() : QPoint(); }
+void KafelKmsCursor::restore()
+{
+    QPlatformCursor *c = g_device->globalCursor();
+    if (!c) return;
+    c->changeCursor(&m_last, nullptr);
+    if (const Kms::PointerAt at = Kms::pointerAt(); at.screen) c->setPos(at.pixels);
+}
 
 // Okno, któremu można wymienić powierzchnię (gbm + EGL) bez niszczenia go. QWindow::destroy() się nie nadaje: przy
 // kilku ekranach eglfs zwalnia powierzchnię tylko jednego z okien, a ponowne utworzenie kończy się qFatal.
@@ -144,8 +190,13 @@ void reloadCursor()
 {
     QScreen *primary = QGuiApplication::primaryScreen();
     auto *screen = primary ? dynamic_cast<KafelKmsScreen *>(primary->handle()) : nullptr;
-    if (!g_device || !screen || writeCursorAtlas().isEmpty()) return;     // ścieżka atlasu się nie zmienia
+    if (!g_device || !screen) return;
+    const PointerAt at = pointerAt();
+    g_device->cursorScale = (at.screen ? at.screen : primary)->devicePixelRatio();
+    if (writeCursorAtlas(g_device->cursorScale).isEmpty()) return;
     g_device->recreateCursor(screen);
+    kmsCursor()->restore();
+    if (qEnvironmentVariableIsSet("KAFEL_WM_STATE")) qInfo("kafel: KMS: kursor w skali %d%%", qRound(g_device->cursorScale * 100));     // testy
 }
 
 static QList<KafelKmsWindow *> kmsWindows()
@@ -206,6 +257,7 @@ void moveShellTo(QScreen *primary)
     }
     for (KafelKmsWindow *w : kmsWindows()) w->setGeometry(QRect());
     QWindowSystemInterface::flushWindowSystemEvents(QEventLoop::ExcludeUserInputEvents);
+    Displays::refreshWindows();                                             // ekrany mogą mieć różną skalę
     qInfo("kafel: KMS: powłoka na ekranie %s", qPrintable(primary->name()));
 }
 

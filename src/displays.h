@@ -24,11 +24,12 @@ class Displays : public QAbstractListModel
     Q_OBJECT
     Q_PROPERTY(QString primaryName READ primaryName NOTIFY primaryChanged)
     Q_PROPERTY(QRect primaryGeometry READ primaryGeometry NOTIFY geometryChanged)
-    Q_PROPERTY(qreal pixelRatio READ pixelRatio NOTIFY pixelRatioChanged)     // skala Kafla; Screen.devicePixelRatio w QML nie zgłasza zmian
+    Q_PROPERTY(qreal pixelRatio READ pixelRatio NOTIFY pixelRatioChanged)     // skala ekranu głównego; Screen.devicePixelRatio w QML nie zgłasza zmian
+    Q_PROPERTY(QVariantMap scales READ scales NOTIFY pixelRatioChanged)       // nazwa ekranu → skala, w której rysuje
     Q_PROPERTY(int count READ count NOTIFY countChanged)          // wszystkie ekrany (z głównym)
 public:
     enum Roles { NameRole = Qt::UserRole + 1, GeometryRole, DescriptionRole };
-    explicit Displays(QObject *parent = nullptr);
+    explicit Displays(const QVariantMap &scales = {}, QObject *parent = nullptr);
 
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
@@ -38,8 +39,11 @@ public:
     QRect primaryGeometry() const;
     int count() const;
     qreal pixelRatio() const;
-    // Skala powłoki i programów od razu (bez okien od nowa): współczynnik Qt, rozmiar logiczny ekranów i okien
-    void setScale(double scale);
+    QVariantMap scales() const;
+    // Skala powłoki i programów od razu (bez okien od nowa): współczynniki Qt, rozmiar logiczny ekranów i okien.
+    // base – ekrany bez własnej skali, own – nazwa ekranu → skala. false = nic się nie zmieniło
+    bool setScales(double base, const QVariantMap &own);
+    static void refreshWindows();         // skala i rozmiar logiczny okien po zmianie ekranu albo jego skali
     // Po zmianie listy wyłączonych (ActiveScreens::setOff): wiersze modelu
     void refresh() { rebuild(); }
     // Częstotliwość odświeżania ekranu do wl_output (QtWayland przy zmianie rozmiaru zostawia starą)
@@ -72,4 +76,5 @@ private:
     QList<QPointer<QScreen>> m_extra;      // kolejność wierszy modelu
     QString m_primary;
     double m_scale = 1.0;
+    QVariantMap m_own;
 };

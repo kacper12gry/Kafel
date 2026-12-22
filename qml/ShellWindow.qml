@@ -10,6 +10,9 @@ Window {
     id: shell
     // w trybie KMS od razu rozmiar ekranu głównego: Qt wybiera ekran po środku okna, a okno większe od małego ekranu
     // głównego trafiało na sąsiedni, gdzie stoi już ExtraScreen (eglfs kończy wtedy program)
+    // położenie też: Qt wybiera ekran okna po jego środku, a główny nie musi stać pierwszy z lewej
+    x: Launcher.nested ? 0 : Displays.primaryGeometry.x
+    y: Launcher.nested ? 0 : Displays.primaryGeometry.y
     width: Launcher.nested ? 1366 : Displays.primaryGeometry.width
     height: Launcher.nested ? 768 : Displays.primaryGeometry.height
     visible: true
@@ -29,6 +32,7 @@ Window {
     // windowLayer, contentRoot, showSnapPreview(), zoneRect().
     readonly property bool isPrimary: true
     readonly property string screenName: Displays.primaryName
+    readonly property real pixelRatio: Displays.scales[screenName] || Displays.pixelRatio      // skala tego ekranu
     readonly property alias contentRoot: root
     readonly property alias windowLayer: primaryLayer
     property var hosts: [shell]
@@ -1539,6 +1543,7 @@ Window {
             // Kursor ustawiony przez klienta (strzałki zmiany rozmiaru, kursor tekstowy, rączka...). Gdy wskaźnik jest
             // nad oknem klienta, rysujemy jego kursor i chowamy kursor okna powłoki; poza oknami działa kursor powłoki.
             ClientCursor {
+                pixelRatio: shell.pixelRatio
                 id: clientCursor
                 z: 500000
                 seat: shell.compositor.defaultSeat
@@ -1548,7 +1553,7 @@ Window {
                 y: mouseTracker.mouseY
                 // jak powierzchnie okien (WindowChrome.surfaceScale): kursor programu w rozmiarze powłoki
                 transformOrigin: Item.TopLeft
-                scale: shell.output && shell.output.scaleFactor > 0 ? Displays.pixelRatio / shell.output.scaleFactor : 1
+                scale: shell.output && shell.output.scaleFactor > 0 ? shell.pixelRatio / shell.output.scaleFactor : 1
                 // kursor należy do programu (jego powierzchnia albo żadna – ukryty); nie z „visible”: Qt chowa element
                 // przy pustej powierzchni kursora, a wtedy pokazałaby się strzałka zamiast ukrytego kursora
                 readonly property bool wanted: !!mouseTracker.mouseInside && shell.clientUnderCursor

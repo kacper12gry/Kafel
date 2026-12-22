@@ -12,6 +12,7 @@ Window {
     property string screenName
     property WaylandOutput output
     readonly property bool isPrimary: false
+    readonly property real pixelRatio: Displays.scales[screenName] || Displays.pixelRatio      // skala tego ekranu
     color: "black"
     title: "Kafel – " + screenName
     // Pokazuje je dopiero Displays.place – na właściwym ekranie. eglfs (tryb KMS) ma jedno okno OpenGL na ekran:
@@ -50,6 +51,7 @@ Window {
             onMouseYChanged: if (host.shell) host.shell.checkCursorOwner(mouseTracker)
 
             ClientCursor {
+                pixelRatio: host.pixelRatio
                 z: 500000
                 seat: host.shell ? host.shell.compositor.defaultSeat : null
                 cursorShape: host.shell ? host.shell.cursorShape : null
@@ -58,7 +60,7 @@ Window {
                 y: mouseTracker.mouseY
                 // jak powierzchnie okien (WindowChrome.surfaceScale): kursor programu w rozmiarze powłoki
                 transformOrigin: Item.TopLeft
-                scale: host.output && host.output.scaleFactor > 0 ? Displays.pixelRatio / host.output.scaleFactor : 1
+                scale: host.output && host.output.scaleFactor > 0 ? host.pixelRatio / host.output.scaleFactor : 1
                 readonly property bool wanted: !!mouseTracker.mouseInside && !!host.shell && host.shell.clientUnderCursor
                                                && !host.shell.locked && host.shell.clientShape < 0 && host.shell.clientHasCursor && !host.shell.capturing
                 visible: wanted

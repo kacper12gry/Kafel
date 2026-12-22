@@ -73,7 +73,7 @@ Wielkość pracy: **M** mała, **Ś** średnia, **D** duża. Zrobione pozycje za
   (`src/kms/kmsoutputs.*`, `Kms::setMode`, 2026-12-22). Przy okazji: mysz, dotyk i rysik przy skali powyżej 100%.
 - [x] Zmiana układu ekranów (kolejność, główny, wyłączony) i skali bez ponownego logowania (D). Układ z potwierdzeniem
   jak rozdzielczość, skala od razu (`KmsOutputs::SetLayout`, `Kms::moveShellTo`, `Displays::setScale`, 2026-12-22).
-- [ ] Osobna skala dla każdego ekranu (D).
+- [x] Osobna skala dla każdego ekranu (D) – `Displays::setScales`, `SystemConfig.displayScales` (2026-12-22).
 - [ ] Pasek zadań na każdym ekranie (Ś).
 - [ ] Udostępnianie wybranego monitora (Ś).
 - [ ] Obracanie ekranu, także automatyczne z czujnika (Ś) – ważne w laptopie 2 w 1.
