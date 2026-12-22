@@ -33,6 +33,7 @@ Q_IMPORT_PLUGIN(KafelPixelPlugin)
 #include "appmodel.h"
 #include "iconprovider.h"
 #include "keyfilter.h"
+#include "shortcuts.h"
 #include "launcher.h"
 #include "startlayout.h"
 #include "sysinfo.h"
@@ -275,6 +276,9 @@ int main(int argc, char *argv[])
         QObject::connect(&app, &QCoreApplication::aboutToQuit, [] { SharedConfig::restore(); });
     }
     KeyFilter keys;
+    Shortcuts shortcuts(&sysconfig);
+    keys.setBindings(shortcuts.bindings());
+    QObject::connect(&shortcuts, &Shortcuts::changed, &keys, [&] { keys.setBindings(shortcuts.bindings()); });
     app.installEventFilter(&keys);
 
     // Koniec sesji (SIGTERM/SIGHUP albo zniknięcie kompozytora nadrzędnego): najpierw kończymy procesy
@@ -390,6 +394,7 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Gestures", &gestures);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "OutputControl", &outputControl);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "ShellKeys", &keys);
+    qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Shortcuts", &shortcuts);
     ScreenCastPortal screenCastPortal;      // portal udostępniania ekranu (D-Bus + PipeWire)
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "ScreenCastPortal", &screenCastPortal);
     // wstrzymywanie blokady ekranu przez D-Bus (org.freedesktop.ScreenSaver, portal Inhibit)

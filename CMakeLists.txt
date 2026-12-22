@@ -71,6 +71,7 @@ qt_add_executable(kafel
     src/clipboard.h src/clipboard.cpp
     src/osk.h src/osk.cpp
     src/keyfilter.h src/keyfilter.cpp
+    src/shortcuts.h src/shortcuts.cpp
     src/cursortheme.h src/cursortheme.cpp
     src/autostart.h src/autostart.cpp
     src/iconprovider.h
@@ -363,6 +364,7 @@ qt_add_qml_module(kafelui
         qml/ui/Switch.qml
         qml/ui/Slider.qml
         qml/ui/LevelSlider.qml
+        qml/ui/KeyCaps.qml
         qml/ui/Segmented.qml
         qml/ui/Dropdown.qml
         qml/ui/TextField.qml
@@ -396,6 +398,9 @@ qt_add_executable(kafel-settings
     src/audio.h src/audio.cpp
     src/sounds.h src/sounds.cpp
     src/autostart.h src/autostart.cpp
+    src/shortcuts.h src/shortcuts.cpp
+    src/appmodel.h src/appmodel.cpp
+    src/settings/shortcutgrab.h src/settings/shortcutgrab.cpp
 )
 qt_add_qml_module(kafel-settings
     URI KafelSettings
@@ -408,6 +413,9 @@ qt_add_qml_module(kafel-settings
         qml/settings/SoundPage.qml
         qml/settings/NotificationsPage.qml
         qml/settings/MousePage.qml
+        qml/settings/ShortcutsPage.qml
+        qml/settings/ShortcutDialog.qml
+        qml/settings/ShortcutField.qml
         qml/settings/DateTimePage.qml
         qml/settings/SliderRow.qml
         qml/settings/PowerPage.qml
@@ -427,6 +435,18 @@ qt_add_qml_module(kafel-settings
         qml/settings/AboutPage.qml
         qml/settings/UiGalleryPage.qml
 )
+# nagrywanie skrótu: Ustawienia proszą kompozytor o wszystkie klawisze (klient protokołu)
+set(INHIBIT_XML "${WAYLAND_PROTOCOLS_DIR}/unstable/keyboard-shortcuts-inhibit/keyboard-shortcuts-inhibit-unstable-v1.xml")
+set(INHIBIT_GEN "${CMAKE_CURRENT_BINARY_DIR}/inhibit-client-proto")
+file(MAKE_DIRECTORY "${INHIBIT_GEN}")
+add_custom_command(
+    OUTPUT "${INHIBIT_GEN}/keyboard-shortcuts-inhibit-unstable-v1-client-protocol.h" "${INHIBIT_GEN}/keyboard-shortcuts-inhibit-unstable-v1-protocol.c"
+    COMMAND "${WAYLAND_SCANNER_BIN}" client-header "${INHIBIT_XML}" "${INHIBIT_GEN}/keyboard-shortcuts-inhibit-unstable-v1-client-protocol.h"
+    COMMAND "${WAYLAND_SCANNER_BIN}" private-code "${INHIBIT_XML}" "${INHIBIT_GEN}/keyboard-shortcuts-inhibit-unstable-v1-protocol.c"
+    DEPENDS "${INHIBIT_XML}")
+target_sources(kafel-settings PRIVATE "${INHIBIT_GEN}/keyboard-shortcuts-inhibit-unstable-v1-client-protocol.h" "${INHIBIT_GEN}/keyboard-shortcuts-inhibit-unstable-v1-protocol.c")
+target_include_directories(kafel-settings PRIVATE "${INHIBIT_GEN}")
+target_link_libraries(kafel-settings PRIVATE Qt6::GuiPrivate PkgConfig::WAYLAND_CLIENT)
 target_compile_definitions(kafel-settings PRIVATE KAFEL_VERSION="${PROJECT_VERSION}")
 target_link_libraries(kafel PRIVATE kafeluiplugin)
 target_link_libraries(kafel-settings PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::DBus kafeluiplugin PkgConfig::PIPEWIRE)
@@ -588,6 +608,10 @@ if(TARGET Qt6::Test)
     qt_add_executable(tst_notes tests/tst_notes.cpp src/notedata.h src/notedata.cpp src/sounds.h src/sounds.cpp)
     target_link_libraries(tst_notes PRIVATE Qt6::Core Qt6::Gui Qt6::DBus Qt6::Test PkgConfig::PIPEWIRE)
     add_test(NAME notes COMMAND tst_notes)
+    qt_add_executable(tst_shortcuts tests/tst_shortcuts.cpp src/shortcuts.h src/shortcuts.cpp src/sysconfig.h src/sysconfig.cpp
+        src/sharedconfig.h src/sharedconfig.cpp)
+    target_link_libraries(tst_shortcuts PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
+    add_test(NAME shortcuts COMMAND tst_shortcuts)
     qt_add_executable(tst_search tests/tst_search.cpp src/search.h src/search.cpp src/appmodel.h src/appmodel.cpp)
     target_link_libraries(tst_search PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
     add_test(NAME search COMMAND tst_search)

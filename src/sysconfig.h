@@ -35,6 +35,7 @@ class SystemConfig : public QObject
     Q_PROPERTY(bool autoMount READ autoMount NOTIFY mediaChanged)                      // nowe nośniki montują się same
     // { dnd, sounds, volume, apps: { program: { name, icon, show: all | list | off, sound, priority } } }
     Q_PROPERTY(QVariantMap notifications READ notifications NOTIFY notificationsChanged)
+    Q_PROPERTY(QVariantMap shortcuts READ shortcuts NOTIFY shortcutsChanged)          // opis i sprawdzanie: src/shortcuts.*
     Q_PROPERTY(bool criticalSleep READ criticalSleep NOTIFY powerChanged)             // uśpienie przy prawie pustej baterii
     Q_PROPERTY(int blankMinutes READ blankMinutes NOTIFY powerChanged)                // wygaszenie ekranu; 0 = nigdy
     Q_PROPERTY(bool screencastAllowAny READ screencastAllowAny NOTIFY screencastChanged)   // pozwól każdemu programowi przechwytywać ekran
@@ -145,6 +146,8 @@ public:
     Q_INVOKABLE void setPower(int lockMinutes, bool lockOnSleep);
     bool criticalSleep() const { return m_criticalSleep; }
     bool autoMount() const { return m_autoMount; }
+    QVariantMap shortcuts() const { return m_shortcuts; }
+    void setShortcuts(const QVariantMap &map);
     QVariantMap notifications() const { return m_notifications; }
     Q_INVOKABLE void setNotification(const QString &key, const QVariant &value);
     Q_INVOKABLE void setNotificationRule(const QString &app, const QString &key, const QVariant &value);
@@ -199,6 +202,7 @@ signals:
     void clockChanged();
     void mediaChanged();
     void notificationsChanged();
+    void shortcutsChanged();
     void appearanceChanged();
     void powerChanged();
     void displayChanged();
@@ -245,7 +249,7 @@ private:
     int m_blankMinutes = 15;
     bool m_criticalSleep = true;
     bool m_autoMount = true;
-    QVariantMap m_notifications;
+    QVariantMap m_notifications, m_shortcuts;
     static QVariantMap normalizeNotifications(const QVariantMap &map);
     double m_startScale = 0;
     void normalizeNight(const QString &mode, int temperature, const QString &from, const QString &to);

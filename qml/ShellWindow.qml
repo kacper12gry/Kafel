@@ -692,7 +692,7 @@ Window {
                                 taskItems: taskItems.length, workspace: currentWorkspace,
                                 tablet: { on: tabletMode, front: tabletFront ? tabletFront.title : "", list: windowListOpen }, start: startOpen,
                                 windowMenu: windowMenuChrome !== null, media: Media.available,
-                                snapPreview: snapPreviewZone, picker: screenPicker.mode, idleInhibitors: idleInhibitors, locked: locked,
+                                snapPreview: snapPreviewZone, picker: screenPicker.mode, idleInhibitors: idleInhibitors, locked: locked, runDialog: runDialog.opened,
                                 battery: { level: batteryWatch.level, percent: SysStatus.batteryPercent, shown: batteryWatch.visible, left: batteryWatch.secondsLeft,
                                            rect: rect(batteryWatch) }, unread: unread, auth: { shown: authDialog.opened, asking: authDialog.asking, focused: authDialog.fieldFocused, action: PolkitAgent.actionId, program: PolkitAgent.program,
                                         users: PolkitAgent.users.length, error: PolkitAgent.error, rect: rect(authDialog.card) }, clock: taskbar.clockTexts, toasts: toastModel.count,
@@ -1309,35 +1309,51 @@ Window {
     ListModel { id: toastModel }
 
     // --- skróty globalne ---
+    function runCustom(id) {
+        const c = Shortcuts.custom.find(x => x.id === id)
+        if (!c) return
+        if (c.kind === "app" ? !Apps.contains(c.target) : false) { toast("Skrót „" + c.name + "”", "Tego programu nie ma już w systemie."); return }
+        if (c.kind === "app") launch(c.target)
+        else if (!Launcher.run(c.target)) toast("Skrót „" + c.name + "”", "Nie udało się uruchomić polecenia: " + c.target)
+    }
     Connections {
         target: ShellKeys
-        function onSuperTapped() { if (!shell.locked && !shell.passwordShown) shell.toggleStart() }
+        function onSuperTapped() { if (Shortcuts.superStart && !shell.locked && !shell.passwordShown) shell.toggleStart() }
+        function onTriggered(action) {
+            if (shell.locked || (shell.passwordShown && action !== "lock")) return
+            if (action.startsWith("custom:")) { shell.runCustom(action.slice(7)); return }
+            switch (action) {
+            case "start": shell.toggleStart(); break
+            case "search": shell.openSearch(); break
+            case "run": runDialog.open(); break
+            case "charms": charms.open(); break
+            case "settings": charms.openPane("settings"); break
+            case "clipboard": clipboardPanel.opened ? clipboardPanel.close() : clipboardPanel.open(); break
+            case "notifications": shell.trayPanel === "notifications" ? shell.hideTrayPanel() : shell.showTrayPanel("notifications", taskbar.traySlots().notifications || shell.width); break
+            case "dnd": shell.setDnd(!shell.dnd); shell.showOsd("dnd"); break
+            case "taskManager": taskManager.opened ? taskManager.close() : taskManager.open(); break
+            case "lock": shell.lock(); break
+            case "close": if (shell.activeWindow && !shell.startOpen) shell.activeWindow.close(); break
+            case "previous": shell.switchToPrevious(); break
+            case "desktop": shell.showDesktop(); break
+            case "snapLeft": case "snapRight": case "snapUp": case "snapDown": shell.snapActive(action.slice(4)); break
+            case "screenLeft": shell.moveActiveToScreen(-1); break
+            case "screenRight": shell.moveActiveToScreen(1); break
+            case "workspacePrevious": shell.switchWorkspace(shell.currentWorkspace - 1); break
+            case "workspaceNext": shell.switchWorkspace(shell.currentWorkspace + 1); break
+            case "movePrevious": shell.moveToWorkspace(shell.activeWindow, shell.currentWorkspace - 1, true); break
+            case "moveNext": shell.moveToWorkspace(shell.activeWindow, shell.currentWorkspace + 1, true); break
+            case "workspace1": case "workspace2": case "workspace3": case "workspace4": shell.switchWorkspace(parseInt(action.slice(-1)) - 1); break
+            case "shotScreen": shell.screenshot(false); break
+            case "shotWindow": shell.screenshot(true); break
+            case "shotRegion": Screenshots.captureRegionToFile(); break
+            }
+        }
         function onShortcut(name) {
-            if ((shell.locked || (shell.passwordShown && name !== "L")) && ["VolumeUp", "VolumeDown", "VolumeMute", "MicMute", "BrightnessUp", "BrightnessDown",
+            if ((shell.locked || shell.passwordShown) && ["VolumeUp", "VolumeDown", "VolumeMute", "MicMute", "BrightnessUp", "BrightnessDown",
                                  "MediaPlayPause", "MediaNext", "MediaPrevious", "MediaStop"].indexOf(name) < 0)
                 return
             switch (name) {
-            case "L": shell.lock(); break
-            case "R": case "Alt+F2": runDialog.open(); break
-            case "V": clipboardPanel.opened ? clipboardPanel.close() : clipboardPanel.open(); break
-            case "TaskManager": taskManager.opened ? taskManager.close() : taskManager.open(); break
-            case "Ctrl+Left": case "Ctrl+Alt+Left": shell.switchWorkspace(shell.currentWorkspace - 1); break
-            case "Ctrl+Right": case "Ctrl+Alt+Right": shell.switchWorkspace(shell.currentWorkspace + 1); break
-            case "Ctrl+Alt+1": case "Ctrl+Alt+2": case "Ctrl+Alt+3": case "Ctrl+Alt+4":
-                shell.switchWorkspace(parseInt(name.slice(-1)) - 1); break
-            case "Ctrl+Shift+Left": shell.moveToWorkspace(shell.activeWindow, shell.currentWorkspace - 1, true); break
-            case "Ctrl+Shift+Right": shell.moveToWorkspace(shell.activeWindow, shell.currentWorkspace + 1, true); break
-            case "Print": shell.screenshot(false); break
-            case "AltPrint": shell.screenshot(true); break
-            case "ShiftPrint": Screenshots.captureRegionToFile(); break
-            case "D": shell.showDesktop(); break
-            case "C": charms.open(); break
-            case "Q": case "S": shell.openSearch(); break
-            case "I": charms.openPane("settings"); break
-            case "Tab": shell.switchToPrevious(); break
-            case "Left": case "Right": case "Up": case "Down": shell.snapActive(name); break
-            case "Shift+Left": shell.moveActiveToScreen(-1); break
-            case "Shift+Right": shell.moveActiveToScreen(1); break
             case "AltTab": shell.switcherStep(1); break
             case "AltShiftTab": shell.switcherStep(-1); break
             case "AltRelease": shell.switcherFinish(true); break
@@ -1355,7 +1371,6 @@ Window {
             case "MicMute": Audio.toggleMuted(Audio.source); shell.showOsd("mic"); break
             case "BrightnessUp": SysStatus.setBrightness(SysStatus.brightness + 0.1); shell.showOsd("brightness"); break
             case "BrightnessDown": SysStatus.setBrightness(SysStatus.brightness - 0.1); shell.showOsd("brightness"); break
-            case "Alt+F4": if (shell.activeWindow && !shell.startOpen) shell.activeWindow.close(); break
             }
         }
     }
@@ -2114,7 +2129,7 @@ Window {
                 readonly property bool media: shell.osdKind === "media"
                 readonly property int profileIndex: PowerProfiles.profiles.indexOf(PowerProfiles.active)
                 readonly property real level: profile ? (profileIndex + 1) / Math.max(1, PowerProfiles.profiles.length)
-                                              : shell.osdKind === "brightness" ? SysStatus.brightness
+                                              : shell.osdKind === "brightness" ? SysStatus.brightness : shell.osdKind === "dnd" ? (shell.dnd ? 1 : 0)
                                               : shell.osdKind === "mic" ? (Audio.micMuted ? 0 : (Audio.items[Audio.source] || {}).volume || 0)
                                               : Audio.muted ? 0 : Audio.volume
                 // odtwarzacz: stan i tytuł zamiast paska
@@ -2135,13 +2150,13 @@ Window {
                 Text {
                     visible: !osd.media
                     x: 14; y: 8
-                    text: osd.profile ? "Tryb zasilania" : shell.osdKind === "brightness" ? "Jasność" : shell.osdKind === "mic" ? (Audio.micMuted ? "Mikrofon wyłączony" : "Mikrofon włączony") : Audio.muted ? "Głośność: wyciszona" : "Głośność"
+                    text: osd.profile ? "Tryb zasilania" : shell.osdKind === "dnd" ? "Nie przeszkadzaj" : shell.osdKind === "brightness" ? "Jasność" : shell.osdKind === "mic" ? (Audio.micMuted ? "Mikrofon wyłączony" : "Mikrofon włączony") : Audio.muted ? "Głośność: wyciszona" : "Głośność"
                     color: KTheme.text; font.family: KTheme.font; font.pixelSize: 13
                 }
                 Text {
                     visible: !osd.media
                     anchors.right: parent.right; anchors.rightMargin: 14; y: 8
-                    text: osd.profile ? PowerProfiles.label(PowerProfiles.active) : Math.round(osd.level * 100) + "%"
+                    text: osd.profile ? PowerProfiles.label(PowerProfiles.active) : shell.osdKind === "dnd" ? (shell.dnd ? "włączone" : "wyłączone") : Math.round(osd.level * 100) + "%"
                     color: KTheme.text; font.family: KTheme.font; font.pixelSize: 13
                 }
                 Rectangle { visible: !osd.media; x: 14; y: 40; width: parent.width - 28; height: 6; color: KTheme.track }

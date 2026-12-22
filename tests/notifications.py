@@ -7,7 +7,7 @@ import desktop_protocols as k
 from desktop_protocols import bus, check, env, pump, shot, state, wait, xdo
 from gi.repository import Gio, GLib
 
-k.DISPLAY = env["DISPLAY"] = ":95"
+k.DISPLAY = env["DISPLAY"] = ":88"
 NAME, PATH = "org.freedesktop.Notifications", "/org/freedesktop/Notifications"
 cfg = os.path.join(k.home, ".config", "kafel", "system.json")
 signals = []

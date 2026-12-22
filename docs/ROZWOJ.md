@@ -29,6 +29,7 @@ i wejściem (tryb KMS), bez kompozytora pod spodem. Komentarze w kodzie i komuni
 | `src/autostart.*` | programy startowe XDG (wspólne dla Kafla i Ustawień): lista bez wpisów innych pulpitów i niezainstalowanych; wyłączenie tylko w Kaflu = kopia w `~/.config/autostart` z `NotShowIn=Kafel` (Plasma dalej je uruchamia), włączenie usuwa zbędną kopię; Kafel pomija xwaylandvideobridge bez XWaylanda |
 | `src/launcher.*` | uruchamianie programów, środowisko aktywacji D-Bus/systemd (z przywróceniem, nie obok innej sesji), `graphical-session.target` przez `kafel-session.target`, prywatna magistrala D-Bus obok innej sesji, autostart XDG, zasilanie |
 | `src/keyfilter.*` | skróty globalne przed programami (Super, Alt+Tab, Ctrl+Alt+Backspace…), śledzenie wskaźnika i dotyku dla okien z własną dekoracją, Caps Lock |
+| `src/shortcuts.*`, `src/settings/shortcutgrab.*` | katalog działań z domyślnymi skrótami, zmiany i własne skróty (`system.json`: `shortcuts`, tylko różnice); wspólna nazwa kombinacji (`Shortcuts::combo` – z kodu klawisza, niezależnie od Shift i układu). `KeyFilter` zgłasza `triggered(działanie)`, wykonuje je `ShellWindow.onTriggered`. Pole nagrywania w Ustawieniach bierze klawisze przez `zwp_keyboard_shortcuts_inhibit` |
 | `src/gestures.*` | gesty od krawędzi i wielopalcowe (ekran dotykowy, gładzik) |
 
 ### Zarządzanie oknami
@@ -180,6 +181,7 @@ testowego; sesja Kafla żadnego innego kompozytora nie potrzebuje.
 | `scripts/test-vm.sh audio` | prawdziwy PipeWire z emulowaną kartą HDA: klawisze (mikrofon przez uinput), programy, profile, restart serwera; wynik sprawdza `wpctl` |
 | `scripts/test-vm.sh notes` | dźwięki powiadomień: nagranie z wyjścia karty (`stream.capture.sink`) i pomiar poziomu – ton, WAV, .oga, głośność, wyłączenia |
 | `scripts/test-notifications.sh` | `tests/notifications.py` (Xvfb, prywatny D-Bus): obrazki, odpowiedź w dymku i z listy, wygasanie, „Nie przeszkadzaj”, reguły, zapis skali przy zapisie z powłoki |
+| `scripts/test-shortcuts.sh` | `tests/shortcuts.py`: Ustawienia jako okno Waylanda w Kaflu nagrywają zajęty skrót, zmiana działa od razu, własne polecenie, Print, blokada; Super i Num Lock widoczne u programu |
 | `scripts/test-vm.sh night [software]` | krzywe gamma na karcie w sesji KMS i ponownie po zmianie konsoli (virtio-gpu nie ma gamma – wtedy sprawdza, że Kafel to rozpoznaje) |
 | `build-host/tst_autostart` | autostart: które wpisy widać, wyłączenie tylko w Kaflu, własne wpisy, wpis wyłączony we wszystkich pulpitach |
 | `build-host/tst_search` | kalkulator (kolejność działań, przecinek, %, funkcje w stopniach, błędy), ustawienia, indeks plików (bez ukrytych i `node_modules`, polskie znaki), polecenia |

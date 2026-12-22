@@ -5,6 +5,9 @@
 #include "../timedate.h"
 #include "../bluetooth.h"
 #include "../network.h"
+#include "../shortcuts.h"
+#include "../appmodel.h"
+#include "shortcutgrab.h"
 #include "../audio.h"
 #include "../sounds.h"
 #include "../iconprovider.h"
@@ -76,6 +79,9 @@ int main(int argc, char *argv[])
 
     SettingsBackend backend(parser.value(page));
     SystemConfig config;
+    Shortcuts shortcuts(&config);
+    AppModel apps;
+    ShortcutGrab shortcutGrab;
     SysInfo sysinfo;
     PowerProfiles powerProfiles;
     TimeDate timeDate;
@@ -91,6 +97,9 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "Audio", &audio);
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "Sounds", &sounds);
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "SystemConfig", &config);
+    qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "Shortcuts", &shortcuts);
+    qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "Apps", &apps);
+    qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "ShortcutGrab", &shortcutGrab);
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "SysInfo", &sysinfo);
 
     // zmiana motywu ikon widoczna od razu także w samych Ustawieniach

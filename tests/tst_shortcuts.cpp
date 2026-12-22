@@ -1,0 +1,89 @@
+#include "../src/shortcuts.h"
+#include "../src/sysconfig.h"
+
+#include <QtTest>
+
+class TestShortcuts : public QObject
+{
+    Q_OBJECT
+    static QStringList combos(const Shortcuts &s, const QString &id)
+    {
+        for (const QVariant &v : s.actions()) if (v.toMap().value("id") == id) return v.toMap().value("combos").toStringList();
+        return { "?" };
+    }
+    QTemporaryDir m_home;
+private slots:
+    void initTestCase() { qputenv("XDG_CONFIG_HOME", m_home.path().toUtf8()); qputenv("HOME", m_home.path().toUtf8()); }
+    void init() { QFile::remove(SystemConfig::path()); }
+
+    void names()
+    {
+        const int super = Qt::MetaModifier, shift = Qt::ShiftModifier, ctrl = Qt::ControlModifier, alt = Qt::AltModifier;
+        QCOMPARE(Shortcuts::combo(Qt::Key_L, super, 46), "Super+L");
+        QCOMPARE(Shortcuts::combo(Qt::Key_Exclam, super | shift, 10), "Super+Shift+1");
+        QCOMPARE(Shortcuts::combo(Qt::Key_Less, ctrl | shift, 59), "Ctrl+Shift+,");
+        QCOMPARE(Shortcuts::combo(0x0414, super, 46), "Super+L");        // cyrylica: klawisz L
+        QCOMPARE(Shortcuts::combo(Qt::Key_Z, super, 29), "Super+Z");     // QWERTZ: litera, nie położenie
+        QCOMPARE(Shortcuts::combo(Qt::Key_1, ctrl | alt | int(Qt::KeypadModifier), 87), "Ctrl+Alt+1");
+        QCOMPARE(Shortcuts::combo(Qt::Key_SysReq, alt, 107), "Alt+Print");
+        QCOMPARE(Shortcuts::combo(Qt::Key_Backtab, super | shift, 23), "Super+Shift+Tab");
+        QCOMPARE(Shortcuts::combo(Qt::Key_Plus, super, 86), "Super+Plus");
+        QCOMPARE(Shortcuts::combo(Qt::Key_Left, super | ctrl | shift, 113), "Super+Ctrl+Shift+Left");
+        QVERIFY(Shortcuts::combo(Qt::Key_Meta, super, 133).isEmpty());
+        QVERIFY(Shortcuts::combo(Qt::Key_L, int(Qt::GroupSwitchModifier) | ctrl, 46).isEmpty());
+        QCOMPARE(Shortcuts::keys("Super+Plus"), (QStringList{ "Super", "+" }));
+        QCOMPARE(Shortcuts::keys("Super+Left"), (QStringList{ "Super", "←" }));
+    }
+    void problems()
+    {
+        SystemConfig c; Shortcuts s(&c);
+        for (const char *good : { "Super+L", "Ctrl+Alt+T", "Print", "F9", "Super+Plus", "Super+,", "Shift+F5", "Super+Shift+Ctrl" })
+            if (QString(good) != "Super+Shift+Ctrl") QVERIFY2(s.problem(good).isEmpty(), good); else QVERIFY(!s.problem(good).isEmpty());
+        for (const char *bad : { "", "A", "Shift+A", "Return", "Super+Esc", "Alt+Tab", "Ctrl+Alt+Backspace", "Ctrl+Alt+F3", "Volume Up", "Super+", "bzdura+X" })
+            QVERIFY2(!s.problem(bad).isEmpty(), bad);
+        QVERIFY(Shortcuts::warning("Super+K").isEmpty() && Shortcuts::warning("Ctrl+Alt+T").isEmpty() && Shortcuts::warning("Print").isEmpty());
+        QVERIFY(!Shortcuts::warning("Ctrl+C").isEmpty() && !Shortcuts::warning("F5").isEmpty());
+        for (const QVariant &v : s.actions()) for (const QString &x : v.toMap().value("combos").toStringList()) QVERIFY2(s.problem(x).isEmpty(), qPrintable(x));
+    }
+    void takesOver()
+    {
+        SystemConfig c; Shortcuts s(&c);
+        QCOMPARE(s.bindings().value("Super+L"), "lock");
+        QCOMPARE(s.owner("Super+D", "lock"), "Pokaż pulpit");
+        QVERIFY(s.owner("Super+L", "lock").isEmpty());
+        s.setAction("lock", { "Super+D", "Super+D", "A" });
+        QCOMPARE(combos(s, "lock"), QStringList{ "Super+D" });
+        QCOMPARE(combos(s, "desktop"), QStringList{});
+        QVERIFY(!s.bindings().contains("Super+L"));
+        s.saveCustom({ { "kind", "command" }, { "target", "foot" }, { "combo", "Super+D" } });
+        QCOMPARE(s.custom().size(), 1);
+        const QString id = s.custom().first().toMap().value("id").toString();
+        QCOMPARE(s.bindings().value("Super+D"), "custom:" + id);
+        QCOMPARE(combos(s, "lock"), QStringList{});
+        SystemConfig c2; Shortcuts again(&c2);                          // nowe uruchomienie
+        QCOMPARE(again.bindings(), s.bindings());
+        s.resetAction("desktop");
+        QCOMPARE(s.bindings().value("Super+D"), "desktop");
+        QCOMPARE(s.custom().first().toMap().value("combo").toString(), QString());
+        s.setSuperStart(false);
+        s.resetAll();
+        QVERIFY(s.superStart());
+        QCOMPARE(combos(s, "lock"), QStringList{ "Super+L" });
+        QVERIFY(c.shortcuts().value("bindings").toMap().isEmpty());
+        s.removeCustom(id);
+        QVERIFY(s.custom().isEmpty());
+    }
+    void damagedFile()
+    {
+        SystemConfig c;
+        c.setShortcuts({ { "bindings", QVariantMap{ { "lock", QStringList{ "Super+D", "zle", "Q" } }, { "nieznane", QStringList{ "Super+R" } } } },
+                         { "custom", QVariantList{ QVariantMap{ { "id", "a" }, { "combo", "Super+D" } }, 5, QVariantMap{ { "id", "a" } } } } });
+        Shortcuts s(&c);
+        QCOMPARE(combos(s, "lock"), QStringList{ "Super+D" });
+        QCOMPARE(combos(s, "desktop"), QStringList{});
+        QCOMPARE(s.bindings().value("Super+R"), "run");
+        QCOMPARE(s.custom().size(), 1);
+    }
+};
+QTEST_GUILESS_MAIN(TestShortcuts)
+#include "tst_shortcuts.moc"

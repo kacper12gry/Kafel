@@ -1,4 +1,5 @@
 #include "keyfilter.h"
+#include "shortcuts.h"
 
 #include <QKeyEvent>
 #include <QCursor>
@@ -91,10 +92,6 @@ bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
             if (toggled) emit layoutToggled();
         }
         switch (ke->key()) {    // klawisze multimedialne / jasności (laptopy)
-        case Qt::Key_Print:
-            emit shortcut((ke->modifiers() & Qt::AltModifier) ? QStringLiteral("AltPrint")
-                          : (ke->modifiers() & Qt::ShiftModifier) ? QStringLiteral("ShiftPrint") : QStringLiteral("Print"));
-            return true;
         case Qt::Key_VolumeUp: emit shortcut(QStringLiteral("VolumeUp")); return true;
         case Qt::Key_VolumeDown: emit shortcut(QStringLiteral("VolumeDown")); return true;
         case Qt::Key_VolumeMute: emit shortcut(QStringLiteral("VolumeMute")); return true;
@@ -114,10 +111,16 @@ bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
             default: break;
             }
         }
+        const bool super = m_superDown || (ke->modifiers() & Qt::MetaModifier);
+        const QString combo = Shortcuts::combo(ke->key(), int(super ? ke->modifiers() | Qt::MetaModifier : ke->modifiers()), ke->nativeScanCode());
+        const QString action = m_bindings.value(combo);
+        // QWaylandKeyboard porównuje modyfikatory zdarzenia ze swoim stanem, w którym są tylko Shift, Ctrl i Alt, i przy różnicy
+        // wysyła programowi stan bez Super i Num Lock (klawisze numeryczne pisałyby strzałki, Super+X – samo X)
+        ke->setModifiers(ke->modifiers() & ~(Qt::MetaModifier | Qt::KeypadModifier));
         // program przejął skróty (maszyna wirtualna, zdalny pulpit): wszystko do niego poza Super+Esc
         // (przywraca skróty Kafla) i Ctrl+Alt+Backspace; klawisze głośności i multimediów działają dalej
         if (m_inhibited) {
-            if (ke->key() == Qt::Key_Escape && (m_superDown || (ke->modifiers() & Qt::MetaModifier))) {
+            if (ke->key() == Qt::Key_Escape && super) {
                 m_superUsed = true;
                 emit shortcut(QStringLiteral("RestoreShortcuts"));
                 return true;
@@ -127,19 +130,19 @@ bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
                 ::kill(::getpid(), SIGTERM);
                 return true;
             }
+            if (!action.isEmpty() && !m_recording && combo.endsWith(QLatin1String("Print"))) {
+                if (!ke->isAutoRepeat()) emit triggered(action);
+                return true;
+            }
             return false;
         }
-        if (m_superDown || (ke->modifiers() & Qt::MetaModifier)) {
-            m_superUsed = true;
-            QString key = QKeySequence(ke->key()).toString();
-            if (!key.isEmpty()) {
-                // Super+Ctrl+X / Super+Shift+X (pulpity wirtualne)
-                if (ke->modifiers() & Qt::ShiftModifier) key = QStringLiteral("Shift+") + key;
-                if (ke->modifiers() & Qt::ControlModifier) key = QStringLiteral("Ctrl+") + key;
-                emit shortcut(key);
-                return true; // Super+X nie trafia do aplikacji
-            }
+        if (super) m_superUsed = true;
+        if (!action.isEmpty()) {
+            // przytrzymany skrót powtarza się tylko tam, gdzie to przewijanie (inaczej Super+D migałby pulpitem)
+            if (!ke->isAutoRepeat() || action == QLatin1String("workspacePrevious") || action == QLatin1String("workspaceNext")) emit triggered(action);
+            return true;
         }
+        if (super && !combo.isEmpty()) return true;      // Super+X bez działania nie trafia do aplikacji
         if ((ke->key() == Qt::Key_Tab || ke->key() == Qt::Key_Backtab) && (ke->modifiers() & Qt::AltModifier)) {
             m_altSwitching = true;
             const bool back = ke->key() == Qt::Key_Backtab || (ke->modifiers() & Qt::ShiftModifier);
@@ -156,29 +159,11 @@ bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
             emit shortcut(QStringLiteral("AltEscape"));
             return true;
         }
-        if ((ke->modifiers() & Qt::ControlModifier) && (ke->modifiers() & Qt::AltModifier)
-            && (ke->key() == Qt::Key_Left || ke->key() == Qt::Key_Right
-                || (ke->key() >= Qt::Key_1 && ke->key() <= Qt::Key_4))) {
-            emit shortcut(QStringLiteral("Ctrl+Alt+") + QKeySequence(ke->key()).toString());
-            return true;
-        }
-        if (ke->key() == Qt::Key_Escape && (ke->modifiers() & Qt::ControlModifier) && (ke->modifiers() & Qt::ShiftModifier)) {
-            emit shortcut(QStringLiteral("TaskManager"));
-            return true;
-        }
-        if (ke->key() == Qt::Key_F2 && (ke->modifiers() & Qt::AltModifier)) {
-            emit shortcut(QStringLiteral("Alt+F2"));
-            return true;
-        }
         // Ctrl+Alt+Backspace: awaryjne zakończenie Kafla (jak w X11) – zawsze działa, także gdy powłoka
         // się zacięła albo nie widać menu; koniec sesji przez SIGTERM (procesy, środowisko, strażnik)
         if (ke->key() == Qt::Key_Backspace && (ke->modifiers() & Qt::ControlModifier) && (ke->modifiers() & Qt::AltModifier)) {
             qInfo("kafel: Ctrl+Alt+Backspace");
             ::kill(::getpid(), SIGTERM);
-            return true;
-        }
-        if (ke->key() == Qt::Key_F4 && (ke->modifiers() & Qt::AltModifier)) {
-            emit shortcut(QStringLiteral("Alt+F4"));
             return true;
         }
         return false;

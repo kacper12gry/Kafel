@@ -167,6 +167,7 @@ const SettingItem kSettings[] = {
     { "Format zegara", "Data i czas", "datetime", "clock", "zegar 12 24 godziny am pm sekundy format daty kalendarz tydzien" },
     { "Tryb jasny i ciemny", "Wygląd", "appearance", "appearance", "ciemny jasny motyw dark light tryb nocny" },
     { "Kolor akcentu", "Wygląd", "appearance", "appearance", "akcent kolor barwa" },
+    { "Skróty klawiszowe", "Skróty klawiszowe", "shortcuts", "keyboard", "skroty klawiszowe klawisze kombinacja super wlasny skrot program polecenie" },
     { "Pulpity wirtualne", "Wygląd", "appearance", "monitors", "pulpity wirtualne obszary robocze workspace" },
     { "Język systemu", "Język i region", "language", "language", "jezyk region locale format daty" },
     { "Styl programów Qt i GTK", "Motywy aplikacji", "themes", "themes", "motyw styl qt gtk kde breeze adwaita" },

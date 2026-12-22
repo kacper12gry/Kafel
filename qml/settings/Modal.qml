@@ -46,6 +46,7 @@ Item {
                 width: Math.min(modal.dialogWidth, scope.width - 24)
                 title: modal.title
                 buttons: [{ id: "ok", label: modal.okText, kind: "accent", enabled: modal.okEnabled }, { id: "no", label: "Anuluj" }].filter((b) => b.label !== "").concat(modal.extraButtons)
+                onRejected: modal.close()           // Esc w polu wewnątrz okna
                 onClicked: (id) => id === "ok" ? modal.accepted() : id === "no" ? modal.close() : modal.extra(id)
                 Column { id: body; width: parent.width; spacing: Style.s2 }
                 InfoBar { visible: modal.error !== ""; kind: "error"; text: modal.error }

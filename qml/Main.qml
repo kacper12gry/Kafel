@@ -127,11 +127,13 @@ KafelCompositor {
         allowed: !shell.locked && !shell.startOpen && !ShellKeys.escapeCloses
         onAnnounce: (surface) => {
             var w = shell.windowForSurface(surface)
+            if (w && w.appId === "kafel-settings") return        // nagrywanie skrótu w Ustawieniach
             shell.toast("Skróty klawiszowe przejęte", (w ? "„" + w.title + "” dostaje" : "Program dostaje")
                         + " wszystkie skróty, także Super i Alt+Tab. Super+Esc przywraca skróty Kafla.")
         }
     }
     Binding { target: ShellKeys; property: "shortcutsInhibited"; value: shortcutsInhibit.active }
+    Binding { target: ShellKeys; property: "recording"; value: shortcutsInhibit.active && shell.activeWindow !== null && shell.activeWindow.appId === "kafel-settings" }
     Connections {
         target: ShellKeys
         function onShortcut(name) { if (name === "RestoreShortcuts") shortcutsInhibit.suspend() }

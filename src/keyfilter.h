@@ -2,14 +2,14 @@
 
 #include <QObject>
 #include <QElapsedTimer>
+#include <QHash>
 #include <QPointF>
 
 class QKeyEvent;
 
 // Globalne skróty powłoki. Filtr widzi klawisze, zanim trafią do klienta Wayland.
 //  - samo naciśnięcie i puszczenie Super  -> superTapped()
-//  - Super + litera                        -> shortcut("D"), shortcut("C") ...
-//  - Alt + F4                              -> shortcut("Alt+F4")
+//  - skróty z katalogu (Shortcuts)         -> triggered("lock"), triggered("custom:1a2b3c4d")
 //  - Alt + Tab / Alt + Shift + Tab         -> shortcut("AltTab" / "AltShiftTab"), puszczenie Alt -> "AltRelease"
 class KeyFilter : public QObject
 {
@@ -23,11 +23,15 @@ class KeyFilter : public QObject
     Q_PROPERTY(bool mediaKeys MEMBER m_mediaKeys)
     // okno z fokusem przejęło skróty (zwp_keyboard_shortcuts_inhibitor_v1): Super, Alt+Tab… trafiają do niego
     Q_PROPERTY(bool shortcutsInhibited MEMBER m_inhibited)
+    // …a tym oknem są Ustawienia, które nagrywają skrót: dostają też Print Screen
+    Q_PROPERTY(bool recording MEMBER m_recording)
     // Caps Lock włączony (ostrzeżenie przy haśle). KMS i X11: dokładnie ze stanu klawiatury przy każdym klawiszu,
     // inaczej z wielkości wpisanych liter.
     Q_PROPERTY(bool capsLock READ capsLock NOTIFY capsLockChanged)
 public:
     explicit KeyFilter(QObject *parent = nullptr) : QObject(parent) { m_idle.start(); }
+
+    void setBindings(const QHash<QString, QString> &b) { m_bindings = b; }     // Shortcuts::bindings()
 
     // Kształt kursora okna powłoki (Qt::CursorShape; -1 = domyślny). Cursor z QML (MouseArea.cursorShape)
     // nie działa w oknie kompozytora, więc ustawiamy go bezpośrednio.
@@ -59,6 +63,7 @@ signals:
     void activity();            // wejście użytkownika (mysz, klawisz, dotyk) – powiadomienia o bezczynności
     void superTapped();
     void shortcut(const QString &name);
+    void triggered(const QString &action);
     void pointerMoved(qreal x, qreal y);
     void pointerReleased(qreal x, qreal y);
     void trackPointerChanged();
@@ -77,6 +82,8 @@ private:
     bool m_escapeCloses = false;
     bool m_mediaKeys = false;
     bool m_inhibited = false;
+    bool m_recording = false;
+    QHash<QString, QString> m_bindings;
     bool m_caps = false;
     void trackCapsLock(const QKeyEvent *ke);
     QPointF m_pointer;

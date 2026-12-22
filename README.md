@@ -174,6 +174,8 @@ z innego terminala. Dziennik sesji: `~/.local/state/kafel/session.log`.
 
 ## Najważniejsze skróty
 
+To skróty domyślne. Zmienisz je i dodasz własne w **Ustawienia → Skróty klawiszowe**.
+
 | Akcja | Skrót / gest |
 |---|---|
 | Ekran Start | **Super**, przycisk na pasku zadań, lewy dolny róg ekranu |

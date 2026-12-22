@@ -62,7 +62,7 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
         const int oldDelay = m_repeatDelay, oldRate = m_repeatRate; const QVariantMap oldMouse = m_mouse, oldPad = m_touchpad, oldClock = m_clock;
         const QStringList oldLook { m_scheme, m_qtStyle, m_gtkTheme, m_iconTheme, m_accent };
         const int oldLock = m_lockMinutes, oldBlank = m_blankMinutes; const bool oldSleep = m_lockOnSleep, oldCrit = m_criticalSleep, oldMount = m_autoMount;
-        const QVariantMap oldNotes = m_notifications;
+        const QVariantMap oldNotes = m_notifications, oldKeys = m_shortcuts;
         const int oldWs = m_workspaces; const bool oldSc = m_scAny; const double oldStart = m_startScale;
         const QString oldTablet = m_tablet;
         const QStringList oldNight { m_nightMode, QString::number(m_nightTemp), m_nightFrom, m_nightTo };
@@ -78,6 +78,7 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
         if (oldLock != m_lockMinutes || oldSleep != m_lockOnSleep || oldBlank != m_blankMinutes || oldCrit != m_criticalSleep) emit powerChanged();
         if (oldMount != m_autoMount) emit mediaChanged();
         if (oldNotes != m_notifications) emit notificationsChanged();
+        if (oldKeys != m_shortcuts) emit shortcutsChanged();
         if (oldWs != m_workspaces) emit workspacesChanged();
         if (oldTablet != m_tablet) emit tabletModeChanged();
         if (!qFuzzyCompare(oldStart + 1, m_startScale + 1)) emit startScaleChanged();
@@ -277,6 +278,7 @@ void SystemConfig::load()
     m_lockMinutes = qBound(0, pw.value(QStringLiteral("lockMinutes"), 10).toInt(), 24 * 60);
     m_lockOnSleep = pw.value(QStringLiteral("lockOnSleep"), true).toBool();
     m_autoMount = root.value(QStringLiteral("media")).toMap().value(QStringLiteral("autoMount"), true).toBool();
+    m_shortcuts = root.value(QStringLiteral("shortcuts")).toMap();
     m_notifications = normalizeNotifications(root.value(QStringLiteral("notifications")).toMap());
     m_criticalSleep = pw.value(QStringLiteral("criticalSleep"), true).toBool();
     m_blankMinutes = qBound(0, pw.value(QStringLiteral("blankMinutes"), 15).toInt(), 24 * 60);
@@ -296,6 +298,7 @@ void SystemConfig::save() const
                     { "repeatDelay", m_repeatDelay }, { "repeatRate", m_repeatRate } };
     QJsonObject root{ { "keyboard", kb }, { "mouse", QJsonObject::fromVariantMap(m_mouse) }, { "touchpad", QJsonObject::fromVariantMap(m_touchpad) },
                       { "clock", QJsonObject::fromVariantMap(m_clock) },
+                      { "shortcuts", QJsonObject::fromVariantMap(m_shortcuts) },
                       { "notifications", QJsonObject::fromVariantMap(m_notifications) },
                       { "media", QJsonObject{ { "autoMount", m_autoMount } } },
                       { "workspaces", m_workspaces }, { "tablet", QJsonObject{ { "mode", m_tablet } } }, { "screencast", QJsonObject{ { "allowAny", m_scAny } } }, { "appearance", QJsonObject{ { "scheme", m_scheme }, { "qtStyle", m_qtStyle }, { "gtkTheme", m_gtkTheme }, { "iconTheme", m_iconTheme }, { "accent", m_accent } } },
@@ -467,6 +470,16 @@ void SystemConfig::setAutoMount(bool on)
     m_autoMount = on;
     save();
     emit mediaChanged();
+}
+
+void SystemConfig::setShortcuts(const QVariantMap &map)
+{
+    // przez JSON: ta sama postać co po odczycie z pliku, więc obserwator pliku nie widzi zmiany drugi raz
+    const QVariantMap plain = QJsonObject::fromVariantMap(map).toVariantMap();
+    if (plain == m_shortcuts) return;
+    m_shortcuts = plain;
+    save();
+    emit shortcutsChanged();
 }
 
 QVariantMap SystemConfig::normalizeNotifications(const QVariantMap &map)
