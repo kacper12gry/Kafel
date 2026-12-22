@@ -71,6 +71,8 @@ Zrzuty (poza ekranem Start) odtwarza `scripts/zrzuty.sh` – Kafel na Xvfb w kon
   stuknięcie, zamiana przycisków), wygląd (jasny/ciemny, kolor akcentu), motywy programów,
   język, data i czas (strefa, synchronizacja, format zegara), wyświetlacz, gesty, dźwięk, Bluetooth, sieć Wi-Fi, programy domyślne, autostart (wyłączany tylko w Kaflu),
   blokada, wygaszanie ekranu i tryb zasilania.
+- **Hasło administratora** – własne okno potwierdzenia (agent polkit), rysowane nad wszystkimi programami; żaden
+  z nich nie przejmie wpisywanego hasła. Nie potrzeba agenta z KDE ani GNOME.
 - **Słaba bateria** – przypomnienie o ładowarce przy 15%, a przy 5% ostrzeżenie z odliczaniem i uśpienie, żeby otwarte
   programy przetrwały (do wyłączenia w Ustawieniach).
 - **Spójny wygląd programów** – własny styl Qt „Kafel” i motyw GTK „Kafel” w kolorach akcentu; jasny/ciemny

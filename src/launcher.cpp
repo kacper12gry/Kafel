@@ -188,18 +188,20 @@ void Launcher::startSession()
     }
 
     // Agent polkit (okna z prośbą o hasło administratora); KAFEL_SKIP_AGENT=1 – testy sesji na działającym pulpicie
-    if (qEnvironmentVariableIntValue("KAFEL_SKIP_AGENT") != 1) {
-        const QString agent = findPolkitAgent();
-        if (!agent.isEmpty()) {
-            qInfo("kafel: agent polkit %s", qPrintable(agent));
-            start(agent, {});
-        } else {
-            qWarning("kafel: brak agenta polkit – okna z hasłem administratora się nie pojawią (%s)",
-                     qPrintable(Distro::installCommand({ QStringLiteral("polkit-agent") })));
-        }
-    }
+    if (qEnvironmentVariableIntValue("KAFEL_SKIP_AGENT") != 1) emit polkitAgentWanted();
 
     runAutostart();
+}
+
+void Launcher::startForeignPolkitAgent(const QString &reason)
+{
+    const QString agent = findPolkitAgent();
+    if (agent.isEmpty()) {
+        qWarning("kafel: agent polkit niedostępny (%s) – okna z hasłem administratora się nie pojawią", qPrintable(reason));
+        return;
+    }
+    qInfo("kafel: własny agent polkit niedostępny (%s) – uruchamiam %s", qPrintable(reason), qPrintable(agent));
+    start(agent, {});
 }
 
 // Agent polkit (KDE, GNOME, LXQt, MATE, Xfce) – ścieżki różnią się między dystrybucjami (libexec Fedory/openSUSE,

@@ -71,6 +71,7 @@ public:
     QList<qint64> childPids() const;   // bezpieczne wątkowo
 
 signals:
+    void polkitAgentWanted();           // sesja gotowa: zarejestruj agenta polkit
     void x11DisplayChanged();
     void powerFailed(const QString &message);   // logind odmówił (np. trwa aktualizacja, brak uprawnień)
 
@@ -81,6 +82,10 @@ private:
     bool start(const QString &program, const QStringList &args, bool activate = false);
     static QString pickSocketName();
     static QString findPolkitAgent();
+public:
+    // Zapas, gdy własny agent (src/polkitagent.*) nie może działać: agent innego środowiska
+    void startForeignPolkitAgent(const QString &reason);
+private:
     static QString activationSnapshotPath();
     static void restartForeignPortal();
 

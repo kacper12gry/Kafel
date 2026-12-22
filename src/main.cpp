@@ -39,6 +39,7 @@ Q_IMPORT_PLUGIN(KafelPixelPlugin)
 #include "sysstatus.h"
 #include "powerprofiles.h"
 #include "timedate.h"
+#include "polkitagent.h"
 #include "trayhost.h"
 #include "notifications.h"
 #include "sysconfig.h"
@@ -231,6 +232,9 @@ int main(int argc, char *argv[])
     SystemConfig sysconfig;
     Authenticator authenticator;
     SessionEvents sessionEvents;
+    PolkitAgent polkitAgent;                // okno z hasłem administratora (rejestracja po starcie sesji)
+    QObject::connect(&launcher, &Launcher::polkitAgentWanted, &polkitAgent, &PolkitAgent::registerAgent);
+    QObject::connect(&polkitAgent, &PolkitAgent::unavailable, &launcher, &Launcher::startForeignPolkitAgent);
     OutputControl outputControl;
     Gestures gestures;
     app.installEventFilter(&gestures);
@@ -359,6 +363,7 @@ int main(int argc, char *argv[])
     });
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Authenticator", &authenticator);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "SessionEvents", &sessionEvents);
+    qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "PolkitAgent", &polkitAgent);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Gestures", &gestures);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "OutputControl", &outputControl);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "ShellKeys", &keys);

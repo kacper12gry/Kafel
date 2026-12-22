@@ -38,6 +38,7 @@ qt_add_executable(kafel
     src/portal/pipewirestream.h src/portal/pipewirestream.cpp
     src/portal/framegrabber.h src/portal/framegrabber.cpp
     src/sessionevents.h src/sessionevents.cpp
+    src/polkitagent.h src/polkitagent.cpp
     src/displays.h src/displays.cpp
     src/search.h src/search.cpp
     src/media.h src/media.cpp
@@ -92,6 +93,7 @@ qt_add_qml_module(kafel
         qml/LockScreen.qml
         qml/SessionEnd.qml
         qml/BatteryWatch.qml
+        qml/AuthDialog.qml
         qml/RunDialog.qml
         qml/ClipboardPanel.qml
         qml/OnScreenKeyboard.qml
@@ -548,6 +550,9 @@ if(TARGET Qt6::Test)
         src/sharedconfig.h src/sharedconfig.cpp)
     target_link_libraries(tst_timedate PRIVATE Qt6::Core Qt6::Gui Qt6::DBus Qt6::Test)
     add_test(NAME timedate COMMAND tst_timedate)
+    qt_add_executable(tst_polkitagent tests/tst_polkitagent.cpp src/polkitagent.h src/polkitagent.cpp src/distro.h src/distro.cpp)
+    target_link_libraries(tst_polkitagent PRIVATE Qt6::Core Qt6::DBus Qt6::Test)
+    add_test(NAME polkitagent COMMAND tst_polkitagent)
     qt_add_executable(tst_search tests/tst_search.cpp src/search.h src/search.cpp src/appmodel.h src/appmodel.cpp)
     target_link_libraries(tst_search PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
     add_test(NAME search COMMAND tst_search)

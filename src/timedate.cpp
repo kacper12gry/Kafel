@@ -151,7 +151,7 @@ void TimeDate::call(const QString &method, const QVariantList &args)
             const QString name = r.error().name();
             const bool denied = name.contains(QLatin1String("AccessDenied")) || name.contains(QLatin1String("InteractiveAuthorizationRequired"))
                              || name.contains(QLatin1String("NotAuthorized"));
-            emit failed(denied ? QStringLiteral("Zmiana wymaga potwierdzenia hasłem administratora. Jeśli okno z hasłem się nie pojawiło, w systemie brakuje agenta polkit (np. polkit-kde).") : r.error().message());
+            emit failed(denied ? QStringLiteral("Zmiana wymaga potwierdzenia hasłem administratora.") : r.error().message());
         }
         refresh();      // także po błędzie: przełącznik wraca do prawdziwego stanu
     });

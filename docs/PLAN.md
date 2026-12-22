@@ -18,7 +18,8 @@ Wielkość pracy: **M** mała, **Ś** średnia, **D** duża. Zrobione pozycje za
 ## 2. Codzienna praca
 
 - [ ] **Pendrive'y i dyski** (Ś) – wykrywanie, montowanie i bezpieczne wysuwanie przez UDisks2.
-- [ ] **Własny agent polkit** (Ś) – okno hasła administratora pochodzi teraz z KDE, GNOME itp.
+- [x] **Własny agent polkit** (Ś) – okno hasła administratora rysuje Kafel (`src/polkitagent.*`, `qml/AuthDialog.qml`,
+  2026-12-22).
 - [ ] **Parowanie Bluetooth z kodem PIN** (Ś) – brak własnego agenta.
 - [ ] **Sieć** (Ś) – VPN i adresy IP tylko w zewnętrznym edytorze; sprawdzić sieci ukryte i firmowe (802.1X).
 - [ ] **Dźwięk** (Ś) – głośność osobno dla programów, profile urządzeń, klawisz wyciszenia mikrofonu.

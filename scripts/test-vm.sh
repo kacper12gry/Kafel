@@ -16,6 +16,7 @@
 #   scripts/test-vm.sh pointer      gra w sesji KMS: zablokowany wskaźnik i ruch względny myszy (libinput)
 #   scripts/test-vm.sh input        ustawienia myszy, gładzika i klawiatury na żywo (wirtualne urządzenia uinput)
 #   scripts/test-vm.sh time         data i czas: zmiana strefy i skok zegara widoczne od razu, zmiana z Ustawień (polkit)
+#   scripts/test-vm.sh polkit       okno hasła administratora (agent polkit): pkexec, złe hasło, anulowanie, próba przejęcia klawiatury
 #   scripts/test-vm.sh presentation czas wyświetlenia klatek (wp_presentation) z page flip karty: vsync, kolejne vblank
 #   scripts/test-vm.sh cursor       kursor po dotknięciu krawędzi okna palcem (virtio-multitouch) wraca do zwykłego
 #   scripts/test-vm.sh tablet       rysik (zwp_tablet_v2): wirtualny rysik uinput -> libinput -> program do rysowania
@@ -300,10 +301,63 @@ screenshot() {
     return $fail
 }
 
+# Agent polkit (src/polkitagent.*, qml/AuthDialog.qml) z prawdziwym polkitd i PAM: programy uruchamiane w sesji Kafla
+polkit() {
+    setup; start; push
+    tar -C build-host -cf - kafel-pointer-test | vssh "tar -C /opt/kafel -xf -"
+    vssh "printf 'export KAFEL_WM_STATE=/tmp/kafel-wm.json\n' | sudo tee /etc/profile.d/00-kafel-test.sh >/dev/null
+          printf '#!/bin/sh\nrm -f /tmp/pk.out; pkexec /usr/bin/id -u > /tmp/pk.tmp 2>/dev/null; echo rc=\$? >> /tmp/pk.tmp; mv /tmp/pk.tmp /tmp/pk.out\n' > /tmp/pk.sh; chmod +x /tmp/pk.sh; rm -f /tmp/pk.out"
+    session
+    local out="$V/polkit"; mkdir -p "$out"; rm -f "$out"/*.png
+    local fail=0
+    ok() { echo "OK    $1"; }
+    bad() { echo "BŁĄD  $1"; fail=1; }
+    auth() { vssh "python3 -c 'import json; a=json.load(open(\"/tmp/kafel-wm.json\"))[\"auth\"]; print(a[\"$1\"])'"; }
+    until_auth() { local got; for _ in $(seq 15); do got="$(auth "$2")"; [ "$got" = "$3" ] && { ok "$1"; return; }; sleep 0.3; done; bad "$1 ($2: $got, oczekiwano: $3)"; }
+    locked() { [ "$(vssh "python3 -c 'import json; print(json.load(open(\"/tmp/kafel-wm.json\"))[\"locked\"])'")" = "$1" ]; }
+    ask() { vssh "rm -f /tmp/pk.out"; key meta_l-r; sleep 0.8; typetext /tmp/pk.sh; key ret; }
+    result() { local got; for _ in $(seq 20); do got="$(vssh "cat /tmp/pk.out 2>/dev/null" | tr '\n' ' ')"; [ -n "$got" ] && break; sleep 0.3; done
+               [ "$got" = "$2" ] && ok "$1" || bad "$1 (jest: $got, oczekiwano: $2)"; }
+    vssh "grep -q 'agent polkit – własny' ~/.local/state/kafel/session.log" && ok "agent Kafla zarejestrowany" || bad "agent niezarejestrowany"
+    key esc; sleep 0.5
+    echo "pomocnik: $(vssh "systemctl is-active polkit-agent-helper.socket; ls -l /usr/lib/polkit-1/polkit-agent-helper-1")"
+    ask; until_auth "pkexec: okno z hasłem" asking True; until_auth "pole hasła ma klawiaturę" focused True; shot "$out/1-okno.png"
+    typetext zle; key ret; until_auth "złe hasło: komunikat" error "Nieprawidłowe hasło"; until_auth "…i ponowne pytanie" asking True; shot "$out/2-zle.png"
+    typetext kafel; key ret; result "dobre hasło: polecenie jako root" "0 rc=0 "; until_auth "okno znika" shown False
+    ask; until_auth "drugie pytanie" asking True; key esc; result "Esc: odmowa dla programu" "rc=126 "
+    # nowe okno w trakcie wpisywania hasła nie może dostać klawiszy
+    ask; until_auth "trzecie pytanie" asking True; typetext kaf
+    vssh 'K=$(pgrep -x kafel); eval $(tr "\0" "\n" < /proc/$K/environ | grep -E "^XDG_RUNTIME_DIR=" | sed "s/^/export /")
+          export WAYLAND_DISPLAY=$(grep -o "gniazdo Wayland kafel-[0-9]*" ~/.local/state/kafel/session.log | tail -1 | cut -d" " -f3)
+          nohup /opt/kafel/kafel-pointer-test free Zlodziej 60 > /tmp/in.out 2>&1 &'
+    sleep 1.5; until_auth "nowe okno nie zabiera klawiatury" focused True
+    typetext el; shot "$out/3-nowe-okno.png"; key ret; result "hasło dokończone mimo nowego okna" "0 rc=0 "
+    vssh "grep -q '^key ' /tmp/in.out" && bad "program dostał klawisze hasła: $(vssh "grep '^key ' /tmp/in.out" | head -3)" || ok "nowe okno nie dostało ani jednego klawisza"
+    key a; sleep 0.4; vssh "grep -q '^key 30 1' /tmp/in.out" && ok "po zamknięciu klawiatura wraca do okna programu" || bad "klawiatura nie wróciła do programu"
+    vssh "pkill -f kafel-pointer-test"
+    # blokada ekranu w trakcie: okno znika, wraca po odblokowaniu
+    ask; until_auth "czwarte pytanie" asking True; key meta_l-l; until_auth "na zablokowanym ekranie okna nie ma" shown False
+    locked True && ok "ekran zablokowany" || bad "ekran niezablokowany"; until_auth "…i nie trzyma klawiatury" focused False
+    key ret; sleep 0.6; typetext kafel; key ret; sleep 1.5; locked False && ok "hasło trafia do ekranu blokady" || bad "ekran się nie odblokował"
+    until_auth "po odblokowaniu znów pyta" focused True
+    vssh "test ! -e /tmp/pk.out" && ok "…a prośba dalej czeka" || bad "prośba rozstrzygnięta na zablokowanym ekranie"
+    typetext kafel; key ret; result "hasło po odblokowaniu" "0 rc=0 "
+    # polkitd uruchomiony od nowa i drugi sposób uruchamiania pomocnika
+    local sock; sock="$(vssh "systemctl is-active polkit-agent-helper.socket")"
+    # SELinux Fedory 44 nie pozwala pomocnikowi z gniazda sprawdzić hasła (unix_chkpwd; gniazdo jest tam domyślnie wyłączone)
+    vssh "sudo setenforce 0; sudo systemctl $([ "$sock" = active ] && echo stop || echo start) polkit-agent-helper.socket; sudo systemctl restart polkit"; sleep 2
+    echo "pomocnik: $(vssh "systemctl is-active polkit-agent-helper.socket")"
+    ask; until_auth "po restarcie polkitd agent dalej działa" asking True; typetext kafel; key ret; result "hasło drugim sposobem" "0 rc=0 "
+    vssh "sudo setenforce 1; sudo systemctl $([ "$sock" = active ] && echo start || echo stop) polkit-agent-helper.socket
+          touch /tmp/kafel-stop; pkill -TERM -x kafel; sleep 2; sudo rm -f /etc/profile.d/00-kafel-test.sh /tmp/pk.sh /tmp/pk.out" 2>/dev/null
+    echo "zrzuty: $out/"
+    return $fail
+}
+
 # Data i czas z prawdziwym systemd-timedated: zmiany z zewnątrz (timedatectl) i z Ustawień
 datetime() {
     setup; start; push
-    vssh "sudo rm -f /etc/polkit-1/rules.d/00-kafel-test.rules; sudo timedatectl set-ntp false; sudo timedatectl set-timezone Europe/Warsaw; sudo timedatectl set-time '2026-07-01 10:15:20'
+    vssh "sudo timedatectl set-ntp false; sudo timedatectl set-timezone Europe/Warsaw; sudo timedatectl set-time '2026-07-01 10:15:20'
           printf 'export KAFEL_WM_STATE=/tmp/kafel-wm.json\n' | sudo tee /etc/profile.d/00-kafel-test.sh >/dev/null"
     session
     local out="$V/time"; mkdir -p "$out"; rm -f "$out"/*.png
@@ -324,25 +378,24 @@ datetime() {
     shows "format z Ustawień: 12 godzin, sekundy, data słownie" '^3:4[01]:[0-9]{2} PM \| wt\.?, 22 gru'
     local a b; a="$(bar)"; sleep 1.3; b="$(bar)"; [ "$a" != "$b" ] && ok "sekundy idą" || bad "sekundy stoją: $a"
     click $(( W - 60 )) $(( H - 20 )); sleep 1; shot "$out/1-kalendarz.png"; key esc; sleep 0.5
-    # Ustawienia: najpierw bez agenta polkit (w maszynie go nie ma) – odmowa; potem z regułą, która pozwala bez hasła
+    # Ustawienia: najpierw anulowane okno hasła (odmowa), potem hasło; każda zmiana to osobne uprawnienie
+    password() { sleep 1; typetext kafel; key ret; sleep 1.5; }
     key meta_l-r; sleep 1; typetext "/opt/kafel/kafel-settings --page datetime"; key ret; sleep 4
     key meta_l-up; sleep 1; shot "$out/2-ustawienia.png"
     setdate() { click 940 599; sleep 0.3; key ctrl-a; typetext 01.02.2027; sleep 0.3; click 1128 599; sleep 1.5; }
-    setdate; shot "$out/3-odmowa.png"
+    setdate; shot "$out/3-haslo.png"; key esc; sleep 1; shot "$out/3-odmowa.png"
     [ "$(vssh "date +%Y")" = 2026 ] && ok "bez potwierdzenia czas się nie zmienia" || bad "czas zmieniony bez potwierdzenia"
-    vssh "echo 'polkit.addRule(function(a, s) { if (a.id.indexOf(\"org.freedesktop.timedate1.\") == 0 && s.user == \"tester\") return polkit.Result.YES; });' |
-          sudo tee /etc/polkit-1/rules.d/00-kafel-test.rules >/dev/null"; sleep 1.5
-    click 1128 709; sleep 1.5
+    click 1128 689; password
     shows "data ustawiona w Ustawieniach" '^3:4[0-9]:[0-9]{2} PM \| pon\.?, 1 lut'
     for _ in $(seq 20); do click 700 400 wheel-down; done; sleep 0.5
-    click 700 366; typetext tokio; sleep 0.6; click 600 418; sleep 0.6; shot "$out/4-strefa.png"; click 1078 301; sleep 1.5
+    click 700 366; typetext tokio; sleep 0.6; click 600 418; sleep 0.6; shot "$out/4-strefa.png"; click 1078 301; password
     [ "$(zone)" = Asia/Tokyo ] && ok "strefa wyszukana i zmieniona w Ustawieniach" || bad "strefa: $(zone)"
     shows "nowa strefa na pasku" '^11:4[0-9]:[0-9]{2} PM \| pon\.?, 1 lut'
-    click 1143 113; sleep 2
+    click 1143 113; password
     [ "$(vssh "timedatectl show -p NTP --value")" = yes ] && ok "synchronizacja włączona w Ustawieniach" || bad "synchronizacja nie włączona"
     shot "$out/5-synchronizacja.png"
     key meta_l-l; sleep 1.5; shot "$out/6-blokada.png"
-    vssh "sudo rm -f /etc/polkit-1/rules.d/00-kafel-test.rules; sudo timedatectl set-timezone UTC; sudo timedatectl set-ntp true"
+    vssh "sudo timedatectl set-timezone UTC; sudo timedatectl set-ntp true"
     vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel; sleep 2; sudo rm -f /etc/profile.d/00-kafel-test.sh" 2>/dev/null
     echo "zrzuty: $out/"
     return $fail
@@ -731,7 +784,7 @@ multi() {
 case "${1:-}" in
     setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;  sleep) sleep_lock ;;  poweroff) poweroff_lock ;;
     stop) "$ENGINE" rm -f kafel-vm >/dev/null ;;
-    screencast) screencast ;;  pointer) pointer ;;  input) input ;;  time) datetime ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
+    screencast) screencast ;;  pointer) pointer ;;  input) input ;;  time) datetime ;;  polkit) polkit ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
     wheel) for _ in $(seq "${4:-1}"); do click "$2" "$3" wheel-down; done ;;
     shot) shot "$2" ;;  key) key "$2" ;;  type) typetext "$2" ;;  click) click "$2" "$3" ;;  rclick) click "$2" "$3" right ;;
     ssh) shift; vssh "$@" ;;  log) vssh "cat ~/.local/state/kafel/session.log" ;;

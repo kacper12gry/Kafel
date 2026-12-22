@@ -517,9 +517,11 @@ Window {
         childrenOf(chrome).forEach(w => w.minimized = false)
         raise(chrome)
         popupGrab.dismissUnlessClientOf(chrome.xdgSurface)
-        // klawiatura trafia do okna Qt z fokusem: okno programu na innym ekranie – fokus na tamto okno powłoki
-        if (chrome.host && !chrome.host.active) chrome.host.requestActivate()
-        chrome.takeFocus()
+        if (!authDialog.ownsKeyboard()) {   // hasło administratora: klawiatura zostaje przy oknie hasła
+            // klawiatura trafia do okna Qt z fokusem: okno programu na innym ekranie – fokus na tamto okno powłoki
+            if (chrome.host && !chrome.host.active) chrome.host.requestActivate()
+            chrome.takeFocus()
+        }
         focusHistory = focusHistory.filter(w => w !== chrome).concat([chrome])
     }
     // Minimalizacja dotyczy okna głównego razem z dialogami (jak w Windows)
@@ -692,7 +694,8 @@ Window {
                                 windowMenu: windowMenuChrome !== null, media: Media.available,
                                 snapPreview: snapPreviewZone, picker: screenPicker.mode, idleInhibitors: idleInhibitors, locked: locked,
                                 battery: { level: batteryWatch.level, percent: SysStatus.batteryPercent, shown: batteryWatch.visible, left: batteryWatch.secondsLeft,
-                                           rect: rect(batteryWatch) }, unread: unread, clock: taskbar.clockTexts, toasts: toastModel.count,
+                                           rect: rect(batteryWatch) }, unread: unread, auth: { shown: authDialog.opened, asking: authDialog.asking, focused: authDialog.fieldFocused, action: PolkitAgent.actionId, program: PolkitAgent.program,
+                                        users: PolkitAgent.users.length, error: PolkitAgent.error, rect: rect(authDialog.card) }, clock: taskbar.clockTexts, toasts: toastModel.count,
                                 ending: { action: sessionEnd.action, shown: sessionEnd.visible, remaining: sessionEnd.remaining.length, rect: rect(sessionEnd) },
                                 blanked: ScreenPower.blanked, pointerOp: pointerOp !== null, cursor: shellCursor, applied: ShellKeys.appliedCursor(), clientShape: clientShape, clientCursor: clientCursorShown, cursorPid: clientCursor.surface && clientCursor.surface.client ? clientCursor.surface.client.processId : 0, pointerFocus: compositor.defaultSeat.mouseFocus !== null, mouseInside: !!mouseTracker.mouseInside, shortcutsInhibited: ShellKeys.shortcutsInhibited, osk: { shown: shell.oskShown, auto: shell.oskAuto, pan: Math.round(shell.oskPan), maxPan: Math.round(shell.oskMaxPan), manual: shell.oskPanManual,
                                        cursor: [Math.round(Qt.inputMethod.cursorRectangle.y), Math.round(Qt.inputMethod.cursorRectangle.height)], tablet: Osk.tabletMode, textField: Osk.textFieldFocused, shellField: shell.shellFieldFocused, height: Math.round(osk.height) }, clipboard: { open: clipboardPanel.opened, texts: Clipboard.entries.map(e => e.kind === "image" ? "[obraz " + e.size + "]" : e.text) }, nightLight: { temperature: NightLight.temperature, wanted: NightLight.wanted, available: NightLight.available }, accent: KTheme.accent + "", startScale: startScreen.k, startSize: [Math.round(startScreen.width), Math.round(startScreen.height)], windows: ws, popups: pops })
@@ -765,6 +768,16 @@ Window {
     // indeks plików do wyszukiwania: przy otwarciu Startu, jeśli starszy niż 5 minut (budowany w tle)
     onStartOpenChanged: if (startOpen) { popupGrab.dismissAll(); refreshThumbnails(); takeKeyboard(); Search.refreshFiles(300) }
     Timer { interval: 15000; running: true; onTriggered: Search.refreshFiles(0) }      // pierwszy indeks po starcie sesji
+
+    // --- hasło administratora (AuthDialog) ---
+    function authOpened() {
+        popupGrab.dismissAll()
+        startOpen = false
+        closeOverlays()
+        switcherFinish(false)
+        runDialog.close(); clipboardPanel.close(); taskManager.close()
+    }
+    function authClosed() { if (!locked && activeWindow && !activeWindow.minimized && !startOpen) activate(activeWindow) }
 
     // --- blokada ekranu ---
     property bool locked: false
@@ -1253,9 +1266,9 @@ Window {
     // --- skróty globalne ---
     Connections {
         target: ShellKeys
-        function onSuperTapped() { if (!shell.locked) shell.toggleStart() }
+        function onSuperTapped() { if (!shell.locked && !authDialog.opened) shell.toggleStart() }
         function onShortcut(name) {
-            if (shell.locked && ["VolumeUp", "VolumeDown", "VolumeMute", "BrightnessUp", "BrightnessDown",
+            if ((shell.locked || (authDialog.opened && name !== "L")) && ["VolumeUp", "VolumeDown", "VolumeMute", "BrightnessUp", "BrightnessDown",
                                  "MediaPlayPause", "MediaNext", "MediaPrevious", "MediaStop"].indexOf(name) < 0)
                 return
             switch (name) {
@@ -1603,6 +1616,12 @@ Window {
                 buttons: [{ id: "kill", label: "Zakończ program", kind: "danger" }, { id: "wait", label: "Czekaj" }]
                 onClicked: (id) => { var w = hungDialog.w; if (!w) return
                                      if (id === "kill") Launcher.killPid(w.pid); else w.hungDismissed = true }
+            }
+
+            AuthDialog {
+                id: authDialog
+                shell: shell
+                z: 890500
             }
 
             // słaba bateria: dymek, a przy prawie pustej odliczanie do uśpienia
