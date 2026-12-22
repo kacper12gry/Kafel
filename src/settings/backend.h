@@ -9,15 +9,11 @@
 #include <atomic>
 #include <functional>
 
-// Zaplecze aplikacji „Ustawienia”: układy klawiatury (xkb), motyw, język, dźwięk (pactl), sieć (nmcli).
+// Zaplecze aplikacji „Ustawienia”: układy klawiatury (xkb), motyw, język, dźwięk (pactl).
 class SettingsBackend : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(QString initialPage READ initialPage CONSTANT)
-    Q_PROPERTY(bool wifiAvailable READ wifiAvailable NOTIFY wifiChanged)
-    Q_PROPERTY(bool wifiEnabled READ wifiEnabled NOTIFY wifiChanged)
-    Q_PROPERTY(bool wifiKnown READ wifiKnown NOTIFY wifiChanged)          // stan Wi-Fi już sprawdzony (do tego czasu „Sprawdzanie…”)
-    Q_PROPERTY(QString activeSsid READ activeSsid NOTIFY wifiChanged)
     Q_PROPERTY(bool hasTouchpad READ hasTouchpad CONSTANT)
     Q_PROPERTY(bool hasBattery READ hasBattery CONSTANT)
     Q_PROPERTY(QString cpuModel READ cpuModel CONSTANT)
@@ -26,7 +22,7 @@ class SettingsBackend : public QObject
 public:
     explicit SettingsBackend(const QString &initialPage, QObject *parent = nullptr);
     ~SettingsBackend() override;
-    // Polecenia systemowe (pactl, nmcli…) nie blokują okna: listy odświeżane są w wątkach tła,
+    // Polecenia systemowe (pactl…) nie blokują okna: listy odświeżane są w wątkach tła,
     // a akcje w jednej kolejce tła (po kolei). Przed końcem programu czekamy na zaczęte prace.
     static void waitForBackground(int ms = 4000);
     static QString exec(const QString &program, const QStringList &args, int timeoutMs = 4000);
@@ -56,6 +52,10 @@ public:
     Q_INVOKABLE void setDefaultAudio(const QString &kind, const QString &name);
     Q_INVOKABLE void setAudioVolume(const QString &kind, const QString &name, double v);
     Q_INVOKABLE void setAudioMute(const QString &kind, const QString &name, bool mute);
+
+    // --- wybór pliku (FilePicker.qml) ---
+    Q_INVOKABLE QString downloadDir() const;
+    Q_INVOKABLE QVariantList listFiles(const QString &dir, const QStringList &suffixes) const;   // [{name, path, folder}]
 
     // --- rozdzielczość (D-Bus org.kafel.Output, usługa w Kaflu) ---
     Q_INVOKABLE QVariantList outputs() const;                  // [{name, description, enabled, current:{w,h,hz}, modes:[{w,h,hz,preferred}]}]
@@ -93,24 +93,11 @@ public:
     Q_INVOKABLE QVariantList defaultApps() const;       // [{id, label, current, currentName, candidates:[{id,name}]}]
     Q_INVOKABLE void setDefaultApp(const QString &categoryId, const QString &desktopId);
 
-    // --- sieć ---
-    bool wifiAvailable() const { return m_wifiAvailable; }
-    bool wifiEnabled() const { return m_wifiEnabled; }
-    bool wifiKnown() const { return m_wifiKnown; }
-    QString activeSsid() const { return m_activeSsid; }
-    Q_INVOKABLE void refreshNetwork();                           // stan + lista sieci (wifiScanned)
-    Q_INVOKABLE void setWifiEnabled(bool on);
-    Q_INVOKABLE void connectWifi(const QString &ssid, const QString &password);
-    Q_INVOKABLE void disconnectWifi();
-    Q_INVOKABLE bool hasNetworkEditor() const;
-    Q_INVOKABLE void openNetworkEditor();
 
     Q_INVOKABLE QString run(const QString &program, const QStringList &args, int timeoutMs = 4000) const;
 
 signals:
-    void wifiChanged();
     void outputModeApplied(bool ok);
-    void wifiScanned(const QVariantList &networks);              // [{ssid, signal, security, active}]
     void audioListed(const QVariantList &sinks, const QVariantList &sources);
     void defaultAppsChanged();
     void operationFinished(const QString &what, bool ok, const QString &message);
@@ -122,15 +109,11 @@ private:
     // akcja w kolejce tła (wykonywane po kolei, w kolejności wywołań), potem opcjonalnie done w wątku okna
     void queueAction(std::function<void()> work, std::function<void()> done = {});
     static QVariantList listAudio(const QString &kind);
-    void scanWifi();
     QThread m_worker;
     QObject *m_workerCtx = nullptr;
-    bool m_audioBusy = false, m_netBusy = false;
-    bool m_wifiKnown = false;
     QMutex m_volMutex;
     QHash<QString, double> m_volWanted;     // „kind|name” -> ostatnia wartość z suwaka (wysyłamy tylko ją)
 
     QString m_page;
-    bool m_wifiAvailable = false, m_wifiEnabled = false;
-    QString m_activeSsid;
+    bool m_audioBusy = false;
 };

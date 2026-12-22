@@ -42,6 +42,7 @@ Q_IMPORT_PLUGIN(KafelPixelPlugin)
 #include "polkitagent.h"
 #include "disks.h"
 #include "bluetooth.h"
+#include "network.h"
 #include "trayhost.h"
 #include "notifications.h"
 #include "sysconfig.h"
@@ -238,6 +239,7 @@ int main(int argc, char *argv[])
     QObject::connect(&launcher, &Launcher::polkitAgentWanted, &polkitAgent, &PolkitAgent::registerAgent);
     QObject::connect(&polkitAgent, &PolkitAgent::unavailable, &launcher, &Launcher::startForeignPolkitAgent);
     BluetoothAgent bluetoothAgent;          // kody i zgody przy parowaniu Bluetooth
+    Network network;                        // VPN w panelu sieci
     Disks disks;                            // pendrive'y, karty, płyty (UDisks2)
     disks.setAutoMount(sysconfig.autoMount());
     QObject::connect(&sysconfig, &SystemConfig::mediaChanged, &disks, [&] { disks.setAutoMount(sysconfig.autoMount()); });
@@ -372,6 +374,7 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "PolkitAgent", &polkitAgent);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Disks", &disks);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "BluetoothAgent", &bluetoothAgent);
+    qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Network", &network);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Gestures", &gestures);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "OutputControl", &outputControl);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "ShellKeys", &keys);

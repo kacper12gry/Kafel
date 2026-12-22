@@ -293,99 +293,21 @@ void SettingsBackend::setAudioMute(const QString &kind, const QString &name, boo
                 [this] { refreshAudio(); });
 }
 
-// ---------- sieć ----------
-static QStringList splitEscaped(const QString &line)
+// ---------- wybór pliku ----------
+QString SettingsBackend::downloadDir() const
 {
-    QStringList out; QString cur;
-    for (int i = 0; i < line.size(); ++i) {
-        if (line[i] == QLatin1Char('\\') && i + 1 < line.size()) { cur += line[++i]; }
-        else if (line[i] == QLatin1Char(':')) { out << cur; cur.clear(); }
-        else cur += line[i];
-    }
-    out << cur;
+    const QString d = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
+    return QDir(d).exists() ? d : QDir::homePath();
+}
+
+QVariantList SettingsBackend::listFiles(const QString &dir, const QStringList &suffixes) const
+{
+    QVariantList out;
+    for (const QFileInfo &f : QDir(dir).entryInfoList(QDir::AllDirs | QDir::Files | QDir::NoDotAndDotDot, QDir::DirsFirst | QDir::Name | QDir::IgnoreCase))
+        if (f.isDir() || suffixes.contains(f.suffix().toLower()))
+            out << QVariantMap{ { "name", f.fileName() }, { "path", f.absoluteFilePath() }, { "folder", f.isDir() } };
     return out;
 }
-
-void SettingsBackend::refreshNetwork()
-{
-    if (QStandardPaths::findExecutable(QStringLiteral("nmcli")).isEmpty()) {
-        m_wifiAvailable = false; m_wifiKnown = true; emit wifiChanged(); emit wifiScanned({}); return;
-    }
-    if (m_netBusy) return;
-    m_netBusy = true;
-    // najpierw szybki stan karty (Sprawdzanie… znika od razu), potem lista sieci (nmcli skanuje – kilka sekund)
-    background([] {
-        const bool radio = exec(QStringLiteral("nmcli"), { QStringLiteral("radio"), QStringLiteral("wifi") }).trimmed() == QLatin1String("enabled");
-        const bool avail = exec(QStringLiteral("nmcli"), { QStringLiteral("-t"), QStringLiteral("-f"), QStringLiteral("TYPE"), QStringLiteral("device") })
-                               .split(QLatin1Char('\n')).contains(QStringLiteral("wifi"));
-        // aktywne połączenie Wi-Fi od razu (lista sieci przyjdzie dopiero po skanowaniu)
-        QString active;
-        for (const QString &l : exec(QStringLiteral("nmcli"), { QStringLiteral("-t"), QStringLiteral("-f"), QStringLiteral("NAME,TYPE"),
-                                                               QStringLiteral("connection"), QStringLiteral("show"), QStringLiteral("--active") }).split(QLatin1Char('\n')))
-            if (l.endsWith(QLatin1String(":802-11-wireless"))) { active = splitEscaped(l.section(QLatin1Char(':'), 0, -2)).value(0); break; }
-        return QVariant(QVariantList{ radio, avail, active });
-    }, [this](const QVariant &r) {
-        m_wifiEnabled = r.toList().value(0).toBool();
-        m_wifiAvailable = r.toList().value(1).toBool();
-        m_activeSsid = m_wifiEnabled ? r.toList().value(2).toString() : QString();
-        m_wifiKnown = true;
-        emit wifiChanged();
-        if (!m_wifiAvailable || !m_wifiEnabled) { m_netBusy = false; emit wifiScanned({}); return; }
-        scanWifi();
-    });
-}
-
-void SettingsBackend::scanWifi()
-{
-    auto *p = new QProcess(this);
-    connect(p, &QProcess::errorOccurred, this, [this, p](QProcess::ProcessError e) { if (e == QProcess::FailedToStart) { m_netBusy = false; p->deleteLater(); } });
-    connect(p, &QProcess::finished, this, [this, p] {
-        m_netBusy = false;
-        QVariantList nets; QString active; QSet<QString> seen;
-        for (const QString &line : QString::fromUtf8(p->readAllStandardOutput()).split('\n', Qt::SkipEmptyParts)) {
-            const QStringList f = splitEscaped(line);   // IN-USE, SSID, SIGNAL, SECURITY
-            if (f.size() < 4 || f[1].isEmpty() || seen.contains(f[1])) continue;
-            seen.insert(f[1]);
-            const bool act = f[0] == QLatin1String("*");
-            if (act) active = f[1];
-            nets << QVariantMap{ { "ssid", f[1] }, { "signal", f[2].toInt() }, { "security", f[3] }, { "active", act } };
-        }
-        m_activeSsid = active;
-        emit wifiChanged();
-        emit wifiScanned(nets);
-        p->deleteLater();
-    });
-    p->start(QStringLiteral("nmcli"), { QStringLiteral("-t"), QStringLiteral("-f"), QStringLiteral("IN-USE,SSID,SIGNAL,SECURITY"),
-                                        QStringLiteral("device"), QStringLiteral("wifi"), QStringLiteral("list") });
-}
-
-void SettingsBackend::setWifiEnabled(bool on)
-{
-    m_wifiEnabled = on;                // przełącznik reaguje od razu; odświeżenie potwierdzi stan
-    if (!on) m_activeSsid.clear();
-    emit wifiChanged();
-    queueAction([on] { exec(QStringLiteral("nmcli"), { QStringLiteral("radio"), QStringLiteral("wifi"), on ? QStringLiteral("on") : QStringLiteral("off") }, 8000); },
-                [this] { refreshNetwork(); });
-}
-
-void SettingsBackend::connectWifi(const QString &ssid, const QString &password)
-{
-    QStringList args { QStringLiteral("--wait"), QStringLiteral("20"), QStringLiteral("device"), QStringLiteral("wifi"), QStringLiteral("connect"), ssid };
-    if (!password.isEmpty()) args << QStringLiteral("password") << password;
-    async(QStringLiteral("wifi"), QStringLiteral("nmcli"), args);
-}
-
-void SettingsBackend::disconnectWifi()
-{
-    queueAction([] {
-        const QString devs = exec(QStringLiteral("nmcli"), { QStringLiteral("-t"), QStringLiteral("-f"), QStringLiteral("DEVICE,TYPE"), QStringLiteral("device") });
-        for (const QString &l : devs.split('\n'))
-            if (l.endsWith(QLatin1String(":wifi"))) { exec(QStringLiteral("nmcli"), { QStringLiteral("device"), QStringLiteral("disconnect"), l.section(':', 0, 0) }, 8000); break; }
-    }, [this] { refreshNetwork(); });
-}
-
-bool SettingsBackend::hasNetworkEditor() const { return !QStandardPaths::findExecutable(QStringLiteral("nm-connection-editor")).isEmpty(); }
-void SettingsBackend::openNetworkEditor() { QProcess::startDetached(QStringLiteral("nm-connection-editor"), {}); }
 
 // ---------- domyślne aplikacje ----------
 namespace {

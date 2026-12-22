@@ -150,6 +150,17 @@ Flyout {
             chosen: SysStatus.networkKind !== "none"
             onClicked: { fly.shell.hideTrayPanel(); fly.shell.openSettings("network") }
         }
+        Repeater {
+            model: Network.vpns
+            PanelRow {
+                required property var modelData
+                icon: "lock"
+                text: modelData.name
+                detail: "VPN  ·  " + (modelData.active ? "Połączono" : modelData.connecting ? "Łączenie…" : "Rozłączono")
+                chosen: modelData.active
+                onClicked: { if (Network.busy === modelData.id) Network.cancel(); else if (modelData.active || modelData.connecting) Network.deactivate(modelData.id); else Network.activate(modelData.id) }
+            }
+        }
         Button { width: parent.width; text: "Ustawienia sieci"; onClicked: { fly.shell.hideTrayPanel(); fly.shell.openSettings("network") } }
     }
 

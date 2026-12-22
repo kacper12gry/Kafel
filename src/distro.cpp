@@ -108,7 +108,7 @@ QString installCommand(const QStringList &packages)
         { QStringLiteral("gsettings"), { "glib2", "libglib2.0-bin", "glib2", "glib2-tools" } },
         { QStringLiteral("pactl"), { "pulseaudio-utils", "pulseaudio-utils", "libpulse", "pulseaudio-utils" } },
         { QStringLiteral("nmcli"), { "NetworkManager", "network-manager", "networkmanager", "NetworkManager" } },
-        { QStringLiteral("bluetoothctl"), { "bluez", "bluez", "bluez-utils", "bluez" } },
+        { QStringLiteral("nm-openvpn"), { "NetworkManager-openvpn", "network-manager-openvpn", "networkmanager-openvpn", "NetworkManager-openvpn" } },
     };
     const QString fam = family();
     const int col = fam == QLatin1String("fedora") ? 0 : fam == QLatin1String("debian") ? 1 : fam == QLatin1String("arch") ? 2

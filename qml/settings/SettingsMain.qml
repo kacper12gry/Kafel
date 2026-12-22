@@ -30,13 +30,14 @@ Window {
         { id: "sound",      label: "Dźwięk",            icon: "sound",       comp: "SoundPage.qml",       keys: "głośność głośniki mikrofon" },
         { id: "power",      label: "Blokada i zasilanie", icon: "power",     comp: "PowerPage.qml",       keys: "bateria wygaszanie uśpienie hasło" },
         { id: "bluetooth",  label: "Bluetooth",         icon: "bluetooth",   comp: "BluetoothPage.qml",   keys: "słuchawki urządzenia parowanie" },
-        { id: "network",    label: "Sieć",              icon: "network",     comp: "NetworkPage.qml",     keys: "wifi wi-fi internet hasło" },
+        { id: "network",    label: "Sieć",              icon: "network",     comp: "NetworkPage.qml",     keys: "wifi wi-fi internet hasło vpn wireguard openvpn adres ip dns kabel eduroam" },
         { id: "defaults",   label: "Domyślne aplikacje", icon: "defaults",   comp: "DefaultAppsPage.qml", keys: "przeglądarka poczta otwieranie pendrive dysk nośnik montowanie" },
         { id: "autostart",  label: "Autostart",         icon: "autostart",   comp: "AutostartPage.qml",   keys: "uruchamianie programy startowe" },
         { id: "about",      label: "O systemie",        icon: "about",       comp: "AboutPage.qml",       keys: "wersja komputer procesor pamięć" },
         // katalog komponentów Kafel.Ui (dla twórców; tylko z --page ui)
         { id: "ui",         label: "Komponenty",        icon: "themes",      comp: "UiGalleryPage.qml",   keys: "", hidden: true }
     ]
+    property int modals: 0              // otwarte okna dialogowe (Modal.qml) – reszta nie przyjmuje klawiatury
     property string current: "keyboard"
     property string query: ""
     readonly property var visiblePages: {
@@ -51,6 +52,7 @@ Window {
 
     Rectangle {
         id: side
+        enabled: win.modals === 0
         width: Style.navWidth; height: parent.height
         color: Style.nav
         Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Style.line }
@@ -103,6 +105,7 @@ Window {
     }
 
     Loader {
+        enabled: win.modals === 0
         x: side.width; width: parent.width - side.width; height: parent.height
         source: {
             for (var i = 0; i < win.pages.length; ++i)

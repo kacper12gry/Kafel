@@ -185,7 +185,7 @@ const SettingItem kSettings[] = {
     { "Słaba bateria", "Blokada i zasilanie", "power", "power", "slaba bateria krytyczna uspij uspienie rozladowana" },
     { "Tryb zasilania", "Blokada i zasilanie", "power", "power", "zasilanie bateria oszczedzanie wydajnosc energia" },
     { "Bluetooth", "Bluetooth", "bluetooth", "bluetooth", "bluetooth sluchawki parowanie urzadzenia" },
-    { "Wi-Fi", "Sieć", "network", "network", "wifi wi fi siec internet haslo polaczenie" },
+    { "Wi-Fi", "Sieć", "network", "network", "wifi wi fi siec internet haslo polaczenie vpn wireguard openvpn adres ip dns kabel eduroam" },
     { "Domyślna przeglądarka", "Domyślne aplikacje", "defaults", "defaults", "domyslne przegladarka poczta otwieraj aplikacje" },
     { "Pendrive'y i dyski", "Domyślne aplikacje", "defaults", "usb", "pendrive dysk nosnik usb karta montowanie automatyczne" },
     { "Programy startowe", "Autostart", "autostart", "autostart", "autostart uruchamianie start programy startowe" },

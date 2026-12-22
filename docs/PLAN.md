@@ -24,7 +24,8 @@ Wielkość pracy: **M** mała, **Ś** średnia, **D** duża. Zrobione pozycje za
   2026-12-22).
 - [x] **Parowanie Bluetooth z kodem PIN** (Ś) – własny agent i strona Bluetooth wprost na BlueZ (`src/bluetooth.*`,
   `qml/PairingDialog.qml`, 2026-12-22).
-- [ ] **Sieć** (Ś) – VPN i adresy IP tylko w zewnętrznym edytorze; sprawdzić sieci ukryte i firmowe (802.1X).
+- [x] **Sieć** (Ś) – Wi-Fi (ukryte, WPA3, firmowe 802.1X), adresy IP, WireGuard i OpenVPN wprost na NetworkManagerze
+  (`src/network.*`, `qml/settings/NetworkPage.qml`, 2026-12-22). Zostaje: hasła jednorazowe do VPN, hasła trzymane w cudzym portfelu, proxy, punkt dostępu.
 - [ ] **Dźwięk** (Ś) – głośność osobno dla programów, profile urządzeń, klawisz wyciszenia mikrofonu.
 - [ ] **Powiadomienia** (Ś) – obrazki w danych (`image-data`), odpowiedź w dymku, dźwięki, reguły dla programów.
 - [ ] **Własne skróty klawiszowe** (Ś) – dziś na stałe w `src/keyfilter.cpp` i `qml/ShellWindow.qml`.

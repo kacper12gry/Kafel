@@ -406,7 +406,7 @@ Window {
     // panele zasobnika (sieć / głośność / bateria)
     property string trayPanel: ""
     property real trayPanelX: 0
-    function showTrayPanel(name, x) { hideTaskMenu(); SysStatus.refresh(); trayPanelX = x; trayPanel = name; if (name === "disks") Disks.refreshSpace(); if (name === "notifications") unread = 0 }
+    function showTrayPanel(name, x) { hideTaskMenu(); SysStatus.refresh(); trayPanelX = x; trayPanel = name; if (name === "disks") Disks.refreshSpace(); if (name === "network") Network.start(); if (name === "notifications") unread = 0 }
     function hideTrayPanel() { trayPanel = "" }
     // menu ikony aplikacji (dbusmenu)
     property var trayMenuItems: []
@@ -697,7 +697,7 @@ Window {
                                            rect: rect(batteryWatch) }, unread: unread, auth: { shown: authDialog.opened, asking: authDialog.asking, focused: authDialog.fieldFocused, action: PolkitAgent.actionId, program: PolkitAgent.program,
                                         users: PolkitAgent.users.length, error: PolkitAgent.error, rect: rect(authDialog.card) }, clock: taskbar.clockTexts, toasts: toastModel.count,
                                 toastBottoms: Array.from({ length: toastList.count }, (_, i) => toastList.itemAt(i) ? Math.round(toastList.itemAt(i).mapToItem(null, 0, toastList.itemAt(i).height).y) : 0),
-                                toastTexts: Array.from({ length: toastModel.count }, (_, i) => toastModel.get(i).summary + ": " + toastModel.get(i).body), trayPanel: trayPanel,
+                                toastTexts: Array.from({ length: toastModel.count }, (_, i) => toastModel.get(i).summary + ": " + toastModel.get(i).body), trayPanel: trayPanel, vpns: Network.vpns,
                                 disks: Disks.drives, traySlots: taskbar.traySlots(), ejectAt: trayFlyout.ejectButtons(), diskPrompt: { shown: diskPrompt.opened, focused: diskPrompt.fieldFocused, error: diskPrompt.error, busy: diskPrompt.busy, rect: rect(diskPrompt.card) },
                                 pairing: { shown: pairingDialog.opened, kind: BluetoothAgent.kind, device: BluetoothAgent.device, code: BluetoothAgent.code, entered: BluetoothAgent.entered, focused: pairingDialog.fieldFocused, rect: rect(pairingDialog.card) },
                                 ending: { action: sessionEnd.action, shown: sessionEnd.visible, remaining: sessionEnd.remaining.length, rect: rect(sessionEnd) },
@@ -977,6 +977,11 @@ Window {
         if (h) h(key === "default" && actions.length ? actions[0].key : key)
     }
     property int toastSeq: 0
+    Connections {       // VPN włączany w panelu sieci
+        target: Network
+        function onFinished(ok, message) { shell.toast(ok ? "Sieć" : "Błąd sieci", message, !ok) }
+        function onPasswordNeeded() { shell.openSettings("network") }
+    }
 
     // --- gesty (ekran dotykowy, gładzik) ---
     // Przeciągnięcie od krawędzi: prawa = pasek boczny, lewa = poprzednia aplikacja, dół = Start / pasek poleceń,

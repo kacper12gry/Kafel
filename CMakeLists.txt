@@ -41,6 +41,7 @@ qt_add_executable(kafel
     src/polkitagent.h src/polkitagent.cpp
     src/disks.h src/disks.cpp
     src/bluetooth.h src/bluetooth.cpp
+    src/network.h src/network.cpp
     src/displays.h src/displays.cpp
     src/search.h src/search.cpp
     src/media.h src/media.cpp
@@ -386,6 +387,7 @@ qt_add_executable(kafel-settings
     src/powerprofiles.h src/powerprofiles.cpp
     src/timedate.h src/timedate.cpp
     src/bluetooth.h src/bluetooth.cpp
+    src/network.h src/network.cpp
     src/autostart.h src/autostart.cpp
 )
 qt_add_qml_module(kafel-settings
@@ -409,6 +411,11 @@ qt_add_qml_module(kafel-settings
         qml/settings/ScreenSharePage.qml
         qml/settings/ThemesPage.qml
         qml/settings/NetworkPage.qml
+        qml/settings/WifiDialog.qml
+        qml/settings/ConnectionDialog.qml
+        qml/settings/FilePicker.qml
+        qml/settings/Modal.qml
+        qml/settings/FormRow.qml
         qml/settings/AboutPage.qml
         qml/settings/UiGalleryPage.qml
 )
@@ -564,6 +571,9 @@ if(TARGET Qt6::Test)
     qt_add_executable(tst_bluetooth tests/tst_bluetooth.cpp src/bluetooth.h src/bluetooth.cpp)
     target_link_libraries(tst_bluetooth PRIVATE Qt6::Core Qt6::DBus Qt6::Test)
     add_test(NAME bluetooth COMMAND tst_bluetooth)
+    qt_add_executable(tst_network tests/tst_network.cpp src/network.h src/network.cpp src/distro.h src/distro.cpp)
+    target_link_libraries(tst_network PRIVATE Qt6::Core Qt6::DBus Qt6::Network Qt6::Test)
+    add_test(NAME network COMMAND tst_network)
     qt_add_executable(tst_search tests/tst_search.cpp src/search.h src/search.cpp src/appmodel.h src/appmodel.cpp)
     target_link_libraries(tst_search PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
     add_test(NAME search COMMAND tst_search)

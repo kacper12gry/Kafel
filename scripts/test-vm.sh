@@ -16,6 +16,7 @@
 #   scripts/test-vm.sh pointer      gra w sesji KMS: zablokowany wskaźnik i ruch względny myszy (libinput)
 #   scripts/test-vm.sh input        ustawienia myszy, gładzika i klawiatury na żywo (wirtualne urządzenia uinput)
 #   scripts/test-vm.sh time         data i czas: zmiana strefy i skok zegara widoczne od razu, zmiana z Ustawień (polkit)
+#   scripts/test-vm.sh network [wifi|firmowa|certyfikat|vpn]  sieć: emulowane Wi-Fi (tests/wifi_lab.sh), 802.1X, WireGuard i OpenVPN
 #   scripts/test-vm.sh bluetooth    parowanie: kod, odmowa, z telefonu, zablokowany ekran, PIN, klawiatura
 #   scripts/test-vm.sh disks        pendrive'y: montowanie, wysuwanie, zajęty, wyrwany, zaszyfrowany, zablokowany ekran
 #   scripts/test-vm.sh polkit       okno hasła administratora (agent polkit): pkexec, złe hasło, anulowanie, próba przejęcia klawiatury
@@ -118,7 +119,7 @@ session() {   # (ponowny) start sesji na tty1; $1 = tryb z ~/.config/kafel/sessi
 shot() { qmp "{\"execute\":\"screendump\",\"arguments\":{\"filename\":\"$V/shot.png\",\"format\":\"png\"}}" >/dev/null; sleep 0.5; cp "$V/shot.png" "$1"; }
 key() { hmp "sendkey $1"; }
 typetext() { local t="$1" c k i; for ((i = 0; i < ${#t}; i++)); do c="${t:$i:1}"
-    case "$c" in " ") k=spc ;; ".") k=dot ;; "-") k=minus ;; "/") k=slash ;; *) k="$c" ;; esac; hmp "sendkey $k"; sleep 0.05; done; }
+    case "$c" in " ") k=spc ;; ".") k=dot ;; "-") k=minus ;; "/") k=slash ;; [A-Z]) k="shift-${c,,}" ;; *) k="$c" ;; esac; hmp "sendkey $k"; sleep 0.05; done; }
 click() { local b=${3:-left}
     # najpierw piksel obok: ta sama pozycja co ostatnio (np. z poprzedniej sesji) nie daje zdarzenia ruchu,
     # a świeżo uruchomiony Kafel nie zna stanu urządzenia absolutnego – kliknięcie trafiłoby w środek ekranu
@@ -513,6 +514,83 @@ P
     vssh "grep -iE 'TypeError|ReferenceError' ~/.local/state/kafel/session.log" && bad "błędy QML" || ok "log bez błędów QML"
     vssh "sudo pkill -f '^python3 /tmp/fake_bluez'; sudo systemctl unmask --runtime bluetooth >/dev/null 2>&1; touch /tmp/kafel-stop; pkill -TERM -x kafel; sleep 2
           sudo rm -f /etc/profile.d/00-kafel-test.sh /tmp/bz.* /tmp/fake_bluez.py /tmp/phone.*" 2>/dev/null
+    echo "zrzuty: $out/"
+    return $fail
+}
+
+# Sieć (src/network.*, strona Sieć w Ustawieniach): prawdziwy NetworkManager i emulowane Wi-Fi (tests/wifi_lab.sh)
+network() {   # $1 = wifi | firmowa | certyfikat | vpn
+    local part="${1:-wifi}"
+    setup; start; push
+    vssh "rpm -q hostapd NetworkManager-wifi iw dnsmasq wireguard-tools NetworkManager-openvpn kernel-modules-internal-\$(uname -r) >/dev/null || { sudo dnf -y -q install hostapd NetworkManager-wifi wpa_supplicant iw dnsmasq openssl wireguard-tools NetworkManager-openvpn kernel-modules-internal-\$(uname -r) >/dev/null 2>&1; sudo systemctl restart NetworkManager; }
+          for c in Kafel-WPA2 Kafel-WPA3 Kafel-Otwarta Kafel-Ukryta Kafel-Firma praca biuro; do sudo nmcli connection delete \$c >/dev/null 2>&1; done; true"
+    vssh "cat > /tmp/wifi_lab.sh; sudo bash /tmp/wifi_lab.sh | tail -1; mkdir -p ~/Downloads; sudo cp /tmp/wifi-lab/{praca.conf,biuro.ovpn,client.p12,ca.pem} ~/Downloads/; sudo chown tester: ~/Downloads/*" < tests/wifi_lab.sh
+    vssh "printf 'export KAFEL_WM_STATE=/tmp/kafel-wm.json\n' | sudo tee /etc/profile.d/00-kafel-test.sh >/dev/null"
+    session
+    local out="$V/network"; mkdir -p "$out"; rm -f "$out"/*.png
+    local fail=0
+    ok() { echo "OK    $1"; }
+    bad() { echo "BŁĄD  $1"; fail=1; }
+    is() { local got; for _ in $(seq "${4:-30}"); do got="$(vssh "$2" 2>/dev/null)"; [[ "$got" == $3 ]] && { ok "$1"; return; }; sleep 0.4; done; bad "$1 (jest: $got, oczekiwano: $3)"; }
+    keys() { local k; for k in "$@"; do key "$k"; sleep 0.15; done; }
+    # strona od nowa: bez paska z wynikiem wiersze są zawsze w tych samych miejscach
+    page() { vssh "pkill -x kafel-settings"; sleep 0.5; key esc; key meta_l-r; sleep 0.8; typetext "/opt/kafel/kafel-settings --page network"; key ret; sleep 2.5; key meta_l-up; sleep 1; }
+    local WL="nmcli -t -f DEVICE,STATE,CONNECTION device | grep ^wlan0:" SAVED="nmcli -t -f NAME connection | grep -c ^Kafel-"
+    vssh "for i in \$(seq 20); do sudo nmcli device wifi rescan 2>/dev/null; sleep 1; nmcli -t -f SSID device wifi | grep -q Kafel-WPA3 && break; done"
+    [ "$part" = vpn ] && vssh "sudo nmcli device wifi connect Kafel-WPA2 password haslo-testowe >/dev/null"
+    page; shot "$out/1-strona.png"
+    if [ "$part" = wifi ]; then
+    # WPA2: złe hasło, dobre hasło
+    click 600 506; sleep 0.8; typetext "zle-haslo-xx"; key ret; is "WPA2: łączenie" "$WL" "wlan0:connecting*"; is "złe hasło: brak połączenia" "$WL" "wlan0:disconnected:"
+    sleep 1; shot "$out/2-zle-haslo.png"; is "…i sieć nie zostaje w zapisanych" "$SAVED" 0
+    typetext "haslo-testowe"; key ret; is "okno pyta od nowa: dobre hasło łączy" "$WL" "wlan0:connected:Kafel-WPA2"
+    # ręczny adres bez rozłączania
+    page; local since; since="$(vssh "date '+%F %T'")"
+    click 1147 378; sleep 0.8; keys tab tab down; keys tab; typetext "192.168.77"; key ret; sleep 0.5; shot "$out/3-zly-adres.png"
+    is "błędny adres nie przechodzi" "nmcli -g ipv4.method connection show Kafel-WPA2" auto 1
+    typetext ".5/24"; keys tab tab; typetext "192.168.77.1"; key ret
+    is "ręczny adres działa" "ip -4 -br addr show wlan0 | awk '{print \$3}'" "192.168.77.5/24"
+    is "…i jest zapisany z DNS" "nmcli -g ipv4.method,ipv4.dns connection show Kafel-WPA2 | xargs" "manual 192.168.77.1"
+    is "…hasło zostało" "sudo nmcli -s -g 802-11-wireless-security.psk connection show Kafel-WPA2" haslo-testowe 1
+    is "…bez rozłączania" "sudo journalctl -u NetworkManager --since '$since' | grep -c 'wlan0.*-> deactivating\|wlan0.*-> disconnected'" 0 1
+    # WPA3 i ukryta
+    page; click 600 570; sleep 0.8; typetext "haslo-wpa3"; key ret; is "WPA3" "$WL" "wlan0:connected:Kafel-WPA3"
+    page; click 600 634; sleep 0.8; typetext "Kafel-Ukryta"; keys tab tab; typetext "haslo-ukryte"; key ret; is "sieć ukryta" "$WL" "wlan0:connected:Kafel-Ukryta"
+    elif [ "$part" = firmowa ]; then
+    # firmowa: zła domena serwera, potem dobra; certyfikat z pliku
+    vssh "mv ~/Downloads/ca.pem /tmp/ca.dobry; openssl req -x509 -newkey rsa:2048 -nodes -days 9 -subj '/CN=Kafel Test CA' -keyout /dev/null -out ~/Downloads/ca.pem 2>/dev/null"
+    click 600 378; sleep 0.8; typetext "jan"; key tab; typetext "tajne"; keys tab tab down tab spc; sleep 0.8; shot "$out/4-plik.png"; key ret; sleep 0.4
+    key tab; typetext "radius.kafel.test"; key ret; is "802.1X: łączenie" "$WL" "wlan0:connecting*:Kafel-Firma"
+    is "obcy urząd certyfikatu: odmowa" "$SAVED" 0 60; vssh "mv /tmp/ca.dobry ~/Downloads/ca.pem"; sleep 1
+    key tab; typetext "tajne"; keys tab tab tab tab ctrl-a; typetext "inny.test"; shot "$out/5-firmowa.png"; key ret; is "…druga próba" "$WL" "wlan0:connecting*:Kafel-Firma"
+    is "zła domena serwera: odmowa" "$SAVED" 0 60; sleep 1; shot "$out/6-firmowa-blad.png"
+    key tab; typetext "tajne"; keys tab tab tab tab ctrl-a; typetext "radius.kafel.test"; key ret; is "802.1X: PEAP z certyfikatem z pliku" "$WL" "wlan0:connected:Kafel-Firma"
+    is "certyfikat serwera sprawdzany" "sudo nmcli -g 802-1x.domain-suffix-match connection show Kafel-Firma" radius.kafel.test 1
+    elif [ "$part" = certyfikat ]; then
+    click 600 442; is "sieć otwarta: jedno kliknięcie" "$WL" "wlan0:connected:Kafel-Otwarta"
+    page; click 600 442; sleep 0.8; keys shift-tab down down tab; typetext jan; keys tab spc; sleep 0.8; keys ret; sleep 0.4; key tab; typetext p12haslo
+    keys tab tab down tab spc; sleep 0.8; keys ret; sleep 0.4; key tab; shot "$out/7-certyfikat.png"; key ret
+    is "802.1X: certyfikat użytkownika (TLS)" "$WL" "wlan0:connected:Kafel-Firma"
+    else
+    # VPN: plik WireGuard z Ustawień, włączany w panelu sieci na pasku; OpenVPN z hasłem
+    bottom() { sleep "${1:-0.8}"; for _ in 1 2 3 4 5 6 7 8; do click 700 600 wheel-down; done; sleep 0.5; }      # „Dodaj VPN” na dole okna
+    local ACT="nmcli -t -f NAME,STATE connection show --active | grep"
+    bottom; click 600 680; sleep 0.8; shot "$out/2-plik.png"; keys down ret; is "WireGuard: plik dodany" "nmcli -g connection.type connection show praca" wireguard
+    bottom; shot "$out/3-dodany.png"; click 1143 616; is "…włączony przełącznikiem" "$ACT praca" "praca:activated"
+    is "…ruch idzie przez tunel" "ping -c1 -W2 10.9.0.1 >/dev/null && echo tak" tak 5
+    bottom; click 1050 616; sleep 0.8; shot "$out/4-ustawienia.png"; keys tab spc tab tab ret; is "zapis ustawień" "nmcli -g connection.autoconnect connection show praca" yes
+    is "…zostawia klucze" "sudo grep -c '^preshared-key=.\\|^private-key=.' /etc/NetworkManager/system-connections/praca.nmconnection" 2 1
+    is "…i działające połączenie" "ping -c1 -W2 10.9.0.1 >/dev/null && echo tak" tak 5
+    bottom; click 600 680; sleep 0.8; keys ret; is "OpenVPN: plik dodany" "nmcli -g connection.type connection show biuro" vpn
+    bottom; click 1143 552; sleep 2; typetext anna; key tab; typetext sekret; keys tab spc; shot "$out/5-logowanie.png"; keys shift-tab ret; is "…pyta o hasło i łączy" "$ACT biuro" "biuro:activated"
+    is "…bez przejmowania całego ruchu" "ip route show default | grep -c tun" 0 5
+    # serwer stoi w sieci bez bramy, więc NetworkManager szuka go przez kabel – w prawdziwej sieci to nie występuje
+    vssh "sudo ip route replace 192.168.77.1 dev wlan0 metric 10"
+    is "…serwer odpowiada" "ping -c1 -W2 10.8.0.1 >/dev/null && echo tak" tak 5
+    vssh "pkill -x kafel-settings"; sleep 0.6; click 1169 780; sleep 1.2; shot "$out/6-panel.png"
+    click 1120 672; is "panel na pasku: wyłącza VPN" "$ACT -c praca" 0; sleep 0.6; click 1120 672; is "…i włącza" "$ACT praca" "praca:activated"
+    is "…z dymkiem" "python3 -c 'import json; print(json.load(open(\"/tmp/kafel-wm.json\"))[\"toastTexts\"])'" "*Połączono z „praca”*" 8
+    fi
     echo "zrzuty: $out/"
     return $fail
 }
@@ -947,7 +1025,7 @@ multi() {
 case "${1:-}" in
     setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;  sleep) sleep_lock ;;  poweroff) poweroff_lock ;;
     stop) "$ENGINE" rm -f kafel-vm >/dev/null ;;
-    screencast) screencast ;;  pointer) pointer ;;  input) input ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  bluetooth) bluetooth ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
+    screencast) screencast ;;  pointer) pointer ;;  input) input ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  bluetooth) bluetooth ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
     wheel) for _ in $(seq "${4:-1}"); do click "$2" "$3" wheel-down; done ;;
     shot) shot "$2" ;;  key) key "$2" ;;  type) typetext "$2" ;;  click) click "$2" "$3" ;;  rclick) click "$2" "$3" right ;;
     ssh) shift; vssh "$@" ;;  log) vssh "cat ~/.local/state/kafel/session.log" ;;
