@@ -46,6 +46,7 @@ Q_IMPORT_PLUGIN(KafelPixelPlugin)
 #include "audio.h"
 #include "trayhost.h"
 #include "notifications.h"
+#include "sounds.h"
 #include "sysconfig.h"
 #include "sharedconfig.h"
 #include "authenticator.h"
@@ -234,6 +235,12 @@ int main(int argc, char *argv[])
     TrayHost tray(trayPix);
     NotificationServer notifications;
     SystemConfig sysconfig;
+    Sounds sounds;                          // dźwięki powiadomień
+    const auto applyNotes = [&] { notifications.setConfig(sysconfig.notifications()); sounds.setVolume(sysconfig.notifications().value(QStringLiteral("volume")).toDouble()); };
+    applyNotes();
+    QObject::connect(&sysconfig, &SystemConfig::notificationsChanged, &notifications, applyNotes);
+    QObject::connect(&notifications, &NotificationServer::appSeen, &sysconfig, &SystemConfig::addNotificationApp);
+    QObject::connect(&notifications, &NotificationServer::soundWanted, &sounds, &Sounds::play);
     Authenticator authenticator;
     SessionEvents sessionEvents;
     PolkitAgent polkitAgent;                // okno z hasłem administratora (rejestracja po starcie sesji)
@@ -379,6 +386,7 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "BluetoothAgent", &bluetoothAgent);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Network", &network);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Audio", &audio);
+    qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Sounds", &sounds);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Gestures", &gestures);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "OutputControl", &outputControl);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "ShellKeys", &keys);
@@ -442,6 +450,16 @@ int main(int argc, char *argv[])
     engine.addImageProvider(QStringLiteral("traypix"), trayPix);
     engine.addImageProvider(QStringLiteral("clip"), new ClipImageProvider);
     engine.addImageProvider(QStringLiteral("shot"), new ShotImageProvider);
+    struct NoteImageProvider : QQuickImageProvider {        // obrazki przysłane w powiadomieniach
+        NoteImageProvider() : QQuickImageProvider(QQuickImageProvider::Image) {}
+        QImage requestImage(const QString &id, QSize *size, const QSize &) override
+        {
+            const QImage image = NotificationServer::picture(id);
+            if (size) *size = image.size();
+            return image;
+        }
+    };
+    engine.addImageProvider(QStringLiteral("note"), new NoteImageProvider);
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
                      [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
     engine.loadFromModule("Kafel", "Main");

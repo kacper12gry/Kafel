@@ -60,49 +60,59 @@ Flyout {
     }
 
     // --- centrum powiadomień ---
+    function notePoints() {
+        if (panel !== "notifications") return []
+        return Array.from({ length: noteList.count }, (_, i) => noteList.itemAtIndex(i) ? noteList.itemAtIndex(i).content.points() : [])
+    }
     Column {
         visible: fly.panel === "notifications"
         width: parent.width; spacing: Style.s2
         Item {
             width: parent.width; height: dnd.height
             Label { anchors.verticalCenter: parent.verticalCenter; text: "Nie przeszkadzaj" }
-            Switch { id: dnd; anchors.right: parent.right; checked: fly.shell.dnd; onToggled: (v) => fly.shell.dnd = v }
+            Switch { id: dnd; anchors.right: parent.right; checked: fly.shell.dnd; onToggled: (v) => fly.shell.setDnd(v) }
         }
         ListView {
+            id: noteList
             width: parent.width
             height: Math.min(contentHeight, 380)
             clip: true
             spacing: Style.s1
+            boundsBehavior: Flickable.StopAtBounds
             model: fly.shell.notificationHistory
             delegate: Rectangle {
-                required property string app
-                required property string icon
-                required property string summary
-                required property string body
-                required property double when
+                id: entry
+                required property int index
+                required property int nid
+                required property bool live
+                required property var model
+                readonly property alias content: body
                 width: ListView.view.width
-                height: Math.max(56, nc.implicitHeight + 2 * Style.s2)
+                height: body.height
                 color: Style.control
-                Rectangle { width: 3; height: parent.height; color: Style.accent }
-                Image { x: Style.s3; y: Style.s2 + 2; width: 28; height: 28; sourceSize: Qt.size(28, 28); visible: icon !== ""
-                        source: icon !== "" ? KTheme.icon(icon) : "" }
-                Column {
-                    id: nc
-                    x: icon !== "" ? Style.s3 + 28 + Style.s3 : Style.s3; y: Style.s2
-                    width: parent.width - x - Style.s3; spacing: 2
-                    Item {
-                        width: parent.width; height: st.height
-                        Label { id: st; width: parent.width - tm.width - Style.s2; text: summary; font.weight: Font.DemiBold; wrapMode: Text.NoWrap; elide: Text.ElideRight }
-                        Label { id: tm; anchors.right: parent.right; text: Qt.formatTime(new Date(when), SystemConfig.timeFormat); level: "caption"; color: Style.faint }
+                Rectangle { width: 3; height: parent.height; color: Style.accent; opacity: entry.live ? 1 : 0.4 }
+                NoteContent {
+                    id: body
+                    width: parent.width
+                    host: fly.shell
+                    live: entry.live
+                    visible: fly.panel === "notifications"
+                    note: ({ app: entry.model.app, icon: entry.model.icon, picture: entry.model.picture, summary: entry.model.summary, body: entry.model.body,
+                             actions: entry.model.actions, replyHint: entry.model.replyHint, replyLabel: entry.model.replyLabel, when: entry.model.when })
+                    onInvoked: (key) => {
+                        if (!entry.live || (key === "default" && !entry.model.hasDefault)) return
+                        const sh = fly.shell
+                        Notifications.invoke(entry.nid, key)
+                        if (key === "default") sh.hideTrayPanel()
                     }
-                    Label { width: parent.width; visible: body !== ""; text: body; textFormat: Text.StyledText; maximumLineCount: 3
-                            elide: Text.ElideRight; level: "caption"; secondary: true }
-                    Label { visible: app !== ""; text: app; level: "caption"; color: Style.faint }
+                    onReplied: (text) => Notifications.reply(entry.nid, text)
+                    onCloseRequested: fly.shell.dropHistory(entry.index)
                 }
             }
         }
         Label { visible: fly.shell.notificationHistory.count === 0; text: "Brak powiadomień"; secondary: true }
         Button { visible: fly.shell.notificationHistory.count > 0; width: parent.width; text: "Wyczyść wszystko"; onClicked: fly.shell.clearHistory() }
+        Button { width: parent.width; text: "Ustawienia powiadomień"; onClicked: { fly.shell.hideTrayPanel(); fly.shell.openSettings("notifications") } }
     }
 
     // --- kalendarz ---

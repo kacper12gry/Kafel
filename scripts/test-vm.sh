@@ -17,6 +17,7 @@
 #   scripts/test-vm.sh input        ustawienia myszy, gładzika i klawiatury na żywo (wirtualne urządzenia uinput)
 #   scripts/test-vm.sh time         data i czas: zmiana strefy i skok zegara widoczne od razu, zmiana z Ustawień (polkit)
 #   scripts/test-vm.sh audio        dźwięk: urządzenia, programy, profile, klawisze
+#   scripts/test-vm.sh notes        dźwięki powiadomień (nagranie z wyjścia karty)
 #   scripts/test-vm.sh network [wifi|firmowa|certyfikat|vpn]  sieć: emulowane Wi-Fi (tests/wifi_lab.sh), 802.1X, WireGuard i OpenVPN
 #   scripts/test-vm.sh bluetooth    parowanie: kod, odmowa, z telefonu, zablokowany ekran, PIN, klawiatura
 #   scripts/test-vm.sh disks        pendrive'y: montowanie, wysuwanie, zajęty, wyrwany, zaszyfrowany, zablokowany ekran
@@ -592,6 +593,54 @@ P
     return $fail
 }
 
+# Dźwięki powiadomień (src/sounds.*): prawdziwy PipeWire, poziom mierzony na wyjściu karty (monitor)
+notes() {
+    setup; start; push
+    vssh "sudo dnf -y -q install kernel-modules-\$(uname -r) pipewire wireplumber pipewire-alsa pipewire-utils alsa-utils alsa-ucm libnotify sound-theme-freedesktop >/dev/null 2>&1; sudo modprobe snd-hda-intel; grep -q HDA /proc/asound/cards" || { echo "brak karty dźwiękowej w maszynie"; return 1; }
+    vssh "printf 'export KAFEL_WM_STATE=/tmp/kafel-wm.json\n' | sudo tee /etc/profile.d/00-kafel-test.sh >/dev/null; rm -f ~/.config/kafel/system.json; systemctl --user restart wireplumber pipewire; cat > /tmp/slychac.py" <<'P'
+import array, json, math, os, subprocess, sys, time, wave
+cfg = os.path.expanduser("~/.config/kafel/system.json")
+fail = 0
+w = wave.open("/tmp/dlugi.wav", "wb"); w.setnchannels(1); w.setsampwidth(2); w.setframerate(22050)
+w.writeframes(array.array("h", [int(9000 * math.sin(i / 8)) for i in range(22050 * 2)]).tobytes()); w.close()
+def level(*args, wait=2.6):
+    """(głośność, długość w s) tego, co poszło na wyjście po notify-send"""
+    r = subprocess.Popen(["pw-record", "-P", '{ "stream.capture.sink": "true" }', "--format", "s16", "--rate", "48000", "--channels", "1", "/tmp/w.wav"], stderr=subprocess.DEVNULL)
+    time.sleep(0.6)
+    if args: subprocess.run(["notify-send", "-a", "Próba", *args])
+    time.sleep(wait); r.terminate(); r.wait()
+    a = array.array("h", open("/tmp/w.wav", "rb").read()[44:][: (os.path.getsize("/tmp/w.wav") - 44) // 2 * 2])
+    loud = [i for i in range(0, len(a) - 480, 480) if max(map(abs, a[i:i + 480])) > 60]
+    return max(map(abs, a), default=0), len(loud) / 100
+def check(name, ok, detail):
+    global fail
+    print(("OK    " if ok else "BŁĄD  ") + name, "" if ok else detail, flush=True); fail |= not ok
+def conf(**kw):
+    c = json.load(open(cfg)); c["notifications"].update(kw)
+    json.dump(c, open(cfg + ".n", "w")); os.replace(cfg + ".n", cfg); time.sleep(0.5)
+v = level(wait=0.8); check("cisza przed próbą", v[0] < 60, v)
+v = level("zwykłe"); check("sygnał powiadomienia słychać", v[0] > 500 and 0.2 < v[1] < 1.2, v); base = v[0]
+v = level("-u", "low", "ciche"); check("mało ważne: bez dźwięku", v[0] < 60, v)
+v = level("-h", "boolean:suppress-sound:true", "bez"); check("suppress-sound", v[0] < 60, v)
+v = level("-h", "string:sound-file:/tmp/dlugi.wav", "wav"); check("własny plik WAV w całości (2 s)", v[0] > 500 and 1.8 < v[1] < 2.2, v)
+v = level("-h", "string:sound-file:/usr/share/sounds/freedesktop/stereo/complete.oga", "oga"); check("plik .oga", v[0] > 200, v)
+conf(volume=0.4); v = level("ciszej"); check("ustawiona głośność działa", 60 < v[0] < base * 0.5, (v, base))
+conf(sounds=False); v = level("wyłączone"); check("dźwięki wyłączone w Ustawieniach", v[0] < 60, v)
+conf(sounds=True, volume=0.7, dnd=True); v = level("cisza"); check("„Nie przeszkadzaj”: cisza", v[0] < 60, v)
+v = level("-u", "critical", "pilne"); check("pilne słychać mimo to", v[0] > 500, v)
+conf(dnd=False)
+s = json.load(open("/tmp/kafel-wm.json"))["audio"]
+check("dźwięki Kafla nie są na liście programów", not any(x["name"] in ("Kafel", "kafel-sounds") for x in s["items"].values()), s["items"])
+sys.exit(fail)
+P
+    session; sleep 1
+    local out="$V/notes" fail=0; mkdir -p "$out"
+    vssh "python3 /tmp/slychac.py" || fail=1
+    vssh "grep -qE 'TypeError|ReferenceError' ~/.local/state/kafel/session.log" && { echo "BŁĄD  błędy QML w logu"; fail=1; }
+    shot "$out/dymki.png"; echo "zrzuty: $out/"
+    return $fail
+}
+
 # Sieć (src/network.*, strona Sieć w Ustawieniach): prawdziwy NetworkManager i emulowane Wi-Fi (tests/wifi_lab.sh)
 network() {   # $1 = wifi | firmowa | certyfikat | vpn
     local part="${1:-wifi}"
@@ -1099,7 +1148,7 @@ multi() {
 case "${1:-}" in
     setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;  sleep) sleep_lock ;;  poweroff) poweroff_lock ;;
     stop) "$ENGINE" rm -f kafel-vm >/dev/null ;;
-    screencast) screencast ;;  pointer) pointer ;;  input) input ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  bluetooth) bluetooth ;;  audio) audio ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
+    screencast) screencast ;;  pointer) pointer ;;  input) input ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  bluetooth) bluetooth ;;  audio) audio ;;  notes) notes ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
     wheel) for _ in $(seq "${4:-1}"); do click "$2" "$3" wheel-down; done ;;
     shot) shot "$2" ;;  key) key "$2" ;;  type) typetext "$2" ;;  click) click "$2" "$3" ;;  rclick) click "$2" "$3" right ;;
     ssh) shift; vssh "$@" ;;  log) vssh "cat ~/.local/state/kafel/session.log" ;;

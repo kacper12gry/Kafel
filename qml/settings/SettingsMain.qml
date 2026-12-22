@@ -28,6 +28,7 @@ Window {
         { id: "gestures",   label: "Gesty i tablet",    icon: "gestures",    comp: "GesturesPage.qml",    keys: "dotyk gładzik tryb tabletu" },
         { id: "screenshare", label: "Udostępnianie ekranu", icon: "screenshare", comp: "ScreenSharePage.qml", keys: "nagrywanie obs transmisja" },
         { id: "sound",      label: "Dźwięk",            icon: "sound",       comp: "SoundPage.qml",       keys: "głośność głośniki mikrofon słuchawki programy profil karta hdmi" },
+        { id: "notifications", label: "Powiadomienia",  icon: "bell",        comp: "NotificationsPage.qml", keys: "dymki dźwięk nie przeszkadzaj cisza programy" },
         { id: "power",      label: "Blokada i zasilanie", icon: "power",     comp: "PowerPage.qml",       keys: "bateria wygaszanie uśpienie hasło" },
         { id: "bluetooth",  label: "Bluetooth",         icon: "bluetooth",   comp: "BluetoothPage.qml",   keys: "słuchawki urządzenia parowanie" },
         { id: "network",    label: "Sieć",              icon: "network",     comp: "NetworkPage.qml",     keys: "wifi wi-fi internet hasło vpn wireguard openvpn adres ip dns kabel eduroam" },

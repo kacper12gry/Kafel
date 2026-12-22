@@ -179,6 +179,7 @@ const SettingItem kSettings[] = {
     { "Gesty", "Gesty i tablet", "gestures", "gestures", "gesty gladzik touchpad dotyk palce czulosc" },
     { "Udostępnianie ekranu", "Udostępnianie ekranu", "screenshare", "screenshare", "udostepnianie nagrywanie obs transmisja portal" },
     { "Głośność i urządzenia dźwięku", "Dźwięk", "sound", "sound", "dzwiek glosnosc glosniki sluchawki audio" },
+    { "Powiadomienia i „Nie przeszkadzaj”", "Powiadomienia", "notifications", "bell", "powiadomienia dymki cisza nie przeszkadzaj dzwieki reguly programow" },
     { "Mikrofon", "Dźwięk", "sound", "microphone", "mikrofon wejscie nagrywanie" },
     { "Blokada ekranu", "Blokada i zasilanie", "power", "lock", "blokada haslo blokuj ekran" },
     { "Wygaszanie ekranu", "Blokada i zasilanie", "power", "display", "wygaszanie wylacz ekran bezczynnosc" },

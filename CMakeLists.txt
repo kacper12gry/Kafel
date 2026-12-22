@@ -27,6 +27,7 @@ qt_add_executable(kafel
     src/timedate.h src/timedate.cpp
     src/trayhost.h src/trayhost.cpp
     src/notifications.h src/notifications.cpp
+    src/notedata.h src/notedata.cpp
     src/sysconfig.h src/sysconfig.cpp
     src/sharedconfig.h src/sharedconfig.cpp
     src/distro.h src/distro.cpp
@@ -43,6 +44,7 @@ qt_add_executable(kafel
     src/bluetooth.h src/bluetooth.cpp
     src/network.h src/network.cpp
     src/audio.h src/audio.cpp
+    src/sounds.h src/sounds.cpp
     src/displays.h src/displays.cpp
     src/search.h src/search.cpp
     src/media.h src/media.cpp
@@ -100,6 +102,7 @@ qt_add_qml_module(kafel
         qml/AuthDialog.qml
         qml/DiskPrompt.qml
         qml/PairingDialog.qml
+        qml/NoteContent.qml
         qml/RunDialog.qml
         qml/ClipboardPanel.qml
         qml/OnScreenKeyboard.qml
@@ -391,6 +394,7 @@ qt_add_executable(kafel-settings
     src/bluetooth.h src/bluetooth.cpp
     src/network.h src/network.cpp
     src/audio.h src/audio.cpp
+    src/sounds.h src/sounds.cpp
     src/autostart.h src/autostart.cpp
 )
 qt_add_qml_module(kafel-settings
@@ -402,6 +406,7 @@ qt_add_qml_module(kafel-settings
         qml/settings/AppearancePage.qml
         qml/settings/LanguagePage.qml
         qml/settings/SoundPage.qml
+        qml/settings/NotificationsPage.qml
         qml/settings/MousePage.qml
         qml/settings/DateTimePage.qml
         qml/settings/SliderRow.qml
@@ -580,6 +585,9 @@ if(TARGET Qt6::Test)
     qt_add_executable(tst_audio tests/tst_audio.cpp src/audio.h src/audio.cpp)
     target_link_libraries(tst_audio PRIVATE Qt6::Core Qt6::Test PkgConfig::PIPEWIRE)
     add_test(NAME audio COMMAND tst_audio)
+    qt_add_executable(tst_notes tests/tst_notes.cpp src/notedata.h src/notedata.cpp src/sounds.h src/sounds.cpp)
+    target_link_libraries(tst_notes PRIVATE Qt6::Core Qt6::Gui Qt6::DBus Qt6::Test PkgConfig::PIPEWIRE)
+    add_test(NAME notes COMMAND tst_notes)
     qt_add_executable(tst_search tests/tst_search.cpp src/search.h src/search.cpp src/appmodel.h src/appmodel.cpp)
     target_link_libraries(tst_search PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
     add_test(NAME search COMMAND tst_search)

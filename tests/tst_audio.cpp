@@ -21,6 +21,17 @@ private slots:
         QCOMPARE(Audio::scaled({ 0.5f }, 7.0), QVector<float>{ 1.0f });
     }
 
+    void ordered()
+    {
+        Audio::Graph g;
+        g.nodes[40] = node("Audio/Sink", "z_drugie"); g.nodes[90] = node("Audio/Sink", "a_karta");
+        g.nodes[41] = node("Stream/Output/Audio", "x", { { "application.name", "Odtwarzacz" } });
+        g.nodes[91] = node("Stream/Output/Audio", "y", { { "application.name", "Gra" } });
+        const auto s = Audio::describe(g);
+        QCOMPARE(s.sinks, (QVariantList{ 90, 40 }));
+        QCOMPARE(s.streams, (QVariantList{ 91, 41 }));
+    }
+
     void describes()
     {
         Audio::Graph g;

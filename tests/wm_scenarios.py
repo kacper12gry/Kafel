@@ -392,8 +392,9 @@ def single_pixel_scenario():
         return
     f = w["frame"]
     check("…okno ma rozmiar z wp_viewporter (300×200)", near(w["cw"], 300) and near(w["ch"], 200), (w["cw"], w["ch"]))
-    cx, cy = f["x"] + f["w"] // 2, f["y"] + f["h"] // 2
     xdo("mousemove", 5, 5); time.sleep(0.5)
+    f = win("Piksel")["frame"]          # po ustaleniu położenia (przy obciążonym komputerze później niż mapped)
+    cx, cy = f["x"] + f["w"] // 2, f["y"] + f["h"] // 2
     def pixel_at(x, y):
         path = os.path.join(OUT, "pixel.png")
         sh("import", "-display", DISPLAY, "-window", "root", path)

@@ -697,7 +697,7 @@ Window {
                                            rect: rect(batteryWatch) }, unread: unread, auth: { shown: authDialog.opened, asking: authDialog.asking, focused: authDialog.fieldFocused, action: PolkitAgent.actionId, program: PolkitAgent.program,
                                         users: PolkitAgent.users.length, error: PolkitAgent.error, rect: rect(authDialog.card) }, clock: taskbar.clockTexts, toasts: toastModel.count,
                                 toastBottoms: Array.from({ length: toastList.count }, (_, i) => toastList.itemAt(i) ? Math.round(toastList.itemAt(i).mapToItem(null, 0, toastList.itemAt(i).height).y) : 0),
-                                toastTexts: Array.from({ length: toastModel.count }, (_, i) => toastModel.get(i).summary + ": " + toastModel.get(i).body), trayPanel: trayPanel, vpns: Network.vpns, osd: osdKind, audio: { items: Audio.items, sinks: Audio.sinks, streams: Audio.streams, cards: Audio.cards, sink: Audio.sink, source: Audio.source },
+                                toastTexts: Array.from({ length: toastModel.count }, (_, i) => toastModel.get(i).summary + ": " + toastModel.get(i).body), noteButtons: Array.from({ length: toastList.count }, (_, i) => toastList.itemAt(i) ? toastList.itemAt(i).content.points() : []), notePictures: Array.from({ length: toastList.count }, (_, i) => toastList.itemAt(i) ? toastList.itemAt(i).content.pictureReady : false), notes: Array.from({ length: historyModel.count }, (_, i) => ({ summary: historyModel.get(i).summary, body: historyModel.get(i).body, live: historyModel.get(i).live })), noteList: trayFlyout.notePoints(), dnd: dnd, trayPanel: trayPanel, vpns: Network.vpns, osd: osdKind, audio: { items: Audio.items, sinks: Audio.sinks, streams: Audio.streams, cards: Audio.cards, sink: Audio.sink, source: Audio.source },
                                 disks: Disks.drives, traySlots: taskbar.traySlots(), ejectAt: trayFlyout.ejectButtons(), diskPrompt: { shown: diskPrompt.opened, focused: diskPrompt.fieldFocused, error: diskPrompt.error, busy: diskPrompt.busy, rect: rect(diskPrompt.card) },
                                 pairing: { shown: pairingDialog.opened, kind: BluetoothAgent.kind, device: BluetoothAgent.device, code: BluetoothAgent.code, entered: BluetoothAgent.entered, focused: pairingDialog.fieldFocused, rect: rect(pairingDialog.card) },
                                 ending: { action: sessionEnd.action, shown: sessionEnd.visible, remaining: sessionEnd.remaining.length, rect: rect(sessionEnd) },
@@ -942,38 +942,58 @@ Window {
     ListModel { id: historyModel }
     readonly property alias notificationHistory: historyModel      // historia powiadomień (TrayFlyout)
     property int unread: 0
-    property bool dnd: false
-    function pushHistory(app, icon, summary, body) {
-        historyModel.insert(0, { app: app, icon: icon, summary: summary, body: body, when: Date.now() })
-        while (historyModel.count > 50) historyModel.remove(historyModel.count - 1)
-        if (!(trayPanel === "notifications")) unread++
+    readonly property bool dnd: SystemConfig.notifications.dnd === true
+    function setDnd(on) { SystemConfig.setNotification("dnd", on) }
+    // wpis dymka i listy: wszystkie pola (ListModel nie dodaje ról później), akcje jako JSON – nie trzyma list obiektów
+    function note(fields) {
+        var n = { nid: 0, app: "Kafel", icon: "", picture: "", summary: "", body: "", timeout: 6000, actions: "[]", hasDefault: false,
+                  reply: false, replyHint: "", replyLabel: "", when: Date.now(), live: false }
+        for (var k in fields) if (n[k] !== undefined) n[k] = k === "actions" ? JSON.stringify(fields[k] || []) : fields[k]
+        return n
     }
-    function clearHistory() { historyModel.clear(); unread = 0 }
+    function findNote(model, nid) {
+        for (var i = 0; i < model.count; ++i) if (model.get(i).nid === nid) return i
+        return -1
+    }
+    function pushHistory(n) {
+        var at = n.nid ? findNote(historyModel, n.nid) : -1
+        if (at >= 0) historyModel.remove(at)            // nowa treść tego samego powiadomienia (np. postęp) – jeden wpis
+        historyModel.insert(0, n)
+        while (historyModel.count > 50) dropHistory(historyModel.count - 1)
+        if (trayPanel !== "notifications" && at < 0) unread++
+    }
+    function dropHistory(i) { var n = historyModel.get(i), nid = n.nid, live = n.live; historyModel.remove(i); if (live) Notifications.dismiss(nid, 2) }
+    function clearHistory() { while (historyModel.count) dropHistory(historyModel.count - 1); unread = 0 }
+    function addToast(n) {
+        var at = findNote(toastModel, n.nid)
+        if (at >= 0) { toastModel.set(at, n); return }
+        toastModel.append(n)
+        while (toastModel.count > 5) toastModel.remove(0)      // starsze zostają na liście
+    }
 
     // krótkie powiadomienie wewnętrzne (zrzut ekranu, błędy)
     // urgent: także przy „Nie przeszkadzaj” i dłużej (np. słaba bateria)
     // actions: [{ key, label }] – przyciski, handler(key) po kliknięciu (kliknięcie dymka = pierwszy); zwraca numer dymka
     function toast(summary, body, urgent, actions, handler) {
-        pushHistory("Kafel", "", summary, body || "")
+        pushHistory(note({ summary: summary, body: body || "" }))
         if (dnd && !urgent) return 0
         var nid = 900000 + (++toastSeq)
         if (handler) toastHandlers[nid] = handler
-        toastModel.append({ nid: nid, app: "Kafel", icon: "", summary: summary, body: body || "", timeout: urgent ? 20000 : handler ? 12000 : 5000, stamp: Date.now(),
-                           actions: JSON.stringify(actions || []), hasDefault: !!handler })
-        while (toastModel.count > 5) toastModel.remove(0)
+        addToast(note({ nid: nid, summary: summary, body: body || "", timeout: urgent ? 20000 : handler ? 12000 : 5000, actions: actions, hasDefault: !!handler, live: true }))
         return nid
     }
     property var toastHandlers: ({})
     function closeToast(nid) {
-        for (var i = 0; i < toastModel.count; ++i)
-            if (toastModel.get(i).nid === nid) { toastModel.remove(i); break }
+        var at = findNote(toastModel, nid)
+        if (at >= 0) toastModel.remove(at)
         delete toastHandlers[nid]
     }
-    // kliknięty dymek ("default") albo jego przycisk: dymki Kafla mają własną obsługę, pozostałe należą do programów
+    // kliknięty dymek ("default") albo jego przycisk: dymki Kafla mają własną obsługę, pozostałe należą do programów.
+    // Dymek programu znika po sygnale closed – powiadomienie „resident” zostaje.
     function invokeToast(nid, key, actions) {
-        var h = toastHandlers[nid]
         if (nid <= 900000) { Notifications.invoke(nid, key); return }
-        delete toastHandlers[nid]
+        var h = toastHandlers[nid]
+        closeToast(nid)
         if (h) h(key === "default" && actions.length ? actions[0].key : key)
     }
     property int toastSeq: 0
@@ -1274,23 +1294,16 @@ Window {
     // --- powiadomienia ---
     Connections {
         target: Notifications
-        function onNotified(id, app, icon, summary, body, timeout, actions, hasDefault) {
-            shell.pushHistory(app, icon, summary, body)
-            if (shell.dnd) return
-            // akcje jako JSON – ListModel nie trzyma list obiektów wprost
-            var entry = { nid: id, app: app, icon: icon, summary: summary, body: body, timeout: timeout, stamp: Date.now(),
-                          actions: JSON.stringify(actions || []), hasDefault: !!hasDefault }
-            for (var i = 0; i < toastModel.count; ++i)
-                if (toastModel.get(i).nid === id) {
-                    toastModel.set(i, entry)
-                    return
-                }
-            toastModel.append(entry)
-            while (toastModel.count > 5) toastModel.remove(0)
+        function onNotified(n) {
+            var entry = shell.note(n)
+            entry.live = true
+            shell.pushHistory(entry)
+            if (n.banner) shell.addToast(entry)
         }
-        function onCloseRequested(id) {
-            for (var i = 0; i < toastModel.count; ++i)
-                if (toastModel.get(i).nid === id) { toastModel.remove(i); return }
+        function onClosed(id) {
+            var at = shell.findNote(toastModel, id), old = shell.findNote(historyModel, id)
+            if (at >= 0) toastModel.remove(at)
+            if (old >= 0) historyModel.setProperty(old, "live", false)
         }
     }
     ListModel { id: toastModel }
@@ -2042,6 +2055,7 @@ Window {
             // dymki powiadomień (prawy górny róg)
             Column {
                 z: 260000
+                visible: shell.trayPanel !== "notifications"       // lista pokazuje to samo
                 anchors.top: parent.top
                 anchors.right: parent.right
                 anchors.margins: 12
@@ -2051,84 +2065,34 @@ Window {
                     model: toastModel
                     delegate: Rectangle {
                         id: toast
-                        required property int index
                         required property int nid
-                        required property string app
-                        required property string icon
-                        required property string summary
-                        required property string body
                         required property int timeout
-                        required property double stamp
-                        required property string actions
-                        required property bool hasDefault
-                        readonly property var buttons: JSON.parse(actions)
+                        required property double when
+                        required property var model
+                        readonly property alias content: body
                         width: 340
-                        height: Math.max(64, toastCol.implicitHeight + 20 + (buttons.length ? toastButtons.height + 10 : 0))
-                        color: KTheme.overlay
-                        border.color: KTheme.accent
+                        height: body.height
+                        color: Style.surface
+                        border.color: Style.accent
                         border.width: 2
-                        Image {
-                            x: 12; y: 12; width: 40; height: 40
-                            sourceSize: Qt.size(40, 40)
-                            visible: toast.icon !== ""
-                            source: toast.icon !== "" ? KTheme.icon(toast.icon) : ""
+                        NoteContent {
+                            id: body
+                            width: parent.width
+                            host: shell
+                            note: ({ app: toast.model.app, icon: toast.model.icon, picture: toast.model.picture, summary: toast.model.summary, body: toast.model.body,
+                                     actions: toast.model.actions, replyHint: toast.model.replyHint, replyLabel: toast.model.replyLabel })
+                            // bez akcji domyślnej kliknięcie tylko zamyka dymek
+                            onInvoked: (key) => shell.invokeToast(toast.nid, key, body.buttons)
+                            onReplied: (text) => Notifications.reply(toast.nid, text)
+                            onCloseRequested: { const nid = toast.nid; if (nid > 900000) shell.closeToast(nid); else Notifications.dismiss(nid, 2) }
                         }
-                        Column {
-                            id: toastCol
-                            x: toast.icon !== "" ? 64 : 14
-                            y: 10
-                            width: parent.width - x - 12
-                            spacing: 3
-                            Text { width: parent.width; elide: Text.ElideRight; text: toast.summary; textFormat: Text.PlainText; color: KTheme.text
-                                   font.family: KTheme.font; font.pixelSize: 15; font.bold: true }
-                            Text { width: parent.width; visible: text !== ""; text: toast.body; color: KTheme.subtext
-                                   textFormat: Text.StyledText; wrapMode: Text.Wrap; maximumLineCount: 4; elide: Text.ElideRight
-                                   font.family: KTheme.font; font.pixelSize: 13 }
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            // kliknięcie dymka: akcja domyślna programu (np. otwarcie rozmowy), inaczej tylko zamknięcie
-                            onClicked: {
-                                const nid = toast.nid, has = toast.hasDefault, b = toast.buttons, sh = shell
-                                toastModel.remove(toast.index)
-                                if (has) sh.invokeToast(nid, "default", b)
-                                else Notifications.dismiss(nid, 2)
-                            }
-                        }
-                        // przyciski akcji (Odpowiedz, Oznacz jako przeczytane…)
-                        Row {
-                            id: toastButtons
-                            visible: toast.buttons.length > 0
-                            x: toastCol.x; y: toastCol.y + toastCol.implicitHeight + 10
-                            spacing: 6
-                            readonly property real cell: (toast.width - toastCol.x - 12 - spacing * (toast.buttons.length - 1)) / Math.max(1, toast.buttons.length)
-                            height: 30
-                            Repeater {
-                                model: toast.buttons
-                                delegate: Rectangle {
-                                    required property var modelData
-                                    width: toastButtons.cell; height: 30
-                                    color: actArea.containsMouse ? KTheme.accent : Qt.rgba(1, 1, 1, 0.08)
-                                    border.color: KTheme.accent; border.width: 1
-                                    Text {
-                                        anchors.fill: parent; anchors.margins: 6
-                                        horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                                        elide: Text.ElideRight; text: parent.modelData.label
-                                        color: actArea.containsMouse ? "white" : KTheme.text; font.family: KTheme.font; font.pixelSize: 12
-                                    }
-                                    MouseArea {
-                                        id: actArea
-                                        anchors.fill: parent; hoverEnabled: true
-                                        onClicked: { const nid = toast.nid, key = parent.modelData.key, sh = shell; toastModel.remove(toast.index); sh.invokeToast(nid, key, []) }
-                                    }
-                                }
-                            }
-                        }
-                        Timer {
-                            // timeout < 0: domyślnie 6 s; 0: dłużej (nie ma obsługi „stałych” dymków)
-                            interval: toast.timeout > 0 ? toast.timeout : toast.timeout === 0 ? 15000 : 6000
-                            running: true
-                            onTriggered: { Notifications.dismiss(toast.nid, 1); delete shell.toastHandlers[toast.nid]; toastModel.remove(toast.index) }
+                        HoverHandler { id: hover; acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad }
+                        onWhenChanged: if (life.running) life.restart()
+                        Timer {     // 0: zostaje do kliknięcia (pilne); pod kursorem, w trakcie pisania i za blokadą czeka
+                            id: life
+                            interval: Math.max(1, toast.timeout)
+                            running: toast.timeout > 0 && !hover.hovered && !body.replying && !shell.locked
+                            onTriggered: { const nid = toast.nid; shell.closeToast(nid); if (nid <= 900000) Notifications.expired(nid) }
                         }
                     }
                 }

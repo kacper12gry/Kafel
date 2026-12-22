@@ -6,6 +6,7 @@
 #include "../bluetooth.h"
 #include "../network.h"
 #include "../audio.h"
+#include "../sounds.h"
 #include "../iconprovider.h"
 
 #include <QCommandLineParser>
@@ -81,12 +82,14 @@ int main(int argc, char *argv[])
     Bluetooth bluetooth;
     Network network;
     Audio audio;
+    Sounds sounds;
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "Backend", &backend);
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "PowerProfiles", &powerProfiles);
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "TimeDate", &timeDate);
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "Bluetooth", &bluetooth);
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "Network", &network);
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "Audio", &audio);
+    qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "Sounds", &sounds);
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "SystemConfig", &config);
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "SysInfo", &sysinfo);
 

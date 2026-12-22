@@ -28,7 +28,9 @@ Wielkość pracy: **M** mała, **Ś** średnia, **D** duża. Zrobione pozycje za
   (`src/network.*`, `qml/settings/NetworkPage.qml`, 2026-12-22). Zostaje: hasła jednorazowe do VPN, hasła trzymane w cudzym portfelu, proxy, punkt dostępu.
 - [x] **Dźwięk** (Ś) – własny klient PipeWire zamiast pactl i wpctl: głośność i wyjście każdego programu, gniazda, profile kart,
   klawisz mikrofonu (`src/audio.*`, `qml/settings/SoundPage.qml`, 2026-12-22). Zostaje: wskaźnik używanego mikrofonu, wzmocnienie ponad 100%, balans.
-- [ ] **Powiadomienia** (Ś) – obrazki w danych (`image-data`), odpowiedź w dymku, dźwięki, reguły dla programów.
+- [x] **Powiadomienia** (Ś) – obrazki w danych (`image-data`), odpowiedź w dymku i z listy, dźwięki, reguły dla programów
+  (`src/notifications.*`, `src/notedata.*`, `src/sounds.*`, `qml/NoteContent.qml`, `qml/settings/NotificationsPage.qml`, 2026-12-22).
+  Zostaje: powiadomienia na ekranie blokady, pasek postępu, odnośniki w treści, „Nie przeszkadzaj” według godzin.
 - [ ] **Własne skróty klawiszowe** (Ś) – dziś na stałe w `src/keyfilter.cpp` i `qml/ShellWindow.qml`.
 - [ ] **Zasilanie** (M) – hibernacja, automatyczne uśpienie, pokrywa i przycisk zasilania.
 - [ ] **Nagrywanie ekranu** (Ś) – są tylko zrzuty i udostępnianie.
@@ -45,7 +47,7 @@ Wielkość pracy: **M** mała, **Ś** średnia, **D** duża. Zrobione pozycje za
 - [ ] **Użytkownicy** (Ś) – hasło, obraz konta, odcisk palca, przełączanie kont.
 - [ ] **Drukarki** (Ś) – CUPS, kolejka, dodawanie.
 - [ ] **Prywatność** (Ś) – uprawnienia Flatpaka, kamera, mikrofon, lokalizacja.
-- [ ] **Pozostałe** (M/Ś) – czcionki, wybór kursora, zajętość dysku, aktualizacje, powiadomienia.
+- [ ] **Pozostałe** (M/Ś) – czcionki, wybór kursora, zajętość dysku, aktualizacje.
 
 ## 4. Monitory i obraz
 

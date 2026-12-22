@@ -62,6 +62,7 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
         const int oldDelay = m_repeatDelay, oldRate = m_repeatRate; const QVariantMap oldMouse = m_mouse, oldPad = m_touchpad, oldClock = m_clock;
         const QStringList oldLook { m_scheme, m_qtStyle, m_gtkTheme, m_iconTheme, m_accent };
         const int oldLock = m_lockMinutes, oldBlank = m_blankMinutes; const bool oldSleep = m_lockOnSleep, oldCrit = m_criticalSleep, oldMount = m_autoMount;
+        const QVariantMap oldNotes = m_notifications;
         const int oldWs = m_workspaces; const bool oldSc = m_scAny; const double oldStart = m_startScale;
         const QString oldTablet = m_tablet;
         const QStringList oldNight { m_nightMode, QString::number(m_nightTemp), m_nightFrom, m_nightTo };
@@ -76,6 +77,7 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
         if (oldLook != QStringList { m_scheme, m_qtStyle, m_gtkTheme, m_iconTheme, m_accent }) emit appearanceChanged();
         if (oldLock != m_lockMinutes || oldSleep != m_lockOnSleep || oldBlank != m_blankMinutes || oldCrit != m_criticalSleep) emit powerChanged();
         if (oldMount != m_autoMount) emit mediaChanged();
+        if (oldNotes != m_notifications) emit notificationsChanged();
         if (oldWs != m_workspaces) emit workspacesChanged();
         if (oldTablet != m_tablet) emit tabletModeChanged();
         if (!qFuzzyCompare(oldStart + 1, m_startScale + 1)) emit startScaleChanged();
@@ -255,7 +257,7 @@ void SystemConfig::load()
     m_gSens = qBound(0.5, gs.value(QStringLiteral("sensitivity"), 1.0).toDouble(), 1.5);
     m_gInvert = gs.value(QStringLiteral("invertWorkspace"), false).toBool();
     const QVariantMap dp = root.value(QStringLiteral("display")).toMap();
-    m_scale = qBound(1.0, dp.value(QStringLiteral("scale"), 1.0).toDouble(), 2.0);
+    m_scale = m_savedScale = qBound(1.0, dp.value(QStringLiteral("scale"), 1.0).toDouble(), 2.0);
     m_mode = dp.value(QStringLiteral("mode")).toMap();
     m_heads = dp.value(QStringLiteral("heads")).toMap();
     // dawny zapis: jeden tryb jednego wyjścia
@@ -275,6 +277,7 @@ void SystemConfig::load()
     m_lockMinutes = qBound(0, pw.value(QStringLiteral("lockMinutes"), 10).toInt(), 24 * 60);
     m_lockOnSleep = pw.value(QStringLiteral("lockOnSleep"), true).toBool();
     m_autoMount = root.value(QStringLiteral("media")).toMap().value(QStringLiteral("autoMount"), true).toBool();
+    m_notifications = normalizeNotifications(root.value(QStringLiteral("notifications")).toMap());
     m_criticalSleep = pw.value(QStringLiteral("criticalSleep"), true).toBool();
     m_blankMinutes = qBound(0, pw.value(QStringLiteral("blankMinutes"), 15).toInt(), 24 * 60);
     const QVariantMap ap = root.value(QStringLiteral("appearance")).toMap();
@@ -293,9 +296,10 @@ void SystemConfig::save() const
                     { "repeatDelay", m_repeatDelay }, { "repeatRate", m_repeatRate } };
     QJsonObject root{ { "keyboard", kb }, { "mouse", QJsonObject::fromVariantMap(m_mouse) }, { "touchpad", QJsonObject::fromVariantMap(m_touchpad) },
                       { "clock", QJsonObject::fromVariantMap(m_clock) },
+                      { "notifications", QJsonObject::fromVariantMap(m_notifications) },
                       { "media", QJsonObject{ { "autoMount", m_autoMount } } },
                       { "workspaces", m_workspaces }, { "tablet", QJsonObject{ { "mode", m_tablet } } }, { "screencast", QJsonObject{ { "allowAny", m_scAny } } }, { "appearance", QJsonObject{ { "scheme", m_scheme }, { "qtStyle", m_qtStyle }, { "gtkTheme", m_gtkTheme }, { "iconTheme", m_iconTheme }, { "accent", m_accent } } },
-                      { "display", QJsonObject{ { "scale", m_scale }, { "startScale", m_startScale }, { "mode", QJsonObject::fromVariantMap(m_mode) },
+                      { "display", QJsonObject{ { "scale", m_savedScale }, { "startScale", m_startScale }, { "mode", QJsonObject::fromVariantMap(m_mode) },
                                                 { "heads", QJsonObject::fromVariantMap(m_heads) }, { "order", QJsonArray::fromStringList(m_order) },
                                                 { "primary", m_primary }, { "off", QJsonArray::fromStringList(m_off) } } },
                       { "nightLight", QJsonObject{ { "mode", m_nightMode }, { "temperature", m_nightTemp }, { "from", m_nightFrom }, { "to", m_nightTo } } },
@@ -321,7 +325,7 @@ void SystemConfig::writeSessionEnv() const
     text += QStringLiteral("XKB_DEFAULT_LAYOUT=%1\n").arg(safe(keyboardLayout()));
     text += QStringLiteral("XKB_DEFAULT_VARIANT=%1\n").arg(safe(keyboardVariant()));
     text += QStringLiteral("XKB_DEFAULT_OPTIONS=%1\n").arg(safe(keyboardOptions()));
-    text += QStringLiteral("KAFEL_SCALE=%1\n").arg(QString::number(m_scale, 'f', 2));
+    text += QStringLiteral("KAFEL_SCALE=%1\n").arg(QString::number(m_savedScale, 'f', 2));
     f.write(text.toUtf8());
     f.commit();
 }
@@ -427,7 +431,7 @@ void SystemConfig::setStartScale(double scale)
 
 void SystemConfig::setDisplayScale(double scale)
 {
-    m_scale = qBound(1.0, scale, 2.0);
+    m_scale = m_savedScale = qBound(1.0, scale, 2.0);
     save();
     emit displayChanged();
 }
@@ -463,6 +467,48 @@ void SystemConfig::setAutoMount(bool on)
     m_autoMount = on;
     save();
     emit mediaChanged();
+}
+
+QVariantMap SystemConfig::normalizeNotifications(const QVariantMap &map)
+{
+    QVariantMap apps;
+    const QVariantMap in = map.value(QStringLiteral("apps")).toMap();
+    for (auto it = in.begin(); it != in.end(); ++it) {
+        const QVariantMap r = it->toMap();
+        const QString show = r.value(QStringLiteral("show")).toString();
+        apps.insert(it.key(), QVariantMap{ { "name", r.value(QStringLiteral("name"), it.key()).toString() }, { "icon", r.value(QStringLiteral("icon")).toString() },
+                                           { "show", show == QLatin1String("list") || show == QLatin1String("off") ? show : QStringLiteral("all") },
+                                           { "sound", r.value(QStringLiteral("sound"), true).toBool() }, { "priority", r.value(QStringLiteral("priority"), false).toBool() } });
+    }
+    return { { "dnd", map.value(QStringLiteral("dnd"), false).toBool() }, { "sounds", map.value(QStringLiteral("sounds"), true).toBool() },
+             { "volume", qBound(0.0, map.value(QStringLiteral("volume"), 0.7).toDouble(), 1.0) }, { "apps", apps } };
+}
+
+void SystemConfig::setNotification(const QString &key, const QVariant &value)
+{
+    QVariantMap map = m_notifications;
+    map.insert(key, value);
+    map = normalizeNotifications(map);
+    if (map == m_notifications) return;
+    m_notifications = map;
+    save();
+    emit notificationsChanged();
+}
+
+void SystemConfig::setNotificationRule(const QString &app, const QString &key, const QVariant &value)
+{
+    QVariantMap apps = m_notifications.value(QStringLiteral("apps")).toMap(), rule = apps.value(app).toMap();
+    rule.insert(key, value);
+    apps.insert(app, rule);
+    setNotification(QStringLiteral("apps"), apps);
+}
+
+void SystemConfig::addNotificationApp(const QString &app, const QString &name, const QString &icon)
+{
+    QVariantMap apps = m_notifications.value(QStringLiteral("apps")).toMap();
+    if (apps.contains(app) || apps.size() >= 100) return;               // program z losową nazwą nie rozdmucha pliku
+    apps.insert(app, QVariantMap{ { "name", name }, { "icon", icon } });
+    setNotification(QStringLiteral("apps"), apps);
 }
 
 void SystemConfig::setCriticalSleep(bool on)

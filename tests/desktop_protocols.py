@@ -275,7 +275,8 @@ def main():
     shot("03-powiadomienie")
     # dymek w prawym górnym rogu (szer. 340, margines 12); przyciski pod treścią – kliknięcie w drugi
     tx, ty = SW - 12 - 340, 12
-    xdo("mousemove", tx + 340 - 12 - 60, ty + 70)
+    b = next(b for b in state()["noteButtons"][0] if b["label"] == "Przeczytane")
+    xdo("mousemove", b["x"], b["y"])
     xdo("click", 1)
     pump(1.0)
     names = [n for n, _ in signals]
@@ -696,18 +697,28 @@ def main():
     check("Kafel w skali 125 % działa", kafel.poll() is None)
 
 
-try:
-    main()
-except Exception:
-    import traceback
-    traceback.print_exc()
-    failures.append("wyjątek w scenariuszu")
-finally:
-    for p in reversed(procs):
-        p.terminate()
-    time.sleep(0.5)
-    for p in procs:
-        if p.poll() is None:
-            p.kill()
-    print(f"\nwynik: {passed} OK, {len(failures)} BŁĄD – zrzuty i logi: {OUT}")
-    sys.exit(1 if failures else 0)
+def run_main(scenario):
+    try:
+        scenario()
+    except Exception:
+        import traceback
+        traceback.print_exc()
+        failures.append("wyjątek w scenariuszu")
+    finally:
+        # Kafel przed serwerem X: bez X kończy go biblioteka X11 w przypadkowym miejscu
+        for p in reversed(procs):
+            p.terminate()
+            if os.path.basename(str(p.args[0])) == "kafel":
+                try: code = p.wait(10)
+                except subprocess.TimeoutExpired: code = "nie skończył się"
+                check("Kafel kończy się czysto", code == 0, code)
+        time.sleep(0.5)
+        for p in procs:
+            if p.poll() is None:
+                p.kill()
+        print(f"\nwynik: {passed} OK, {len(failures)} BŁĄD – zrzuty i logi: {OUT}")
+        sys.exit(1 if failures else 0)
+
+
+if __name__ == "__main__":
+    run_main(main)

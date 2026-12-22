@@ -2,6 +2,7 @@
 
 #include <QHash>
 #include <QJsonDocument>
+#include <QFileInfo>
 #include <QSocketNotifier>
 
 #include <algorithm>
@@ -41,10 +42,10 @@ QVector<float> Audio::scaled(const QVector<float> &channels, double v)
 
 static bool hidden(const Audio::Strings &p)
 {
-    // pętle „ról” WirePlumbera (multimedia, alarmy…) i mierniki poziomu to nie urządzenia ani programy
+    // pętle „ról” WirePlumbera (multimedia, alarmy…), mierniki poziomu i dźwięki Kafla to nie urządzenia ani programy
     const QString name = p.value(QStringLiteral("node.name"));
     return name.contains(QLatin1String("loopback.sink.role.")) || p.value(QStringLiteral("stream.monitor")) == QLatin1String("true")
-        || p.value(QStringLiteral("media.name")) == QLatin1String("Peak detect");
+        || p.value(QStringLiteral("media.name")) == QLatin1String("Peak detect") || name == QLatin1String("kafel-sounds");
 }
 
 Audio::State Audio::describe(const Graph &g)
@@ -96,6 +97,16 @@ Audio::State Audio::describe(const Graph &g)
         }
         s.items.insert(QString::number(it.key()), m);
     }
+    // stała kolejność: numery nadaje PipeWire i po każdym starcie są inne
+    const auto order = [&](QVariantList &list, const char *key) {
+        std::stable_sort(list.begin(), list.end(), [&](const QVariant &a, const QVariant &b) {
+            const auto text = [&](const QVariant &id) { return key ? g.nodes.value(id.toInt()).props.value(QLatin1String(key)) : s.items.value(id.toString()).toMap().value(QStringLiteral("name")).toString(); };
+            return QString::localeAwareCompare(text(a), text(b)) < 0; });
+    };
+    order(s.sinks, "node.name");                                        // nie nazwa z gniazdem – zmienia się po podłączeniu słuchawek
+    order(s.sources, "node.name");
+    order(s.streams, nullptr);
+    order(s.recorders, nullptr);
     for (auto it = g.cards.begin(); it != g.cards.end(); ++it) {
         QVariantList profiles;
         for (const Profile &p : it->profiles) if (p.available || p.index == it->profile) profiles << QVariantMap{ { "id", p.index }, { "label", p.label } };
@@ -135,6 +146,10 @@ struct Audio::Private {
 
     bool connect()
     {
+        // bez serwera nie ma po co tworzyć kontekstu – przy każdej próbie pisałby błąd do logu
+        QString dir = qEnvironmentVariable("PIPEWIRE_RUNTIME_DIR");
+        if (dir.isEmpty()) dir = qEnvironmentVariable("XDG_RUNTIME_DIR");
+        if (qEnvironmentVariableIsEmpty("PIPEWIRE_REMOTE") && !QFileInfo::exists(dir + QStringLiteral("/pipewire-0"))) return false;
         pw_init(nullptr, nullptr);
         loop = pw_loop_new(nullptr);
         context = loop ? pw_context_new(loop, nullptr, 0) : nullptr;

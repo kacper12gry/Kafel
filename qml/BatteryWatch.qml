@@ -29,6 +29,7 @@ Dialog {
         if (level === "low" && !warned) {
             warned = true
             shell.toast("Słaba bateria: " + SysStatus.batteryPercent + "%", "Podłącz ładowarkę.", true)
+            if (SystemConfig.notifications.sounds) Sounds.play("dialog-warning")
         } else if (level === "critical") {
             warned = true
         }
