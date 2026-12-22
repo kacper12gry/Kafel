@@ -23,6 +23,7 @@
 #   scripts/test-vm.sh bluetooth    parowanie: kod, odmowa, z telefonu, zablokowany ekran, PIN, klawiatura
 #   scripts/test-vm.sh disks        pendrive'y: montowanie, wysuwanie, zajęty, wyrwany, zaszyfrowany, zablokowany ekran
 #   scripts/test-vm.sh record       nagranie ekranu z dźwiękiem: prawdziwy ffmpeg i PipeWire, film sprawdzony ffprobe (ffmpeg też na komputerze)
+#   scripts/test-vm.sh keys         diody i Num Lock po zalogowaniu, Caps Lock po powrocie z innej konsoli, Compose i martwe klawisze w polach Kafla
 #   scripts/test-vm.sh wallet       logowanie przez SDDM: portfel KDE otwarty bez pytania, portal Secret, „Zmień użytkownika” do ekranu SDDM i powrót
 #   scripts/test-vm.sh users        konta: własne hasło (passwd), nazwa, obraz, nowe konto (polkit), przełączenie na jego sesję, usunięcie
 #   scripts/test-vm.sh polkit       okno hasła administratora (agent polkit): pkexec, złe hasło, anulowanie, próba przejęcia klawiatury
@@ -290,6 +291,47 @@ P
     vssh "rm -f ~/Videos/'Nagrania ekranu'/*"; key meta_l-shift-r; sleep 0.8; key ret; is "drugie nagranie" "$(st 'r["state"]=="recording"')"; sleep 2; vssh "touch /tmp/kafel-stop; pkill -KILL -x kafel"; sleep 2.5
     vssh "cat ~/Videos/'Nagrania ekranu'/*" > "$out/film-po-awarii"; [ "$(ffprobe -v error -count_frames -select_streams v -show_entries stream=nb_read_frames -of csv=p=0 "$out/film-po-awarii" 2>/dev/null | tr -dc 0-9)" -gt 30 ] 2>/dev/null && ok "po zabiciu Kafla film się otwiera" || bad "film po awarii"
     vssh "sudo rm -f /etc/profile.d/00-kafel-test.sh; rm -rf ~/Videos/'Nagrania ekranu' /tmp/ton440.wav; sync"; rm -f "$out/dzwiek.raw"
+    echo "zrzuty: $out/"
+    return $fail
+}
+
+# Blokady klawiatury i składanie znaków (KmsInput): diody z /sys, stan u programu z WAYLAND_DEBUG, znaki w polach Kafla przez
+# okno Uruchom (polecenie tworzy plik o nazwie z wpisanych znaków)
+keys() {
+    setup; start; push; session "" '{"keyboard":{"layouts":[{"layout":"us","variant":""}],"numLock":true,"compose":"menu"}}'
+    local out="$V/keys"; mkdir -p "$out"; rm -f "$out"/*; local fail=0
+    ok() { echo "OK    $1"; }
+    bad() { echo "BŁĄD  $1"; fail=1; }
+    is() { local i; for i in $(seq 8); do vssh "$2" >/dev/null 2>&1 && { ok "$1"; return; }; sleep 0.3; done; bad "$1"; shot "$out/blad-$SECONDS.png"; }
+    led() { is "$1" "[ \"\$(cat /sys/class/leds/*::$2/brightness | sort -u)\" = $3 ]"; }      # $2 = numlock|capslock; wszystkie klawiatury
+    # wpisuje w oknie Uruchom „touch /tmp/kz-” i dalej podane klawisze; plik ma mieć nazwę $2
+    field() { local n="$1" want="$2" k; shift 2; vssh "rm -f /tmp/kz-*"; key meta_l-r; sleep 0.7; typetext "touch /tmp/kz-"; for k in "$@"; do key "$k"; sleep 0.05; done; sleep 0.2; key ret; is "$n" "[ -e '/tmp/kz-$want' ]"; key esc; }
+    # klawisz w działającym programie: ostatnie zablokowane modyfikatory, jakie dostał (2 = Caps, 16 = Num)
+    client() { is "$1" "[ \"\$(grep -aoE 'wl_keyboard[@#][0-9]+\.modifiers\([0-9]+, [0-9]+, [0-9]+, [0-9]+' /tmp/kz.log | tail -1 | grep -oE '[0-9]+$')\" = $2 ]"; }
+    vssh "ls /sys/class/leds | tr '\n' ' '"; echo
+    led "Num Lock włączony po zalogowaniu: dioda" numlock 1
+    led "…Caps Lock zgaszony" capslock 0
+    key esc
+    field "klawiatura numeryczna pisze cyfry" 5 kp_5
+    field "Compose + ' + e = é" é compose apostrophe e
+    field "nieudane złożenie nic nie wpisuje" x compose q x
+    vssh 'K=$(pgrep -x kafel); eval $(tr "\0" "\n" < /proc/$K/environ | grep -E "^XDG_RUNTIME_DIR=" | sed "s/^/export /")
+          export QT_QPA_PLATFORM=wayland WAYLAND_DISPLAY=$(grep -o "gniazdo Wayland kafel-[0-9]*" ~/.local/state/kafel/session.log | tail -1 | cut -d" " -f3)
+          WAYLAND_DEBUG=client nohup /opt/kafel/kafel-settings --page keyboard > /tmp/kz.log 2>&1 </dev/null &'
+    sleep 2.5; client "nowy program widzi Num Lock" 16
+    key caps_lock; led "Caps Lock: dioda" capslock 1; client "…i program" 18
+    vssh "sudo chvt 3; sleep 1; sudo chvt 1"; sleep 2
+    led "powrót z innej konsoli: dioda Caps Lock" capslock 1; led "…i Num Lock" numlock 1
+    key shift; client "…stan u programu ten sam" 18
+    vssh "rm -f /tmp/KZ"; key meta_l-r; sleep 0.7; key caps_lock; typetext "touch /tmp/"; key caps_lock; key k; key z; key ret; is "…a w polu Kafla dalej wielkie litery" "[ -e /tmp/KZ ]"
+    key caps_lock; led "Caps Lock wyłączony" capslock 0
+    key meta_l-up; sleep 0.5; for _ in 1 2 3 4 5 6 7 8 9; do click 900 600 wheel-down; done; sleep 0.6; shot "$out/1-ustawienia.png"
+    vssh "pkill -x kafel-settings; cd ~/.config/kafel && echo '{\"keyboard\":{\"layouts\":[{\"layout\":\"us\",\"variant\":\"intl\"}],\"numLock\":true}}' > n.json && mv n.json system.json"; sleep 1
+    led "zmiana układu nie gasi Num Lock" numlock 1
+    field "martwy klawisz: ' + e = é" é apostrophe e
+    key num_lock; led "Num Lock wyłączony" numlock 0
+    vssh "grep -qE 'TypeError|ReferenceError' ~/.local/state/kafel/session.log" && bad "błędy QML w logu" || ok "log bez błędów QML"
+    vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel; sleep 2; rm -f /tmp/kz* /tmp/KZ; ! pgrep -x kafel" && ok "Kafel kończy się czysto" || bad "Kafel nie kończy się"
     echo "zrzuty: $out/"
     return $fail
 }
@@ -1334,7 +1376,7 @@ multi() {
 }
 
 case "${1:-}" in
-    setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;  sleep) sleep_lock ;;  poweroff) poweroff_lock ;;  power) power_buttons ;;  users) users ;;  wallet) wallet ;;  record) record ;;
+    setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;  sleep) sleep_lock ;;  poweroff) poweroff_lock ;;  power) power_buttons ;;  users) users ;;  wallet) wallet ;;  keys) keys ;;  record) record ;;
     stop) "$ENGINE" rm -f kafel-vm >/dev/null ;;
     screencast) screencast ;;  pointer) pointer ;;  input) input ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  bluetooth) bluetooth ;;  audio) audio ;;  notes) notes ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
     wheel) for _ in $(seq "${4:-1}"); do click "$2" "$3" wheel-down; done ;;

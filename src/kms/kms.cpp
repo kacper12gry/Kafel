@@ -130,6 +130,7 @@ void start(Gestures *gestures, SystemConfig *config)
         input->setKeymap(config->keyboardLayout(), config->keyboardVariant(), config->keyboardOptions());
     };
     applyKeymap();
+    if (config->numLock()) input->turnNumLockOn();
     QObject::connect(config, &SystemConfig::keyboardChanged, input, applyKeymap);
     auto applyRepeat = [input, config] { input->setKeyRepeat(config->repeatDelay(), config->repeatRate()); };
     auto applyPointer = [input, config] { input->setPointerConfig(config->mouse(), config->touchpad()); };

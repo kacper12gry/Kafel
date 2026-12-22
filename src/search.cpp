@@ -158,6 +158,8 @@ const SettingItem kSettings[] = {
     { "Układ klawiatury", "Klawiatura", "keyboard", "keyboard", "uklad klawiatura jezyk pisania polski us dodaj" },
     { "Przełączanie układów", "Klawiatura", "keyboard", "keyboard", "skrot alt shift caps lock przelacz" },
     { "Powtarzanie klawiszy", "Klawiatura", "keyboard", "keyboard", "powtarzanie klawisze opoznienie tempo przytrzymanie" },
+    { "Num Lock po zalogowaniu", "Klawiatura", "keyboard", "keyboard", "num lock numlock klawiatura numeryczna cyfry" },
+    { "Klawisz Compose", "Klawiatura", "keyboard", "keyboard", "compose skladanie znakow akcenty znaki specjalne" },
     { "Klawisz Caps Lock", "Klawiatura", "keyboard", "keyboard", "caps lock ctrl escape zamiana" },
     { "Szybkość myszy", "Mysz i gładzik", "mouse", "mouse", "mysz myszka szybkosc predkosc wskaznik kursor przyspieszenie leworeczny przyciski" },
     { "Gładzik", "Mysz i gładzik", "mouse", "touchpad", "gladzik touchpad stukniecie klikniecie szybkosc pisanie" },

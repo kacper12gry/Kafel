@@ -18,6 +18,8 @@ class SystemConfig : public QObject
     Q_PROPERTY(QString keyboardOptions READ keyboardOptions NOTIFY keyboardChanged)   // "grp:alt_shift_toggle"
     Q_PROPERTY(QStringList layoutCodes READ layoutCodes NOTIFY keyboardChanged)       // ["pl","us"]
     Q_PROPERTY(QString layoutToggle READ layoutToggle NOTIFY keyboardChanged)         // alt_shift | ctrl_shift | win_space | caps | none
+    Q_PROPERTY(bool numLock READ numLock NOTIFY keyboardChanged)                      // włączany po zalogowaniu
+    Q_PROPERTY(QString compose READ compose NOTIFY keyboardChanged)                   // off | menu | rctrl | rwin | ralt
     Q_PROPERTY(QString capsLock READ capsLock NOTIFY keyboardChanged)                 // default | ctrl | escape | backspace | off
     Q_PROPERTY(int repeatDelay READ repeatDelay NOTIFY keyRepeatChanged)              // ms do pierwszego powtórzenia
     Q_PROPERTY(int repeatRate READ repeatRate NOTIFY keyRepeatChanged)                // znaków na sekundę; 0 = bez powtarzania
@@ -80,6 +82,10 @@ public:
     QString layoutToggle() const { return m_toggle; }
     QString capsLock() const { return m_capsLock; }
     Q_INVOKABLE void setCapsLock(const QString &mode);
+    bool numLock() const { return m_numLock; }
+    Q_INVOKABLE void setNumLock(bool on);
+    QString compose() const { return m_compose; }
+    Q_INVOKABLE void setCompose(const QString &key);
     int repeatDelay() const { return m_repeatDelay; }
     int repeatRate() const { return m_repeatRate; }
     Q_INVOKABLE void setKeyRepeat(int delay, int rate);
@@ -226,7 +232,8 @@ private:
 
     QVariantList m_layouts;
     QString m_toggle = QStringLiteral("alt_shift");
-    QString m_capsLock = QStringLiteral("default");
+    QString m_capsLock = QStringLiteral("default"), m_compose = QStringLiteral("off");
+    bool m_numLock = false;
     int m_repeatDelay = 400, m_repeatRate = 40;      // jak dotąd w programach (domyślne Qt)
     QVariantMap m_mouse, m_touchpad, m_clock;
     QString m_scheme = QStringLiteral("light");

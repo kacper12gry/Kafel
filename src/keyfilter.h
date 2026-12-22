@@ -4,6 +4,7 @@
 #include <QElapsedTimer>
 #include <QHash>
 #include <QPointF>
+#include <functional>
 
 class QKeyEvent;
 
@@ -32,6 +33,10 @@ class KeyFilter : public QObject
     Q_PROPERTY(bool capsLock READ capsLock NOTIFY capsLockChanged)
 public:
     explicit KeyFilter(QObject *parent = nullptr) : QObject(parent) { m_idle.start(); }
+
+    // Składanie znaków (Compose, martwe klawisze) w polach Kafla: symbol klawisza i jego tekst -> tekst do wpisania. Tylko
+    // KMS – w oknie X11/Wayland robi to Qt
+    static void setTextFilter(std::function<QString(quint32 sym, const QString &text, bool autoRepeat)> f);
 
     void setBindings(const QHash<QString, QString> &b) { m_bindings = b; }     // Shortcuts::bindings()
 

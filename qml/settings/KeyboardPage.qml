@@ -151,6 +151,25 @@ Page {
                 onSelected: (id) => SystemConfig.setCapsLock(id)
             }
         }
+        SettingRow {
+            icon: "keyboard"
+            title: "Num Lock po zalogowaniu"
+            description: "Klawiatura numeryczna od razu pisze cyfry."
+            Switch { checked: SystemConfig.numLock; onToggled: (v) => SystemConfig.setNumLock(v) }
+        }
+        SettingRow {
+            icon: "keyboard"
+            title: "Klawisz Compose"
+            description: SystemConfig.compose === "off" ? "Składa znaki z kilku klawiszy, np. Compose, potem „o” i „c” → ©."
+                       : SystemConfig.compose === "ralt" ? "Prawy Alt przestaje pisać polskie znaki. Ą złożysz tak: Compose, potem przecinek i „A”."
+                       : "Naciśnij go, a potem kolejno klawisze znaku, np. „o” i „c” → ©, „=” i „e” → €."
+            Dropdown {
+                model: [{ id: "off", label: "Brak" }, { id: "menu", label: "Menu" }, { id: "rctrl", label: "Prawy Ctrl" },
+                        { id: "rwin", label: "Prawy Super" }, { id: "ralt", label: "Prawy Alt" }]
+                current: SystemConfig.compose
+                onSelected: (id) => SystemConfig.setCompose(id)
+            }
+        }
     }
 
     Section {

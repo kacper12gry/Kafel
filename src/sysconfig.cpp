@@ -58,7 +58,7 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
     m_watcher.addPath(dir);
     if (QFile::exists(path())) m_watcher.addPath(path());
     auto reload = [this] {
-        const auto oldLayouts = m_layouts; const auto oldToggle = m_toggle, oldCaps = m_capsLock;
+        const auto oldLayouts = m_layouts; const auto oldToggle = m_toggle, oldCaps = m_capsLock, oldCompose = m_compose; const bool oldNum = m_numLock;
         const int oldDelay = m_repeatDelay, oldRate = m_repeatRate; const QVariantMap oldMouse = m_mouse, oldPad = m_touchpad, oldClock = m_clock;
         const QStringList oldLook { m_scheme, m_qtStyle, m_gtkTheme, m_iconTheme, m_accent };
         const QVariantMap oldPower = m_power;
@@ -71,7 +71,7 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
         load();
         if (!QFile::exists(path())) return;
         if (!m_watcher.files().contains(path())) m_watcher.addPath(path());
-        if (oldLayouts != m_layouts || oldToggle != m_toggle || oldCaps != m_capsLock) emit keyboardChanged();
+        if (oldLayouts != m_layouts || oldToggle != m_toggle || oldCaps != m_capsLock || oldCompose != m_compose || oldNum != m_numLock) emit keyboardChanged();
         if (oldDelay != m_repeatDelay || oldRate != m_repeatRate) emit keyRepeatChanged();
         if (oldMouse != m_mouse || oldPad != m_touchpad) emit pointerChanged();
         if (oldClock != m_clock) emit clockChanged();
@@ -167,6 +167,12 @@ QString capsOption(const QString &mode)
     if (mode == QLatin1String("off")) return QStringLiteral("caps:none");
     return QString();
 }
+QString composeOption(const QString &key)
+{
+    for (const char *k : { "menu", "rctrl", "rwin", "ralt" }) if (key == QLatin1String(k)) return QStringLiteral("compose:") + key;
+    return QString();
+}
+QString normalizeCompose(const QString &key) { return composeOption(key).isEmpty() ? QStringLiteral("off") : key; }
 QString normalizeCaps(const QString &mode) { return capsOption(mode).isEmpty() ? QStringLiteral("default") : mode; }
 }
 
@@ -252,6 +258,22 @@ void SystemConfig::setCapsLock(const QString &mode)
     emit keyboardChanged();
 }
 
+void SystemConfig::setNumLock(bool on)
+{
+    if (on == m_numLock) return;
+    m_numLock = on;
+    save();
+    emit keyboardChanged();
+}
+
+void SystemConfig::setCompose(const QString &key)
+{
+    if (normalizeCompose(key) == m_compose) return;
+    m_compose = normalizeCompose(key);
+    save();
+    emit keyboardChanged();
+}
+
 void SystemConfig::setKeyRepeat(int delay, int rate)
 {
     delay = qBound(150, delay, 1000); rate = qBound(0, rate, 60);
@@ -278,6 +300,8 @@ void SystemConfig::load()
     if (m_layouts.isEmpty()) m_layouts = detectLayouts();
     m_toggle = kb.value(QStringLiteral("toggle"), QStringLiteral("alt_shift")).toString();
     m_capsLock = normalizeCaps(kb.value(QStringLiteral("capsLock")).toString());
+    m_numLock = kb.value(QStringLiteral("numLock"), false).toBool();
+    m_compose = normalizeCompose(kb.value(QStringLiteral("compose")).toString());
     m_repeatDelay = qBound(150, kb.value(QStringLiteral("repeatDelay"), 400).toInt(), 1000);
     m_repeatRate = qBound(0, kb.value(QStringLiteral("repeatRate"), 40).toInt(), 60);
     m_mouse = normalizePointer(root.value(QStringLiteral("mouse")).toMap(), false);
@@ -329,7 +353,7 @@ void SystemConfig::load()
 
 void SystemConfig::save() const
 {
-    QJsonObject kb{ { "layouts", QJsonArray::fromVariantList(m_layouts) }, { "toggle", m_toggle }, { "capsLock", m_capsLock },
+    QJsonObject kb{ { "layouts", QJsonArray::fromVariantList(m_layouts) }, { "toggle", m_toggle }, { "capsLock", m_capsLock }, { "numLock", m_numLock }, { "compose", m_compose },
                     { "repeatDelay", m_repeatDelay }, { "repeatRate", m_repeatRate } };
     QJsonObject power = QJsonObject::fromVariantMap(m_power);
     power.insert(QStringLiteral("lockMinutes"), m_lockMinutes);
@@ -388,6 +412,7 @@ QString SystemConfig::keyboardOptions() const
     if (m_layouts.size() > 1) o << toggleOption(m_toggle);
     // Caps Lock jako przełącznik układów ma pierwszeństwo przed inną rolą tego klawisza
     if (m_layouts.size() < 2 || m_toggle != QLatin1String("caps")) o << capsOption(m_capsLock);
+    o << composeOption(m_compose);
     o.removeAll(QString());
     return o.join(',');
 }

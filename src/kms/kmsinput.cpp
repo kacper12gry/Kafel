@@ -4,6 +4,7 @@
 #include "seat.h"
 #include "kms.h"
 #include "../gestures.h"
+#include "../keyfilter.h"
 
 #include <QGuiApplication>
 #include <QPointingDevice>
@@ -17,9 +18,11 @@
 #include <qpa/qwindowsysteminterface.h>
 
 #include <cerrno>
+#include <clocale>
 #include <libinput.h>
 #include <libudev.h>
 #include <linux/input-event-codes.h>
+#include <xkbcommon/xkbcommon-compose.h>
 #include <xkbcommon/xkbcommon.h>
 
 namespace {
@@ -35,6 +38,14 @@ const libinput_interface kInterface { openRestricted, closeRestricted };
 KmsInput::KmsInput(Gestures *gestures, QObject *parent) : QObject(parent), m_gestures(gestures)
 {
     m_xkb = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
+    // składanie znaków (Compose, martwe klawisze) według języka systemu; programy robią to same
+    if (m_xkb) {
+        // en_US.UTF-8 to tabela wspólna dla większości języków (także polskiego); „C” dałoby tylko znaki Latin-1
+        const QByteArray locale = setlocale(LC_CTYPE, nullptr);
+        for (const char *l : { locale.isEmpty() || locale == "C" || locale.startsWith("C.") ? "en_US.UTF-8" : locale.constData(), "en_US.UTF-8" })
+            if (!m_composeTable) m_composeTable = xkb_compose_table_new_from_locale(m_xkb, l, XKB_COMPOSE_COMPILE_NO_FLAGS);
+    }
+    if (m_composeTable) m_compose = xkb_compose_state_new(m_composeTable, XKB_COMPOSE_STATE_NO_FLAGS);
     m_repeat.setSingleShot(false);
     connect(&m_repeat, &QTimer::timeout, this, [this] {
         m_repeat.setInterval(1000 / qMax(1, m_repeatRate));      // pierwszy raz: opóźnienie, dalej: tempo
@@ -42,12 +53,16 @@ KmsInput::KmsInput(Gestures *gestures, QObject *parent) : QObject(parent), m_ges
     });
     m_repeat.setTimerType(Qt::PreciseTimer);
     // podpowiedź położenia po odblokowaniu wskaźnika przez program (src/pointerconstraints.*)
+    KeyFilter::setTextFilter([this](quint32 sym, const QString &text, bool repeat) { return composed(sym, text, repeat); });
     PointerInput::setWarp([this](const QPointF &p) { warp(p); });
 }
 
 KmsInput::~KmsInput()
 {
     PointerInput::setWarp({});
+    KeyFilter::setTextFilter({});
+    if (m_compose) xkb_compose_state_unref(m_compose);
+    if (m_composeTable) xkb_compose_table_unref(m_composeTable);
     if (m_li) libinput_unref(m_li);
     if (m_udev) udev_unref(m_udev);
     if (m_state) xkb_state_unref(m_state);
@@ -64,10 +79,78 @@ void KmsInput::setKeymap(const QString &layout, const QString &variant, const QS
         qWarning("kafel: KMS: nieprawidłowy układ klawiatury %s(%s) – zostaje poprzedni", l.constData(), v.constData());
         return;
     }
-    if (m_state) xkb_state_unref(m_state);
     if (m_keymap) xkb_keymap_unref(m_keymap);
     m_keymap = km;
-    m_state = xkb_state_new(km);
+    newState();
+    // zmieniona mapa zaczyna od pierwszego układu – tak samo robi QWaylandKeyboard, więc programy i Kafel są zgodne
+    const xkb_mod_mask_t locked = xkb_state_serialize_mods(m_state, XKB_STATE_MODS_LOCKED);
+    xkb_state_update_mask(m_state, 0, 0, locked, 0, 0, 0);
+    updateLeds();
+}
+
+void KmsInput::newState()
+{
+    // Caps Lock, Num Lock i wybrany układ zostają – QWaylandKeyboard (stan u programów) też ich nie zeruje
+    const xkb_mod_mask_t locked = m_state ? xkb_state_serialize_mods(m_state, XKB_STATE_MODS_LOCKED) : 0;
+    const xkb_layout_index_t layout = m_state ? xkb_state_serialize_layout(m_state, XKB_STATE_LAYOUT_LOCKED) : 0;
+    if (m_state) xkb_state_unref(m_state);
+    m_state = xkb_state_new(m_keymap);
+    xkb_state_update_mask(m_state, 0, 0, locked, 0, 0, layout);
+    if (m_compose) xkb_compose_state_reset(m_compose);
+}
+
+void KmsInput::updateLeds()
+{
+    if (!m_state) return;
+    int leds = 0;
+    if (xkb_state_led_name_is_active(m_state, XKB_LED_NAME_CAPS) > 0) leds |= LIBINPUT_LED_CAPS_LOCK;
+    if (xkb_state_led_name_is_active(m_state, XKB_LED_NAME_NUM) > 0) leds |= LIBINPUT_LED_NUM_LOCK;
+    if (xkb_state_led_name_is_active(m_state, XKB_LED_NAME_SCROLL) > 0) leds |= LIBINPUT_LED_SCROLL_LOCK;
+    for (auto it = m_deviceKinds.cbegin(); it != m_deviceKinds.cend(); ++it)
+        if (it.value() & 2) libinput_device_led_update(static_cast<libinput_device *>(it.key()), libinput_led(leds));
+}
+
+void KmsInput::turnNumLockOn()
+{
+    // Zwykłą drogą klawisza: stan Num Lock mają osobno Kafel i QWaylandKeyboard (u programów), a ten drugi zmienia go
+    // tylko po zdarzeniu. Potrzebne jest okno powłoki, więc czekamy, aż się pokaże.
+    auto *t = new QTimer(this);
+    connect(t, &QTimer::timeout, this, [this, t] {
+        if (!m_state || !QGuiApplication::focusWindow()) return;
+        t->deleteLater();
+        t->stop();
+        if (xkb_state_led_name_is_active(m_state, XKB_LED_NAME_NUM) != 0) return;     // już włączony albo układ go nie ma
+        sendKey(KEY_NUMLOCK, true, false);
+        sendKey(KEY_NUMLOCK, false, false);
+    });
+    t->start(100);
+}
+
+// Tekst klawisza po złożeniu: "" w trakcie, gotowy znak na końcu. Klawisz i tak idzie dalej, bo program z fokusem składa sam.
+// Wołane z KeyFilter, a nie przed wysłaniem zdarzenia: QtWaylandCompositor po drodze liczy tekst klawisza od nowa.
+QString KmsInput::composed(uint32_t sym, const QString &text, bool autoRepeat)
+{
+    if (autoRepeat) return m_composeText.isNull() ? text : m_composeText;
+    m_composeText = QString();
+    const QString out = feedCompose(sym, text);
+    if (out != text) m_composeText = out.isNull() ? QStringLiteral("") : out;       // przytrzymany klawisz powtarza to samo
+    return out;
+}
+
+QString KmsInput::feedCompose(uint32_t sym, const QString &text)
+{
+    if (!m_compose || xkb_compose_state_feed(m_compose, sym) == XKB_COMPOSE_FEED_IGNORED) return text;
+    switch (xkb_compose_state_get_status(m_compose)) {
+    case XKB_COMPOSE_COMPOSING: return QString();
+    case XKB_COMPOSE_CANCELLED: xkb_compose_state_reset(m_compose); return QString();
+    case XKB_COMPOSE_COMPOSED: {
+        char buffer[64];
+        const int n = xkb_compose_state_get_utf8(m_compose, buffer, sizeof buffer);
+        xkb_compose_state_reset(m_compose);
+        return QString::fromUtf8(buffer, qBound(0, n, int(sizeof buffer) - 1));
+    }
+    default: return text;
+    }
 }
 
 void KmsInput::setKeyRepeat(int delay, int rate)
@@ -148,8 +231,8 @@ void KmsInput::suspend()
     m_repeatCode = 0;
     m_buttons = Qt::NoButton;
     if (m_li) libinput_suspend(m_li);
-    // stan klawiszy po powrocie zaczyna się od zera (puszczone Ctrl/Alt z kombinacji przełączania)
-    if (m_keymap) { xkb_state_unref(m_state); m_state = xkb_state_new(m_keymap); }
+    // wciśnięte klawisze po powrocie zaczynają się od zera (puszczone Ctrl/Alt z kombinacji przełączania)
+    if (m_keymap) newState();
 }
 
 void KmsInput::resume()
@@ -246,6 +329,7 @@ void KmsInput::deviceChanged(libinput_event *ev, bool added)
         if (libinput_device_has_capability(dev, LIBINPUT_DEVICE_CAP_KEYBOARD)) kind |= 2;
         if (libinput_device_has_capability(dev, LIBINPUT_DEVICE_CAP_TOUCH)) kind |= 4;
         m_deviceKinds.insert(dev, kind);
+        if (kind & 2) updateLeds();
         if (libinput_device_has_capability(dev, LIBINPUT_DEVICE_CAP_TABLET_TOOL)) TabletInput::deviceAdded(tabletDevice(dev));
         configurePointer(dev);
         // libinput zgłasza zaraz po dodaniu tylko pokrywę zamkniętą – po powrocie z innej konsoli stary stan mógł minąć
@@ -350,7 +434,7 @@ void KmsInput::sendKey(uint32_t code, bool pressed, bool autoRepeat)
         QWindowSystemInterface::handleExtendedKeyEvent(w, pressed ? QEvent::KeyPress : QEvent::KeyRelease, qtKey, mods,
                                                        kc, sym, nativeMods, text, autoRepeat);
     if (autoRepeat) return;
-    xkb_state_update_key(m_state, kc, pressed ? XKB_KEY_DOWN : XKB_KEY_UP);
+    if (xkb_state_update_key(m_state, kc, pressed ? XKB_KEY_DOWN : XKB_KEY_UP) & XKB_STATE_LEDS) updateLeds();
 
     if (pressed && m_repeatRate > 0 && xkb_keymap_key_repeats(m_keymap, kc)) {
         m_repeatCode = code;

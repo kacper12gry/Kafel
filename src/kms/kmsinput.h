@@ -19,6 +19,8 @@ struct udev;
 struct xkb_context;
 struct xkb_keymap;
 struct xkb_state;
+struct xkb_compose_table;
+struct xkb_compose_state;
 class QPointingDevice;
 class QSocketNotifier;
 class QWindow;
@@ -38,6 +40,7 @@ public:
     void suspend();     // przełączenie na inną konsolę: urządzenia zamykane
     void resume();
     void setKeymap(const QString &layout, const QString &variant, const QString &options);
+    void turnNumLockOn();                        // po zalogowaniu, gdy powłoka jest już na ekranie
     void setKeyRepeat(int delay, int rate);      // ms, znaków/s (0 = bez powtarzania)
     // Mysz i gładzik z Ustawień (pola: SystemConfig::normalizePointer) – od razu na podłączonych urządzeniach
     void setPointerConfig(const QVariantMap &mouse, const QVariantMap &touchpad);
@@ -47,6 +50,10 @@ private:
     void handle(libinput_event *ev);
     void handleKey(libinput_event *ev);
     void sendKey(uint32_t code, bool pressed, bool autoRepeat);
+    void newState();                       // nowy stan klawiatury: nic nie wciśnięte, blokady i układ zostają
+    void updateLeds();
+    QString composed(uint32_t sym, const QString &text, bool autoRepeat);
+    QString feedCompose(uint32_t sym, const QString &text);
     void handlePointerMotion(const PointerInput::Motion &m);
     void warp(const QPointF &global);
     void handlePointerAbsolute(libinput_event *ev);
@@ -72,6 +79,9 @@ private:
     xkb_context *m_xkb = nullptr;
     xkb_keymap *m_keymap = nullptr;
     xkb_state *m_state = nullptr;
+    xkb_compose_table *m_composeTable = nullptr;
+    xkb_compose_state *m_compose = nullptr;
+    QString m_composeText;                 // tekst ostatniego klawisza zmieniony przez składanie (null = bez zmian)
 
     QPointF m_pos;
     Qt::MouseButtons m_buttons;

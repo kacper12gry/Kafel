@@ -48,7 +48,8 @@ Wielkość pracy: **M** mała, **Ś** średnia, **D** duża. Zrobione pozycje za
 - [x] **Mysz i gładzik** (M) – szybkość, przyspieszenie, przewijanie, zamiana przycisków, stuknięcie, blokada przy
   pisaniu (`qml/settings/MousePage.qml`, 2026-12-22).
 - [x] **Klawiatura** (M) – opóźnienie i tempo powtarzania, rola Caps Lock (2026-12-22).
-- [ ] **Klawiatura, dalej** (M) – diody Caps/Num Lock (Kafel ich nie zapala), Num Lock po zalogowaniu, klawisz Compose.
+- [x] **Klawiatura, dalej** (M) – diody Caps/Num/Scroll Lock, Num Lock po zalogowaniu, klawisz Compose; składanie znaków i martwe
+  klawisze także w polach Kafla (`src/kms/kmsinput.*`, 2026-12-22).
 - [x] **Data i czas** (M) – strefa, synchronizacja, ręczne ustawienie, format zegara i kalendarza
   (`qml/settings/DateTimePage.qml`, 2026-12-22).
 - [x] **Użytkownicy** (Ś) – hasło, nazwa i obraz konta, nowe konta, odcisk palca (także odblokowanie ekranu), zmiana użytkownika

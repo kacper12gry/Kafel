@@ -12,6 +12,14 @@
 #include <csignal>
 #include <unistd.h>
 
+static std::function<QString(quint32, const QString &, bool)> g_textFilter;
+void KeyFilter::setTextFilter(std::function<QString(quint32, const QString &, bool)> f) { g_textFilter = std::move(f); }
+
+namespace {
+// Qt nie ma publicznej zmiany tekstu, a nowe zdarzenie zgubiłoby kody, z których korzysta QWaylandKeyboard
+struct KeyText : QKeyEvent { static void set(QKeyEvent *e, const QString &t) { e->*(&KeyText::m_text) = t; } };
+}
+
 bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
 {
     // Każde zdarzenie klawiatury trafia najpierw do okna – reagujemy tylko tam, żeby nie liczyć podwójnie.
@@ -67,6 +75,7 @@ bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
     if (event->type() == QEvent::KeyPress) {
         auto *ke = static_cast<QKeyEvent *>(event);
         if (!ke->isAutoRepeat()) trackCapsLock(ke);
+        if (g_textFilter) KeyText::set(ke, g_textFilter(ke->nativeVirtualKey(), ke->text(), ke->isAutoRepeat()));
         if (ke->key() == Qt::Key_Meta || ke->key() == Qt::Key_Super_L || ke->key() == Qt::Key_Super_R) {
             if (!ke->isAutoRepeat()) {
                 m_superDown = true;

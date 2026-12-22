@@ -119,6 +119,22 @@ private slots:
         f.close();
         QVERIFY(SystemConfig::layoutExists(SystemConfig().keyboardLayout().section(',', 0, 0)));
     }
+
+    void keyboardOptions()
+    {
+        SystemConfig c;
+        c.setKeyboard({ QVariantMap{ { "layout", "pl" }, { "variant", "" } } }, "alt_shift");
+        QCOMPARE(c.keyboardOptions(), "");
+        QVERIFY(!c.numLock());
+        c.setCompose("menu"); c.setNumLock(true);
+        QCOMPARE(c.keyboardOptions(), "compose:menu");
+        c.setCapsLock("escape");
+        QCOMPARE(c.keyboardOptions(), "caps:escape,compose:menu");
+        QCOMPARE(SystemConfig().compose(), "menu");
+        QVERIFY(SystemConfig().numLock());
+        c.setCompose("menu,ctrl:nocaps");                               // obca wartość nie trafia do opcji xkb
+        QCOMPARE(c.keyboardOptions(), "caps:escape");
+    }
 };
 QTEST_GUILESS_MAIN(TestShortcuts)
 #include "tst_shortcuts.moc"
