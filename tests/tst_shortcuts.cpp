@@ -84,6 +84,41 @@ private slots:
         QCOMPARE(s.bindings().value("Super+R"), "run");
         QCOMPARE(s.custom().size(), 1);
     }
+
+    // układ klawiatury przy pierwszym logowaniu
+    void systemLayouts()
+    {
+        if (!QDir("/usr/share/X11/xkb/symbols").exists()) QSKIP("brak xkeyboard-config");
+        const auto first = [](const QStringList &files, const char *locale) {
+            const QVariantMap m = SystemConfig::systemLayouts(files, locale).value(0).toMap();
+            return QString(m.value("layout").toString() + "/" + m.value("variant").toString());
+        };
+        const auto file = [this](const char *name, const char *text) {
+            QFile f(m_home.filePath(name));
+            if (f.open(QIODevice::WriteOnly)) f.write(text);
+            return f.fileName();
+        };
+        QVERIFY(!SystemConfig::layoutExists("en"));
+        QVERIFY(!SystemConfig::layoutExists("../symbols/pl"));
+        QVERIFY(SystemConfig::layoutExists("pl"));
+        QCOMPARE(first({}, "en_US"), "us/");
+        QCOMPARE(first({}, "en_GB"), "gb/");
+        QCOMPARE(first({}, "pl_PL"), "pl/");
+        QCOMPARE(first({}, "cs_CZ"), "cz/");
+        QCOMPARE(first({}, "C"), "us/");
+        QCOMPARE(first({ file("a", "KEYMAP=pl2\nXKBLAYOUT=pl\nXKBVARIANT=dvorak\n") }, "en_US"), "pl/dvorak");
+        QCOMPARE(first({ file("b", "XKBLAYOUT=\"de\"\nXKBVARIANT=\"\"\n") }, "en_US"), "de/");
+        QCOMPARE(first({ m_home.filePath("brak"), file("c", "Section \"InputClass\"\n        Option \"XkbLayout\" \"cz,us\"\nEndSection\n") }, "en_US"), "cz/");
+        QCOMPARE(first({ file("d", "XKBLAYOUT=nie-ma\n") }, "pl_PL"), "pl/");
+        // zapisany nieistniejący układ (starszy Kafel): zastąpiony, a nie brak klawiatury
+        qunsetenv("XKB_DEFAULT_LAYOUT");
+        QDir().mkpath(QFileInfo(SystemConfig::path()).path());
+        QFile f(SystemConfig::path());
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(R"({"keyboard":{"layouts":[{"layout":"en","variant":""}]}})");
+        f.close();
+        QVERIFY(SystemConfig::layoutExists(SystemConfig().keyboardLayout().section(',', 0, 0)));
+    }
 };
 QTEST_GUILESS_MAIN(TestShortcuts)
 #include "tst_shortcuts.moc"

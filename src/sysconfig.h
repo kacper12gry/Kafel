@@ -160,6 +160,8 @@ public:
     Q_INVOKABLE void setBlankMinutes(int minutes);
 
     // Układy jako lista {layout, variant}
+    static bool layoutExists(const QString &layout);
+    static QVariantList systemLayouts(const QStringList &files, const QString &locale);
     Q_INVOKABLE QVariantList layouts() const { return m_layouts; }
     Q_INVOKABLE void setKeyboard(const QVariantList &layouts, const QString &toggle);
     Q_INVOKABLE void setScheme(const QString &scheme);      // zapis (bez stosowania motywu)

@@ -91,6 +91,42 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
     connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, reload);
 }
 
+// Nieistniejący układ (np. „en” zamiast „us”) = brak mapy klawiszy: żaden program Wayland się nie połączy
+bool SystemConfig::layoutExists(const QString &layout)
+{
+    static const QRegularExpression safe(QStringLiteral("^[A-Za-z0-9_-]+$"));
+    if (!safe.match(layout).hasMatch()) return false;
+    const QString home = QDir::homePath(), config = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
+    bool any = false;
+    for (const QString &d : { qEnvironmentVariable("XKB_CONFIG_ROOT"), config + QStringLiteral("/xkb"), home + QStringLiteral("/.xkb"), QStringLiteral("/etc/xkb"),
+                              QStringLiteral("/usr/share/xkeyboard-config-2"), QStringLiteral("/usr/share/X11/xkb"), QStringLiteral("/usr/share/xkb") }) {
+        if (d.isEmpty() || !QDir(d + QStringLiteral("/symbols")).exists()) continue;
+        if (QFile::exists(d + QStringLiteral("/symbols/") + layout)) return true;
+        any |= d.startsWith(QLatin1String("/usr/"));
+    }
+    return !any;                                                        // układy w nieznanym miejscu – nie zgadujemy
+}
+
+// Układ ustawiony w systemie (instalator, localectl), a gdy go brak – według kraju: en_US -> us, cs_CZ -> cz
+QVariantList SystemConfig::systemLayouts(const QStringList &files, const QString &locale)
+{
+    static const QRegularExpression layoutRe(QStringLiteral("^\\s*(?:XKBLAYOUT=|Option\\s+\"XkbLayout\"\\s+)\"?([^\"\\n]*)"), QRegularExpression::MultilineOption),
+                                    variantRe(QStringLiteral("^\\s*(?:XKBVARIANT=|Option\\s+\"XkbVariant\"\\s+)\"?([^\"\\n]*)"), QRegularExpression::MultilineOption);
+    QVariantList out;
+    for (const QString &file : files) {
+        QFile f(file);
+        if (!f.open(QIODevice::ReadOnly)) continue;
+        const QString text = QString::fromUtf8(f.readAll());
+        const QStringList l = layoutRe.match(text).captured(1).split(QLatin1Char(',')), v = variantRe.match(text).captured(1).split(QLatin1Char(','));
+        for (int i = 0; i < l.size(); ++i)
+            if (layoutExists(l[i].trimmed())) out << QVariantMap{ { "layout", l[i].trimmed() }, { "variant", i < v.size() ? v[i].trimmed() : QString() } };
+        if (!out.isEmpty()) return out;
+    }
+    const QString country = locale.section(QLatin1Char('_'), 1, 1).section(QLatin1Char('.'), 0, 0).toLower();
+    out << QVariantMap{ { "layout", country.size() == 2 && layoutExists(country) ? country : QStringLiteral("us") }, { "variant", QString() } };
+    return out;
+}
+
 QVariantList SystemConfig::detectLayouts()
 {
     QVariantList out;
@@ -99,7 +135,7 @@ QVariantList SystemConfig::detectLayouts()
     const QStringList l = kx.value(QStringLiteral("Layout/LayoutList")).toStringList().join(',').split(',', Qt::SkipEmptyParts);
     const QStringList v = kx.value(QStringLiteral("Layout/VariantList")).toStringList().join(',').split(',');
     for (int i = 0; i < l.size(); ++i)
-        out << QVariantMap{ { "layout", l[i].trimmed() }, { "variant", i < v.size() ? v[i].trimmed() : QString() } };
+        if (layoutExists(l[i].trimmed())) out << QVariantMap{ { "layout", l[i].trimmed() }, { "variant", i < v.size() ? v[i].trimmed() : QString() } };
     if (!out.isEmpty()) return out;
     // 2. zmienne środowiska (sesja nadrzędna)
     const QString env = qEnvironmentVariable("XKB_DEFAULT_LAYOUT");
@@ -107,13 +143,11 @@ QVariantList SystemConfig::detectLayouts()
         const QStringList ev = qEnvironmentVariable("XKB_DEFAULT_VARIANT").split(',');
         const QStringList el = env.split(',', Qt::SkipEmptyParts);
         for (int i = 0; i < el.size(); ++i)
-            out << QVariantMap{ { "layout", el[i] }, { "variant", i < ev.size() ? ev[i] : QString() } };
+            if (layoutExists(el[i])) out << QVariantMap{ { "layout", el[i] }, { "variant", i < ev.size() ? ev[i] : QString() } };
         if (!out.isEmpty()) return out;
     }
-    // 3. język systemu: pl_PL -> pl
-    const QString lang = QLocale::system().name().section('_', 0, 0);
-    out << QVariantMap{ { "layout", lang.size() == 2 && lang != QLatin1String("C") ? lang : QStringLiteral("us") }, { "variant", QString() } };
-    return out;
+    return systemLayouts({ QStringLiteral("/etc/default/keyboard"), QStringLiteral("/etc/vconsole.conf"), QStringLiteral("/etc/X11/xorg.conf.d/00-keyboard.conf") },
+                         QLocale::system().name());
 }
 
 bool SystemConfig::detectDark()
@@ -239,7 +273,7 @@ void SystemConfig::load()
     const QVariantMap kb = root.value(QStringLiteral("keyboard")).toMap();
     for (const QVariant &e : kb.value(QStringLiteral("layouts")).toList()) {
         const QVariantMap m = e.toMap();
-        if (!m.value(QStringLiteral("layout")).toString().isEmpty()) m_layouts << m;
+        if (layoutExists(m.value(QStringLiteral("layout")).toString())) m_layouts << m;
     }
     if (m_layouts.isEmpty()) m_layouts = detectLayouts();
     m_toggle = kb.value(QStringLiteral("toggle"), QStringLiteral("alt_shift")).toString();
