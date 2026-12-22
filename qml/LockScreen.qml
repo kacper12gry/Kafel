@@ -12,6 +12,7 @@ Rectangle {
     property string message: ""
     property int failures: 0
     property bool raised: false            // kurtyna podniesiona (widać logowanie)
+    property string confirmPower: ""       // reboot | poweroff przy otwartych programach: czeka na potwierdzenie
     readonly property var pl: Qt.locale("pl_PL")
 
     color: "black"
@@ -19,7 +20,7 @@ Rectangle {
 
     onVisibleChanged: {
         pass.text = ""; message = ""; failures = 0
-        raised = false
+        raised = false; confirmPower = ""
         if (visible) catcher.forceActiveFocus()
     }
 
@@ -30,9 +31,14 @@ Rectangle {
         pass.forceActiveFocus()
     }
     function lower() {
-        raised = false
+        raised = false; confirmPower = ""
         pass.text = ""; message = ""
         catcher.forceActiveFocus()
+    }
+    // Programów nie widać (i nie ma ich nazw – prywatność), więc nie mogą zapytać o zapis: pytamy tutaj.
+    function power(action) {
+        if (action !== "suspend" && confirmPower !== action && shell.windows.some(w => w.mapped)) confirmPower = action
+        else { confirmPower = ""; shell.powerAction(action) }
     }
     function activity() { if (raised) idle.restart() }
     Timer { id: idle; interval: 30000; onTriggered: if (!Authenticator.busy) lock.lower() }
@@ -260,21 +266,31 @@ Rectangle {
 
         // zasilanie (jak w Windows: także na zablokowanym ekranie)
         Row {
+            id: powerRow
             anchors.right: parent.right; anchors.bottom: parent.bottom
             anchors.margins: 28
             spacing: 8
             Repeater {
-                model: [["suspend", "Uśpij"], ["reboot", "Uruchom ponownie"], ["poweroff", "Zamknij"]]
+                model: lock.confirmPower === "" ? [["suspend", "Uśpij"], ["reboot", "Uruchom ponownie"], ["poweroff", "Zamknij"]]
+                     : [[lock.confirmPower, lock.confirmPower === "reboot" ? "Uruchom ponownie mimo to" : "Zamknij mimo to"], ["", "Anuluj"]]
                 Rectangle {
                     required property var modelData
                     width: pt.implicitWidth + 28; height: 34
                     color: pa.containsMouse ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(1, 1, 1, 0.1)
                     border.color: Qt.rgba(1, 1, 1, 0.35)
                     Text { id: pt; anchors.centerIn: parent; text: parent.modelData[1]; color: "white"; font.family: KTheme.font; font.pixelSize: 13 }
-                    MouseArea { id: pa; anchors.fill: parent; hoverEnabled: true; onClicked: Launcher.power(parent.modelData[0]) }
+                    MouseArea { id: pa; anchors.fill: parent; hoverEnabled: true; onClicked: { if (parent.modelData[0]) lock.power(parent.modelData[0]); else lock.confirmPower = "" } }
                 }
             }
         }
+    }
+
+    Text {
+        visible: lock.raised && lock.confirmPower !== ""
+        anchors.right: parent.right; anchors.rightMargin: 28
+        anchors.bottom: parent.bottom; anchors.bottomMargin: 74
+        text: "Są otwarte programy – niezapisane zmiany przepadną."
+        color: "white"; font.family: KTheme.font; font.pixelSize: 15
     }
 
     function submit() {

@@ -25,6 +25,8 @@
 #include <QJsonObject>
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
+#include <QDBusMessage>
+#include <QDBusPendingCallWatcher>
 
 Launcher::Launcher(AppModel *apps, QObject *parent)
     : QObject(parent)
@@ -405,7 +407,27 @@ void Launcher::power(const QString &action)
         requestQuit();
         return;
     }
-    QProcess::startDetached(QStringLiteral("systemctl"), { action });
+    // Prosto do logind: „interactive” pozwala agentowi polkit zapytać o hasło (inni zalogowani, blokada
+    // wyłączenia przez aktualizację), a odmowa wraca z opisem – systemctl w tle zawiódłby po cichu.
+    static const QHash<QString, QString> methods {
+        { QStringLiteral("suspend"), QStringLiteral("Suspend") },
+        { QStringLiteral("reboot"), QStringLiteral("Reboot") },
+        { QStringLiteral("poweroff"), QStringLiteral("PowerOff") },
+    };
+    const QString method = methods.value(action);
+    if (method.isEmpty()) return;
+    auto msg = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.login1"), QStringLiteral("/org/freedesktop/login1"),
+                                              QStringLiteral("org.freedesktop.login1.Manager"), method);
+    msg << true;
+    msg.setInteractiveAuthorizationAllowed(true);
+    // długi czas: odpowiedź przychodzi dopiero po wpisaniu hasła w oknie polkit
+    auto *w = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(msg, 5 * 60 * 1000), this);
+    connect(w, &QDBusPendingCallWatcher::finished, this, [this, action](QDBusPendingCallWatcher *w) {
+        w->deleteLater();
+        if (!w->isError()) return;
+        qWarning("kafel: %s: %s", qPrintable(action), qPrintable(w->error().message()));
+        emit powerFailed(w->error().message());
+    });
 }
 
 // ---------- koniec sesji i wspólne środowisko ----------

@@ -1,0 +1,102 @@
+import QtQuick
+import Kafel.Core
+import Kafel.Ui
+
+// Bezpieczny koniec sesji (Wyloguj, Uruchom ponownie, Zamknij): najpierw prośba o zamknięcie do każdego okna,
+// żeby program mógł zapytać o niezapisane zmiany. Dopóki jakieś okno zostaje, w rogu widać listę – karta nie
+// zasłania okien ani nie zabiera klawiatury (użytkownik odpowiada w oknie programu). Gdy zamknie się ostatnie,
+// akcja wykonuje się sama. Awaryjne wyjścia (Ctrl+Alt+Backspace, kafel --quit) nie przechodzą tędy.
+Dialog {
+    id: end
+    property var shell
+    property string action: ""          // "" = nic nie trwa; logout | reboot | poweroff
+    property bool forced: false         // ekran blokady, po potwierdzeniu: bez pytań, najwyżej forceMs
+    property bool asked: false          // karta widoczna
+    property double startedAt: 0
+    property double emptyAt: 0          // od kiedy nie ma okien (0 = są)
+    property var pids: []
+    readonly property int askMs: 800    // programy bez niezapisanych zmian zwykle znikają szybciej
+    readonly property int forceMs: 5000
+    readonly property int settleMs: 1500   // na zapis ustawień po zamknięciu okna (programy w zasobniku zostają)
+    readonly property bool active: action !== ""
+    // okna główne; ich dialogi (pytanie o zapis) znikają razem z nimi
+    readonly property var remaining: active ? shell.windows.filter(w => w.mapped && !w.parentChrome) : []
+
+    function begin(name, force) {
+        if (active) {                   // drugi wybór w trakcie: zmiana zdania (np. Zamknij zamiast Wyloguj)
+            action = name; forced = forced || !!force; asked = !forced
+            return
+        }
+        action = name
+        forced = !!force
+        asked = false
+        startedAt = Date.now()
+        emptyAt = 0
+        var list = remaining.slice()
+        pids = list.map(w => w.pid).filter((p, i, a) => p > 0 && a.indexOf(p) === i)
+        list.forEach(w => w.close())
+        if (list.length === 0) finish()
+    }
+    function cancel() { action = ""; asked = false }
+    function finish() {
+        var a = action
+        cancel()
+        Launcher.power(a)
+    }
+    function tick() {
+        var now = Date.now()
+        if (remaining.length > 0) {
+            emptyAt = 0
+            if (forced) { if (now - startedAt > forceMs) finish() }
+            else if (now - startedAt > askMs) asked = true
+            return
+        }
+        if (emptyAt === 0) emptyAt = now
+        if (now - emptyAt > settleMs || !pids.some(p => Launcher.processMemory(p) > 0)) finish()
+    }
+    Timer { interval: 100; repeat: true; running: end.active; onTriggered: end.tick() }
+    onAskedChanged: if (asked) { shell.startOpen = false; shell.closeOverlays() }
+
+    visible: asked && remaining.length > 0 && !shell.locked
+    width: Math.min(440, parent.width - 24)
+    x: parent.width - width - 12
+    y: Math.min(shell.oskTop, parent.height - KTheme.taskbarHeight) - height - 12
+    title: action === "logout" ? "Wylogowanie" : action === "reboot" ? "Ponowne uruchomienie" : "Zamykanie komputera"
+    text: "Te programy są jeszcze otwarte – mogą mieć niezapisane zmiany. Gdy się zamkną, "
+          + (action === "logout" ? "wylogowanie nastąpi samo." : action === "reboot" ? "komputer uruchomi się ponownie sam."
+                                                               : "komputer wyłączy się sam.")
+    buttons: [{ id: "force", label: action === "logout" ? "Wyloguj mimo to" : action === "reboot" ? "Uruchom mimo to" : "Wyłącz mimo to",
+                kind: "danger" },
+              { id: "cancel", label: "Anuluj" }]
+    onClicked: (id) => { if (id === "force") finish(); else cancel() }
+
+    Repeater {
+        model: end.remaining.slice(0, 5)
+        Item {
+            id: row
+            required property var modelData
+            width: parent.width; height: Style.controlHeight + 4
+            Image {
+                anchors.verticalCenter: parent.verticalCenter; width: 24; height: 24; sourceSize: Qt.size(24, 24)
+                source: KTheme.icon((row.modelData ? row.modelData.icon : "") || "application-x-executable")
+            }
+            Label {
+                x: 34; width: parent.width - x - show.width - 8
+                anchors.verticalCenter: parent.verticalCenter
+                elide: Text.ElideRight; wrapMode: Text.NoWrap
+                text: !row.modelData ? "" : row.modelData.title + (row.modelData.unresponsive ? " – nie odpowiada" : "")
+            }
+            Button {
+                id: show
+                anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                text: "Pokaż"
+                onClicked: end.shell.activate(row.modelData)
+            }
+        }
+    }
+    Label {
+        visible: end.remaining.length > 5
+        secondary: true
+        text: "…i jeszcze " + (end.remaining.length - 5)
+    }
+}

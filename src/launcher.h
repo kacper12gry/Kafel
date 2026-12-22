@@ -72,6 +72,7 @@ public:
 
 signals:
     void x11DisplayChanged();
+    void powerFailed(const QString &message);   // logind odmówił (np. trwa aktualizacja, brak uprawnień)
 
 private:
     void runAutostart();

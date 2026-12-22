@@ -154,6 +154,10 @@ Odinstalowanie: `scripts/uninstall.sh`.
   Do poprzedniego pulpitu wrócisz przez Ctrl+Alt+F1/F2. Gdy na tym samym koncie działa już inna sesja
   graficzna, Kafel nie zmienia jej ustawień i używa własnych portali (np. udostępnianie ekranu pyta w Kaflu).
 
+**Wylogowanie, ponowne uruchomienie i zamknięcie** najpierw proszą programy o zamknięcie okien, więc te mogą zapytać
+o niezapisane zmiany; w rogu widać, na co Kafel czeka („Anuluj” przerywa). Ctrl+Alt+Backspace i `kafel --quit` to
+wyjścia awaryjne – bez pytania.
+
 **Wyjście z Kafla:** Start → przycisk zasilania → Wyloguj, **Ctrl+Alt+Backspace** albo `kafel --quit`
 z innego terminala. Dziennik sesji: `~/.local/state/kafel/session.log`.
 

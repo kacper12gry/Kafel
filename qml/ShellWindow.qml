@@ -690,7 +690,9 @@ Window {
                                 taskItems: taskItems.length, workspace: currentWorkspace,
                                 tablet: { on: tabletMode, front: tabletFront ? tabletFront.title : "", list: windowListOpen }, start: startOpen,
                                 windowMenu: windowMenuChrome !== null, media: Media.available,
-                                snapPreview: snapPreviewZone, picker: screenPicker.mode, idleInhibitors: idleInhibitors, locked: locked, blanked: ScreenPower.blanked, pointerOp: pointerOp !== null, cursor: shellCursor, applied: ShellKeys.appliedCursor(), clientShape: clientShape, clientCursor: clientCursorShown, cursorPid: clientCursor.surface && clientCursor.surface.client ? clientCursor.surface.client.processId : 0, pointerFocus: compositor.defaultSeat.mouseFocus !== null, mouseInside: !!mouseTracker.mouseInside, shortcutsInhibited: ShellKeys.shortcutsInhibited, osk: { shown: shell.oskShown, auto: shell.oskAuto, pan: Math.round(shell.oskPan), maxPan: Math.round(shell.oskMaxPan), manual: shell.oskPanManual,
+                                snapPreview: snapPreviewZone, picker: screenPicker.mode, idleInhibitors: idleInhibitors, locked: locked,
+                                ending: { action: sessionEnd.action, shown: sessionEnd.visible, remaining: sessionEnd.remaining.length, rect: rect(sessionEnd) },
+                                blanked: ScreenPower.blanked, pointerOp: pointerOp !== null, cursor: shellCursor, applied: ShellKeys.appliedCursor(), clientShape: clientShape, clientCursor: clientCursorShown, cursorPid: clientCursor.surface && clientCursor.surface.client ? clientCursor.surface.client.processId : 0, pointerFocus: compositor.defaultSeat.mouseFocus !== null, mouseInside: !!mouseTracker.mouseInside, shortcutsInhibited: ShellKeys.shortcutsInhibited, osk: { shown: shell.oskShown, auto: shell.oskAuto, pan: Math.round(shell.oskPan), maxPan: Math.round(shell.oskMaxPan), manual: shell.oskPanManual,
                                        cursor: [Math.round(Qt.inputMethod.cursorRectangle.y), Math.round(Qt.inputMethod.cursorRectangle.height)], tablet: Osk.tabletMode, textField: Osk.textFieldFocused, shellField: shell.shellFieldFocused, height: Math.round(osk.height) }, clipboard: { open: clipboardPanel.opened, texts: Clipboard.entries.map(e => e.kind === "image" ? "[obraz " + e.size + "]" : e.text) }, nightLight: { temperature: NightLight.temperature, wanted: NightLight.wanted, available: NightLight.available }, accent: KTheme.accent + "", startScale: startScreen.k, startSize: [Math.round(startScreen.width), Math.round(startScreen.height)], windows: ws, popups: pops })
     }
     Timer { interval: 150; repeat: true; running: Launcher.wmStateWanted(); onTriggered: Launcher.writeWmState(shell.wmState()) }
@@ -811,7 +813,8 @@ Window {
     // zasilanie i sesja z menu (Start, pasek boczny, pulpit)
     function powerAction(name) {
         if (name === "lock") lock()
-        else Launcher.power(name)
+        else if (name === "suspend") Launcher.power(name)
+        else sessionEnd.begin(name, locked)      // najpierw okna: programy pytają o niezapisane zmiany
     }
     // Programy wstrzymujące automatyczną blokadę: zwp_idle_inhibitor_v1 działa tylko, gdy okno jest widoczne
     // (bieżący pulpit, nie zminimalizowane, nie pod ekranem Start); wstrzymania z D-Bus – zawsze, dopóki program żyje.
@@ -896,7 +899,15 @@ Window {
     Connections {
         target: SessionEvents
         function onLockRequested() { shell.lock() }
-        function onAboutToSleep() { if (SystemConfig.lockOnSleep) shell.lock() }
+        // logind czeka z uśpieniem, aż ekran blokady będzie na ekranie (SessionEvents)
+        function onAboutToSleep() {
+            if (SystemConfig.lockOnSleep) shell.lock()
+            SessionEvents.sleepReady(shell.locked)
+        }
+    }
+    Connections {
+        target: Launcher
+        function onPowerFailed(message) { shell.toast("Nie udało się wykonać polecenia zasilania", message) }
     }
     Connections {
         target: ScreenSaver
@@ -1296,6 +1307,7 @@ Window {
         else if (kind === "restore" && activeWindow) activeWindow.restore()
         else if (kind === "touch") simTouch(arg)
         else if (kind === "consent") { consentDialog.open = false; screencast.consent(arg === "allow") }
+        else if (kind === "power") powerAction(arg)
         else if (kind === "auth") Authenticator.authenticate(arg)      // test PAM: jedna próba hasła
         else if (kind === "do") {      // lock | unlock | screenshot | run | calendar
             if (arg === "lock") lock()
@@ -1589,6 +1601,13 @@ Window {
                 buttons: [{ id: "kill", label: "Zakończ program", kind: "danger" }, { id: "wait", label: "Czekaj" }]
                 onClicked: (id) => { var w = hungDialog.w; if (!w) return
                                      if (id === "kill") Launcher.killPid(w.pid); else w.hungDismissed = true }
+            }
+
+            // koniec sesji: programy, które jeszcze się nie zamknęły
+            SessionEnd {
+                id: sessionEnd
+                shell: shell
+                z: 274000
             }
 
             TaskManager {

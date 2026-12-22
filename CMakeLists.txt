@@ -89,6 +89,7 @@ qt_add_qml_module(kafel
         qml/PopupItem.qml
         qml/Taskbar.qml
         qml/LockScreen.qml
+        qml/SessionEnd.qml
         qml/RunDialog.qml
         qml/ClipboardPanel.qml
         qml/OnScreenKeyboard.qml

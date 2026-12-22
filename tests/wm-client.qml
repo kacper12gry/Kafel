@@ -1,5 +1,6 @@
 // Program testowy zarządzania oknami (scripts/test-windows.sh). Argumenty po „--”:
 //   title=NAZWA  w=600 h=400  frameless (własna dekoracja: startSystemMove/Resize)  fixed (stały rozmiar)
+//   unsaved (zamknięcie okna pyta o zapis: dialog, Y – zapisz i zamknij, N – anuluj)
 //   max (start od razu zmaksymalizowany – jak przeglądarki i edytory)
 //   latemove (frameless: prośba o przesuwanie dopiero po puszczeniu przycisku – spóźniony klient)
 // Skróty okna głównego tylko bez otwartego dialogu (w Qt działają też w jego dialogach).
@@ -26,6 +27,7 @@ Window {
     visible: true
     Component.onCompleted: if (args.max) showMaximized()
     color: "#2d6cdf"
+    onClosing: (e) => { if (args.unsaved) { e.accepted = false; if (dialogs === 0) question.createObject(main) } }
 
     Text { anchors.centerIn: parent; text: main.title; color: "white"; font.pixelSize: 24 }
 
@@ -77,6 +79,23 @@ Window {
             Text { anchors.centerIn: parent; text: dlg.title }
             // klawisz musi dojść do dialogu (fokus klawiatury w kompozytorze), nie do okna głównego
             Item { anchors.fill: parent; focus: true; Keys.onPressed: (e) => { if (e.key === Qt.Key_Q) dlg.close() } }
+        }
+    }
+
+    Component {
+        id: question
+        Window {
+            id: ask
+            transientParent: main
+            modality: Qt.WindowModal
+            title: main.title + " zapis"
+            width: 300; height: 160; visible: true
+            Component.onCompleted: main.dialogs++
+            onVisibleChanged: if (!visible) main.dialogs--
+            color: "#eeeeee"
+            Text { anchors.centerIn: parent; text: "Zapisać zmiany? (Y / N)" }
+            Item { anchors.fill: parent; focus: true
+                Keys.onPressed: (e) => { if (e.key === Qt.Key_Y) { console.log("ZAPISANO " + main.title); Qt.exit(0) } else if (e.key === Qt.Key_N) ask.close() } }
         }
     }
 

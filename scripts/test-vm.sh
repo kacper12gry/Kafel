@@ -8,6 +8,8 @@
 #   scripts/test-vm.sh setup|start|push|session|stop
 #   scripts/test-vm.sh shot PLIK.png | key COMBO (np. ctrl-alt-f2, meta_l-r, ret) | type "TEKST" | click X Y | rclick X Y
 #   scripts/test-vm.sh blank [software]  wygaszanie ekranu: DPMS wyłączony/włączony, budzenie klawiszem, zmiana konsoli
+#   scripts/test-vm.sh sleep        uśpienie i wybudzenie maszyny: najpierw ekran blokady, potem sen (na końcu VM zatrzymana)
+#   scripts/test-vm.sh poweroff     „Zamknij” na ekranie blokady naprawdę wyłącza maszynę (logind)
 #   scripts/test-vm.sh night [software]  światło nocne: krzywe gamma przez DRM, ponownie po zmianie konsoli
 #   scripts/test-vm.sh screencast   udostępnianie ekranu jak OBS: portal -> Kafel (wybór w oknie) -> klatka z PipeWire
 #   scripts/test-vm.sh screenshot   zrzuty w sesji KMS: Print (cały ekran w natywnej rozdzielczości), Shift+Print (obszar)
@@ -86,7 +88,7 @@ start() {
         -netdev user,id=n,hostfwd=tcp:127.0.0.1:2222-:22 -device virtio-net-pci,netdev=n \
         -qmp "unix:$V/qmp.sock,server,nowait" -serial "file:$V/serial.log" >/dev/null
     echo "== czekam na maszynę (pierwszy start: instalacja pakietów, kilka minut)"
-    for _ in $(seq 1 90); do vssh "test -e /var/tmp/cloud-ready" 2>/dev/null && return 0; sleep 10; done
+    for _ in $(seq 1 450); do vssh "test -e /var/tmp/cloud-ready" 2>/dev/null && return 0; sleep 2; done
     echo "maszyna nie wstała – $V/serial.log"; exit 1
 }
 
@@ -152,6 +154,45 @@ smoke() {   # $1 = software: tryb programowy
 }
 
 # Wygaszanie ekranu w prawdziwej sesji: „minuta” = 2 s, wygaszenie po 3 „minutach” (6 s); stan wyjścia z sysfs (DPMS)
+sleep_lock() {
+    setup; start; push; session
+    local out="$V/sleep"; mkdir -p "$out"; rm -f "$out"/*.png
+    local fail=0
+    ok() { echo "OK    $1"; }
+    bad() { echo "BŁĄD  $1"; fail=1; }
+    log() { vssh "cat ~/.local/state/kafel/session.log" 2>/dev/null; }
+    vssh "systemd-inhibit --list --no-legend" | grep -q "Kafel.*sleep.*delay" && ok "logind: Kafel wstrzymuje uśpienie (delay)" || bad "brak blokady delay w logind"
+    shot "$out/1-przed.png"
+    vssh "sudo systemctl suspend" ; sleep 5
+    qmp '{"execute":"query-status"}' | grep -q '"suspended"' && ok "maszyna uśpiona" || bad "maszyna nie zasnęła: $(qmp '{"execute":"query-status"}')"
+    hmp system_wakeup
+    for _ in $(seq 20); do vssh true && break; sleep 1; done
+    log | grep "uśpienie dozwolone"
+    log | grep -q "uśpienie dozwolone – ekran blokady widoczny" && ok "uśpienie dopiero po pokazaniu blokady" || bad "blokada nie była widoczna przed uśpieniem"
+    sleep 1
+    vssh "systemd-inhibit --list --no-legend" | grep -q "Kafel.*sleep.*delay" && ok "po wybudzeniu blokada delay wzięta od nowa" || bad "po wybudzeniu brak blokady delay"
+    # virtio-gpu i wejście virtio nie wracają po S3 (czarna także konsola tekstowa, zero zdarzeń w /dev/input),
+    # więc obrazu po wybudzeniu tu nie sprawdzimy, a maszyna nie nadaje się do następnych testów
+    "$ENGINE" rm -f kafel-vm >/dev/null
+    return $fail
+}
+
+poweroff_lock() {
+    setup; start; push; session
+    local out="$V/poweroff"; mkdir -p "$out"; rm -f "$out"/*.png
+    local fail=0
+    ok() { echo "OK    $1"; }
+    bad() { echo "BŁĄD  $1"; fail=1; }
+    vssh 'loginctl lock-session $(loginctl list-sessions --no-legend | awk "/seat0/ {print \$1}")'; sleep 1.5; shot "$out/1-blokada.png"
+    key spc; sleep 1; shot "$out/2-logowanie.png"
+    # „Zamknij” na ekranie blokady (bez otwartych programów – bez pytania): prawdziwe PowerOff przez logind
+    click $((W - 58)) $((H - 45))
+    for _ in $(seq 30); do "$ENGINE" ps --format '{{.Names}}' | grep -qx kafel-vm || break; sleep 1; done
+    "$ENGINE" ps --format '{{.Names}}' | grep -qx kafel-vm && bad "„Zamknij” nie wyłączyło maszyny" || ok "„Zamknij” wyłącza komputer przez logind"
+    echo "zrzuty: $out/"
+    return $fail
+}
+
 blank() {   # $1 = software: tryb programowy
     local soft="${1:-}"
     setup; start; push
@@ -573,7 +614,7 @@ multi() {
 }
 
 case "${1:-}" in
-    setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;
+    setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;  sleep) sleep_lock ;;  poweroff) poweroff_lock ;;
     stop) "$ENGINE" rm -f kafel-vm >/dev/null ;;
     screencast) screencast ;;  pointer) pointer ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
     shot) shot "$2" ;;  key) key "$2" ;;  type) typetext "$2" ;;  click) click "$2" "$3" ;;  rclick) click "$2" "$3" right ;;

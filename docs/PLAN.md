@@ -1,0 +1,98 @@
+# Kafel – czego brakuje i plan rozwoju
+
+Porównanie z Plasmą, GNOME i Windows na podstawie przeglądu kodu (2026-12-22, wersja 0.3.0).
+Podstawy są gotowe: okna, pulpity, blokada, portal ekranu, schowek, rysik, `wp_presentation`.
+Brakuje głównie integracji z systemem, ustawień i dostępności.
+
+Wielkość pracy: **M** mała, **Ś** średnia, **D** duża. Zrobione pozycje zaznaczaj `[x]`.
+
+## 1. Najpilniejsze: można stracić dane
+
+- [x] **Bezpieczne wylogowanie** (Ś) – programy dostają prośbę o zamknięcie i mogą zapytać o zapis
+  (`qml/SessionEnd.qml`, 2026-12-22).
+- [x] **Blokada przed uśpieniem** (M) – uśpienie czeka, aż ekran blokady jest na monitorze
+  (`src/sessionevents.*`, 2026-12-22).
+- [ ] **Słaba bateria** (M) – tylko czerwona ikona od 15%; brak powiadomienia i akcji przy stanie krytycznym.
+
+## 2. Codzienna praca
+
+- [ ] **Pendrive'y i dyski** (Ś) – wykrywanie, montowanie i bezpieczne wysuwanie przez UDisks2.
+- [ ] **Własny agent polkit** (Ś) – okno hasła administratora pochodzi teraz z KDE, GNOME itp.
+- [ ] **Parowanie Bluetooth z kodem PIN** (Ś) – brak własnego agenta.
+- [ ] **Sieć** (Ś) – VPN i adresy IP tylko w zewnętrznym edytorze; sprawdzić sieci ukryte i firmowe (802.1X).
+- [ ] **Dźwięk** (Ś) – głośność osobno dla programów, profile urządzeń, klawisz wyciszenia mikrofonu.
+- [ ] **Powiadomienia** (Ś) – obrazki w danych (`image-data`), odpowiedź w dymku, dźwięki, reguły dla programów.
+- [ ] **Własne skróty klawiszowe** (Ś) – dziś na stałe w `src/keyfilter.cpp` i `qml/ShellWindow.qml`.
+- [ ] **Zasilanie** (M) – hibernacja, automatyczne uśpienie, pokrywa i przycisk zasilania.
+- [ ] **Nagrywanie ekranu** (Ś) – są tylko zrzuty i udostępnianie.
+- [ ] **Magazyn haseł** (Ś) – Kafel polega na KWallet lub GNOME Keyring; sprawdzić odblokowanie przy logowaniu.
+
+## 3. Brakujące ustawienia
+
+- [ ] **Mysz i gładzik** (M) – prędkość, przewijanie naturalne, przycisk dla leworęcznych. Stuknięcie i blokada
+  przy pisaniu są włączone na sztywno.
+- [ ] **Klawiatura** (M) – powtarzanie jest stałe (400 ms, 25 znaków/s); brak opcji typu Caps jako Ctrl.
+- [ ] **Data i czas** (M) – strefa, synchronizacja, format zegara (stałe `HH:mm`).
+- [ ] **Użytkownicy** (Ś) – hasło, obraz konta, odcisk palca, przełączanie kont.
+- [ ] **Drukarki** (Ś) – CUPS, kolejka, dodawanie.
+- [ ] **Prywatność** (Ś) – uprawnienia Flatpaka, kamera, mikrofon, lokalizacja.
+- [ ] **Pozostałe** (M/Ś) – czcionki, wybór kursora, zajętość dysku, aktualizacje, powiadomienia.
+
+## 4. Monitory i obraz
+
+- [ ] Zmiana rozdzielczości, układu i skali bez ponownego logowania (D).
+- [ ] Osobna skala dla każdego ekranu (D).
+- [ ] Pasek zadań na każdym ekranie (Ś).
+- [ ] Udostępnianie wybranego monitora (Ś).
+- [ ] Obracanie ekranu, także automatyczne z czujnika (Ś) – ważne w laptopie 2 w 1.
+- [ ] Klonowanie obrazu (Ś).
+- [ ] VRR (Ś), profile ICC (D), HDR (D) – tryb atomic KMS jest wyłączony, a HDR go wymaga.
+- [ ] Bezpośrednie wyświetlanie pełnego ekranu (D) – mniejsze zużycie baterii przy wideo.
+
+## 5. Zgodność z programami
+
+Protokoły Wayland:
+
+- [ ] `wp_fifo_v1` i `wp_commit_timing_v1` (Ś) – równe tempo klatek.
+- [ ] `xdg_foreign` i `xdg_dialog` (M) – okna portali przypięte do programu.
+- [ ] `content_type`, `tearing_control` (M) – gry i wideo.
+- [ ] `input_method_v2` (D) – fcitx5/IBus: chiński, japoński, koreański.
+- [ ] `layer-shell` (D) – zewnętrzne paski i nakładki; do decyzji, pasek Kafla go nie potrzebuje.
+
+Portale:
+
+- [ ] GlobalShortcuts (Ś) – np. „naciśnij i mów” w Discordzie.
+- [ ] RemoteDesktop i InputCapture (D) – zdalna pomoc, wspólna mysz.
+- [ ] Własny wybór plików (D) – teraz okno KDE lub GTK.
+
+## 6. Dostępność i języki
+
+- [ ] **Czytnik ekranu** (D) – w QML nie ma ani jednego opisu `Accessible`.
+- [ ] **Lupa, wysoki kontrast, mniej animacji** (Ś).
+- [ ] **Klawisze trwałe i mysz z klawiatury** (Ś).
+- [ ] **Tłumaczenia** (D) – brak `qsTr`, napisy po polsku na stałe. Im później, tym więcej poprawek.
+
+## 7. Własne programy
+
+- [ ] **Menedżer plików** (D) – jego kod posłuży też za okno wyboru plików.
+- [ ] Przeglądarka zdjęć (Ś), terminal (D), edytor tekstu (Ś).
+- [ ] Menedżer zadań: procesor, dysk i procesy (Ś).
+
+Do tego czasu wystarczą programy KDE lub GNOME.
+
+## 8. Stabilność i wydawanie
+
+- [ ] Podział `qml/ShellWindow.qml` (2119 wierszy) przed większymi zmianami (Ś).
+- [ ] Dwa niestabilne scenariusze w `scripts/test-windows.sh` (M).
+- [ ] Automatyczne budowanie i testy (CI) (Ś).
+- [ ] Paczka COPR, potem AUR (Ś).
+- [ ] Przywracanie okien po zalogowaniu (Ś).
+- [ ] Przetrwanie awarii (D) – kompozytor i powłoka to jeden proces, jego awaria kończy sesję.
+
+## Proponowana kolejność
+
+1. **0.4, bezpieczeństwo i codzienność:** cała część 1, mysz i klawiatura, pendrive'y, agent polkit.
+2. **0.5, programy i gry:** fifo i commit-timing, `xdg_foreign`, GlobalShortcuts, głośność programów, własne skróty.
+3. **0.6, monitory:** podział `ShellWindow.qml`, zmiany na żywo, skala na ekran, obracanie.
+4. **0.7, dla innych ludzi:** tłumaczenia, dostępność, COPR, CI.
+5. **1.0:** menedżer plików, wybór plików, HDR.
