@@ -67,7 +67,8 @@ Zrzuty (poza ekranem Start) odtwarza `scripts/zrzuty.sh` – Kafel na Xvfb w kon
   pamięci, bez haseł z menedżerów haseł), wybrany wpis wkleja się do okna, także do terminala.
 - **Światło nocne** – cieplejsze barwy wieczorem według harmonogramu albo na stałe, z płynnym przejściem;
   szybki przełącznik w zasobniku. Kafel ustawia krzywe gamma karty sam, bez dodatkowych programów.
-- **Aplikacja Ustawienia** – klawiatura i układy, wygląd (jasny/ciemny, kolor akcentu), motywy programów,
+- **Aplikacja Ustawienia** – klawiatura (układy, powtarzanie, rola Caps Lock), mysz i gładzik (szybkość, przewijanie,
+  stuknięcie, zamiana przycisków), wygląd (jasny/ciemny, kolor akcentu), motywy programów,
   język, wyświetlacz, gesty, dźwięk, Bluetooth, sieć Wi-Fi, programy domyślne, autostart (wyłączany tylko w Kaflu),
   blokada, wygaszanie ekranu i tryb zasilania.
 - **Słaba bateria** – przypomnienie o ładowarce przy 15%, a przy 5% ostrzeżenie z odliczaniem i uśpienie, żeby otwarte

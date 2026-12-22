@@ -14,6 +14,7 @@
 #   scripts/test-vm.sh screencast   udostępnianie ekranu jak OBS: portal -> Kafel (wybór w oknie) -> klatka z PipeWire
 #   scripts/test-vm.sh screenshot   zrzuty w sesji KMS: Print (cały ekran w natywnej rozdzielczości), Shift+Print (obszar)
 #   scripts/test-vm.sh pointer      gra w sesji KMS: zablokowany wskaźnik i ruch względny myszy (libinput)
+#   scripts/test-vm.sh input        ustawienia myszy, gładzika i klawiatury na żywo (wirtualne urządzenia uinput)
 #   scripts/test-vm.sh presentation czas wyświetlenia klatek (wp_presentation) z page flip karty: vsync, kolejne vblank
 #   scripts/test-vm.sh cursor       kursor po dotknięciu krawędzi okna palcem (virtio-multitouch) wraca do zwykłego
 #   scripts/test-vm.sh tablet       rysik (zwp_tablet_v2): wirtualny rysik uinput -> libinput -> program do rysowania
@@ -300,6 +301,71 @@ screenshot() {
 
 # Gra w sesji KMS (tools/pointer-test.c): kliknięcie blokuje wskaźnik, ruch myszy virtio (QMP rel → libinput → KmsInput)
 # dociera jako ruch względny, bez zwykłego ruchu; Super zdejmuje blokadę
+input() {
+    setup; start; push
+    tar -C build-host -cf - kafel-pointer-test kafel-uinput-input | vssh "tar -C /opt/kafel -xf -"
+    session "" '{"keyboard":{"repeatDelay":300,"repeatRate":30}}'
+    local out="$V/input"; mkdir -p "$out"; rm -f "$out"/*.png
+    local fail=0 mark=0
+    ok() { echo "OK    $1"; }
+    bad() { echo "BŁĄD  $1"; fail=1; }
+    conf() { vssh "cd ~/.config/kafel && cat > n.json && mv n.json system.json" <<< "$1"; sleep 0.5; }
+    dev() { mark="$(vssh "wc -l < /tmp/in.out")"; vssh "sudo /opt/kafel/kafel-uinput-input $1" <<< "$2"; sleep 0.2; new="$(vssh "tail -n +$(( mark + 1 )) /tmp/in.out")"; }
+    local new=""
+    sum() { awk -v k="$1" -v f="$2" '$0 ~ k {s+=$f} END{printf "%.0f", s}' <<< "$new"; }
+    is() { [ "$2" = "$3" ] && ok "$1" || bad "$1 (jest: $2, oczekiwano: $3)"; }
+    within() { [ "$2" -ge "$3" ] && [ "$2" -le "$4" ] && ok "$1 ($2)" || bad "$1 (jest: $2, oczekiwano $3…$4)"; }
+    vssh "ls /dev/uinput >/dev/null 2>&1 || sudo modprobe uinput"
+    key esc; sleep 1
+    vssh 'K=$(pgrep -x kafel); eval $(tr "\0" "\n" < /proc/$K/environ | grep -E "^XDG_RUNTIME_DIR=" | sed "s/^/export /")
+          export WAYLAND_DISPLAY=$(grep -o "gniazdo Wayland kafel-[0-9]*" ~/.local/state/kafel/session.log | tail -1 | cut -d" " -f3)
+          nohup /opt/kafel/kafel-pointer-test free Wejscie 150 > /tmp/in.out 2>&1 &'
+    sleep 2; click $(( W / 2 )) $(( H / 2 )); sleep 0.5
+    vssh "grep -qx 'repeat 30 300' /tmp/in.out" && ok "nowy program dostaje powtarzanie z Ustawień (30/s po 300 ms)" || bad "powtarzanie na starcie: $(vssh 'grep repeat /tmp/in.out' | tr '\n' ' ')"
+
+    local moves=$'rel 20 0\nsleep 10\nrel 20 0\nsleep 10\nrel 20 0\nsleep 10\nrel -20 0\nsleep 10\nrel -20 0\nsleep 10\nrel -20 0'
+    dev mouse $'wheel -1\nsleep 50\nbutton left 1\nsleep 60\nbutton left 0'
+    is "kółko w dół: jeden ząbek" "$(sum '^axis 0' 3)" 10
+    grep -qx "button 272 1" <<< "$new" && ok "lewy przycisk" || bad "lewy przycisk: $new"
+
+    conf '{"keyboard":{"repeatDelay":250,"repeatRate":50},"mouse":{"speed":-0.5,"acceleration":false,"natural":true,"leftHanded":true,"scrollSpeed":2}}'
+    is "nowe powtarzanie u działającego programu" "$(vssh 'grep ^repeat /tmp/in.out | tail -1')" "repeat 50 250"
+    dev mouse $'rel 20 0\nsleep 10\nrel 20 0\nsleep 10\nrel 20 0\nsleep 10\nwheel -1\nsleep 50\nbutton left 1\nsleep 60\nbutton left 0'
+    is "szybkość -50% bez przyspieszenia: 60 → 30" "$(sum '^rel' 2)" 30
+    is "przewijanie naturalne × 2" "$(sum '^axis 0' 3)" -20
+    grep -qx "button 273 1" <<< "$new" && ok "zamienione przyciski: lewy działa jak prawy" || bad "zamiana przycisków: $new"
+    conf '{"mouse":{"scrollSpeed":0.25}}'
+    dev mouse $'rel -30 0\nwheel -1\nsleep 40\nwheel -1\nsleep 40\nwheel -1\nsleep 40\nwheel -1'
+    is "wolne kółko × 0,25: cztery ząbki = jeden" "$(sum '^axis 0' 3)" 10
+
+    dev touchpad $'tap\nsleep 400\nscroll 30'
+    grep -qx "button 272 1" <<< "$new" && ok "gładzik: stuknięcie klika" || bad "stuknięcie: $new"
+    local full; full="$(sum '^axis 0' 3)"
+    [ "${full#-}" -gt 20 ] && ok "gładzik: przewijanie dwoma palcami ($full)" || bad "przewijanie gładzikiem: $full"
+    conf '{"touchpad":{"tap":false,"natural":true,"scrollSpeed":0.25}}'
+    dev touchpad $'tap\nsleep 400\nscroll 30'
+    grep -q "^button" <<< "$new" && bad "stuknięcie mimo wyłączenia: $new" || ok "gładzik: stuknięcie wyłączone"
+    local slow; slow="$(sum '^axis 0' 3)"
+    within "gładzik: naturalne × 0,25 (pełne: $full) – nic nie ginie w zaokrągleniach" "$(( -slow * 100 / full ))" 20 30
+
+    dev keyboard $'key 58 1\nsleep 50\nkey 58 0'
+    grep -qx "mods 0 2" <<< "$new" && ok "Caps Lock domyślnie" || bad "Caps Lock: $new"
+    dev keyboard $'key 58 1\nsleep 50\nkey 58 0'
+    conf '{"keyboard":{"capsLock":"ctrl"}}'
+    dev keyboard $'key 58 1\nsleep 50\nkey 58 0'
+    { grep -qx "mods 4 0" <<< "$new" && ! grep -qx "mods 0 2" <<< "$new"; } && ok "Caps Lock jako Ctrl" || bad "Caps jako Ctrl: $new"
+
+    vssh "pkill -f kafel-pointer-test"
+    conf '{"keyboard":{"repeatDelay":200,"repeatRate":5}}'
+    key meta_l; sleep 1.5
+    vssh "sudo /opt/kafel/kafel-uinput-input keyboard" <<< $'key 30 1\nsleep 1300\nkey 30 0'; shot "$out/powtarzanie.png"
+    conf '{"keyboard":{"repeatRate":0}}'
+    vssh "sudo /opt/kafel/kafel-uinput-input keyboard" <<< $'key 48 1\nsleep 1000\nkey 48 0'; shot "$out/bez-powtarzania.png"
+    vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel"; sleep 2
+    echo "zrzuty (w polu wyszukiwania: ok. 6–7 liter „a”, potem jedno „b”): $out/"
+    return $fail
+}
+
 pointer() {
     setup; start; push
     vssh "cat > /opt/kafel/kafel-pointer-test && chmod +x /opt/kafel/kafel-pointer-test" < build-host/kafel-pointer-test
@@ -616,7 +682,7 @@ multi() {
 case "${1:-}" in
     setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;  sleep) sleep_lock ;;  poweroff) poweroff_lock ;;
     stop) "$ENGINE" rm -f kafel-vm >/dev/null ;;
-    screencast) screencast ;;  pointer) pointer ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
+    screencast) screencast ;;  pointer) pointer ;;  input) input ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
     shot) shot "$2" ;;  key) key "$2" ;;  type) typetext "$2" ;;  click) click "$2" "$3" ;;  rclick) click "$2" "$3" right ;;
     ssh) shift; vssh "$@" ;;  log) vssh "cat ~/.local/state/kafel/session.log" ;;
     *) sed -n '2,10p' "$0"; exit 2 ;;

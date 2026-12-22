@@ -131,6 +131,12 @@ void start(Gestures *gestures, SystemConfig *config)
     };
     applyKeymap();
     QObject::connect(config, &SystemConfig::keyboardChanged, input, applyKeymap);
+    auto applyRepeat = [input, config] { input->setKeyRepeat(config->repeatDelay(), config->repeatRate()); };
+    auto applyPointer = [input, config] { input->setPointerConfig(config->mouse(), config->touchpad()); };
+    applyRepeat();
+    applyPointer();
+    QObject::connect(config, &SystemConfig::keyRepeatChanged, input, applyRepeat);
+    QObject::connect(config, &SystemConfig::pointerChanged, input, applyPointer);
     if (input->start() && gestures) gestures->setExternalTouchpad();
     Seat::instance()->startNotifier();
 

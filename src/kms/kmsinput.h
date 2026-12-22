@@ -7,12 +7,14 @@
 #include <QWindow>
 #include <QPointF>
 #include <QTimer>
+#include <QVariantMap>
 
 #include "../pointerinput.h"
 #include "../tabletinput.h"
 
 struct libinput;
 struct libinput_event;
+struct libinput_device;
 struct udev;
 struct xkb_context;
 struct xkb_keymap;
@@ -36,6 +38,9 @@ public:
     void suspend();     // przełączenie na inną konsolę: urządzenia zamykane
     void resume();
     void setKeymap(const QString &layout, const QString &variant, const QString &options);
+    void setKeyRepeat(int delay, int rate);      // ms, znaków/s (0 = bez powtarzania)
+    // Mysz i gładzik z Ustawień (pola: SystemConfig::normalizePointer) – od razu na podłączonych urządzeniach
+    void setPointerConfig(const QVariantMap &mouse, const QVariantMap &touchpad);
 
 private:
     void dispatch();
@@ -51,6 +56,7 @@ private:
     void handleTablet(libinput_event *ev);
     void tabletAsMouse(libinput_event *ev);
     static TabletInput::Device tabletDevice(void *dev);
+    void configurePointer(libinput_device *dev) const;
     void deviceChanged(libinput_event *ev, bool added);
     QPointF panelToScreen(double nx, double ny) const;   // znormalizowana pozycja na panelu -> ekran (pasy przy innych proporcjach)
     void sendMouse(Qt::MouseButton button, QEvent::Type type);
@@ -75,6 +81,9 @@ private:
     QPointer<QWindow> m_touchWindow;       // okno, w którym zaczął się dotyk (do puszczenia wszystkich palców)
     QTimer m_repeat;
     uint32_t m_repeatCode = 0;
+    int m_repeatDelay = 400, m_repeatRate = 40;
+    QVariantMap m_mouseConfig, m_touchpadConfig;
+    QPointF m_scrollAngle, m_scrollPixel;  // reszty przewijania poniżej najmniejszego kroku
 
     QPointingDevice *m_touchDevice = nullptr;
     QHash<void *, int> m_deviceKinds;      // urządzenie -> bity: 1 wskaźnik, 2 klawiatura, 4 dotyk

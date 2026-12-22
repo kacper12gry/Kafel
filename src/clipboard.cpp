@@ -286,6 +286,15 @@ void KafelCompositor::create()
     }
 }
 
+void KafelCompositor::setKeyRepeat(int rate, int delay)
+{
+    if (QWaylandKeyboard *k = defaultSeat() ? defaultSeat()->keyboard() : nullptr) {
+        k->setRepeatRate(quint32(rate));
+        k->setRepeatDelay(quint32(delay));
+    }
+    ProtocolCompat::sendRepeatInfo(rate, delay);
+}
+
 QWaylandPointer *KafelCompositor::createPointerDevice(QWaylandSeat *seat)
 {
     return new TabletPointer(seat);

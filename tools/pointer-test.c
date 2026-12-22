@@ -1,9 +1,10 @@
 /* Narzędzie testowe: okno xdg_toplevel (wl_shm) jak gra – prosi o zablokowany albo zamknięty w oknie wskaźnik
  * (zwp_pointer_constraints_v1, persistent) i ruch względny (zwp_relative_pointer_v1).
- * Użycie: kafel-pointer-test lock|confine [tytuł] [sekundy] [hint]
+ * Użycie: kafel-pointer-test lock|confine|free [tytuł] [sekundy] [hint]
  *   hint – przy blokadzie podpowiedź położenia kursora po odblokowaniu: punkt (40, 30) w oknie
  * Na wyjściu po jednym zdarzeniu w wierszu: "ready", "enter x y", "leave", "motion x y", "rel dx dy udx udy",
- * "locked", "unlocked", "confined", "unconfined". Kod wyjścia: 2 = brak protokołów, 1 = błąd. */
+ * "locked", "unlocked", "confined", "unconfined",
+ * "button kod stan", "axis oś wartość", "repeat tempo opóźnienie", "mods wciśnięte zablokowane". Kod wyjścia: 2 = brak protokołów, 1 = błąd. */
 #define _GNU_SOURCE
 #include <poll.h>
 #include <stdarg.h>
@@ -74,14 +75,25 @@ static void p_motion(void *d, struct wl_pointer *p, uint32_t t, wl_fixed_t x, wl
 {
 	out("motion %.0f %.0f", wl_fixed_to_double(x), wl_fixed_to_double(y));
 }
-static void p_button(void *d, struct wl_pointer *p, uint32_t serial, uint32_t t, uint32_t b, uint32_t st) {}
-static void p_axis(void *d, struct wl_pointer *p, uint32_t t, uint32_t a, wl_fixed_t v) {}
+static void p_button(void *d, struct wl_pointer *p, uint32_t serial, uint32_t t, uint32_t b, uint32_t st) { out("button %u %u", b, st); }
+static void p_axis(void *d, struct wl_pointer *p, uint32_t t, uint32_t a, wl_fixed_t v) { out("axis %u %.1f", a, wl_fixed_to_double(v)); }
 static void p_frame(void *d, struct wl_pointer *p) {}
 static void p_axis_source(void *d, struct wl_pointer *p, uint32_t s) {}
 static void p_axis_stop(void *d, struct wl_pointer *p, uint32_t t, uint32_t a) {}
 static void p_axis_discrete(void *d, struct wl_pointer *p, uint32_t a, int32_t v) {}
 static const struct wl_pointer_listener p_l = { p_enter, p_leave, p_motion, p_button, p_axis,
                                                 p_frame, p_axis_source, p_axis_stop, p_axis_discrete };
+
+static void k_keymap(void *d, struct wl_keyboard *k, uint32_t f, int32_t fd, uint32_t size) { close(fd); out("keymap"); }
+static void k_enter(void *d, struct wl_keyboard *k, uint32_t s, struct wl_surface *u, struct wl_array *a) { out("focus"); }
+static void k_leave(void *d, struct wl_keyboard *k, uint32_t s, struct wl_surface *u) {}
+static void k_key(void *d, struct wl_keyboard *k, uint32_t s, uint32_t t, uint32_t key, uint32_t st) { out("key %u %u", key, st); }
+static void k_mods(void *d, struct wl_keyboard *k, uint32_t s, uint32_t dep, uint32_t lat, uint32_t lock, uint32_t grp)
+{
+	out("mods %u %u", dep, lock);
+}
+static void k_repeat(void *d, struct wl_keyboard *k, int32_t rate, int32_t delay) { out("repeat %d %d", rate, delay); }
+static const struct wl_keyboard_listener k_l = { k_keymap, k_enter, k_leave, k_key, k_mods, k_repeat };
 
 static void rel_motion(void *d, struct zwp_relative_pointer_v1 *r, uint32_t hi, uint32_t lo,
                        wl_fixed_t dx, wl_fixed_t dy, wl_fixed_t udx, wl_fixed_t udy)
@@ -116,6 +128,7 @@ static struct wl_buffer *make_buffer(void)
 
 int main(int argc, char **argv)
 {
+	const int free_ptr = argc > 1 && !strcmp(argv[1], "free");
 	const int confine = argc > 1 && !strcmp(argv[1], "confine");
 	const char *title = argc > 2 ? argv[2] : "pointer-test";
 	int seconds = argc > 3 ? atoi(argv[3]) : 60;
@@ -134,6 +147,8 @@ int main(int argc, char **argv)
 	struct zwp_relative_pointer_v1 *rel = zwp_relative_pointer_manager_v1_get_relative_pointer(rel_mgr, pointer);
 	zwp_relative_pointer_v1_add_listener(rel, &rel_l, NULL);
 
+	wl_keyboard_add_listener(wl_seat_get_keyboard(seat), &k_l, NULL);
+
 	struct wl_surface *surf = wl_compositor_create_surface(comp);
 	struct xdg_surface *xs = xdg_wm_base_get_xdg_surface(wm, surf);
 	xdg_surface_add_listener(xs, &xs_l, NULL);
@@ -148,7 +163,9 @@ int main(int argc, char **argv)
 	if (!buf) { fprintf(stderr, "brak bufora\n"); return 1; }
 	wl_surface_attach(surf, buf, 0, 0);
 	wl_surface_damage(surf, 0, 0, W, H);
-	if (confine) {
+	if (free_ptr) {
+		/* bez ograniczeń: tylko zdarzenia myszy i klawiatury */
+	} else if (confine) {
 		struct zwp_confined_pointer_v1 *c = zwp_pointer_constraints_v1_confine_pointer(
 			constraints, surf, pointer, NULL, ZWP_POINTER_CONSTRAINTS_V1_LIFETIME_PERSISTENT);
 		zwp_confined_pointer_v1_add_listener(c, &cf_l, NULL);

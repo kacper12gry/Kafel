@@ -6,7 +6,7 @@ import json, os, subprocess, sys, tempfile, time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BIN = os.path.join(ROOT, "build", "kafel-settings")
 OUT = sys.argv[1] if len(sys.argv) > 1 else tempfile.mkdtemp(prefix="kafel-setui-")
-DISPLAY = ":96"
+DISPLAY = ":98"
 home = tempfile.mkdtemp(prefix="kafel-setui-home-")
 run = tempfile.mkdtemp(prefix="kafel-setui-run-"); os.chmod(run, 0o700)
 cfg = os.path.join(home, ".config", "kafel", "system.json")
@@ -85,6 +85,32 @@ def main():
     check("przełącznik segmentowy: tryb tabletu „Zawsze”", wait(lambda c: c["tablet"]["mode"] == "on"), conf().get("tablet"))
     shot("05-zawsze")
     check("Ustawienia działają", procs[-1].poll() is None)
+    # strony Klawiatura i Mysz i gładzik (gładzik udawany)
+    procs[-1].terminate(); procs[-1].wait()
+    for page in ("keyboard", "mouse"):
+        p = subprocess.Popen([BIN, "--page", page], env=dict(env, KAFEL_TEST_TOUCHPAD="1"),
+                             stdout=open(os.path.join(OUT, page + ".log"), "w"), stderr=subprocess.STDOUT)
+        procs.append(p)
+        time.sleep(2)
+        shot("06-" + page)
+        if page == "keyboard":
+            xdo("mousemove", 700, 500)
+            for _ in range(30): xdo("click", 5)
+            time.sleep(0.4); shot("06-keyboard-dol")
+            p.terminate(); p.wait()
+    # suwak szybkości: przeciągnięcie na koniec zapisuje się po puszczeniu, nie w trakcie
+    xdo("mousemove", 941, 194); time.sleep(0.1); xdo("mousedown", 1)
+    for x in range(950, 1060, 10): xdo("mousemove", x, 194); time.sleep(0.02)
+    time.sleep(0.5)
+    during = conf().get("mouse", {}).get("speed", 0)
+    xdo("mouseup", 1)
+    check("suwak: szybkość myszy zapisana po puszczeniu", during == 0 and wait(lambda c: abs(c["mouse"]["speed"] - 1) < 0.01), (during, conf().get("mouse")))
+    click(1028, 258)
+    check("przełącznik: przyspieszenie myszy wyłączone", wait(lambda c: c["mouse"]["acceleration"] is False), conf().get("mouse"))
+    click(1005, 703)
+    check("gładzik: prawy przycisk dwoma palcami", wait(lambda c: c["touchpad"]["clickFinger"] is True), conf().get("touchpad"))
+    check("…reszta ustawień zostaje", conf()["power"]["lockMinutes"] == 5 and conf()["mouse"]["speed"] > 0.9, conf())
+    shot("07-mysz-po")
 
 
 try:

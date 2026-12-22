@@ -58,7 +58,8 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
     m_watcher.addPath(dir);
     if (QFile::exists(path())) m_watcher.addPath(path());
     auto reload = [this] {
-        const auto oldLayouts = m_layouts; const auto oldToggle = m_toggle;
+        const auto oldLayouts = m_layouts; const auto oldToggle = m_toggle, oldCaps = m_capsLock;
+        const int oldDelay = m_repeatDelay, oldRate = m_repeatRate; const QVariantMap oldMouse = m_mouse, oldPad = m_touchpad;
         const QStringList oldLook { m_scheme, m_qtStyle, m_gtkTheme, m_iconTheme, m_accent };
         const int oldLock = m_lockMinutes, oldBlank = m_blankMinutes; const bool oldSleep = m_lockOnSleep, oldCrit = m_criticalSleep;
         const int oldWs = m_workspaces; const bool oldSc = m_scAny; const double oldStart = m_startScale;
@@ -68,7 +69,9 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
         load();
         if (!QFile::exists(path())) return;
         if (!m_watcher.files().contains(path())) m_watcher.addPath(path());
-        if (oldLayouts != m_layouts || oldToggle != m_toggle) emit keyboardChanged();
+        if (oldLayouts != m_layouts || oldToggle != m_toggle || oldCaps != m_capsLock) emit keyboardChanged();
+        if (oldDelay != m_repeatDelay || oldRate != m_repeatRate) emit keyRepeatChanged();
+        if (oldMouse != m_mouse || oldPad != m_touchpad) emit pointerChanged();
         if (oldLook != QStringList { m_scheme, m_qtStyle, m_gtkTheme, m_iconTheme, m_accent }) emit appearanceChanged();
         if (oldLock != m_lockMinutes || oldSleep != m_lockOnSleep || oldBlank != m_blankMinutes || oldCrit != m_criticalSleep) emit powerChanged();
         if (oldWs != m_workspaces) emit workspacesChanged();
@@ -115,6 +118,78 @@ bool SystemConfig::detectDark()
     return lf.contains(QLatin1String("dark"), Qt::CaseInsensitive) || cs.contains(QLatin1String("dark"), Qt::CaseInsensitive);
 }
 
+namespace {
+QString capsOption(const QString &mode)
+{
+    if (mode == QLatin1String("ctrl")) return QStringLiteral("ctrl:nocaps");
+    if (mode == QLatin1String("escape")) return QStringLiteral("caps:escape");
+    if (mode == QLatin1String("backspace")) return QStringLiteral("caps:backspace");
+    if (mode == QLatin1String("off")) return QStringLiteral("caps:none");
+    return QString();
+}
+QString normalizeCaps(const QString &mode) { return capsOption(mode).isEmpty() ? QStringLiteral("default") : mode; }
+}
+
+QVariantMap SystemConfig::normalizePointer(const QVariantMap &in, bool touchpad)
+{
+    auto num = [&](const char *key, double def, double lo, double hi) {
+        bool ok = false;
+        const double v = in.value(QLatin1String(key)).toDouble(&ok);
+        return ok && qIsFinite(v) ? qBound(lo, v, hi) : def;
+    };
+    auto flag = [&](const char *key, bool def) { return in.value(QLatin1String(key), def).toBool(); };
+    QVariantMap m { { "speed", num("speed", 0, -1, 1) }, { "scrollSpeed", num("scrollSpeed", 1, 0.25, 3) },
+                    { "natural", flag("natural", false) }, { "leftHanded", flag("leftHanded", false) } };
+    if (touchpad) {
+        m.insert(QStringLiteral("tap"), flag("tap", true));
+        m.insert(QStringLiteral("dwt"), flag("dwt", true));
+        m.insert(QStringLiteral("clickFinger"), flag("clickFinger", false));
+        m.insert(QStringLiteral("offWithMouse"), flag("offWithMouse", false));
+    } else {
+        m.insert(QStringLiteral("acceleration"), flag("acceleration", true));
+    }
+    return m;
+}
+
+void SystemConfig::setMouse(const QString &key, const QVariant &value)
+{
+    QVariantMap m = m_mouse;
+    m.insert(key, value);
+    m = normalizePointer(m, false);
+    if (m == m_mouse) return;
+    m_mouse = m;
+    save();
+    emit pointerChanged();
+}
+
+void SystemConfig::setTouchpad(const QString &key, const QVariant &value)
+{
+    QVariantMap m = m_touchpad;
+    m.insert(key, value);
+    m = normalizePointer(m, true);
+    if (m == m_touchpad) return;
+    m_touchpad = m;
+    save();
+    emit pointerChanged();
+}
+
+void SystemConfig::setCapsLock(const QString &mode)
+{
+    if (normalizeCaps(mode) == m_capsLock) return;
+    m_capsLock = normalizeCaps(mode);
+    save();
+    emit keyboardChanged();
+}
+
+void SystemConfig::setKeyRepeat(int delay, int rate)
+{
+    delay = qBound(150, delay, 1000); rate = qBound(0, rate, 60);
+    if (delay == m_repeatDelay && rate == m_repeatRate) return;
+    m_repeatDelay = delay; m_repeatRate = rate;
+    save();
+    emit keyRepeatChanged();
+}
+
 void SystemConfig::load()
 {
     m_layouts.clear();
@@ -131,6 +206,11 @@ void SystemConfig::load()
     }
     if (m_layouts.isEmpty()) m_layouts = detectLayouts();
     m_toggle = kb.value(QStringLiteral("toggle"), QStringLiteral("alt_shift")).toString();
+    m_capsLock = normalizeCaps(kb.value(QStringLiteral("capsLock")).toString());
+    m_repeatDelay = qBound(150, kb.value(QStringLiteral("repeatDelay"), 400).toInt(), 1000);
+    m_repeatRate = qBound(0, kb.value(QStringLiteral("repeatRate"), 40).toInt(), 60);
+    m_mouse = normalizePointer(root.value(QStringLiteral("mouse")).toMap(), false);
+    m_touchpad = normalizePointer(root.value(QStringLiteral("touchpad")).toMap(), true);
     m_workspaces = qBound(1, root.value(QStringLiteral("workspaces"), 4).toInt(), 8);
     m_tablet = root.value(QStringLiteral("tablet")).toMap().value(QStringLiteral("mode"), QStringLiteral("auto")).toString();
     if (m_tablet != QLatin1String("on") && m_tablet != QLatin1String("off")) m_tablet = QStringLiteral("auto");
@@ -174,8 +254,10 @@ void SystemConfig::load()
 
 void SystemConfig::save() const
 {
-    QJsonObject kb{ { "layouts", QJsonArray::fromVariantList(m_layouts) }, { "toggle", m_toggle } };
-    QJsonObject root{ { "keyboard", kb }, { "workspaces", m_workspaces }, { "tablet", QJsonObject{ { "mode", m_tablet } } }, { "screencast", QJsonObject{ { "allowAny", m_scAny } } }, { "appearance", QJsonObject{ { "scheme", m_scheme }, { "qtStyle", m_qtStyle }, { "gtkTheme", m_gtkTheme }, { "iconTheme", m_iconTheme }, { "accent", m_accent } } },
+    QJsonObject kb{ { "layouts", QJsonArray::fromVariantList(m_layouts) }, { "toggle", m_toggle }, { "capsLock", m_capsLock },
+                    { "repeatDelay", m_repeatDelay }, { "repeatRate", m_repeatRate } };
+    QJsonObject root{ { "keyboard", kb }, { "mouse", QJsonObject::fromVariantMap(m_mouse) }, { "touchpad", QJsonObject::fromVariantMap(m_touchpad) },
+                      { "workspaces", m_workspaces }, { "tablet", QJsonObject{ { "mode", m_tablet } } }, { "screencast", QJsonObject{ { "allowAny", m_scAny } } }, { "appearance", QJsonObject{ { "scheme", m_scheme }, { "qtStyle", m_qtStyle }, { "gtkTheme", m_gtkTheme }, { "iconTheme", m_iconTheme }, { "accent", m_accent } } },
                       { "display", QJsonObject{ { "scale", m_scale }, { "startScale", m_startScale }, { "mode", QJsonObject::fromVariantMap(m_mode) },
                                                 { "heads", QJsonObject::fromVariantMap(m_heads) }, { "order", QJsonArray::fromStringList(m_order) },
                                                 { "primary", m_primary }, { "off", QJsonArray::fromStringList(m_off) } } },
@@ -218,7 +300,15 @@ QString SystemConfig::keyboardVariant() const
     for (const QVariant &e : m_layouts) { const QString v = e.toMap().value(QStringLiteral("variant")).toString(); any |= !v.isEmpty(); l << v; }
     return any ? l.join(',') : QString();
 }
-QString SystemConfig::keyboardOptions() const { return m_layouts.size() > 1 ? toggleOption(m_toggle) : QString(); }
+QString SystemConfig::keyboardOptions() const
+{
+    QStringList o;
+    if (m_layouts.size() > 1) o << toggleOption(m_toggle);
+    // Caps Lock jako przełącznik układów ma pierwszeństwo przed inną rolą tego klawisza
+    if (m_layouts.size() < 2 || m_toggle != QLatin1String("caps")) o << capsOption(m_capsLock);
+    o.removeAll(QString());
+    return o.join(',');
+}
 QStringList SystemConfig::layoutCodes() const
 {
     QStringList l; for (const QVariant &e : m_layouts) l << e.toMap().value(QStringLiteral("layout")).toString();

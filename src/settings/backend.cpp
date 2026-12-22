@@ -762,3 +762,15 @@ bool SettingsBackend::hasBattery() const
         if (read(root + n + QStringLiteral("/type")) == "Battery" && read(root + n + QStringLiteral("/scope")) != "Device") return true;
     return false;
 }
+
+bool SettingsBackend::hasTouchpad() const
+{
+    if (qEnvironmentVariableIsSet("KAFEL_TEST_TOUCHPAD")) return true;      // testy strony w kontenerze
+    const QDir udev(QStringLiteral("/run/udev/data"));
+    const auto entries = udev.entryList({ QStringLiteral("c13:*") }, QDir::Files);       // 13 = urządzenia wejścia
+    for (const QString &e : entries) {
+        QFile f(udev.filePath(e));
+        if (f.open(QIODevice::ReadOnly) && f.readAll().contains("ID_INPUT_TOUCHPAD=1")) return true;
+    }
+    return false;
+}

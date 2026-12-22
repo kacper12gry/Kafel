@@ -16,6 +16,11 @@ KafelCompositor {
     defaultSeat.keymap.layout: SystemConfig.keyboardLayout
     defaultSeat.keymap.variant: SystemConfig.keyboardVariant
     defaultSeat.keymap.options: SystemConfig.keyboardOptions
+    // powtarzanie klawiszy w programach (we własnych polach Kafla powtarza KmsInput)
+    readonly property Connections repeatWatch: Connections {
+        target: SystemConfig
+        function onKeyRepeatChanged() { compositor.setKeyRepeat(SystemConfig.repeatRate, SystemConfig.repeatDelay) }
+    }
 
     // Logiczna geometria ekranów (zxdg_output_v1: grim, slurp, wybór ekranu w Electronie, xwayland-satellite) –
     // KafelXdgOutput (src/xdgoutputs.h) z jawnym menedżerem; bez niego programy Qt dostają błąd protokołu
@@ -93,7 +98,10 @@ KafelCompositor {
     }
 
     // gniazdo istnieje po utworzeniu kompozytora – dopiero wtedy uruchamiamy programy sesji
-    Component.onCompleted: Launcher.startSession()
+    Component.onCompleted: {
+        setKeyRepeat(SystemConfig.repeatRate, SystemConfig.repeatDelay)
+        Launcher.startSession()
+    }
 
     // wlr-screencopy dla narzędzi spoza portalu (grim…), tylko po włączeniu w Ustawieniach; portal: ScreenCastPortal
     ScreenCast {

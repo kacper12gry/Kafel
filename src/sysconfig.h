@@ -18,6 +18,13 @@ class SystemConfig : public QObject
     Q_PROPERTY(QString keyboardOptions READ keyboardOptions NOTIFY keyboardChanged)   // "grp:alt_shift_toggle"
     Q_PROPERTY(QStringList layoutCodes READ layoutCodes NOTIFY keyboardChanged)       // ["pl","us"]
     Q_PROPERTY(QString layoutToggle READ layoutToggle NOTIFY keyboardChanged)         // alt_shift | ctrl_shift | win_space | caps | none
+    Q_PROPERTY(QString capsLock READ capsLock NOTIFY keyboardChanged)                 // default | ctrl | escape | backspace | off
+    Q_PROPERTY(int repeatDelay READ repeatDelay NOTIFY keyRepeatChanged)              // ms do pierwszego powtórzenia
+    Q_PROPERTY(int repeatRate READ repeatRate NOTIFY keyRepeatChanged)                // znaków na sekundę; 0 = bez powtarzania
+    // Mysz: speed -1..1, acceleration, natural, leftHanded, scrollSpeed 0.25..3
+    // Gładzik: speed, natural, leftHanded, scrollSpeed, tap, dwt (wyłączony przy pisaniu), clickFinger, offWithMouse
+    Q_PROPERTY(QVariantMap mouse READ mouse NOTIFY pointerChanged)
+    Q_PROPERTY(QVariantMap touchpad READ touchpad NOTIFY pointerChanged)
     Q_PROPERTY(int lockMinutes READ lockMinutes NOTIFY powerChanged)                  // 0 = nigdy
     Q_PROPERTY(bool lockOnSleep READ lockOnSleep NOTIFY powerChanged)
     Q_PROPERTY(bool criticalSleep READ criticalSleep NOTIFY powerChanged)             // uśpienie przy prawie pustej baterii
@@ -61,6 +68,17 @@ public:
     QString keyboardOptions() const;
     QStringList layoutCodes() const;
     QString layoutToggle() const { return m_toggle; }
+    QString capsLock() const { return m_capsLock; }
+    Q_INVOKABLE void setCapsLock(const QString &mode);
+    int repeatDelay() const { return m_repeatDelay; }
+    int repeatRate() const { return m_repeatRate; }
+    Q_INVOKABLE void setKeyRepeat(int delay, int rate);
+    QVariantMap mouse() const { return m_mouse; }
+    QVariantMap touchpad() const { return m_touchpad; }
+    Q_INVOKABLE void setMouse(const QString &key, const QVariant &value);
+    Q_INVOKABLE void setTouchpad(const QString &key, const QVariant &value);
+    // Komplet pól z wartościami w dozwolonym zakresie (nieznane pola znikają, brakujące – domyślne)
+    static QVariantMap normalizePointer(const QVariantMap &in, bool touchpad);
     QString scheme() const { return m_scheme; }
     QString qtStyle() const { return m_qtStyle; }
     QString gtkTheme() const { return m_gtkTheme; }
@@ -154,6 +172,8 @@ public:
 
 signals:
     void keyboardChanged();
+    void keyRepeatChanged();
+    void pointerChanged();
     void appearanceChanged();
     void powerChanged();
     void displayChanged();
@@ -173,6 +193,9 @@ private:
 
     QVariantList m_layouts;
     QString m_toggle = QStringLiteral("alt_shift");
+    QString m_capsLock = QStringLiteral("default");
+    int m_repeatDelay = 400, m_repeatRate = 40;      // jak dotąd w programach (domyślne Qt)
+    QVariantMap m_mouse, m_touchpad;
     QString m_scheme = QStringLiteral("light");
     QString m_qtStyle;
     QString m_gtkTheme;

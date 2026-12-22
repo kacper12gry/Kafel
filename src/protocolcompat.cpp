@@ -182,3 +182,19 @@ void install(wl_display *display)
 }
 
 } // namespace ProtocolCompat
+
+void ProtocolCompat::sendRepeatInfo(int rate, int delay)
+{
+    if (!g_display) return;
+    struct Info { int rate, delay; } info { rate, delay };
+    wl_client *client = nullptr;
+    wl_client_for_each(client, wl_display_get_client_list(g_display)) {
+        wl_client_for_each_resource(client, [](wl_resource *r, void *data) {
+            const auto *i = static_cast<const Info *>(data);
+            if (is(r, "wl_keyboard") && wl_resource_get_version(r) >= WL_KEYBOARD_REPEAT_INFO_SINCE_VERSION)
+                wl_keyboard_send_repeat_info(r, i->rate, i->delay);
+            return WL_ITERATOR_CONTINUE;
+        }, &info);
+    }
+    wl_display_flush_clients(g_display);
+}

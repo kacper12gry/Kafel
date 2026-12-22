@@ -36,9 +36,10 @@ KmsInput::KmsInput(Gestures *gestures, QObject *parent) : QObject(parent), m_ges
     m_xkb = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
     m_repeat.setSingleShot(false);
     connect(&m_repeat, &QTimer::timeout, this, [this] {
-        m_repeat.setInterval(40);                      // 25 znaków/s po opóźnieniu 400 ms
+        m_repeat.setInterval(1000 / qMax(1, m_repeatRate));      // pierwszy raz: opóźnienie, dalej: tempo
         if (m_repeatCode) sendKey(m_repeatCode, true, true);
     });
+    m_repeat.setTimerType(Qt::PreciseTimer);
     // podpowiedź położenia po odblokowaniu wskaźnika przez program (src/pointerconstraints.*)
     PointerInput::setWarp([this](const QPointF &p) { warp(p); });
 }
@@ -66,6 +67,54 @@ void KmsInput::setKeymap(const QString &layout, const QString &variant, const QS
     if (m_keymap) xkb_keymap_unref(m_keymap);
     m_keymap = km;
     m_state = xkb_state_new(km);
+}
+
+void KmsInput::setKeyRepeat(int delay, int rate)
+{
+    m_repeatDelay = delay;
+    m_repeatRate = rate;
+    if (rate <= 0) { m_repeat.stop(); m_repeatCode = 0; }
+}
+
+void KmsInput::setPointerConfig(const QVariantMap &mouse, const QVariantMap &touchpad)
+{
+    m_mouseConfig = mouse;
+    m_touchpadConfig = touchpad;
+    for (auto it = m_deviceKinds.cbegin(); it != m_deviceKinds.cend(); ++it) configurePointer(static_cast<libinput_device *>(it.key()));
+}
+
+namespace {
+bool isTouchpad(libinput_device *dev) { return libinput_device_config_tap_get_finger_count(dev) > 0; }
+}
+
+void KmsInput::configurePointer(libinput_device *dev) const
+{
+    // tablet graficzny: „leworęczny” obraca go o 180° – to nie jest ustawienie myszy
+    if (!libinput_device_has_capability(dev, LIBINPUT_DEVICE_CAP_POINTER)
+        || libinput_device_has_capability(dev, LIBINPUT_DEVICE_CAP_TABLET_TOOL)) return;
+    const bool pad = isTouchpad(dev);
+    const QVariantMap &c = pad ? m_touchpadConfig : m_mouseConfig;
+    auto on = [&c](const char *key, bool def) { return c.value(QLatin1String(key), def).toBool(); };
+    if (libinput_device_config_accel_is_available(dev)) {
+        libinput_device_config_accel_set_speed(dev, c.value(QStringLiteral("speed"), 0.0).toDouble());
+        if (!pad) {
+            const auto profile = on("acceleration", true) ? LIBINPUT_CONFIG_ACCEL_PROFILE_ADAPTIVE : LIBINPUT_CONFIG_ACCEL_PROFILE_FLAT;
+            if (libinput_device_config_accel_get_profiles(dev) & profile) libinput_device_config_accel_set_profile(dev, profile);
+        }
+    }
+    if (libinput_device_config_scroll_has_natural_scroll(dev))
+        libinput_device_config_scroll_set_natural_scroll_enabled(dev, on("natural", false));
+    if (libinput_device_config_left_handed_is_available(dev)) libinput_device_config_left_handed_set(dev, on("leftHanded", false));
+    if (!pad) return;
+    libinput_device_config_tap_set_enabled(dev, on("tap", true) ? LIBINPUT_CONFIG_TAP_ENABLED : LIBINPUT_CONFIG_TAP_DISABLED);
+    if (libinput_device_config_dwt_is_available(dev))
+        libinput_device_config_dwt_set_enabled(dev, on("dwt", true) ? LIBINPUT_CONFIG_DWT_ENABLED : LIBINPUT_CONFIG_DWT_DISABLED);
+    // naciśnięcie dwoma palcami = prawy przycisk; inaczej domyślnie dla urządzenia (zwykle prawy dolny róg)
+    const auto click = on("clickFinger", false) ? LIBINPUT_CONFIG_CLICK_METHOD_CLICKFINGER : libinput_device_config_click_get_default_method(dev);
+    if (libinput_device_config_click_get_methods(dev) & click) libinput_device_config_click_set_method(dev, click);
+    if (libinput_device_config_send_events_get_modes(dev) & LIBINPUT_CONFIG_SEND_EVENTS_DISABLED_ON_EXTERNAL_MOUSE)
+        libinput_device_config_send_events_set_mode(dev, on("offWithMouse", false) ? LIBINPUT_CONFIG_SEND_EVENTS_DISABLED_ON_EXTERNAL_MOUSE
+                                                                                  : LIBINPUT_CONFIG_SEND_EVENTS_ENABLED);
 }
 
 bool KmsInput::start()
@@ -196,11 +245,7 @@ void KmsInput::deviceChanged(libinput_event *ev, bool added)
         if (libinput_device_has_capability(dev, LIBINPUT_DEVICE_CAP_TOUCH)) kind |= 4;
         m_deviceKinds.insert(dev, kind);
         if (libinput_device_has_capability(dev, LIBINPUT_DEVICE_CAP_TABLET_TOOL)) TabletInput::deviceAdded(tabletDevice(dev));
-        // gładzik: stuknięcie = kliknięcie (jak w Plasmie/GNOME), wyłączanie podczas pisania
-        if (libinput_device_config_tap_get_finger_count(dev) > 0) {
-            libinput_device_config_tap_set_enabled(dev, LIBINPUT_CONFIG_TAP_ENABLED);
-            libinput_device_config_dwt_set_enabled(dev, LIBINPUT_CONFIG_DWT_ENABLED);
-        }
+        configurePointer(dev);
         qInfo("kafel: KMS: urządzenie wejścia %s", libinput_device_get_name(dev));
     } else {
         if (libinput_device_has_capability(dev, LIBINPUT_DEVICE_CAP_TABLET_TOOL)) TabletInput::deviceRemoved(dev);
@@ -302,9 +347,9 @@ void KmsInput::sendKey(uint32_t code, bool pressed, bool autoRepeat)
     if (autoRepeat) return;
     xkb_state_update_key(m_state, kc, pressed ? XKB_KEY_DOWN : XKB_KEY_UP);
 
-    if (pressed && xkb_keymap_key_repeats(m_keymap, kc)) {
+    if (pressed && m_repeatRate > 0 && xkb_keymap_key_repeats(m_keymap, kc)) {
         m_repeatCode = code;
-        m_repeat.start(400);
+        m_repeat.start(m_repeatDelay);
     } else if (!pressed && code == m_repeatCode) {
         m_repeat.stop();
         m_repeatCode = 0;
@@ -379,18 +424,31 @@ void KmsInput::handleScroll(libinput_event *ev)
 {
     auto *p = libinput_event_get_pointer_event(ev);
     const bool wheel = libinput_event_get_type(ev) == LIBINPUT_EVENT_POINTER_SCROLL_WHEEL;
+    const double speed = (isTouchpad(libinput_event_get_device(ev)) ? m_touchpadConfig : m_mouseConfig)
+                             .value(QStringLiteral("scrollSpeed"), 1.0).toDouble();
     QPoint angle, pixel;
+    // Reszty przechodzą na następne zdarzenie. Qt wysyła programom kąt / 12 jako liczbę całkowitą, więc krok to 12:
+    // bez tego powolne przewijanie gładzikiem (i mała szybkość) znikałoby w zaokrągleniach.
+    auto step = [](double &rest, double v, int unit) {
+        if (v == 0 || (rest > 0) != (v > 0)) rest = 0;       // koniec gestu (0) albo zmiana kierunku
+        rest += v;
+        const int out = int(rest / unit) * unit;
+        rest -= out;
+        return out;
+    };
     for (auto axis : { LIBINPUT_POINTER_AXIS_SCROLL_VERTICAL, LIBINPUT_POINTER_AXIS_SCROLL_HORIZONTAL }) {
         if (!libinput_event_pointer_has_axis(p, axis)) continue;
         // libinput: dodatnie = w dół/w prawo; Qt: dodatnie = w górę/w lewo
         int a, px;
         if (wheel) {
-            a = -int(libinput_event_pointer_get_scroll_value_v120(p, axis));      // 120 = jeden ząbek
+            const double v = -libinput_event_pointer_get_scroll_value_v120(p, axis) * speed;      // 120 = jeden ząbek
+            a = step(axis == LIBINPUT_POINTER_AXIS_SCROLL_VERTICAL ? m_scrollAngle.ry() : m_scrollAngle.rx(), v, 12);
             px = a / 8;
         } else {
-            const double v = libinput_event_pointer_get_scroll_value(p, axis);
-            px = -int(qRound(v));
-            a = -int(qRound(v * 8));
+            const bool vertical = axis == LIBINPUT_POINTER_AXIS_SCROLL_VERTICAL;
+            const double v = -libinput_event_pointer_get_scroll_value(p, axis) * speed;
+            px = step(vertical ? m_scrollPixel.ry() : m_scrollPixel.rx(), v, 1);
+            a = step(vertical ? m_scrollAngle.ry() : m_scrollAngle.rx(), v * 8, 12);
         }
         if (axis == LIBINPUT_POINTER_AXIS_SCROLL_VERTICAL) { angle.setY(a); pixel.setY(px); }
         else { angle.setX(a); pixel.setX(px); }

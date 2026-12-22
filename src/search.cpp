@@ -157,6 +157,11 @@ struct SettingItem { const char *title; const char *detail; const char *page; co
 const SettingItem kSettings[] = {
     { "Układ klawiatury", "Klawiatura", "keyboard", "keyboard", "uklad klawiatura jezyk pisania polski us dodaj" },
     { "Przełączanie układów", "Klawiatura", "keyboard", "keyboard", "skrot alt shift caps lock przelacz" },
+    { "Powtarzanie klawiszy", "Klawiatura", "keyboard", "keyboard", "powtarzanie klawisze opoznienie tempo przytrzymanie" },
+    { "Klawisz Caps Lock", "Klawiatura", "keyboard", "keyboard", "caps lock ctrl escape zamiana" },
+    { "Szybkość myszy", "Mysz i gładzik", "mouse", "mouse", "mysz myszka szybkosc predkosc wskaznik kursor przyspieszenie leworeczny przyciski" },
+    { "Gładzik", "Mysz i gładzik", "mouse", "touchpad", "gladzik touchpad stukniecie klikniecie szybkosc pisanie" },
+    { "Kierunek przewijania", "Mysz i gładzik", "mouse", "mouse", "przewijanie naturalne kolko kierunek odwrotne scroll" },
     { "Tryb jasny i ciemny", "Wygląd", "appearance", "appearance", "ciemny jasny motyw dark light tryb nocny" },
     { "Kolor akcentu", "Wygląd", "appearance", "appearance", "akcent kolor barwa" },
     { "Pulpity wirtualne", "Wygląd", "appearance", "monitors", "pulpity wirtualne obszary robocze workspace" },

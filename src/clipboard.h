@@ -83,6 +83,9 @@ class KafelCompositor : public QWaylandQuickCompositorQuickExtensionContainer
 public:
     explicit KafelCompositor(QObject *parent = nullptr);
     void create() override;
+    // Powtarzanie klawiszy: Qt zna je dla nowych programów (w QML klawiatura miejsca jest niedostępna),
+    // działającym wysyłamy sami
+    Q_INVOKABLE void setKeyRepeat(int rate, int delay);
 protected:
     void retainedSelectionReceived(QMimeData *mimeData) override;
     // wskaźnik z rysikiem: mysz z rysika nad programem z zwp_tablet_v2 idzie jako rysik (src/tablet.*)

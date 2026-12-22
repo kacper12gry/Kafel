@@ -19,6 +19,7 @@ Window {
     // keys – słowa do wyszukiwania w nawigacji (oprócz nazwy strony)
     readonly property var pages: [
         { id: "keyboard",   label: "Klawiatura",        icon: "keyboard",    comp: "KeyboardPage.qml",    keys: "układ pisanie polskie znaki" },
+        { id: "mouse",      label: "Mysz i gładzik",    icon: "mouse",       comp: "MousePage.qml",       keys: "touchpad wskaźnik kursor szybkość przewijanie stuknięcie leworęczny" },
         { id: "appearance", label: "Wygląd",            icon: "appearance",  comp: "AppearancePage.qml",  keys: "ciemny jasny akcent kolor pulpity wirtualne" },
         { id: "language",   label: "Język i region",    icon: "language",    comp: "LanguagePage.qml",    keys: "locale format daty" },
         { id: "themes",     label: "Motywy aplikacji",  icon: "themes",      comp: "ThemesPage.qml",      keys: "gtk qt kde ikony styl" },

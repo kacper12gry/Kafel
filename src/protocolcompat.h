@@ -12,4 +12,6 @@ struct wl_display;
 // src/globalversion.cpp.
 namespace ProtocolCompat {
 void install(wl_display *display);
+// Powtarzanie klawiszy do już działających programów (Qt ogłasza je tylko przy podłączeniu klawiatury)
+void sendRepeatInfo(int rate, int delay);
 }

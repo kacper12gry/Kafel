@@ -111,8 +111,50 @@ Page {
     }
 
     Section {
+        title: "Przytrzymany klawisz"
+        SettingRow {
+            icon: "keyboard"
+            title: "Powtarzaj znak"
+            description: "Przytrzymany klawisz wpisuje kolejne znaki."
+            Switch { checked: SystemConfig.repeatRate > 0; onToggled: (v) => SystemConfig.setKeyRepeat(SystemConfig.repeatDelay, v ? 40 : 0) }
+        }
+        SliderRow {
+            visible: SystemConfig.repeatRate > 0
+            title: "Opóźnienie"
+            description: value + " ms do pierwszego powtórzenia"
+            from: 150; to: 1000; stepSize: 50
+            saved: SystemConfig.repeatDelay
+            onCommitted: (v) => SystemConfig.setKeyRepeat(v, SystemConfig.repeatRate)
+        }
+        SliderRow {
+            visible: SystemConfig.repeatRate > 0
+            title: "Tempo"
+            description: value + " znaków na sekundę"
+            from: 5; to: 60; stepSize: 1
+            saved: Math.max(5, SystemConfig.repeatRate)
+            onCommitted: (v) => SystemConfig.setKeyRepeat(SystemConfig.repeatDelay, v)
+        }
+    }
+
+    Section {
+        title: "Klawisze specjalne"
+        SettingRow {
+            readonly property bool taken: page.layouts.length > 1 && page.toggle === "caps"
+            icon: "keyboard"
+            title: "Caps Lock działa jako"
+            description: taken ? "Caps Lock przełącza teraz układy – wybierz wyżej inny skrót, żeby zmienić jego rolę." : ""
+            Dropdown {
+                enabled: !(page.layouts.length > 1 && page.toggle === "caps")
+                model: [{ id: "default", label: "Caps Lock" }, { id: "ctrl", label: "Dodatkowy Ctrl" }, { id: "escape", label: "Escape" },
+                        { id: "backspace", label: "Backspace" }, { id: "off", label: "Nic (wyłączony)" }]
+                current: SystemConfig.capsLock
+                onSelected: (id) => SystemConfig.setCapsLock(id)
+            }
+        }
+    }
+
+    Section {
         title: "Test pisania"
-        description: "Pole wyszukiwania na ekranie Start korzysta z układu zapisanego przy logowaniu – po zmianie układów zalogowanie się ponownie ustawi go także tam."
         CardBlock {
             TextField { width: parent.width; placeholder: "Wpisz tutaj, np. zażółć gęślą jaźń (AltGr + litera)" }
         }

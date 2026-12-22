@@ -30,9 +30,10 @@ Wielkość pracy: **M** mała, **Ś** średnia, **D** duża. Zrobione pozycje za
 
 ## 3. Brakujące ustawienia
 
-- [ ] **Mysz i gładzik** (M) – prędkość, przewijanie naturalne, przycisk dla leworęcznych. Stuknięcie i blokada
-  przy pisaniu są włączone na sztywno.
-- [ ] **Klawiatura** (M) – powtarzanie jest stałe (400 ms, 25 znaków/s); brak opcji typu Caps jako Ctrl.
+- [x] **Mysz i gładzik** (M) – szybkość, przyspieszenie, przewijanie, zamiana przycisków, stuknięcie, blokada przy
+  pisaniu (`qml/settings/MousePage.qml`, 2026-12-22).
+- [x] **Klawiatura** (M) – opóźnienie i tempo powtarzania, rola Caps Lock (2026-12-22).
+- [ ] **Klawiatura, dalej** (M) – diody Caps/Num Lock (Kafel ich nie zapala), Num Lock po zalogowaniu, klawisz Compose.
 - [ ] **Data i czas** (M) – strefa, synchronizacja, format zegara (stałe `HH:mm`).
 - [ ] **Użytkownicy** (Ś) – hasło, obraz konta, odcisk palca, przełączanie kont.
 - [ ] **Drukarki** (Ś) – CUPS, kolejka, dodawanie.
@@ -85,6 +86,9 @@ Do tego czasu wystarczą programy KDE lub GNOME.
 
 - [ ] Podział `qml/ShellWindow.qml` (2119 wierszy) przed większymi zmianami (Ś).
 - [ ] Dwa niestabilne scenariusze w `scripts/test-windows.sh` (M).
+- [ ] Awaria przy zamykaniu Kafla (M) – SIGSEGV w `~KafelXdgOutput` już po zakończeniu sesji (menedżer xdg_output
+  znika przed wyjściem); widać w `coredumpctl` po `scripts/test-osk.sh`.
+- [ ] `scripts/test-osk.sh` (M) – w trybie tabletu bez ekranu klawiatura nie pokazuje się sama przy polu (2 błędy).
 - [ ] Automatyczne budowanie i testy (CI) (Ś).
 - [ ] Paczka COPR, potem AUR (Ś).
 - [ ] Przywracanie okien po zalogowaniu (Ś).

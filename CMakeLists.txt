@@ -388,6 +388,8 @@ qt_add_qml_module(kafel-settings
         qml/settings/AppearancePage.qml
         qml/settings/LanguagePage.qml
         qml/settings/SoundPage.qml
+        qml/settings/MousePage.qml
+        qml/settings/SliderRow.qml
         qml/settings/PowerPage.qml
         qml/settings/DefaultAppsPage.qml
         qml/settings/AutostartPage.qml
@@ -470,6 +472,8 @@ if(WAYLAND_SCANNER_BIN AND EXISTS "${WAYLAND_PROTOCOLS_DIR}/stable/xdg-shell/xdg
     target_include_directories(kafel-tablet-test PRIVATE "${II_GEN}")
     target_link_libraries(kafel-tablet-test PRIVATE PkgConfig::WAYLAND_CLIENT)
     add_executable(kafel-uinput-pen tools/uinput-pen.c)
+    # wirtualna mysz, gładzik i klawiatura (scripts/test-vm.sh input)
+    add_executable(kafel-uinput-input tools/uinput-input.c)
     # wp_single_pixel_buffer: okno z buforem 1×1 rozciągniętym przez wp_viewporter (tests/wm_scenarios.py)
     add_executable(kafel-pixel-test tools/pixel-test.c "${II_GEN}/xdg-shell-client-protocol.h" "${II_GEN}/xdg-shell-client.c"
         "${II_GEN}/viewporter-client-protocol.h" "${II_GEN}/viewporter-client.c"
