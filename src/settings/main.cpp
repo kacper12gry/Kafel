@@ -6,6 +6,7 @@
 #include "../powercontrol.h"
 #include "../accounts.h"
 #include "../fingerprint.h"
+#include "../wallet.h"
 #include "../bluetooth.h"
 #include "../network.h"
 #include "../shortcuts.h"
@@ -91,6 +92,7 @@ int main(int argc, char *argv[])
     PowerControl powerControl;
     Accounts accounts;
     Fingerprint fingerprint;
+    Wallet wallet;
     Bluetooth bluetooth;
     Network network;
     Audio audio;
@@ -100,6 +102,7 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "PowerControl", &powerControl);
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "Accounts", &accounts);
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "Fingerprint", &fingerprint);
+    qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "Wallet", &wallet);
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "TimeDate", &timeDate);
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "Bluetooth", &bluetooth);
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "Network", &network);

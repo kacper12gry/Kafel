@@ -40,6 +40,7 @@ qt_add_executable(kafel
     src/portal/framegrabber.h src/portal/framegrabber.cpp
     src/sessionevents.h src/sessionevents.cpp
     src/powercontrol.h src/powercontrol.cpp
+    src/wallet.h src/wallet.cpp
     src/accounts.h src/accounts.cpp src/passwordchange.h src/passwordchange.cpp
     src/fingerprint.h src/fingerprint.cpp
     src/polkitagent.h src/polkitagent.cpp
@@ -400,6 +401,7 @@ qt_add_executable(kafel-settings
     src/powerprofiles.h src/powerprofiles.cpp
     src/timedate.h src/timedate.cpp
     src/powercontrol.h src/powercontrol.cpp
+    src/wallet.h src/wallet.cpp
     src/accounts.h src/accounts.cpp src/passwordchange.h src/passwordchange.cpp
     src/fingerprint.h src/fingerprint.cpp
     src/bluetooth.h src/bluetooth.cpp
@@ -633,6 +635,9 @@ if(TARGET Qt6::Test)
         src/fingerprint.h src/fingerprint.cpp)
     target_link_libraries(tst_accounts PRIVATE Qt6::Core Qt6::Gui Qt6::DBus Qt6::Test)
     add_test(NAME accounts COMMAND tst_accounts)
+    qt_add_executable(tst_wallet tests/tst_wallet.cpp src/wallet.h src/wallet.cpp src/distro.h src/distro.cpp)
+    target_link_libraries(tst_wallet PRIVATE Qt6::Core Qt6::DBus Qt6::Test)
+    add_test(NAME wallet COMMAND tst_wallet)
     qt_add_executable(tst_power tests/tst_power.cpp src/powercontrol.h src/powercontrol.cpp src/sysconfig.h src/sysconfig.cpp
         src/sharedconfig.h src/sharedconfig.cpp)
     target_link_libraries(tst_power PRIVATE Qt6::Core Qt6::Gui Qt6::DBus Qt6::Test)

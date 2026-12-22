@@ -23,6 +23,7 @@
 #   scripts/test-vm.sh bluetooth    parowanie: kod, odmowa, z telefonu, zablokowany ekran, PIN, klawiatura
 #   scripts/test-vm.sh disks        pendrive'y: montowanie, wysuwanie, zajęty, wyrwany, zaszyfrowany, zablokowany ekran
 #   scripts/test-vm.sh record       nagranie ekranu z dźwiękiem: prawdziwy ffmpeg i PipeWire, film sprawdzony ffprobe (ffmpeg też na komputerze)
+#   scripts/test-vm.sh wallet       logowanie przez SDDM: portfel KDE otwarty bez pytania, portal Secret, „Zmień użytkownika” do ekranu SDDM i powrót
 #   scripts/test-vm.sh users        konta: własne hasło (passwd), nazwa, obraz, nowe konto (polkit), przełączenie na jego sesję, usunięcie
 #   scripts/test-vm.sh polkit       okno hasła administratora (agent polkit): pkexec, złe hasło, anulowanie, próba przejęcia klawiatury
 #   scripts/test-vm.sh presentation czas wyświetlenia klatek (wp_presentation) z page flip karty: vsync, kolejne vblank
@@ -292,6 +293,41 @@ P
     echo "zrzuty: $out/"
     return $fail
 }
+
+# Portfel haseł KDE (src/wallet.*): prawdziwe logowanie przez SDDM z pam-kwallet. Potem maszyna wraca do logowania na tty1
+wallet() {
+    setup; start; push
+    vssh "rpm -q sddm pam-kwallet kf6-kwallet libsecret xdg-desktop-portal >/dev/null || sudo dnf -y -q install sddm pam-kwallet kf6-kwallet libsecret xdg-desktop-portal >/dev/null 2>&1; rpm -q gnome-keyring >/dev/null && sudo dnf -y -q remove gnome-keyring >/dev/null 2>&1
+          printf '[Desktop Entry]\nType=Application\nName=Kafel\nExec=/opt/kafel/kafel-session\nDesktopNames=Kafel\n' | sudo tee /usr/share/wayland-sessions/kafel.desktop >/dev/null
+          printf 'export KAFEL_WM_STATE=/tmp/kafel-wm.json\n' | sudo tee /etc/profile.d/00-kafel-test.sh >/dev/null; sudo mkdir -p /usr/local/share/xdg-desktop-portal
+          touch /tmp/kafel-stop; pkill -x kafel; pkill ksecretd; pkill kwalletd6; rm -rf ~/.local/share/kwalletd ~/.config/kwalletrc ~/.config/kafel; sudo systemctl stop getty@tty1"
+    vssh "sudo tee /usr/local/share/xdg-desktop-portal/kafel-portals.conf >/dev/null" < data/kafel-portals.conf
+    local out="$V/wallet"; mkdir -p "$out"; rm -f "$out"/*
+    local fail=0 bus="export XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus;"
+    ok() { echo "OK    $1"; }
+    bad() { echo "BŁĄD  $1"; fail=1; }
+    is() { local i; for i in $(seq 20); do vssh "$bus $2" >/dev/null 2>&1 && { ok "$1"; return; }; sleep 0.4; done; bad "$1"; shot "$out/blad-$SECONDS.png"; }
+    st() { echo "python3 -c 'import json,sys; s=json.load(open(\"/tmp/kafel-wm.json\")); sys.exit(not ($1))'"; }
+    login() { vssh "rm -f /tmp/kafel-wm.json; sudo systemctl restart sddm"; sleep 5; shot "$out/$1-sddm.png"; click 767 489; typetext kafel; key ret; is "$2" "$(st 's["screens"] and not s["locked"]')"; sleep 1.5; }
+    login 1 "logowanie przez SDDM"
+    is "portfel powstał i jest otwarty" "busctl --user get-property org.freedesktop.secrets /org/freedesktop/secrets/collection/kdewallet org.freedesktop.Secret.Collection Locked | grep -q false"
+    is "zapis hasła bez pytania" "echo tajne | timeout 4 secret-tool store --label=proba kafel proba"
+    login 2 "drugie logowanie"
+    is "hasło do odczytania bez pytania" "[ \"\$(timeout 4 secret-tool lookup kafel proba)\" = tajne ]"
+    is "…przez KWallet, jak Chrome" "timeout 4 busctl --user call org.kde.kwalletd6 /modules/kwalletd6 org.kde.KWallet open sxs kdewallet 0 chromium | grep -q '^i [1-9]'"
+    is "jeden portfel" "[ \$(pgrep -xc ksecretd) = 1 ]"
+    is "portal Secret dla Flatpaków" "busctl --user introspect org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop org.freedesktop.portal.Secret | grep -q RetrieveSecret"
+    key esc; key meta_l-r; sleep 0.8; typetext "/opt/kafel/kafel-settings --page users"; key ret; sleep 2.5; key meta_l-up; sleep 1; for _ in 1 2 3 4 5 6 7 8; do click 900 600 wheel-down; done; sleep 0.5; shot "$out/3-ustawienia.png"
+    # ekran blokady → „Zmień użytkownika” → SDDM na drugiej konsoli; zalogowanie tej samej osoby wraca do jej sesji
+    key meta_l-l; is "blokada" "$(st 's["locked"]')"; sleep 0.5; key spc; sleep 0.7; key backspace; shot "$out/4-blokada.png"; local tty; tty="$(vssh 'cat /sys/class/tty/tty0/active')"
+    click "$SWITCH_USER_X" 752; is "„Zmień użytkownika”: ekran logowania na innej konsoli" "[ \$(cat /sys/class/tty/tty0/active) != $tty ] && pgrep -f sddm-greeter"; sleep 4; shot "$out/5-sddm.png"
+    vssh "sudo chvt ${tty#tty}"; sleep 1; key spc; sleep 0.4; key backspace; typetext kafel; key ret; is "powrót i odblokowanie" "$(st 'not s["locked"]')"
+    vssh "grep -qE 'TypeError|ReferenceError' ~/.local/state/kafel/session.log" && bad "błędy QML w logu" || ok "log bez błędów QML"
+    vssh "touch /tmp/kafel-stop; sudo systemctl stop sddm; pkill -x kafel; pkill ksecretd; pkill kwalletd6; sudo rm -f /usr/share/wayland-sessions/kafel.desktop /etc/profile.d/00-kafel-test.sh; rm -rf ~/.local/share/kwalletd ~/.config/kwalletrc; sync"
+    echo "zrzuty: $out/"
+    return $fail
+}
+SWITCH_USER_X=897
 
 # Strona Użytkownicy z prawdziwym AccountsService, passwd i logind (czytnik palców: scripts/test-users.sh, z atrapą)
 users() {
@@ -1298,7 +1334,7 @@ multi() {
 }
 
 case "${1:-}" in
-    setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;  sleep) sleep_lock ;;  poweroff) poweroff_lock ;;  power) power_buttons ;;  users) users ;;  record) record ;;
+    setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;  sleep) sleep_lock ;;  poweroff) poweroff_lock ;;  power) power_buttons ;;  users) users ;;  wallet) wallet ;;  record) record ;;
     stop) "$ENGINE" rm -f kafel-vm >/dev/null ;;
     screencast) screencast ;;  pointer) pointer ;;  input) input ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  bluetooth) bluetooth ;;  audio) audio ;;  notes) notes ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
     wheel) for _ in $(seq "${4:-1}"); do click "$2" "$3" wheel-down; done ;;

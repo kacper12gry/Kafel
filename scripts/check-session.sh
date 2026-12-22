@@ -74,6 +74,8 @@ if busctl --system list --no-legend 2>/dev/null | grep -q '^org.freedesktop.Acco
 else warn "brak AccountsService (pakiet accountsservice) – w Ustawieniach zmienisz tylko własne hasło"; fi
 if command -v ffmpeg >/dev/null; then ok "nagrywanie ekranu: ffmpeg"
 else warn "brak ffmpeg (Fedora: ffmpeg-free) – nagrywanie ekranu nie zadziała"; fi
+if ls /usr/lib64/security/pam_kwallet5.so /usr/lib/security/pam_kwallet5.so /usr/lib/*/security/pam_kwallet5.so >/dev/null 2>&1; then ok "portfel haseł otwiera się przy logowaniu: pam-kwallet"
+else warn "brak pam-kwallet (Debian: libpam-kwallet5, Arch: kwallet-pam) – portfel haseł zapyta o hasło po zalogowaniu"; fi
 # okno z hasłem administratora rysuje Kafel; hasło sprawdza pomocnik z pakietu polkit
 pa=$(findhelper polkit-agent-helper-1 polkit-1 policykit-1)
 if [ -n "$pa" ] || [ -e /run/polkit/agent-helper.socket ]; then ok "agent polkit: wbudowany (pomocnik: ${pa:-gniazdo systemd})"

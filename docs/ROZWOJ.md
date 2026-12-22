@@ -57,6 +57,7 @@ i wejściem (tryb KMS), bez kompozytora pod spodem. Komentarze w kodzie i komuni
 | `src/accounts.*`, `src/passwordchange.*` | konta przez AccountsService (nazwa, obraz, typ, nowe, usuwanie; cudze hasło jako skrót z libcrypt), własne hasło przez systemowy `passwd` na pseudoterminalu (bez administratora, zasady PAM), sesje innych osób z logind i ekran logowania SDDM/LightDM/GDM. Przełączenie zawsze po zablokowaniu ekranu |
 | `src/fingerprint.*` | czytnik palców (fprintd): dodawanie i usuwanie w Ustawieniach, odblokowanie w `LockScreen.qml` (5 prób). Czytnik zajęty tylko na czas dodawania i widocznej blokady – zwalniany przed uśpieniem i na innej konsoli |
 | `src/recorder.*`, `src/recordwriter.*`, `src/recordaudio.*` | nagrywanie ekranu: obraz z `FrameGrabber`, przeliczenie na NV12 i stałe tempo klatek w osobnym wątku, dźwięk z własnych strumieni PipeWire, zapis w osobnym procesie `ffmpeg` (VAAPI → x264 → OpenH264 → VP8, pierwszy, który przejdzie próbę). Panel: `qml/RecordPanel.qml`. Blokada ekranu kończy nagranie |
+| `src/wallet.*` | portfel haseł KDE: przekazuje środowisko sesji portfelowi uruchomionemu przez `pam_kwallet5` (przed autostartem, inaczej D-Bus włączy drugi, zamknięty), dopisuje `--password-store=kwallet6` programom Chromium/Electron z menu Start, stan dla Ustawień. Obok innej sesji nic nie robi |
 | `qml/WindowChrome.qml` – ekrany | `host` = ekran okna (rodzic wizualny: jego `windowLayer`; właścicielem QObject zostaje warstwa ekranu głównego, więc okno przeżywa odłączenie monitora), `output` powierzchni = wyjście ekranu (wywołania frame, `wl_surface.enter`), `transferTo` (przeliczenie położenia, nowy rozmiar trybu), `followPointer` – przeciąganie przez granicę ekranów przechodzi na śledzenie wskaźnika powłoki |
 
 ### Powłoka
@@ -181,6 +182,7 @@ testowego; sesja Kafla żadnego innego kompozytora nie potrzebuje.
 | `scripts/test-vm.sh sleep`, `poweroff` | prawdziwe uśpienie i wybudzenie maszyny wirtualnej (kolejność: blokada, potem sen; obrazu po wybudzeniu virtio nie pokaże); wyłączenie przyciskiem Zamknij na ekranie blokady |
 | `scripts/test-vm.sh power` | przycisk ACPI i pokrywa (uinput) z prawdziwym logind, na końcu uśpienie i ponowne uśpienie z zamkniętą pokrywą |
 | `scripts/test-vm.sh users` | prawdziwe AccountsService, `passwd` i logind: hasło, nazwa, obraz, nowe konto, przełączenie na jego sesję, usunięcie |
+| `scripts/test-vm.sh wallet` | logowanie przez SDDM: portfel otwarty bez pytania, hasło po ponownym logowaniu, portal Secret, „Zmień użytkownika” do ekranu SDDM i powrót |
 | `scripts/test-vm.sh record` | nagranie w sesji KMS z prawdziwym ffmpeg i PipeWire: rozmiar, aktualność klatek, ton 440 Hz bez przerw, plik po zabiciu Kafla |
 | `scripts/test-vm.sh input` | ustawienia myszy, gładzika i klawiatury zmieniane na żywo: wirtualne urządzenia (`tools/uinput-input.c`) → libinput → program (`tools/pointer-test.c free`) |
 | `scripts/test-vm.sh time` | data i czas z prawdziwym timedated: zmiany z zewnątrz od razu na pasku, format zegara, ustawienie czasu, strefy i synchronizacji w Ustawieniach (odmowa i zgoda polkit) |

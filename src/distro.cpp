@@ -107,6 +107,8 @@ QString installCommand(const QStringList &packages)
         { QStringLiteral("polkit-agent"), { "polkit-kde", "polkit-kde-agent-1", "polkit-kde-agent", "polkit-kde-agent-6" } },
         { QStringLiteral("gsettings"), { "glib2", "libglib2.0-bin", "glib2", "glib2-tools" } },
         { QStringLiteral("ffmpeg"), { "ffmpeg-free", "ffmpeg", "ffmpeg", "ffmpeg" } },
+        { QStringLiteral("kwallet"), { "kf6-kwallet", "kwallet6", "kwallet", "kwalletd6" } },
+        { QStringLiteral("pam-kwallet"), { "pam-kwallet", "libpam-kwallet5", "kwallet-pam", "pam_kwallet6" } },
         { QStringLiteral("nmcli"), { "NetworkManager", "network-manager", "networkmanager", "NetworkManager" } },
         { QStringLiteral("nm-openvpn"), { "NetworkManager-openvpn", "network-manager-openvpn", "networkmanager-openvpn", "NetworkManager-openvpn" } },
     };

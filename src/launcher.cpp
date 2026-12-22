@@ -1,4 +1,5 @@
 #include "launcher.h"
+#include "wallet.h"
 #include "xdgactivation.h"
 #include "search.h"
 #include <QDateTime>
@@ -187,6 +188,10 @@ void Launcher::startSession()
         startSessionTarget();
     }
 
+    // portfel uruchomiony przez PAM – przed wszystkim, co może zapytać o hasło. Obok innej sesji nie: tamta ma już swój
+    // portfel, a dwa zapisywałyby ten sam plik
+    if (shareEnv && !privateBus) Wallet::sendEnvironment(allVars);
+
     // Agent polkit (okna z prośbą o hasło administratora); KAFEL_SKIP_AGENT=1 – testy sesji na działającym pulpicie
     if (qEnvironmentVariableIntValue("KAFEL_SKIP_AGENT") != 1) emit polkitAgentWanted();
 
@@ -240,6 +245,7 @@ void Launcher::runAutostart()
             qInfo("kafel: autostart %s – pominięty (wymaga XWaylanda)", qPrintable(e.file));
             continue;
         }
+        if (Wallet::replacesAutostart(program)) continue;               // zrobione w startSession
         qInfo("kafel: autostart %s", qPrintable(e.file));
         run(e.exec);
     }
@@ -326,6 +332,7 @@ bool Launcher::launch(const QString &desktopId)
         }
     }
     const QString program = parts.takeFirst();
+    if (const QString store = Wallet::passwordStoreArgument(program, parts); !store.isEmpty()) parts.prepend(store);
     return start(program, parts, true);
 }
 

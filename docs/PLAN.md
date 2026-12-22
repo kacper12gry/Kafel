@@ -39,7 +39,9 @@ Wielkość pracy: **M** mała, **Ś** średnia, **D** duża. Zrobione pozycje za
 - [x] **Nagrywanie ekranu** (Ś) – ekran, obszar albo okno, dźwięk komputera i mikrofon, kursor, 30/60 kl./s, zapis przez ffmpeg
   (`src/recorder.*`, `src/recordwriter.*`, `src/recordaudio.*`, `qml/RecordPanel.qml`, 2026-12-22). Zostaje: wstrzymanie i wznowienie,
   obszar na dodatkowym monitorze.
-- [ ] **Magazyn haseł** (Ś) – Kafel polega na KWallet lub GNOME Keyring; sprawdzić odblokowanie przy logowaniu.
+- [x] **Magazyn haseł** (Ś) – bez własnego magazynu: portfel KDE (KWallet) otwierany hasłem z logowania, portal Secret dla Flatpaków,
+  Chrome i programy Electron zapisują hasła w portfelu, stan w Ustawieniach → Użytkownicy (`src/wallet.*`, 2026-12-22).
+  GNOME Keyring: bez osobnej obsługi.
 
 ## 3. Brakujące ustawienia
 

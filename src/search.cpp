@@ -191,6 +191,7 @@ const SettingItem kSettings[] = {
     { "Hasło konta", "Użytkownicy", "users", "lock", "haslo konta zmien haslo uzytkownik" },
     { "Obraz konta", "Użytkownicy", "users", "user", "obraz konta awatar avatar zdjecie uzytkownik" },
     { "Dodaj konto użytkownika", "Użytkownicy", "users", "user", "uzytkownicy konta nowe konto dodaj administrator przelacz uzytkownika" },
+    { "Portfel haseł", "Użytkownicy", "users", "lock", "portfel hasel kwallet magazyn hasel keyring" },
     { "Odcisk palca", "Użytkownicy", "users", "fingerprint", "odcisk palca czytnik linii papilarnych fingerprint" },
     { "Bluetooth", "Bluetooth", "bluetooth", "bluetooth", "bluetooth sluchawki parowanie urzadzenia" },
     { "Wi-Fi", "Sieć", "network", "network", "wifi wi fi siec internet haslo polaczenie vpn wireguard openvpn adres ip dns kabel eduroam" },

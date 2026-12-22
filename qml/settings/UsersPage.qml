@@ -136,4 +136,20 @@ Page {
             onClicked: Accounts.lockAndSwitch("")
         }
     }
+
+    Section {
+        title: "Portfel haseł"
+        readonly property var w: Wallet.status
+        id: wallet
+        Component.onCompleted: Wallet.refresh()
+        SettingRow {
+            icon: "lock"; title: "KWallet"
+            description: !wallet.w.installed ? "Nie zainstalowany. Instalacja: " + wallet.w.command
+                       : !wallet.w.enabled ? "Wyłączony w ustawieniach KDE."
+                       : !wallet.w.login ? "Pyta o hasło po każdym zalogowaniu. Żeby otwierał się sam, zainstaluj: " + wallet.w.command
+                       : !wallet.w.created ? "Powstanie przy następnym logowaniu, z hasłem konta."
+                       : "Otwiera się przy logowaniu, jeśli ma to samo hasło co konto."
+            Label { visible: !!wallet.w.open && wallet.w.created; secondary: true; text: wallet.w.open === "open" ? "Otwarty" : "Zamknięty" }
+        }
+    }
 }
