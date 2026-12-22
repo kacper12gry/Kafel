@@ -402,7 +402,7 @@ FocusScope {
             anchors.verticalCenter: parent.verticalCenter
             Text {
                 anchors.right: parent.right
-                text: SysInfo.fullName
+                text: Accounts.me.title
                 color: "white"; font.family: KTheme.font; font.pixelSize: 20; font.weight: Font.Light
             }
             Text {
@@ -418,7 +418,7 @@ FocusScope {
             Image {
                 id: avatarImage
                 anchors.fill: parent
-                source: screen.shell.avatarPath ? "file://" + screen.shell.avatarPath : ""
+                source: screen.shell.avatarSource
                 sourceSize: Qt.size(80, 80)
                 fillMode: Image.PreserveAspectCrop
                 visible: status === Image.Ready
@@ -465,7 +465,7 @@ FocusScope {
             width: parent.width
             Repeater {
                 model: [["lock", "Zablokuj", "lock"], ["suspend", "Uśpij", "sleep"]].concat(PowerControl.canHibernate ? [["hibernate", "Hibernuj", "sleep"]] : [], [["poweroff", "Zamknij", "power"],
-                        ["reboot", "Uruchom ponownie", "restart"], ["logout", "Wyloguj", "logout"]])
+                        ["reboot", "Uruchom ponownie", "restart"], ["logout", "Wyloguj", "logout"]], Accounts.canGreet && Launcher.session ? [["switch", "Zmień użytkownika", "user"]] : [])
                 Rectangle {
                     required property var modelData
                     width: powerCol.width; height: 36

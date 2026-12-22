@@ -56,7 +56,7 @@ private slots:
         QCOMPARE(first("wifi"), QStringLiteral("network"));
         QCOMPARE(first("tablet"), QStringLiteral("gestures"));
         QCOMPARE(first("ciemny"), QStringLiteral("appearance"));
-        QCOMPARE(first("hasło"), QStringLiteral("power"));
+        QCOMPARE(first("hasło"), QStringLiteral("users"));
         QVERIFY(Search::settings("x").isEmpty());          // za krótkie
         QVERIFY(Search::settings("qqqzzz").isEmpty());
     }

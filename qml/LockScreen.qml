@@ -21,7 +21,34 @@ Rectangle {
     onVisibleChanged: {
         pass.text = ""; message = ""; failures = 0
         raised = false; confirmPower = ""
-        if (visible) catcher.forceActiveFocus()
+        fingerTries = 0
+        if (visible) { catcher.forceActiveFocus(); if (Launcher.session) Fingerprint.refresh() }
+        else Fingerprint.stop()
+    }
+
+    // Odblokowanie palcem: czytnik zajmujemy tylko, gdy tę blokadę widać – na innej konsoli potrzebuje go ekran logowania
+    property int fingerTries: 0
+    property bool asleep: false
+    readonly property bool fingerWanted: visible && !asleep && Launcher.session && SystemConfig.power.fingerprint && fingerTries < 5
+    Timer {
+        interval: 700; repeat: true; triggeredOnStart: true
+        running: lock.visible && Fingerprint.available
+        onTriggered: lock.fingerWanted && ScreenPower.seatActive() ? Fingerprint.verify() : Fingerprint.stop()
+    }
+    Connections {
+        target: Fingerprint
+        function onMatched() { if (lock.fingerWanted) { ScreenPower.unblank(); ShellKeys.resetIdle(); lock.shell.unlock() } }
+        function onRejected() {
+            lock.fingerTries++
+            lock.raise()
+            lock.message = lock.fingerTries < 5 ? "Nie rozpoznano palca" : "Nie rozpoznano palca. Wpisz hasło."
+            if (lock.fingerTries >= 5) Fingerprint.stop()
+        }
+    }
+    Connections {
+        target: SessionEvents
+        function onAboutToSleep() { lock.asleep = true; Fingerprint.stop() }
+        function onResumed() { lock.asleep = false }
     }
 
     function raise() {
@@ -37,7 +64,7 @@ Rectangle {
     }
     // Programów nie widać (i nie ma ich nazw – prywatność), więc nie mogą zapytać o zapis: pytamy tutaj.
     function power(action) {
-        if (action !== "suspend" && action !== "hibernate" && confirmPower !== action && shell.windows.some(w => w.mapped)) confirmPower = action
+        if (action !== "suspend" && action !== "hibernate" && action !== "switch" && confirmPower !== action && shell.windows.some(w => w.mapped)) confirmPower = action
         else { confirmPower = ""; shell.powerAction(action) }
     }
     function activity() { if (raised) idle.restart() }
@@ -179,12 +206,12 @@ Rectangle {
                     anchors.fill: parent
                     visible: status === Image.Ready
                     fillMode: Image.PreserveAspectCrop
-                    source: lock.shell.avatarPath ? "file://" + lock.shell.avatarPath : ""
+                    source: lock.shell.avatarSource
                 }
             }
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: SysInfo.fullName || SysInfo.userName
+                text: Accounts.me.title
                 color: "white"; font.family: KTheme.font; font.pixelSize: 26
             }
             Text {
@@ -257,8 +284,8 @@ Rectangle {
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
                 text: !Authenticator.available ? "Uwierzytelnianie niedostępne (brak PAM)"
-                      : Authenticator.busy ? "Sprawdzanie…" : lock.message
-                color: Authenticator.busy ? Qt.rgba(1, 1, 1, 0.8) : "#ffb3ad"
+                      : Authenticator.busy ? "Sprawdzanie…" : lock.message || (Fingerprint.verifying ? "albo przyłóż palec do czytnika" : "")
+                color: Authenticator.busy || (lock.message === "" && Authenticator.available) ? Qt.rgba(1, 1, 1, 0.8) : "#ffb3ad"
                 font.family: KTheme.font; font.pixelSize: 15
                 height: Math.max(20, implicitHeight)
             }
@@ -271,7 +298,7 @@ Rectangle {
             anchors.margins: 28
             spacing: 8
             Repeater {
-                model: lock.confirmPower === "" ? [["suspend", "Uśpij"]].concat(PowerControl.canHibernate ? [["hibernate", "Hibernuj"]] : [], [["reboot", "Uruchom ponownie"], ["poweroff", "Zamknij"]])
+                model: lock.confirmPower === "" ? (Accounts.canGreet && Launcher.session ? [["switch", "Zmień użytkownika"]] : []).concat([["suspend", "Uśpij"]], PowerControl.canHibernate ? [["hibernate", "Hibernuj"]] : [], [["reboot", "Uruchom ponownie"], ["poweroff", "Zamknij"]])
                      : [[lock.confirmPower, lock.confirmPower === "reboot" ? "Uruchom ponownie mimo to" : "Zamknij mimo to"], ["", "Anuluj"]]
                 Rectangle {
                     required property var modelData

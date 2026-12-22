@@ -40,6 +40,8 @@ qt_add_executable(kafel
     src/portal/framegrabber.h src/portal/framegrabber.cpp
     src/sessionevents.h src/sessionevents.cpp
     src/powercontrol.h src/powercontrol.cpp
+    src/accounts.h src/accounts.cpp src/passwordchange.h src/passwordchange.cpp
+    src/fingerprint.h src/fingerprint.cpp
     src/polkitagent.h src/polkitagent.cpp
     src/disks.h src/disks.cpp
     src/bluetooth.h src/bluetooth.cpp
@@ -396,6 +398,8 @@ qt_add_executable(kafel-settings
     src/powerprofiles.h src/powerprofiles.cpp
     src/timedate.h src/timedate.cpp
     src/powercontrol.h src/powercontrol.cpp
+    src/accounts.h src/accounts.cpp src/passwordchange.h src/passwordchange.cpp
+    src/fingerprint.h src/fingerprint.cpp
     src/bluetooth.h src/bluetooth.cpp
     src/network.h src/network.cpp
     src/audio.h src/audio.cpp
@@ -422,6 +426,11 @@ qt_add_qml_module(kafel-settings
         qml/settings/DateTimePage.qml
         qml/settings/SliderRow.qml
         qml/settings/PowerPage.qml
+        qml/settings/UsersPage.qml
+        qml/settings/UserDialog.qml
+        qml/settings/PasswordDialog.qml
+        qml/settings/AvatarDialog.qml
+        qml/settings/FingerprintDialog.qml
         qml/settings/DefaultAppsPage.qml
         qml/settings/AutostartPage.qml
         qml/settings/BluetoothPage.qml
@@ -615,6 +624,10 @@ if(TARGET Qt6::Test)
         src/sharedconfig.h src/sharedconfig.cpp)
     target_link_libraries(tst_shortcuts PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
     add_test(NAME shortcuts COMMAND tst_shortcuts)
+    qt_add_executable(tst_accounts tests/tst_accounts.cpp src/accounts.h src/accounts.cpp src/passwordchange.h src/passwordchange.cpp
+        src/fingerprint.h src/fingerprint.cpp)
+    target_link_libraries(tst_accounts PRIVATE Qt6::Core Qt6::Gui Qt6::DBus Qt6::Test)
+    add_test(NAME accounts COMMAND tst_accounts)
     qt_add_executable(tst_power tests/tst_power.cpp src/powercontrol.h src/powercontrol.cpp src/sysconfig.h src/sysconfig.cpp
         src/sharedconfig.h src/sharedconfig.cpp)
     target_link_libraries(tst_power PRIVATE Qt6::Core Qt6::Gui Qt6::DBus Qt6::Test)

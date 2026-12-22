@@ -148,7 +148,13 @@ Window {
     property int topZ: 1
     property var settings: ({ accent: KTheme.accent + "", startBackground: 1, bootToDesktop: false,
                               wallpaper: "", startImage: "", avatar: "", usage: ({}), taskbarPins: [] })
-    readonly property string avatarPath: settings.avatar || SysInfo.avatar()
+    // obraz konta: wspólny dla systemu (Accounts); settings.avatar – wybrany tylko w Kaflu, gdy nie ma usługi kont
+    readonly property string avatarSource: settings.avatar ? "file://" + settings.avatar : Accounts.me.icon
+    Connections {
+        target: Accounts
+        function onIconChanged() { if (shell.settings.avatar) shell.setSetting("avatar", "") }
+        function onFinished(op, ok, message) { if (!ok) shell.toast(op === "switch" ? "Nie udało się przełączyć użytkownika" : "Obraz konta", message) }
+    }
     property var groups: []
 
     // obszar dla okien (nad paskiem zadań). Klawiatura ekranowa go nie zmniejsza – okna zachowują rozmiar, a ekran
@@ -894,6 +900,7 @@ Window {
     function powerAction(name) {
         if (name === "lock") lock()
         else if (name === "suspend" || name === "hibernate") sleepNow(name, true)
+        else if (name === "switch") { lock(); if (locked) Accounts.greet() }        // bez blokady nie oddajemy ekranu
         else if (name === "ask") locked ? lockScreen.raise() : passwordShown ? null : powerMenu.open()
         else sessionEnd.begin(name, locked)      // najpierw okna: programy pytają o niezapisane zmiany
     }

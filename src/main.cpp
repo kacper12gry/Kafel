@@ -53,6 +53,8 @@ Q_IMPORT_PLUGIN(KafelPixelPlugin)
 #include "authenticator.h"
 #include "sessionevents.h"
 #include "powercontrol.h"
+#include "accounts.h"
+#include "fingerprint.h"
 #include "displays.h"
 #include "search.h"
 #include "media.h"
@@ -246,6 +248,8 @@ int main(int argc, char *argv[])
     Authenticator authenticator;
     SessionEvents sessionEvents;
     PowerControl powerControl;              // hibernacja, przyciski zasilania, pokrywa (przed wejściem KMS)
+    Accounts accounts;                      // nazwa i obraz konta, ekran logowania dla innej osoby
+    Fingerprint fingerprint;                // odblokowanie palcem
     PolkitAgent polkitAgent;                // okno z hasłem administratora (rejestracja po starcie sesji)
     QObject::connect(&launcher, &Launcher::polkitAgentWanted, &polkitAgent, &PolkitAgent::registerAgent);
     QObject::connect(&polkitAgent, &PolkitAgent::unavailable, &launcher, &Launcher::startForeignPolkitAgent);
@@ -393,6 +397,8 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Authenticator", &authenticator);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "SessionEvents", &sessionEvents);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "PowerControl", &powerControl);
+    qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Accounts", &accounts);
+    qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Fingerprint", &fingerprint);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "PolkitAgent", &polkitAgent);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Disks", &disks);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "BluetoothAgent", &bluetoothAgent);

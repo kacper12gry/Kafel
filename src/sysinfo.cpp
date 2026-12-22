@@ -128,13 +128,3 @@ QVariantList SysInfo::images() const
         add(it.next());
     return out;
 }
-
-QString SysInfo::avatar() const
-{
-    const QString home = QDir::homePath();
-    for (const QString &p : { home + "/.face.icon", home + "/.face",
-                              "/var/lib/AccountsService/icons/" + userName() })
-        if (QFileInfo(p).isFile() && QFileInfo(p).isReadable())
-            return p;
-    return {};
-}

@@ -30,6 +30,4 @@ public:
     Q_INVOKABLE double cpuLoad() const;       // średnie obciążenie 1 min / liczba rdzeni
     // Obrazy do wyboru tapety/tła/awatara: ~/Obrazy (Pictures), tapety systemowe (KDE, /usr/share/backgrounds)
     Q_INVOKABLE QVariantList images() const;
-    // Obraz konta użytkownika (~/.face.icon, ~/.face, AccountsService) albo ""
-    Q_INVOKABLE QString avatar() const;
 };

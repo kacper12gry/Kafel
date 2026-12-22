@@ -47,7 +47,9 @@ Wielkość pracy: **M** mała, **Ś** średnia, **D** duża. Zrobione pozycje za
 - [ ] **Klawiatura, dalej** (M) – diody Caps/Num Lock (Kafel ich nie zapala), Num Lock po zalogowaniu, klawisz Compose.
 - [x] **Data i czas** (M) – strefa, synchronizacja, ręczne ustawienie, format zegara i kalendarza
   (`qml/settings/DateTimePage.qml`, 2026-12-22).
-- [ ] **Użytkownicy** (Ś) – hasło, obraz konta, odcisk palca, przełączanie kont.
+- [x] **Użytkownicy** (Ś) – hasło, nazwa i obraz konta, nowe konta, odcisk palca (także odblokowanie ekranu), zmiana użytkownika
+  (`src/accounts.*`, `src/passwordchange.*`, `src/fingerprint.*`, `qml/settings/UsersPage.qml`, 2026-12-22). Zostaje: logowanie
+  automatyczne (zależy od menedżera logowania), usuwanie pojedynczego odcisku, hasło portfela KDE razem z hasłem konta.
 - [ ] **Drukarki** (Ś) – CUPS, kolejka, dodawanie.
 - [ ] **Prywatność** (Ś) – uprawnienia Flatpaka, kamera, mikrofon, lokalizacja.
 - [ ] **Pozostałe** (M/Ś) – czcionki, wybór kursora, zajętość dysku, aktualizacje.

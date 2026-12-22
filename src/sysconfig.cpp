@@ -543,6 +543,7 @@ QVariantMap SystemConfig::normalizePower(const QVariantMap &m)
     const QString critical = m.value(QStringLiteral("criticalSleep"), true).toBool() ? suspend : nothing;
     return { { "sleepBattery", minutes("sleepBattery", 30) }, { "sleepAc", minutes("sleepAc", 0) },
              { "hibernateAfterSleep", m.value(QStringLiteral("hibernateAfterSleep"), false).toBool() },
+             { "fingerprint", m.value(QStringLiteral("fingerprint"), true).toBool() },       // odblokowanie ekranu palcem
              { "powerButton", pick("powerButton", { QStringLiteral("ask"), suspend, hibernate, QStringLiteral("poweroff"), nothing }, QStringLiteral("ask")) },
              { "lidAction", pick("lidAction", { suspend, hibernate, QStringLiteral("lock"), nothing }, suspend) },
              { "criticalAction", pick("criticalAction", { suspend, hibernate, nothing }, critical) } };

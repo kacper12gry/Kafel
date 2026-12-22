@@ -70,6 +70,8 @@ have dbus-run-session && ok "dbus-run-session" || warn "brak dbus-run-session (p
 have dbus-update-activation-environment && ok "dbus-update-activation-environment" || warn "brak dbus-update-activation-environment – portale mogą nie widzieć Kafla"
 if busctl --system list --no-legend 2>/dev/null | grep -q '^org.freedesktop.UDisks2 '; then ok "pendrive'y i dyski: UDisks2"
 else warn "brak UDisks2 (pakiet udisks2) – pendrive'y nie będą się montować"; fi
+if busctl --system list --no-legend 2>/dev/null | grep -q '^org.freedesktop.Accounts '; then ok "konta użytkowników: AccountsService"
+else warn "brak AccountsService (pakiet accountsservice) – w Ustawieniach zmienisz tylko własne hasło"; fi
 # okno z hasłem administratora rysuje Kafel; hasło sprawdza pomocnik z pakietu polkit
 pa=$(findhelper polkit-agent-helper-1 polkit-1 policykit-1)
 if [ -n "$pa" ] || [ -e /run/polkit/agent-helper.socket ]; then ok "agent polkit: wbudowany (pomocnik: ${pa:-gniazdo systemd})"

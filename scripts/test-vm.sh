@@ -22,6 +22,7 @@
 #   scripts/test-vm.sh network [wifi|firmowa|certyfikat|vpn]  sieć: emulowane Wi-Fi (tests/wifi_lab.sh), 802.1X, WireGuard i OpenVPN
 #   scripts/test-vm.sh bluetooth    parowanie: kod, odmowa, z telefonu, zablokowany ekran, PIN, klawiatura
 #   scripts/test-vm.sh disks        pendrive'y: montowanie, wysuwanie, zajęty, wyrwany, zaszyfrowany, zablokowany ekran
+#   scripts/test-vm.sh users        konta: własne hasło (passwd), nazwa, obraz, nowe konto (polkit), przełączenie na jego sesję, usunięcie
 #   scripts/test-vm.sh polkit       okno hasła administratora (agent polkit): pkexec, złe hasło, anulowanie, próba przejęcia klawiatury
 #   scripts/test-vm.sh presentation czas wyświetlenia klatek (wp_presentation) z page flip karty: vsync, kolejne vblank
 #   scripts/test-vm.sh cursor       kursor po dotknięciu krawędzi okna palcem (virtio-multitouch) wraca do zwykłego
@@ -237,6 +238,51 @@ PY
     "$ENGINE" rm -f kafel-vm >/dev/null      # po S3 virtio nie wraca (jak w teście sleep)
     return $fail
 }
+
+# Strona Użytkownicy z prawdziwym AccountsService, passwd i logind (czytnik palców: scripts/test-users.sh, z atrapą)
+users() {
+    setup; start; push
+    vssh "rpm -q accountsservice >/dev/null || sudo dnf -y -q install accountsservice >/dev/null 2>&1
+          printf 'export KAFEL_WM_STATE=/tmp/kafel-wm.json\n' | sudo tee /etc/profile.d/00-kafel-test.sh >/dev/null
+          sudo pkill -u anna; sudo userdel -rf anna 2>/dev/null; sudo usermod -c '' tester; sudo rm -f /var/lib/AccountsService/{icons,users}/{tester,anna}
+          echo tester:kafel | sudo chpasswd; sudo systemctl restart accounts-daemon; rm -f ~/.config/kafel/system.json; mkdir -p ~/Pictures; rm -f ~/Pictures/obraz.png
+          python3 -c \"import zlib,struct; c=lambda t,d: struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d)); open('Pictures/obraz.png','wb').write(b'\\x89PNG\\r\\n\\x1a\\n'+c(b'IHDR',struct.pack('>IIBBBBB',900,600,8,2,0,0,0))+c(b'IDAT',zlib.compress((b'\\0'+bytes((30,160,90))*900)*600))+c(b'IEND',b''))\"" 2>/dev/null
+    session
+    local out="$V/users"; mkdir -p "$out"; rm -f "$out"/*.png
+    local fail=0
+    ok() { echo "OK    $1"; }
+    bad() { echo "BŁĄD  $1"; fail=1; }
+    is() { local i; for i in $(seq 12); do vssh "$2" >/dev/null 2>&1 && { ok "$1"; return; }; sleep 0.4; done; bad "$1"; shot "$out/blad-$SECONDS.png"; }
+    st() { echo "python3 -c 'import json,sys; s=json.load(open(\"/tmp/kafel-wm.json\")); sys.exit(not ($1))'"; }
+    login() { echo "echo '$2' | sudo -u nobody su $1 -c true"; }
+    key esc; key meta_l-r; sleep 0.8; typetext "/opt/kafel/kafel-settings --page users"; key ret; sleep 2.5; key meta_l-up; sleep 1.2; shot "$out/1-strona.png"
+
+    click 1122 479; sleep 0.7; typetext "zle"; key ret; typetext "Nowe-haslo-77"; key ret; typetext "Nowe-haslo-77"; key ret; sleep 3.5; shot "$out/2-zle-haslo.png"
+    is "złe obecne hasło nic nie zmienia" "$(login tester kafel)"
+    typetext "kafel"; key ret; sleep 0.2; key ret; sleep 0.2; key ret; sleep 2
+    is "własne hasło zmienione bez administratora" "$(login tester Nowe-haslo-77)"; shot "$out/3-po-zmianie.png"
+    vssh "echo tester:kafel | sudo chpasswd"
+    click 1122 416; sleep 0.7; typetext "Jan Tester"; key ret; is "wyświetlana nazwa" "getent passwd tester | grep -q ':Jan Tester:'"
+    sleep 0.6; click 1122 351; sleep 1.5; shot "$out/4-obraz.png"; click 390 260
+    is "obraz konta: kwadrat w AccountsService" "file -L /var/lib/AccountsService/icons/tester | grep -q 'PNG.*512 x 512\|PNG.*600 x 600'"; sleep 0.8; shot "$out/5-konto.png"
+
+    click 1100 604; sleep 0.8; typetext "Anna Nowak"; key tab; key tab; typetext "Tajne-haslo-5"; key ret; typetext "Tajne-haslo-5"; shot "$out/6-nowe-konto.png"; key ret
+    is "nowe konto: pytanie o hasło administratora" "$(st 's["auth"]["shown"]')"; sleep 0.5; typetext "kafel"; key ret
+    is "konto powstało (nazwa z imienia)" "getent passwd anna | grep -q ':Anna Nowak:'"; is "…zwykłe" "! id -nG anna | grep -qw wheel"
+    is "…z podanym hasłem" "$(login anna Tajne-haslo-5)"; sleep 1; shot "$out/7-dwa-konta.png"
+
+    # sesja drugiej osoby na drugiej konsoli – jak po „Zmień użytkownika” i zalogowaniu
+    vssh "sudo systemd-run -q --collect -p User=anna -p PAMName=login -p TTYPath=/dev/tty4 -p StandardInput=tty sleep 90"; sleep 2; shot "$out/8-zalogowana.png"
+    click "$SWITCH_X" 604; is "„Przełącz”: jej konsola na ekranie" "[ \$(cat /sys/class/tty/tty0/active) = tty4 ]"; is "…a ekran Kafla zablokowany" "$(st 's["locked"]')"
+    vssh "sudo chvt 1; sleep 1; sudo pkill -u anna sleep"; sleep 1; key spc; sleep 0.5; key backspace; typetext "kafel"; key ret; is "powrót i odblokowanie hasłem" "$(st 'not s["locked"]')"
+    sleep 1.5; shot "$out/9-wylogowana.png"; click 500 604; sleep 0.6; shot "$out/10-rozwiniete.png"; click "$DELETE_X" 660; sleep 0.8; shot "$out/11-usuwanie.png"; click 470 455; sleep 1
+    vssh "$(st 's["auth"]["shown"]')" && { typetext "kafel"; key ret; }
+    is "konto usunięte" "! getent passwd anna"; is "…pliki zostały" "sudo test -d /home/anna"
+    vssh "grep -E 'Error|konta:' ~/.local/state/kafel/session.log; sudo rm -rf /home/anna; sudo usermod -c '' tester; sudo rm -f /etc/profile.d/00-kafel-test.sh ~/Pictures/obraz.png; sync"
+    echo "zrzuty: $out/"
+    return $fail
+}
+SWITCH_X=1080; DELETE_X=760
 
 poweroff_lock() {
     setup; start; push; session
@@ -1198,7 +1244,7 @@ multi() {
 }
 
 case "${1:-}" in
-    setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;  sleep) sleep_lock ;;  poweroff) poweroff_lock ;;  power) power_buttons ;;
+    setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;  sleep) sleep_lock ;;  poweroff) poweroff_lock ;;  power) power_buttons ;;  users) users ;;
     stop) "$ENGINE" rm -f kafel-vm >/dev/null ;;
     screencast) screencast ;;  pointer) pointer ;;  input) input ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  bluetooth) bluetooth ;;  audio) audio ;;  notes) notes ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
     wheel) for _ in $(seq "${4:-1}"); do click "$2" "$3" wheel-down; done ;;

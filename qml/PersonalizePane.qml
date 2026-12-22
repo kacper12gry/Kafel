@@ -28,6 +28,11 @@ SidePane {
         readonly property string current: pane.shell.settings[settingKey] || ""
         width: parent ? parent.width : 0
         spacing: 6
+        // awatar zmienia obraz konta w systemie (widać go też przy logowaniu); resztę pamięta sam Kafel
+        function choose(path) {
+            if (settingKey === "avatar" && Accounts.available) Accounts.setIcon(Accounts.me.uid, path)
+            else pane.shell.setSetting(settingKey, path)
+        }
 
         Rectangle {
             width: picker.thumbW; height: picker.thumbH
@@ -39,7 +44,7 @@ SidePane {
                 text: picker.defaultLabel
                 color: "white"; font.family: KTheme.font; font.pixelSize: 12
             }
-            MouseArea { anchors.fill: parent; onClicked: pane.shell.setSetting(picker.settingKey, "") }
+            MouseArea { anchors.fill: parent; onClicked: picker.choose("") }
         }
         Repeater {
             model: pane.images
@@ -57,7 +62,7 @@ SidePane {
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
                 }
-                MouseArea { anchors.fill: parent; onClicked: pane.shell.setSetting(picker.settingKey, parent.modelData.path) }
+                MouseArea { anchors.fill: parent; onClicked: picker.choose(parent.modelData.path) }
             }
         }
     }

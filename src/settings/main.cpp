@@ -4,6 +4,8 @@
 #include "../powerprofiles.h"
 #include "../timedate.h"
 #include "../powercontrol.h"
+#include "../accounts.h"
+#include "../fingerprint.h"
 #include "../bluetooth.h"
 #include "../network.h"
 #include "../shortcuts.h"
@@ -87,6 +89,8 @@ int main(int argc, char *argv[])
     PowerProfiles powerProfiles;
     TimeDate timeDate;
     PowerControl powerControl;
+    Accounts accounts;
+    Fingerprint fingerprint;
     Bluetooth bluetooth;
     Network network;
     Audio audio;
@@ -94,6 +98,8 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "Backend", &backend);
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "PowerProfiles", &powerProfiles);
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "PowerControl", &powerControl);
+    qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "Accounts", &accounts);
+    qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "Fingerprint", &fingerprint);
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "TimeDate", &timeDate);
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "Bluetooth", &bluetooth);
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "Network", &network);

@@ -79,6 +79,8 @@ Zrzuty (poza ekranem Start) odtwarza `scripts/zrzuty.sh` – Kafel na Xvfb w kon
 - **Bluetooth** – parowanie z kodem, także rozpoczęte na telefonie; klawiatury i starsze urządzenia z kodem PIN.
 - **Hasło administratora** – własne okno potwierdzenia (agent polkit), rysowane nad wszystkimi programami; żaden
   z nich nie przejmie wpisywanego hasła. Nie potrzeba agenta z KDE ani GNOME.
+- **Użytkownicy** – hasło, nazwa i obraz konta, dodawanie i usuwanie kont, odblokowanie ekranu odciskiem palca,
+  zmiana użytkownika bez zamykania programów
 - **Usypianie i hibernacja** – uśpienie po bezczynności (osobno na baterii i przy zasilaczu), wybór, co robi przycisk
   zasilania i zamknięcie pokrywy, hibernacja tam, gdzie system ją obsługuje
 - **Słaba bateria** – przypomnienie o ładowarce przy 15%, a przy 5% ostrzeżenie z odliczaniem i uśpienie, żeby otwarte
