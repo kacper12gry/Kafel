@@ -21,10 +21,16 @@ dbus-run-session -- bash -c '
     K=$!
     for _ in $(seq 50); do [ -s "$KAFEL_WM_STATE" ] && break; sleep 0.2; done
     [ -s "$KAFEL_WM_STATE" ] || { echo "BŁĄD  Kafel nie wystartował"; tail "$XDG_RUNTIME_DIR/kafel.log"; exit 1; }
-    export WAYLAND_DISPLAY=$(ls "$XDG_RUNTIME_DIR" | grep -m1 "^kafel-[0-9]*$")
+    # gniazdo tego Kafla, nie pierwsze z katalogu (po poprzedniej fazie mogło zostać martwe)
+    for _ in $(seq 25); do
+        export WAYLAND_DISPLAY=$(grep -om1 "gniazdo Wayland kafel-[0-9]*" "$XDG_RUNTIME_DIR/kafel.log" | cut -d" " -f3)
+        [ -n "$WAYLAND_DISPLAY" ] && break; sleep 0.2
+    done
     python3 tests/osk.py "$KAFEL_WM_STATE" "$PWD/build-host" "$XDG_RUNTIME_DIR" "${OSK_PHASE:-desk}"; rc=$?
     if grep -E "TypeError|ReferenceError|Cannot assign" "$XDG_RUNTIME_DIR/kafel.log"; then echo "BŁĄD  błędy QML w logu"; rc=1; fi
-    kill $K
+    kill $K; wait $K; end=$?
+    if [ $end = 0 ]; then echo "OK    [${OSK_PHASE:-desk}] Kafel zamknął się bez awarii"
+    else echo "BŁĄD  [${OSK_PHASE:-desk}] Kafel przy zamykaniu: kod $end"; rc=1; fi
     exit $rc
 '
 }

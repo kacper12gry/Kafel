@@ -33,7 +33,17 @@ public:
     QWaylandOutput *output() const { return m_output; }
     QWaylandXdgOutputManagerV1 *manager() const { return m_manager; }
     void setOutput(QWaylandOutput *o) { m_output = o; sync(); }
-    void setManager(QWaylandXdgOutputManagerV1 *m) { m_manager = m; sync(); }
+    void setManager(QWaylandXdgOutputManagerV1 *m)
+    {
+        if (m == m_manager) return;
+        if (m_manager) disconnect(m_manager, nullptr, this, nullptr);
+        delete m_xdg;
+        m_manager = m;
+        // Przy zamykaniu Kafla menedżer znika przed ekranami, a QWaylandXdgOutputV1 wyrejestrowuje się z niego
+        // w destruktorze przez zwykły wskaźnik – usuwamy je, póki dane menedżera jeszcze istnieją
+        if (m) connect(m, &QObject::destroyed, this, [this] { delete m_xdg; });
+        sync();
+    }
     void setName(const QString &n) { m_name = n; sync(); }
     void setDescription(const QString &d) { m_description = d; sync(); }
     void setLogicalPosition(const QPoint &p) { m_position = p; sync(); }

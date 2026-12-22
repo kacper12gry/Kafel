@@ -86,9 +86,6 @@ Do tego czasu wystarczą programy KDE lub GNOME.
 
 - [ ] Podział `qml/ShellWindow.qml` (2119 wierszy) przed większymi zmianami (Ś).
 - [ ] Dwa niestabilne scenariusze w `scripts/test-windows.sh` (M).
-- [ ] Awaria przy zamykaniu Kafla (M) – SIGSEGV w `~KafelXdgOutput` już po zakończeniu sesji (menedżer xdg_output
-  znika przed wyjściem); widać w `coredumpctl` po `scripts/test-osk.sh`.
-- [ ] `scripts/test-osk.sh` (M) – w trybie tabletu bez ekranu klawiatura nie pokazuje się sama przy polu (2 błędy).
 - [ ] Automatyczne budowanie i testy (CI) (Ś).
 - [ ] Paczka COPR, potem AUR (Ś).
 - [ ] Przywracanie okien po zalogowaniu (Ś).
