@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QString>
+#include <QStringList>
 
 // Ustawienia wyglądu wspólne z innymi pulpitami (Plasma, GNOME) – tylko na czas sesji Kafla.
 //
@@ -23,6 +24,10 @@ bool restore();         // true: przywrócono
 // Zapis klucza w pliku INI z zachowaniem pozostałych linii, komentarzy i kolejności (QSettings przepisuje
 // cały plik i zmienia wartości z przecinkami, np. gtk-font-name).
 bool iniSet(const QString &path, const QString &group, const QString &key, const QString &value);
+bool iniRemove(const QString &path, const QString &group, const QString &key);
+// Wybór „jak w systemie” w trakcie sesji: przywraca z migawki podane klucze (gsettings, plik KDE, settings.ini GTK).
+// Nic nie robi bez migawki i gdy pierwszy klucz KDE jest taki jak w niej (Kafel zmienia je zawsze razem).
+void revert(const QStringList &gsettings, const QString &kdeFile, const QString &kdeGroup, const QStringList &kdeKeys, const QStringList &gtkKeys);
 QString iniGet(const QString &path, const QString &group, const QString &key);
 
 }

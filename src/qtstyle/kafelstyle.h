@@ -33,6 +33,8 @@ public:
 private:
     struct Colors {
         bool dark = false;
+        QString font;               // puste = domyślna
+        int fontSize = 10;
         QColor accent, accentStroke, bg, panel, hover, text, subtext, line, accentText;   // accentStroke: akcent czytelny jako cienka linia/tekst na tle
         bool operator==(const Colors &o) const { return dark == o.dark && accent == o.accent && bg == o.bg && text == o.text; }
     };

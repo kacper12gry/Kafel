@@ -15,6 +15,7 @@ Window {
     // styl Kafel.Ui: tryb i akcent z ustawień systemu (zmiana od razu)
     Binding { target: Style; property: "dark"; value: SystemConfig.scheme === "dark" }
     Binding { target: Style; property: "accent"; value: SystemConfig.accent }
+    Binding { target: Style; property: "font"; value: SystemConfig.look.font || "Noto Sans" }
 
     // keys – słowa do wyszukiwania w nawigacji (oprócz nazwy strony)
     readonly property var pages: [
@@ -24,7 +25,8 @@ Window {
         { id: "appearance", label: "Wygląd",            icon: "appearance",  comp: "AppearancePage.qml",  keys: "ciemny jasny akcent kolor pulpity wirtualne" },
         { id: "language",   label: "Język i region",    icon: "language",    comp: "LanguagePage.qml",    keys: "locale" },
         { id: "datetime",   label: "Data i czas",       icon: "clock",       comp: "DateTimePage.qml",    keys: "zegar godzina strefa czasowa synchronizacja ntp format sekundy kalendarz tydzień" },
-        { id: "themes",     label: "Motywy aplikacji",  icon: "themes",      comp: "ThemesPage.qml",      keys: "gtk qt kde ikony styl" },
+        { id: "themes",     label: "Motywy aplikacji",  icon: "themes",      comp: "ThemesPage.qml",      keys: "gtk qt kde ikony styl kursor wskaźnik strzałka" },
+        { id: "fonts",      label: "Czcionki",          icon: "fonts",       comp: "FontsPage.qml",       keys: "font krój pisma rozmiar tekst litery" },
         { id: "display",    label: "Wyświetlacz",       icon: "display",     comp: "DisplayPage.qml",     keys: "rozdzielczość skala monitor ekrany światło nocne" },
         { id: "gestures",   label: "Gesty i tablet",    icon: "gestures",    comp: "GesturesPage.qml",    keys: "dotyk gładzik tryb tabletu" },
         { id: "screenshare", label: "Udostępnianie ekranu", icon: "screenshare", comp: "ScreenSharePage.qml", keys: "nagrywanie obs transmisja" },
@@ -38,6 +40,8 @@ Window {
         { id: "privacy",    label: "Prywatność",        icon: "privacy",     comp: "PrivacyPage.qml",     keys: "uprawnienia kamera mikrofon lokalizacja położenie gps flatpak dostęp zgody" },
         { id: "defaults",   label: "Domyślne aplikacje", icon: "defaults",   comp: "DefaultAppsPage.qml", keys: "przeglądarka poczta otwieranie pendrive dysk nośnik montowanie" },
         { id: "autostart",  label: "Autostart",         icon: "autostart",   comp: "AutostartPage.qml",   keys: "uruchamianie programy startowe" },
+        { id: "storage",    label: "Miejsce na dysku",  icon: "storage",     comp: "StoragePage.qml",     keys: "dysk wolne zajętość kosz pliki pamięć porządki" },
+        { id: "updates",    label: "Aktualizacje",      icon: "updates",     comp: "UpdatesPage.qml",     keys: "update pakiety flatpak system nowa wersja" },
         { id: "about",      label: "O systemie",        icon: "about",       comp: "AboutPage.qml",       keys: "wersja komputer procesor pamięć" },
         // katalog komponentów Kafel.Ui (dla twórców; tylko z --page ui)
         { id: "ui",         label: "Komponenty",        icon: "themes",      comp: "UiGalleryPage.qml",   keys: "", hidden: true }

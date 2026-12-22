@@ -36,6 +36,8 @@ class SystemConfig : public QObject
     Q_PROPERTY(bool lockOnSleep READ lockOnSleep NOTIFY powerChanged)
     Q_PROPERTY(bool locationEnabled READ locationEnabled NOTIFY locationChanged)       // domyślnie wyłączone: zwykłym programom GeoClue daje położenie bez pytania
     Q_PROPERTY(QVariantMap locationApps READ locationApps NOTIFY locationChanged)      // zapamiętane odpowiedzi: program → bool
+    // Czcionki i kursor: font, mono, cursor (puste = jak w systemie), fontSize, monoSize (pt), cursorSize (px przy skali 1)
+    Q_PROPERTY(QVariantMap look READ look NOTIFY appearanceChanged)
     Q_PROPERTY(bool autoMount READ autoMount NOTIFY mediaChanged)                      // nowe nośniki montują się same
     // { dnd, sounds, volume, apps: { program: { name, icon, show: all | list | off, sound, priority } } }
     Q_PROPERTY(QVariantMap notifications READ notifications NOTIFY notificationsChanged)
@@ -86,6 +88,11 @@ public:
     Q_INVOKABLE void setCapsLock(const QString &mode);
     bool numLock() const { return m_numLock; }
     Q_INVOKABLE void setNumLock(bool on);
+    QVariantMap look() const { return m_look; }
+    Q_INVOKABLE void setLook(const QString &key, const QVariant &value);           // potem applyAppearance()
+    static QVariantMap normalizeLook(const QVariantMap &appearance);
+    static void applyFonts(const QVariantMap &look);
+    static void applyCursor(const QVariantMap &look);
     bool locationEnabled() const { return m_location; }
     QVariantMap locationApps() const { return m_locationApps; }
     Q_INVOKABLE void setLocationEnabled(bool on);
@@ -242,7 +249,7 @@ private:
     QString m_toggle = QStringLiteral("alt_shift");
     QString m_capsLock = QStringLiteral("default"), m_compose = QStringLiteral("off");
     bool m_numLock = false, m_location = false;
-    QVariantMap m_locationApps;
+    QVariantMap m_locationApps, m_look;
     int m_repeatDelay = 400, m_repeatRate = 40;      // jak dotąd w programach (domyślne Qt)
     QVariantMap m_mouse, m_touchpad, m_clock;
     QString m_scheme = QStringLiteral("light");

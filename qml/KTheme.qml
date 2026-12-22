@@ -51,7 +51,7 @@ QtObject {
     readonly property int gap: 8
     function span(n) { return n * unit + (n - 1) * gap }
 
-    readonly property string font: "Noto Sans"
+    readonly property string font: Style.font
 
     // Ikony programów z motywu ikon. Nazwa motywu w adresie: po zmianie motywu QML nie bierze starych ikon
     // z pamięci podręcznej (dostawca image://icon pomija część po „?”).

@@ -409,6 +409,8 @@ qt_add_executable(kafel-settings
     src/fingerprint.h src/fingerprint.cpp
     src/ipp.h src/ipp.cpp src/printers.h src/printers.cpp
     src/flatpakaccess.h src/flatpakaccess.cpp
+    src/storageusage.h src/storageusage.cpp src/updates.h src/updates.cpp
+    src/disks.h src/disks.cpp src/cursortheme.h src/cursortheme.cpp
     src/camerawatch.h src/camerawatch.cpp
     src/bluetooth.h src/bluetooth.cpp
     src/network.h src/network.cpp
@@ -446,6 +448,10 @@ qt_add_qml_module(kafel-settings
         qml/settings/BluetoothPage.qml
         qml/settings/PrintersPage.qml
         qml/settings/PrivacyPage.qml
+        qml/settings/FontsPage.qml
+        qml/settings/StoragePage.qml
+        qml/settings/FolderDialog.qml
+        qml/settings/UpdatesPage.qml
         qml/settings/FlatpakDialog.qml
         qml/settings/PrinterDialog.qml
         qml/settings/AddPrinterDialog.qml
@@ -626,6 +632,10 @@ if(TARGET Qt6::Test)
     qt_add_executable(tst_privacy tests/tst_privacy.cpp src/flatpakaccess.h src/flatpakaccess.cpp src/camerawatch.h src/camerawatch.cpp src/appmodel.h src/appmodel.cpp)
     target_link_libraries(tst_privacy PRIVATE Qt6::Core Qt6::Gui Qt6::DBus Qt6::Test)
     add_test(NAME privacy COMMAND tst_privacy)
+    qt_add_executable(tst_system tests/tst_system.cpp src/storageusage.h src/storageusage.cpp src/updates.h src/updates.cpp src/disks.h src/disks.cpp src/distro.h src/distro.cpp
+                      src/cursortheme.h src/cursortheme.cpp src/sharedconfig.h src/sharedconfig.cpp)
+    target_link_libraries(tst_system PRIVATE Qt6::Core Qt6::Gui Qt6::DBus Qt6::Test)
+    add_test(NAME system COMMAND tst_system)
     qt_add_executable(tst_printers tests/tst_printers.cpp src/ipp.h src/ipp.cpp src/printers.h src/printers.cpp src/distro.h src/distro.cpp)
     target_link_libraries(tst_printers PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
     add_test(NAME printers COMMAND tst_printers)

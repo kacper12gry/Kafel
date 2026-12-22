@@ -12,7 +12,11 @@
 namespace {
 
 const char *const kMarker = "/* kafel-theme */";      // nakładka Kafla w ~/.config/gtk-4.0/gtk.css
-const char *const kGsettingsKeys[] = { "gtk-theme", "icon-theme", "color-scheme" };
+const char *const kGsettingsKeys[] = { "gtk-theme", "icon-theme", "color-scheme", "font-name", "document-font-name", "monospace-font-name", "cursor-theme", "cursor-size" };
+struct KdeKey { const char *file, *group, *key; };
+const KdeKey kKdeKeys[] = { { "kdeglobals", "General", "font" }, { "kdeglobals", "General", "menuFont" }, { "kdeglobals", "General", "toolBarFont" }, { "kdeglobals", "General", "fixed" },
+                            { "kcminputrc", "Mouse", "cursorTheme" }, { "kcminputrc", "Mouse", "cursorSize" } };
+QString kdeId(const QString &file, const QString &group, const QString &key) { return file + QLatin1Char('|') + group + QLatin1Char('|') + key; }
 
 QString configDir() { return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation); }
 
@@ -108,7 +112,12 @@ bool begin()
         kde.insert(QStringLiteral("colorScheme"), scheme);
         kde.insert(QStringLiteral("iconTheme"), icons.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(icons));
     }
-    const QJsonObject root { { QStringLiteral("gsettings"), gs }, { QStringLiteral("files"), files }, { QStringLiteral("kde"), kde } };
+    QJsonObject keys;
+    for (const KdeKey &k : kKdeKeys) {
+        const QString v = iniGet(configDir() + QLatin1Char('/') + QLatin1String(k.file), QLatin1String(k.group), QLatin1String(k.key));
+        keys.insert(kdeId(QLatin1String(k.file), QLatin1String(k.group), QLatin1String(k.key)), v.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(v));
+    }
+    const QJsonObject root { { QStringLiteral("keys"), keys }, { QStringLiteral("gsettings"), gs }, { QStringLiteral("files"), files }, { QStringLiteral("kde"), kde } };
     if (!writeText(snapshotPath(), QString::fromUtf8(QJsonDocument(root).toJson()))) {
         qWarning("kafel: wspólny wygląd: nie udało się zapisać migawki %s", qPrintable(snapshotPath()));
         return false;
@@ -153,6 +162,13 @@ bool restore()
             else args << icons.toString();
             run(kw, args);
         }
+    }
+    const QJsonObject keys = root.value(QStringLiteral("keys")).toObject();
+    for (auto it = keys.begin(); it != keys.end(); ++it) {
+        const QStringList id = it.key().split(QLatin1Char('|'));
+        const QString path = configDir() + QLatin1Char('/') + id.value(0);
+        if (it.value().isNull()) iniRemove(path, id.value(1), id.value(2));
+        else iniSet(path, id.value(1), id.value(2), it.value().toString());
     }
     QFile::remove(snapshotPath());
     qInfo("kafel: wspólny wygląd: przywrócono ustawienia sprzed sesji Kafla");
@@ -211,6 +227,52 @@ bool iniSet(const QString &path, const QString &group, const QString &key, const
         lines.insert(lastInGroup + 1, entry);
     }
     return writeText(path, lines.join(QLatin1Char('\n')) + QLatin1Char('\n'));
+}
+
+bool iniRemove(const QString &path, const QString &group, const QString &key)
+{
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly)) return true;
+    QStringList lines = QString::fromUtf8(f.readAll()).split(QLatin1Char('\n'));
+    f.close();
+    bool in = false, changed = false;
+    for (qsizetype i = 0; i < lines.size(); ++i) {
+        const QString t = lines.at(i).trimmed();
+        if (isGroupLine(t)) { in = t.mid(1, t.size() - 2) == group; continue; }
+        const qsizetype eq = t.indexOf(QLatin1Char('='));
+        if (in && eq > 0 && t.left(eq).trimmed() == key) { lines.removeAt(i--); changed = true; }
+    }
+    if (!changed) return true;
+    const QString text = lines.join(QLatin1Char('\n'));
+    // plik, w którym został tylko nasz pusty nagłówek, założył Kafel
+    if (text.trimmed() == QLatin1Char('[') + group + QLatin1Char(']')) return QFile::remove(path);
+    return writeText(path, text);
+}
+
+void revert(const QStringList &gsettings, const QString &kdeFile, const QString &kdeGroup, const QStringList &kdeKeys, const QStringList &gtkKeys)
+{
+    QFile f(snapshotPath());
+    if (!f.open(QIODevice::ReadOnly)) return;
+    const QJsonObject root = QJsonDocument::fromJson(f.readAll()).object(), keys = root.value(QStringLiteral("keys")).toObject(),
+                      gs = root.value(QStringLiteral("gsettings")).toObject(), files = root.value(QStringLiteral("files")).toObject();
+    const auto before = [&](const QString &key) { return keys.value(kdeId(QFileInfo(kdeFile).fileName(), kdeGroup, key)); };
+    if (keys.isEmpty() || iniGet(kdeFile, kdeGroup, kdeKeys.value(0)) == before(kdeKeys.value(0)).toString()) return;
+    for (const QString &k : kdeKeys) {
+        if (before(k).isString()) iniSet(kdeFile, kdeGroup, k, before(k).toString());
+        else iniRemove(kdeFile, kdeGroup, k);
+    }
+    for (const QString &k : gsettings)
+        if (gs.contains(k)) run(QStringLiteral("gsettings"), { QStringLiteral("set"), QStringLiteral("org.gnome.desktop.interface"), k, gs.value(k).toString() });
+    const QString group = QStringLiteral("Settings");
+    for (auto it = files.begin(); it != files.end(); ++it) {
+        if (!it.key().endsWith(QLatin1String(".ini"))) continue;
+        for (const QString &k : gtkKeys) {
+            QString old;
+            for (const QString &l : it.value().toString().split(QLatin1Char('\n'))) if (l.section(QLatin1Char('='), 0, 0).trimmed() == k) old = l.section(QLatin1Char('='), 1).trimmed();
+            if (old.isEmpty()) iniRemove(it.key(), group, k);
+            else iniSet(it.key(), group, k, old);
+        }
+    }
 }
 
 } // namespace SharedConfig

@@ -83,6 +83,7 @@ Q_IMPORT_QML_PLUGIN(Kafel_UiPlugin)
 #include "screenshots.h"
 #include "screenshotdbus.h"
 #include "recorder.h"
+#include "cursortheme.h"
 #include "locationagent.h"
 #include "camerawatch.h"
 #include "screenpower.h"
@@ -293,6 +294,18 @@ int main(int argc, char *argv[])
         QObject::connect(&app, &QCoreApplication::aboutToQuit, [] { SharedConfig::restore(); });
     }
     KeyFilter keys;
+    const auto applyLook = [&] {
+        const QVariantMap look = sysconfig.look();
+        const QString family = look.value(QStringLiteral("font")).toString();
+        QGuiApplication::setFont(QFont(family.isEmpty() ? QStringLiteral("Noto Sans") : family, 10));
+        if (!CursorTheme::set(look.value(QStringLiteral("cursor")).toString(), look.value(QStringLiteral("cursorSize")).toInt())) return;
+#ifdef KAFEL_HAVE_KMS
+        if (Kms::requested() && !Kms::software()) Kms::reloadCursor();
+#endif
+        keys.setCursor(keys.appliedCursor());
+    };
+    applyLook();
+    QObject::connect(&sysconfig, &SystemConfig::appearanceChanged, &app, applyLook);
     Shortcuts shortcuts(&sysconfig);
     keys.setBindings(shortcuts.bindings());
     QObject::connect(&shortcuts, &Shortcuts::changed, &keys, [&] { keys.setBindings(shortcuts.bindings()); });

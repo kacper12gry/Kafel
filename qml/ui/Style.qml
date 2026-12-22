@@ -57,7 +57,7 @@ QtObject {
     readonly property int focusWidth: 2
 
     // --- typografia ---
-    readonly property string font: "Noto Sans"
+    property string font: "Noto Sans"         // zmieniana w Ustawieniach (Czcionki)
     readonly property int displaySize: 30      // tytuł strony
     readonly property int titleSize: 20        // nagłówek sekcji
     readonly property int subtitleSize: 15     // tytuł wiersza

@@ -340,6 +340,43 @@ privacy() {
     return $fail
 }
 
+# Czcionki, kursor (sprzętowy, zmiana w trakcie), kosz i aktualizacje: prawdziwy PackageKit z instalacją przy ponownym uruchomieniu
+system_pages() {
+    setup; start; push
+    vssh "rpm -q PackageKit breeze-cursor-theme adwaita-cursor-theme >/dev/null || sudo dnf -y -q install PackageKit breeze-cursor-theme adwaita-cursor-theme >/dev/null 2>&1
+          printf 'export KAFEL_WM_STATE=/tmp/kafel-wm.json\n' | sudo tee /etc/profile.d/00-kafel-test.sh >/dev/null
+          pkill -x kafel; sleep 3; rm -f ~/.config/kdeglobals ~/.config/kcminputrc ~/.config/gtk-?.0/settings.ini     # sesja najpierw kończy przywracanie, session() kasuje migawkę
+          export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/\$(id -u)/bus; for k in font-name document-font-name monospace-font-name cursor-theme cursor-size; do gsettings reset org.gnome.desktop.interface \$k; done
+          sudo sed -i '/^includepkgs=/d' /etc/dnf/dnf.conf; echo 'includepkgs=which,xxhash-libs,zchunk-libs' | sudo tee -a /etc/dnf/dnf.conf >/dev/null
+          sudo dnf -yq downgrade which xxhash-libs zchunk-libs >/dev/null 2>&1; sudo rm -rf /system-update /var/lib/PackageKit/prepared-update /var/lib/PackageKit/offline-update-competed; sudo systemctl stop packagekit
+          rm -rf ~/.local/share/Trash ~/Projekt; mkdir -p ~/Projekt ~/.local/share/Trash/files ~/.local/share/Trash/info; head -c 900M /dev/zero > ~/Projekt/duzy; head -c 700M /dev/zero > ~/.local/share/Trash/files/stary; echo x > ~/.local/share/Trash/info/stary.trashinfo"
+    session
+    local out="$V/system"; mkdir -p "$out"; rm -f "$out"/*; local fail=0 env='export XDG_RUNTIME_DIR=/run/user/$(id -u) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus;'
+    ok() { echo "OK    $1"; }
+    bad() { echo "BŁĄD  $1"; fail=1; }
+    is() { local i; for i in $(seq "${3:-12}"); do vssh "$env $2" >/dev/null 2>&1 && { ok "$1"; return; }; sleep 0.4; done; bad "$1"; shot "$out/blad-$SECONDS.png"; }
+    page() { vssh "pkill kafel-settings"; key meta_l-r; sleep 0.8; typetext "/opt/kafel/kafel-settings --page $1"; key ret; sleep "${2:-2.5}"; key meta_l-up; sleep 1; }
+    local gs="gsettings get org.gnome.desktop.interface" log='~/.local/state/kafel/session.log' plane="sudo sh -c 'cat /sys/kernel/debug/dri/*/state' | grep -c 'size=64x64'"
+    key esc; local font planes; font="$(vssh "$env $gs font-name")"; planes="$(vssh "$plane")"
+    page fonts; click 740 402; is "czcionka w programach GTK i KDE" "$gs font-name | grep -q 'Adwaita Mono 10' && grep -q '^font=Adwaita Mono,10' ~/.config/kdeglobals"; sleep 0.5; shot "$out/1-czcionka.png"
+    click 740 339; is "„jak w systemie” przywraca poprzednią" "[ \"\$($gs font-name)\" = \"$font\" ] && ! grep -qs Adwaita ~/.config/kdeglobals ~/.config/gtk-3.0/settings.ini"
+    page themes; for _ in 1 2 3 4 5 6; do click 740 600 wheel-down; done; sleep 0.5; click 1000 534; is "nowy kursor sprzętowy bez wylogowania" "grep -aq 'kursory z motywu Breeze_Light (24' $log"
+    is "kursor w programach" "$gs cursor-theme | grep -q Breeze_Light && grep -q '^cursorTheme=Breeze_Light' ~/.config/kcminputrc"
+    click 1075 344; sleep 0.5; shot "$out/2-kursor.png"; key down; key down; key ret; is "większy kursor" "grep -aqE 'kursory z motywu Breeze_Light \((32|48)' $log"; click 300 600; sleep 0.5
+    [ "${planes:-0}" -gt 0 ] && [ "$(vssh "$plane")" = "$planes" ] && ok "kursor dalej jest na ekranie (warstwa sprzętowa)" || bad "warstwy karty: było $planes, jest $(vssh "$plane")"
+    key meta_l-r; sleep 0.8; typetext "sleep 77"; key ret; is "nowy program dostaje kursor" "tr '\\0' '\\n' < /proc/\$(pgrep -nx sleep)/environ | grep -q XCURSOR_THEME=Breeze_Light"
+    page storage 4; shot "$out/3-miejsce.png"; click 867 365; sleep 0.5; is "jedno kliknięcie nie opróżnia kosza" "[ -s ~/.local/share/Trash/files/stary ]" 2; shot "$out/4-kosz.png"; click 867 365; is "kosz opróżniony" "[ -z \"\$(ls ~/.local/share/Trash/files ~/.local/share/Trash/info | grep stary)\" ]"
+    sleep 1.5; click 700 301; sleep 1.5; shot "$out/5-katalog.png"
+    page updates 7; shot "$out/6-aktualizacje.png"; click 1088 316; is "aktualizacje pobrane i czekają na uruchomienie" "test -L /system-update" 100; sleep 1.5; shot "$out/7-pobrane.png"
+    is "nic jeszcze nie zainstalowane" "! rpm -q which | grep -q \"\$(sudo dnf -q repoquery --latest-limit=1 --qf '%{version}-%{release}' which)\"" 1
+    vssh "pkill -x kafel"; sleep 3; is "po wylogowaniu dawny kursor i czcionka" "! grep -qs Breeze_Light ~/.config/kcminputrc && ! $gs cursor-theme | grep -q Breeze_Light"
+    vssh "rm -f /tmp/przed; sudo systemctl reboot"; sleep 25; is "zainstalowane przy uruchamianiu" "test ! -e /tmp/przed && test ! -L /system-update && [ \"\$(rpm -q which --qf '%{version}-%{release}')\" = \"\$(sudo dnf -q repoquery --latest-limit=1 --qf '%{version}-%{release}' which)\" ]" 60
+    session; key esc; page updates 7; shot "$out/8-po-aktualizacji.png"
+    vssh "grep -aE 'ReferenceError|TypeError|Unable to assign' $log" && bad "błędy QML" || ok "log bez błędów QML"
+    vssh "sudo sed -i '/^includepkgs=/d' /etc/dnf/dnf.conf; rm -rf ~/Projekt"; echo "zrzuty: $out/"
+    return $fail
+}
+
 printers() {
     setup; start; push
     vssh "rpm -q cups cups-client cups-printerapp cups-filters avahi >/dev/null || sudo dnf -y -q install cups cups-client cups-printerapp cups-filters avahi >/dev/null 2>&1
@@ -1229,7 +1266,7 @@ cursor() {
     local fail=0
     ok() { echo "OK    $1"; }
     bad() { echo "BŁĄD  $1"; fail=1; }
-    cur() { vssh "grep -o '\"cursor\":-\\?[0-9]*' /tmp/kafel-wm.json | head -1 | cut -d: -f2"; }
+    cur() { vssh "grep -o '\"cursor\":-\\?[0-9]\\+' /tmp/kafel-wm.json | head -1 | cut -d: -f2"; }
     mt() { qmp "{\"execute\":\"input-send-event\",\"arguments\":{\"events\":[$1]}}" >/dev/null; }
     tap() {   # $1 $2 – punkt na ekranie
         local x=$(( $1 * 32767 / W )) y=$(( $2 * 32767 / H ))
@@ -1457,7 +1494,7 @@ multi() {
 }
 
 case "${1:-}" in
-    setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;  sleep) sleep_lock ;;  poweroff) poweroff_lock ;;  power) power_buttons ;;  users) users ;;  wallet) wallet ;;  keys) keys ;;  printers) printers ;;  privacy) privacy ;;  record) record ;;
+    setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;  sleep) sleep_lock ;;  poweroff) poweroff_lock ;;  power) power_buttons ;;  users) users ;;  wallet) wallet ;;  keys) keys ;;  printers) printers ;;  privacy) privacy ;;  system) system_pages ;;  record) record ;;
     stop) "$ENGINE" rm -f kafel-vm >/dev/null ;;
     screencast) screencast ;;  pointer) pointer ;;  input) input ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  bluetooth) bluetooth ;;  audio) audio ;;  notes) notes ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
     wheel) for _ in $(seq "${4:-1}"); do click "$2" "$3" wheel-down; done ;;

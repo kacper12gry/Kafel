@@ -12,6 +12,8 @@ Page {
     property var gtkList: Backend.gtkThemes()
     property string qtCurrent: Backend.effectiveQtStyle()
     property string gtkCurrent: Backend.effectiveGtkTheme()
+    property var cursorList: Backend.cursorThemes()
+    readonly property string cursorCurrent: SystemConfig.look.cursor || Backend.effectiveCursorTheme()
     property var iconList: Backend.iconThemes()
     property string iconCurrent: Backend.effectiveIconTheme()
     Connections {
@@ -49,6 +51,30 @@ Page {
         description: "Motyw Kafel obejmuje GTK 3, GTK 4 i programy libadwaita; inne motywy działają w programach GTK 3. Wybrany wygląd obowiązuje tylko w sesji Kafla – po wylogowaniu Plasma i GNOME wracają do własnych ustawień."
         ThemeRows { model: page.gtkList; current: page.gtkCurrent
                     onChosen: (id) => { SystemConfig.setGtkTheme(id); SystemConfig.applyAppearance() } }
+    }
+    Section {
+        visible: page.cursorList.length > 0
+        title: "Kursor"
+        description: "Kafel i nowe programy zmieniają go od razu. Programy, które rysują kursor same, wymagają ponownego uruchomienia."
+        SettingRow {
+            title: "Rozmiar"
+            Dropdown { model: [{ id: 24, label: "Zwykły" }, { id: 32, label: "Większy" }, { id: 48, label: "Duży" }, { id: 64, label: "Bardzo duży" }]
+                       current: SystemConfig.look.cursorSize; onSelected: (id) => { SystemConfig.setLook("cursorSize", id); SystemConfig.applyAppearance() } }
+        }
+        Repeater {
+            model: page.cursorList
+            SettingRow {
+                id: cur
+                required property var modelData
+                title: modelData.label; clickable: true; selected: modelData.id === page.cursorCurrent
+                onClicked: { SystemConfig.setLook("cursor", modelData.id); SystemConfig.applyAppearance() }
+                Row {
+                    spacing: Style.s4
+                    Rectangle { width: 152; height: 40; color: "#8a8a94"; Image { anchors.centerIn: parent; source: cur.modelData.image } }     // szare tło: widać i białe, i czarne
+                    Radio { checked: cur.selected; anchors.verticalCenter: parent.verticalCenter }
+                }
+            }
+        }
     }
     Section {
         visible: page.iconList.length > 0

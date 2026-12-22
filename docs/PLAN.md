@@ -62,7 +62,10 @@ Wielkość pracy: **M** mała, **Ś** średnia, **D** duża. Zrobione pozycje za
   i zgody programów z Flatpaka (`src/flatpakaccess.*`, `src/locationagent.*`, `src/camerawatch.*`,
   `qml/settings/PrivacyPage.qml`, 2026-12-22). Zostaje: pojedyncze katalogi i szyny D-Bus (jak Flatseal), historia
   ostatnio używanych plików, mikrofon otwarty wprost przez ALSA.
-- [ ] **Pozostałe** (M/Ś) – czcionki, wybór kursora, zajętość dysku, aktualizacje.
+- [x] **Pozostałe** (M/Ś) – czcionki, wybór i rozmiar kursora (od razu, także sprzętowy), zajętość dysku z opróżnianiem kosza,
+  aktualizacje systemu (PackageKit, instalacja przy uruchamianiu) i programów z Flatpaka (`src/storageusage.*`,
+  `src/updates.*`, `src/cursortheme.*`, `src/sharedconfig.*`, 2026-12-22). Zostaje: powiadomienie o nowych
+  aktualizacjach, oprogramowanie układowe (fwupd), kursor w trybie programowym, wygładzanie czcionek.
 
 ## 4. Monitory i obraz
 

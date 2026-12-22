@@ -53,6 +53,8 @@ QRectF panelImageArea();
 QScreen *touchScreen();
 // Atlas kursorów eglfs z motywu kursorów systemu (np. Breeze) – przed QGuiApplication; ścieżka JSON albo ""
 QString writeCursorAtlas();
+// Po zmianie motywu kursora w trakcie sesji: nowy atlas i nowy kursor sprzętowy (tylko eglfs)
+void reloadCursor();
 QString writeEglfsConfig(const QString &card);
 // Zakończony page flip ekranu (integracja kafel_kms, kmsplugin.cpp): numer vblank i czas (CLOCK_MONOTONIC).
 // Wołane z wątku czytnika zdarzeń DRM – obsługa musi być bezpieczna wątkowo.

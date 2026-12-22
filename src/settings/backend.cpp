@@ -1,4 +1,8 @@
 #include "backend.h"
+#include "../cursortheme.h"
+#include <QBuffer>
+#include <QFontDatabase>
+#include <QPainter>
 #include "../autostart.h"
 #include "../distro.h"
 #include <QLibraryInfo>
@@ -547,4 +551,41 @@ bool SettingsBackend::hasTouchpad() const
         if (f.open(QIODevice::ReadOnly) && f.readAll().contains("ID_INPUT_TOUCHPAD=1")) return true;
     }
     return false;
+}
+
+// ---------- czcionki i kursory ----------
+QVariantList SettingsBackend::fontFamilies(bool fixed) const
+{
+    QVariantList out;
+    const QStringList all = QFontDatabase::families(QFontDatabase::Latin);
+    for (const QString &f : all) {
+        if (QFontDatabase::isPrivateFamily(f) || !QFontDatabase::isSmoothlyScalable(f) || (fixed && !QFontDatabase::isFixedPitch(f))) continue;
+        out << QVariantMap{ { "id", f }, { "label", f } };
+    }
+    return out;
+}
+
+QString SettingsBackend::effectiveCursorTheme() const { return CursorTheme::name(); }
+
+QVariantList SettingsBackend::cursorThemes() const
+{
+    QVariantList out;
+    for (const QString &n : CursorTheme::installed()) {
+        QImage sheet(4 * 36, 36, QImage::Format_ARGB32_Premultiplied);
+        sheet.fill(Qt::transparent);
+        QPainter p(&sheet);
+        int x = 0;
+        for (int shape : { Qt::ArrowCursor, Qt::PointingHandCursor, Qt::IBeamCursor, Qt::WaitCursor }) {
+            QImage img; QPoint hot;
+            if (CursorTheme::loadFrom(n, shape, 24, &img, &hot)) p.drawImage(x + qMax(0, (36 - img.width()) / 2), qMax(0, (36 - img.height()) / 2), img);
+            x += 36;
+        }
+        p.end();
+        QByteArray png;
+        QBuffer b(&png);
+        b.open(QIODevice::WriteOnly);
+        sheet.save(&b, "PNG");
+        out << QVariantMap{ { "id", n }, { "label", CursorTheme::title(n) }, { "image", QString(QStringLiteral("data:image/png;base64,") + QString::fromLatin1(png.toBase64())) } };
+    }
+    return out;
 }

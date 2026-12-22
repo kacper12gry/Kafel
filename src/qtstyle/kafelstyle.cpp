@@ -60,6 +60,9 @@ KafelStyle::Colors KafelStyle::loadColors()
         accent = readJson(QStringLiteral("start.json")).value(QStringLiteral("settings")).toObject().value(QStringLiteral("accent")).toString();
     k.accent = QColor(accent.isEmpty() ? QStringLiteral("#4b2c8c") : accent);
     if (!k.accent.isValid()) k.accent = QColor(QStringLiteral("#4b2c8c"));
+    const QJsonObject look = readJson(QStringLiteral("system.json")).value(QStringLiteral("appearance")).toObject();
+    k.font = look.value(QStringLiteral("font")).toString();
+    k.fontSize = qBound(7, look.value(QStringLiteral("fontSize")).toInt(10), 20);
     k.accentText = Qt::white;
     k.accentStroke = k.dark ? mix(k.accent, Qt::white, 0.4) : k.accent;
     // wartości jak w Theme.qml aplikacji Ustawienia
@@ -140,8 +143,9 @@ void KafelStyle::polish(QApplication *app)
         // jak w Ustawieniach: Noto Sans, trochę większa (programy bez własnej czcionki; nie nadpisujemy większych)
         QFont f = app->font();
         if (!QFontInfo(f).fixedPitch()) {
-            f.setFamily(QStringLiteral("Noto Sans"));
-            f.setPointSizeF(qMax(f.pointSizeF(), 10.0));
+            const int size = c.fontSize;                    // wybrany w Ustawieniach (Czcionki)
+            f.setFamily(c.font.isEmpty() ? QStringLiteral("Noto Sans") : c.font);
+            f.setPointSizeF(!c.font.isEmpty() ? size : qMax(f.pointSizeF(), 10.0));
             app->setFont(f);
         }
     }
@@ -182,8 +186,11 @@ void KafelStyle::watchSettings()
 void KafelStyle::reloadColors()
 {
     const Colors n = loadColors();
-    if (n == c) return;
+    if ((n.font != c.font || n.fontSize != c.fontSize) && !QFontInfo(qApp->font()).fixedPitch())
+        QApplication::setFont(QFont(n.font.isEmpty() ? QStringLiteral("Noto Sans") : n.font, n.font.isEmpty() ? 10 : n.fontSize));
+    const bool same = n == c;
     c = n;
+    if (same) return;
     const QPalette pal = standardPalette();
     m_fixingPalette = true;
     qApp->setPalette(pal);

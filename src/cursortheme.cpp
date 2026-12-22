@@ -4,6 +4,7 @@
 #include <QFile>
 #include <QHash>
 #include <QStandardPaths>
+#include <QMutex>
 #include <QStringList>
 
 namespace {
@@ -58,7 +59,8 @@ bool loadXCursor(const QString &path, int size, QImage *img, QPoint *hot)
     for (quint32 i = 0; i < ntoc && i < 512; ++i) {
         const qsizetype e = 16 + qsizetype(i) * 12;
         if (u32(e) != 0xfffd0002u) continue;                 // obraz
-        const quint32 nominal = u32(e + 4), diff = quint32(qAbs(int(nominal) - size));
+        const quint32 nominal = u32(e + 4), diff = quint32(qAbs(int(nominal) - size)), pos = u32(e + 8);
+        if (u32(pos + 16) > 64 || u32(pos + 20) > 64) continue;     // większych nie przyjmie kursor sprzętowy – lepszy mniejszy obraz niż żaden
         if (diff < bestDiff) { bestDiff = diff; bestPos = u32(e + 8); }
     }
     if (!bestPos) return false;
@@ -87,23 +89,64 @@ QString cursorTheme()
     return {};
 }
 
+const QStringList kArrow { QStringLiteral("left_ptr"), QStringLiteral("default") };
+QMutex g_lock;          // kursor czytają też wątki nagrywania i udostępniania ekranu
+QString g_theme, g_name;    // wybrany | obowiązujący (null = do ustalenia)
+int g_size = 0;
+
 } // namespace
 
 namespace CursorTheme {
 
 QString name()
 {
-    static const QString theme = cursorTheme();
-    return theme;
+    QMutexLocker lock(&g_lock);
+    if (g_name.isNull()) g_name = !g_theme.isEmpty() && !findCursorFile(g_theme, kArrow).isEmpty() ? g_theme : cursorTheme();
+    if (g_name.isNull()) g_name = QLatin1String("");
+    return g_name;
 }
 
 int baseSize()
 {
-    const int size = qEnvironmentVariableIntValue("XCURSOR_SIZE");
+    QMutexLocker lock(&g_lock);
+    const int size = g_size > 0 ? g_size : qEnvironmentVariableIntValue("XCURSOR_SIZE");
     return size > 0 ? size : 24;
 }
 
-bool load(int shape, int size, QImage *img, QPoint *hot)
+bool set(const QString &theme, int size)
+{
+    const QString oldName = name();
+    const int oldSize = baseSize();
+    {
+        QMutexLocker lock(&g_lock);
+        g_theme = theme; g_size = size; g_name = QString();
+    }
+    return name() != oldName || baseSize() != oldSize;
+}
+
+QStringList installed()
+{
+    QStringList out;
+    for (const QString &dir : iconDirs())
+        for (const QString &n : QDir(dir).entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name | QDir::IgnoreCase))
+            if (n != QLatin1String("default") && !out.contains(n)
+                && (QFile::exists(dir + QLatin1Char('/') + n + QStringLiteral("/cursors/left_ptr")) || QFile::exists(dir + QLatin1Char('/') + n + QStringLiteral("/cursors/default")))) out << n;
+    return out;
+}
+
+QString title(const QString &theme)
+{
+    for (const QString &dir : iconDirs()) {
+        QFile idx(dir + QLatin1Char('/') + theme + QStringLiteral("/index.theme"));
+        if (!idx.open(QIODevice::ReadOnly)) continue;
+        for (const QByteArray &line : idx.readAll().split('\n')) if (line.startsWith("Name=")) return QString::fromUtf8(line.mid(5).trimmed());
+    }
+    return theme;
+}
+
+bool load(int shape, int size, QImage *img, QPoint *hot) { return loadFrom(name(), shape, size, img, hot); }
+
+bool loadFrom(const QString &theme, int shape, int size, QImage *img, QPoint *hot)
 {
     // Kolejność = Qt::CursorShape (ArrowCursor … DragLinkCursor); nazwy CSS i stare nazwy X11
     static const QList<QStringList> shapes {
@@ -116,7 +159,6 @@ bool load(int shape, int size, QImage *img, QPoint *hot)
         { "grabbing", "closedhand", "fleur" }, { "copy", "dnd-copy" }, { "move", "dnd-move" }, { "alias", "dnd-link" },
     };
     if (shape < 0 || shape >= shapes.size() || shapes.at(shape).isEmpty()) return false;
-    const QString theme = name();
     if (theme.isEmpty()) return false;
     const QString file = findCursorFile(theme, shapes.at(shape));
     return !file.isEmpty() && loadXCursor(file, size, img, hot);

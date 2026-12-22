@@ -5,11 +5,14 @@
 
 #include "kms.h"
 
+#include <QCursor>
+#include <QGuiApplication>
 #include <QMutex>
 #include <QtPlugin>
 #include <QScreen>
 #include <QTimer>
 #include <QtEglFSDeviceIntegration/private/qeglfsdeviceintegration_p.h>
+#include <QtEglFsKmsGbmSupport/private/qeglfskmsgbmcursor_p.h>
 #include <QtEglFsKmsGbmSupport/private/qeglfskmsgbmdevice_p.h>
 #include <QtEglFsKmsGbmSupport/private/qeglfskmsgbmintegration_p.h>
 #include <QtEglFsKmsGbmSupport/private/qeglfskmsgbmscreen_p.h>
@@ -45,6 +48,9 @@ public:
     }
 };
 
+class KafelKmsDevice;
+static KafelKmsDevice *g_device = nullptr;
+
 class KafelKmsDevice : public QEglFSKmsGbmDevice
 {
 public:
@@ -55,7 +61,15 @@ public:
         auto *screen = new KafelKmsScreen(this, output, false);
         // jak w QEglFSKmsGbmDevice: kursor sprzętowy chwilę po ekranie (niektóre sterowniki nie lubią obu naraz)
         QTimer::singleShot(1, [screen, this] { createGlobalCursor(screen); });
+        g_device = this;
         return screen;
+    }
+    // Qt czyta atlas tylko przy tworzeniu kursora, więc tworzymy go od nowa
+    void recreateCursor(QEglFSKmsGbmScreen *screen)
+    {
+        destroyGlobalCursor();
+        createGlobalCursor(screen);
+        if (QPlatformCursor *c = globalCursor()) c->setPos(QCursor::pos());
     }
     QPlatformScreen *createHeadlessScreen() override
     {
@@ -94,6 +108,14 @@ void setPageFlipHandler(PageFlipHandler handler)
 {
     QMutexLocker lock(&g_flipLock);
     g_flipHandler = std::move(handler);
+}
+
+void reloadCursor()
+{
+    QScreen *primary = QGuiApplication::primaryScreen();
+    auto *screen = primary ? dynamic_cast<KafelKmsScreen *>(primary->handle()) : nullptr;
+    if (!g_device || !screen || writeCursorAtlas().isEmpty()) return;     // ścieżka atlasu się nie zmienia
+    g_device->recreateCursor(screen);
 }
 
 bool hasPageFlipEvents(QScreen *screen)

@@ -66,6 +66,9 @@ public:
     Q_INVOKABLE QString effectiveIconTheme() const;
     Q_INVOKABLE void applyIconTheme(const QString &id);
     Q_INVOKABLE void applyGtkTheme(const QString &id);         // zapis + zastosowanie (gsettings, settings.ini, gtk-4.0/gtk.css)
+    Q_INVOKABLE QVariantList fontFamilies(bool fixed) const;    // [{id, label}] – z literami łacińskimi
+    Q_INVOKABLE QVariantList cursorThemes() const;              // [{id, label, image}] – image: podgląd (data:)
+    Q_INVOKABLE QString effectiveCursorTheme() const;
     Q_INVOKABLE QStringList accents() const;                   // kolory akcentu do wyboru (jak w Personalizuj)
 
     // --- autostart (wyłączenie dotyczy tylko Kafla) ---

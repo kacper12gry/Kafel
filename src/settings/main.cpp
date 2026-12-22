@@ -11,6 +11,8 @@
 #include "../printers.h"
 #include "../flatpakaccess.h"
 #include "../camerawatch.h"
+#include "../storageusage.h"
+#include "../updates.h"
 #include "../network.h"
 #include "../shortcuts.h"
 #include "../appmodel.h"
@@ -100,6 +102,8 @@ int main(int argc, char *argv[])
     Printers printers;
     FlatpakAccess flatpakAccess(&apps);
     CameraWatch cameraWatch;
+    StorageUsage storageUsage;
+    Updates updates;
     Network network;
     Audio audio;
     Sounds sounds;
@@ -113,6 +117,8 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "Bluetooth", &bluetooth);
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "Printers", &printers);
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "FlatpakAccess", &flatpakAccess);
+    qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "StorageUsage", &storageUsage);
+    qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "Updates", &updates);
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "CameraWatch", &cameraWatch);
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "Network", &network);
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "Audio", &audio);

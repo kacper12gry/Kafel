@@ -61,7 +61,7 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
         const auto oldLayouts = m_layouts; const auto oldToggle = m_toggle, oldCaps = m_capsLock, oldCompose = m_compose; const bool oldNum = m_numLock;
         const int oldDelay = m_repeatDelay, oldRate = m_repeatRate; const QVariantMap oldMouse = m_mouse, oldPad = m_touchpad, oldClock = m_clock;
         const QStringList oldLook { m_scheme, m_qtStyle, m_gtkTheme, m_iconTheme, m_accent };
-        const QVariantMap oldPower = m_power;
+        const QVariantMap oldPower = m_power, oldFonts = m_look;
         const int oldLock = m_lockMinutes, oldBlank = m_blankMinutes; const bool oldSleep = m_lockOnSleep, oldMount = m_autoMount;
         const QVariantMap oldNotes = m_notifications, oldKeys = m_shortcuts;
         const int oldWs = m_workspaces; const bool oldSc = m_scAny; const double oldStart = m_startScale;
@@ -77,7 +77,7 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
         if (oldMouse != m_mouse || oldPad != m_touchpad) emit pointerChanged();
         if (oldClock != m_clock) emit clockChanged();
         if (oldLocation != m_location || oldLocationApps != m_locationApps) emit locationChanged();
-        if (oldLook != QStringList { m_scheme, m_qtStyle, m_gtkTheme, m_iconTheme, m_accent }) emit appearanceChanged();
+        if (oldFonts != m_look || oldLook != QStringList { m_scheme, m_qtStyle, m_gtkTheme, m_iconTheme, m_accent }) emit appearanceChanged();
         if (oldLock != m_lockMinutes || oldSleep != m_lockOnSleep || oldBlank != m_blankMinutes || oldPower != m_power) emit powerChanged();
         if (oldMount != m_autoMount) emit mediaChanged();
         if (oldNotes != m_notifications) emit notificationsChanged();
@@ -373,6 +373,7 @@ void SystemConfig::load()
     m_qtStyle = ap.value(QStringLiteral("qtStyle")).toString();
     m_gtkTheme = ap.value(QStringLiteral("gtkTheme")).toString();
     m_iconTheme = ap.value(QStringLiteral("iconTheme")).toString();
+    m_look = normalizeLook(ap);
     m_accent = QColor(ap.value(QStringLiteral("accent")).toString()).isValid() ? QColor(ap.value(QStringLiteral("accent")).toString()).name() : QString();
     if (m_accent.isEmpty()) m_accent = accentColor();      // dawny zapis (start.json) albo domyślny
     m_haveAppearance = ap.contains(QStringLiteral("scheme"));
@@ -387,13 +388,16 @@ void SystemConfig::save() const
     power.insert(QStringLiteral("lockMinutes"), m_lockMinutes);
     power.insert(QStringLiteral("lockOnSleep"), m_lockOnSleep);
     power.insert(QStringLiteral("blankMinutes"), m_blankMinutes);
+    QJsonObject appearance = QJsonObject::fromVariantMap(m_look);
+    for (const auto &[key, value] : { std::pair<const char *, QString>{ "scheme", m_scheme }, { "qtStyle", m_qtStyle }, { "gtkTheme", m_gtkTheme }, { "iconTheme", m_iconTheme }, { "accent", m_accent } })
+        appearance.insert(QLatin1String(key), value);
     QJsonObject root{ { "keyboard", kb }, { "mouse", QJsonObject::fromVariantMap(m_mouse) }, { "touchpad", QJsonObject::fromVariantMap(m_touchpad) },
                       { "clock", QJsonObject::fromVariantMap(m_clock) },
                       { "shortcuts", QJsonObject::fromVariantMap(m_shortcuts) },
                       { "notifications", QJsonObject::fromVariantMap(m_notifications) },
                       { "location", QJsonObject{ { "enabled", m_location }, { "apps", QJsonObject::fromVariantMap(m_locationApps) } } },
                       { "media", QJsonObject{ { "autoMount", m_autoMount } } },
-                      { "workspaces", m_workspaces }, { "tablet", QJsonObject{ { "mode", m_tablet } } }, { "screencast", QJsonObject{ { "allowAny", m_scAny } } }, { "appearance", QJsonObject{ { "scheme", m_scheme }, { "qtStyle", m_qtStyle }, { "gtkTheme", m_gtkTheme }, { "iconTheme", m_iconTheme }, { "accent", m_accent } } },
+                      { "workspaces", m_workspaces }, { "tablet", QJsonObject{ { "mode", m_tablet } } }, { "screencast", QJsonObject{ { "allowAny", m_scAny } } }, { "appearance", appearance },
                       { "display", QJsonObject{ { "scale", m_savedScale }, { "startScale", m_startScale }, { "mode", QJsonObject::fromVariantMap(m_mode) },
                                                 { "heads", QJsonObject::fromVariantMap(m_heads) }, { "order", QJsonArray::fromStringList(m_order) },
                                                 { "primary", m_primary }, { "off", QJsonArray::fromStringList(m_off) } } },
@@ -419,6 +423,10 @@ void SystemConfig::writeSessionEnv() const
     text += QStringLiteral("XKB_DEFAULT_LAYOUT=%1\n").arg(safe(keyboardLayout()));
     text += QStringLiteral("XKB_DEFAULT_VARIANT=%1\n").arg(safe(keyboardVariant()));
     text += QStringLiteral("XKB_DEFAULT_OPTIONS=%1\n").arg(safe(keyboardOptions()));
+    // kursor sprzętowy powstaje przed oknem Kafla; nazwę ze znakami spoza listy Kafel ustawi sam chwilę później
+    const QString cursor = m_look.value(QStringLiteral("cursor")).toString();
+    if (!cursor.isEmpty() && safe(cursor) == cursor) text += QStringLiteral("XCURSOR_THEME=%1\n").arg(cursor);
+    text += QStringLiteral("XCURSOR_SIZE=%1\n").arg(m_look.value(QStringLiteral("cursorSize")).toInt());
     text += QStringLiteral("KAFEL_SCALE=%1\n").arg(QString::number(m_savedScale, 'f', 2));
     f.write(text.toUtf8());
     f.commit();
@@ -734,6 +742,25 @@ void SystemConfig::setGtkTheme(const QString &theme)
     emit appearanceChanged();
 }
 
+QVariantMap SystemConfig::normalizeLook(const QVariantMap &m)
+{
+    const auto text = [&](const char *key) { return m.value(QLatin1String(key)).toString().remove(QLatin1Char('\n')).trimmed(); };
+    const auto size = [&](const char *key, int low, int def, int high) { const int v = m.value(QLatin1String(key), def).toInt(); return v < low || v > high ? def : v; };
+    return { { "font", text("font") }, { "fontSize", size("fontSize", 7, 10, 20) }, { "mono", text("mono") }, { "monoSize", size("monoSize", 7, 10, 20) },
+             { "cursor", text("cursor") }, { "cursorSize", size("cursorSize", 16, 24, 64) } };
+}
+
+void SystemConfig::setLook(const QString &key, const QVariant &value)
+{
+    QVariantMap m = m_look;
+    m.insert(key, value);
+    m = normalizeLook(m);
+    if (m == m_look) return;
+    m_look = m;
+    save();
+    emit appearanceChanged();
+}
+
 void SystemConfig::setScheme(const QString &scheme)
 {
     m_scheme = scheme; m_haveAppearance = true;
@@ -768,6 +795,9 @@ void SystemConfig::applySessionAppearance()
     applyScheme(scheme, true);          // też motyw GTK (applyGtkTheme) i schemat kolorów KDE
     // ikony tylko wybrane jawnie – inaczej zostają takie, jakie są w systemie
     if (!ap.value(QStringLiteral("iconTheme")).toString().isEmpty()) applyIconTheme(ap.value(QStringLiteral("iconTheme")).toString());
+    const QVariantMap look = normalizeLook(ap.toVariantMap());
+    applyFonts(look);
+    applyCursor(look);
 }
 
 // ---------- motyw ----------
@@ -1289,4 +1319,38 @@ void SystemConfig::applyIconTheme(const QString &requested)
     if (!kw.isEmpty())
         runQuiet(kw, { QStringLiteral("--file"), cfg + QStringLiteral("/kdeglobals"), QStringLiteral("--group"), QStringLiteral("Icons"),
                        QStringLiteral("--key"), QStringLiteral("Theme"), theme });
+}
+
+// ---------- czcionki i kursor w programach ----------
+// Puste = jak przed sesją Kafla: wraca wartość z migawki (gdy wcześniej wybrano coś innego).
+void SystemConfig::applyFonts(const QVariantMap &look)
+{
+    const QString cfg = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation), kde = cfg + QStringLiteral("/kdeglobals");
+    const QString general = QStringLiteral("General");
+    const auto apply = [&](const QString &family, int size, const QStringList &gsettings, const QStringList &kdeKeys, bool gtk) {
+        if (family.isEmpty()) { SharedConfig::revert(gsettings, kde, general, kdeKeys, gtk ? QStringList{ QStringLiteral("gtk-font-name") } : QStringList()); return; }
+        const QString text = family + QLatin1Char(' ') + QString::number(size);
+        for (const QString &k : gsettings) runQuiet(QStringLiteral("gsettings"), { QStringLiteral("set"), QStringLiteral("org.gnome.desktop.interface"), k, text });
+        if (gtk) for (const QString &ver : { QStringLiteral("gtk-3.0"), QStringLiteral("gtk-4.0") })
+            SharedConfig::iniSet(cfg + QLatin1Char('/') + ver + QStringLiteral("/settings.ini"), QStringLiteral("Settings"), QStringLiteral("gtk-font-name"), text);
+        for (const QString &k : kdeKeys) SharedConfig::iniSet(kde, general, k, QStringLiteral("%1,%2,-1,5,400,0,0,0,0,0,0,0,0,0,0,1").arg(family).arg(size));     // QFont::toString z Qt 6
+    };
+    apply(look.value(QStringLiteral("font")).toString(), look.value(QStringLiteral("fontSize")).toInt(), { QStringLiteral("font-name"), QStringLiteral("document-font-name") },
+          { QStringLiteral("font"), QStringLiteral("menuFont"), QStringLiteral("toolBarFont") }, true);
+    apply(look.value(QStringLiteral("mono")).toString(), look.value(QStringLiteral("monoSize")).toInt(), { QStringLiteral("monospace-font-name") }, { QStringLiteral("fixed") }, false);
+}
+
+void SystemConfig::applyCursor(const QVariantMap &look)
+{
+    const QString cfg = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation), kde = cfg + QStringLiteral("/kcminputrc");
+    const auto apply = [&](const QString &value, const QString &gsettings, const QString &kdeKey, const QString &gtk) {
+        if (value.isEmpty()) { SharedConfig::revert({ gsettings }, kde, QStringLiteral("Mouse"), { kdeKey }, { gtk }); return; }
+        runQuiet(QStringLiteral("gsettings"), { QStringLiteral("set"), QStringLiteral("org.gnome.desktop.interface"), gsettings, value });
+        for (const QString &ver : { QStringLiteral("gtk-3.0"), QStringLiteral("gtk-4.0") })
+            SharedConfig::iniSet(cfg + QLatin1Char('/') + ver + QStringLiteral("/settings.ini"), QStringLiteral("Settings"), gtk, value);
+        SharedConfig::iniSet(kde, QStringLiteral("Mouse"), kdeKey, value);
+    };
+    const int size = look.value(QStringLiteral("cursorSize")).toInt();
+    apply(look.value(QStringLiteral("cursor")).toString(), QStringLiteral("cursor-theme"), QStringLiteral("cursorTheme"), QStringLiteral("gtk-cursor-theme-name"));
+    apply(size == 24 ? QString() : QString::number(size), QStringLiteral("cursor-size"), QStringLiteral("cursorSize"), QStringLiteral("gtk-cursor-theme-size"));
 }

@@ -260,6 +260,7 @@ Window {
     // Zmienia go panel Personalizuj albo aplikacja Ustawienia; powłoka tylko podąża.
     // tryb i akcent dla Kafel.Ui (KTheme bierze z nich kolory paneli)
     Binding { target: Style; property: "accent"; value: SystemConfig.accent }
+    Binding { target: Style; property: "font"; value: SystemConfig.look.font || "Noto Sans" }
     Binding { target: KTheme; property: "iconTheme"; value: SystemConfig.iconTheme }
     Binding { target: Style; property: "dark"; value: SystemConfig.scheme === "dark" }
     function setAccent(color) {

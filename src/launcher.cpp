@@ -1,4 +1,5 @@
 #include "launcher.h"
+#include "cursortheme.h"
 #include "wallet.h"
 #include "xdgactivation.h"
 #include "search.h"
@@ -272,6 +273,9 @@ bool Launcher::start(const QString &program, const QStringList &args, bool activ
     env.insert("MOZ_ENABLE_WAYLAND", "1");
     env.insert("SDL_VIDEODRIVER", "wayland");
     env.insert("ELECTRON_OZONE_PLATFORM_HINT", "wayland");
+    // programy, które rysują kursor same
+    if (const QString cursor = CursorTheme::name(); !cursor.isEmpty()) env.insert("XCURSOR_THEME", cursor);
+    env.insert("XCURSOR_SIZE", QString::number(CursorTheme::baseSize()));
     // Programy X11: ekran XWaylanda Kafla. Bez niego w sesji usuwamy DISPLAY (np. Xwayland cage),
     // żeby okna nie trafiały na niewidoczny ekran hosta.
     const QString x11 = x11Display();
