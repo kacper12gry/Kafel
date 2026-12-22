@@ -9,6 +9,7 @@ Item {
     property string title
     property string okText: "Zapisz"
     property bool okEnabled: true
+    property string cancelText: "Anuluj"
     property string error
     property int dialogWidth: 520
     property var extraButtons: []
@@ -45,7 +46,7 @@ Item {
                 id: dlg
                 width: Math.min(modal.dialogWidth, scope.width - 24)
                 title: modal.title
-                buttons: [{ id: "ok", label: modal.okText, kind: "accent", enabled: modal.okEnabled }, { id: "no", label: "Anuluj" }].filter((b) => b.label !== "").concat(modal.extraButtons)
+                buttons: [{ id: "ok", label: modal.okText, kind: "accent", enabled: modal.okEnabled }, { id: "no", label: modal.cancelText }].filter((b) => b.label !== "").concat(modal.extraButtons)
                 onRejected: modal.close()           // Esc w polu wewnątrz okna
                 onClicked: (id) => id === "ok" ? modal.accepted() : id === "no" ? modal.close() : modal.extra(id)
                 Column { id: body; width: parent.width; spacing: Style.s2 }

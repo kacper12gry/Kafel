@@ -55,7 +55,9 @@ Wielkość pracy: **M** mała, **Ś** średnia, **D** duża. Zrobione pozycje za
 - [x] **Użytkownicy** (Ś) – hasło, nazwa i obraz konta, nowe konta, odcisk palca (także odblokowanie ekranu), zmiana użytkownika
   (`src/accounts.*`, `src/passwordchange.*`, `src/fingerprint.*`, `qml/settings/UsersPage.qml`, 2026-12-22). Zostaje: logowanie
   automatyczne (zależy od menedżera logowania), usuwanie pojedynczego odcisku, hasło portfela KDE razem z hasłem konta.
-- [ ] **Drukarki** (Ś) – CUPS, kolejka, dodawanie.
+- [x] **Drukarki** (Ś) – lista, stan i tusz, kolejka, strona testowa, dodawanie znalezionych i z adresu, także ze sterownikiem
+  (`src/printers.*`, `src/ipp.*`, `qml/settings/PrintersPage.qml`, 2026-12-22). Zostaje: powiadomienia o wydrukach
+  i braku papieru, domyślne opcje (format, dwustronnie), skanery.
 - [ ] **Prywatność** (Ś) – uprawnienia Flatpaka, kamera, mikrofon, lokalizacja.
 - [ ] **Pozostałe** (M/Ś) – czcionki, wybór kursora, zajętość dysku, aktualizacje.
 

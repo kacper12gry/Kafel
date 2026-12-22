@@ -404,6 +404,7 @@ qt_add_executable(kafel-settings
     src/wallet.h src/wallet.cpp
     src/accounts.h src/accounts.cpp src/passwordchange.h src/passwordchange.cpp
     src/fingerprint.h src/fingerprint.cpp
+    src/ipp.h src/ipp.cpp src/printers.h src/printers.cpp
     src/bluetooth.h src/bluetooth.cpp
     src/network.h src/network.cpp
     src/audio.h src/audio.cpp
@@ -438,6 +439,9 @@ qt_add_qml_module(kafel-settings
         qml/settings/DefaultAppsPage.qml
         qml/settings/AutostartPage.qml
         qml/settings/BluetoothPage.qml
+        qml/settings/PrintersPage.qml
+        qml/settings/PrinterDialog.qml
+        qml/settings/AddPrinterDialog.qml
         qml/settings/DisplayPage.qml
         qml/settings/GesturesPage.qml
         qml/settings/ScreenSharePage.qml
@@ -612,6 +616,9 @@ if(TARGET Qt6::Test)
     qt_add_executable(tst_disks tests/tst_disks.cpp src/disks.h src/disks.cpp)
     target_link_libraries(tst_disks PRIVATE Qt6::Core Qt6::DBus Qt6::Test)
     add_test(NAME disks COMMAND tst_disks)
+    qt_add_executable(tst_printers tests/tst_printers.cpp src/ipp.h src/ipp.cpp src/printers.h src/printers.cpp src/distro.h src/distro.cpp)
+    target_link_libraries(tst_printers PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
+    add_test(NAME printers COMMAND tst_printers)
     qt_add_executable(tst_bluetooth tests/tst_bluetooth.cpp src/bluetooth.h src/bluetooth.cpp)
     target_link_libraries(tst_bluetooth PRIVATE Qt6::Core Qt6::DBus Qt6::Test)
     add_test(NAME bluetooth COMMAND tst_bluetooth)

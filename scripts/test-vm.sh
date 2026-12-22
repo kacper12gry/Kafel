@@ -23,6 +23,7 @@
 #   scripts/test-vm.sh bluetooth    parowanie: kod, odmowa, z telefonu, zablokowany ekran, PIN, klawiatura
 #   scripts/test-vm.sh disks        pendrive'y: montowanie, wysuwanie, zajęty, wyrwany, zaszyfrowany, zablokowany ekran
 #   scripts/test-vm.sh record       nagranie ekranu z dźwiękiem: prawdziwy ffmpeg i PipeWire, film sprawdzony ffprobe (ffmpeg też na komputerze)
+#   scripts/test-vm.sh printers     prawdziwy CUPS i wirtualna drukarka IPP: usługa, dodanie z adresu, strona testowa, kolejka, usunięcie z hasłem
 #   scripts/test-vm.sh keys         diody i Num Lock po zalogowaniu, Caps Lock po powrocie z innej konsoli, Compose i martwe klawisze w polach Kafla
 #   scripts/test-vm.sh wallet       logowanie przez SDDM: portfel KDE otwarty bez pytania, portal Secret, „Zmień użytkownika” do ekranu SDDM i powrót
 #   scripts/test-vm.sh users        konta: własne hasło (passwd), nazwa, obraz, nowe konto (polkit), przełączenie na jego sesję, usunięcie
@@ -127,7 +128,7 @@ session() {   # (ponowny) start sesji na tty1; $1 = tryb z ~/.config/kafel/sessi
 shot() { qmp "{\"execute\":\"screendump\",\"arguments\":{\"filename\":\"$V/shot.png\",\"format\":\"png\"}}" >/dev/null; sleep 0.5; cp "$V/shot.png" "$1"; }
 key() { hmp "sendkey $1"; }
 typetext() { local t="$1" c k i; for ((i = 0; i < ${#t}; i++)); do c="${t:$i:1}"
-    case "$c" in " ") k=spc ;; ".") k=dot ;; "-") k=minus ;; "/") k=slash ;; [A-Z]) k="shift-${c,,}" ;; *) k="$c" ;; esac; hmp "sendkey $k"; sleep 0.05; done; }
+    case "$c" in " ") k=spc ;; ".") k=dot ;; "-") k=minus ;; "/") k=slash ;; ":") k=shift-semicolon ;; [A-Z]) k="shift-${c,,}" ;; *) k="$c" ;; esac; hmp "sendkey $k"; sleep 0.05; done; }
 click() { local b=${3:-left}
     # najpierw piksel obok: ta sama pozycja co ostatnio (np. z poprzedniej sesji) nie daje zdarzenia ruchu,
     # a świeżo uruchomiony Kafel nie zna stanu urządzenia absolutnego – kliknięcie trafiłoby w środek ekranu
@@ -291,6 +292,43 @@ P
     vssh "rm -f ~/Videos/'Nagrania ekranu'/*"; key meta_l-shift-r; sleep 0.8; key ret; is "drugie nagranie" "$(st 'r["state"]=="recording"')"; sleep 2; vssh "touch /tmp/kafel-stop; pkill -KILL -x kafel"; sleep 2.5
     vssh "cat ~/Videos/'Nagrania ekranu'/*" > "$out/film-po-awarii"; [ "$(ffprobe -v error -count_frames -select_streams v -show_entries stream=nb_read_frames -of csv=p=0 "$out/film-po-awarii" 2>/dev/null | tr -dc 0-9)" -gt 30 ] 2>/dev/null && ok "po zabiciu Kafla film się otwiera" || bad "film po awarii"
     vssh "sudo rm -f /etc/profile.d/00-kafel-test.sh; rm -rf ~/Videos/'Nagrania ekranu' /tmp/ton440.wav; sync"; rm -f "$out/dzwiek.raw"
+    echo "zrzuty: $out/"
+    return $fail
+}
+
+# Drukarki (src/printers.*, src/ipp.*): CUPS z drukarką udawaną przez ippeveprinter, która zapisuje wydruki do /tmp/spool
+printers() {
+    setup; start; push
+    vssh "rpm -q cups cups-client cups-printerapp cups-filters avahi >/dev/null || sudo dnf -y -q install cups cups-client cups-printerapp cups-filters avahi >/dev/null 2>&1
+          printf 'export KAFEL_WM_STATE=/tmp/kafel-wm.json\n' | sudo tee /etc/profile.d/00-kafel-test.sh >/dev/null; pkill ippeveprinter; rm -rf /tmp/spool ~/.cups; mkdir -p /tmp/spool
+          sudo sed -i 's/^SystemGroup.*/SystemGroup sys root wheel/' /etc/cups/cups-files.conf; sudo systemctl restart cups avahi-daemon; for p in \$(lpstat -e 2>/dev/null); do sudo lpadmin -x \$p; done
+          (nohup ippeveprinter -k -p 8631 -d /tmp/spool 'Wirtualna drukarka' >/tmp/ipp.log 2>&1 </dev/null &); sudo systemctl disable --now cups.service cups.socket cups.path 2>/dev/null; sudo rm -f /run/cups/cups.sock"
+    session
+    local out="$V/printers"; mkdir -p "$out"; rm -f "$out"/*; local fail=0
+    ok() { echo "OK    $1"; }
+    bad() { echo "BŁĄD  $1"; fail=1; }
+    is() { local i; for i in $(seq "${3:-15}"); do vssh "$2" >/dev/null 2>&1 && { ok "$1"; return; }; sleep 0.4; done; bad "$1"; shot "$out/blad-$SECONDS.png"; }
+    auth() { is "$1" "python3 -c 'import json,sys; s=json.load(open(\"/tmp/kafel-wm.json\")); sys.exit(not s[\"auth\"][\"shown\"])'"; sleep 0.5; shot "$out/haslo-$SECONDS.png"; typetext kafel; key ret; }
+    key esc; key meta_l-r; sleep 0.8; typetext "/opt/kafel/kafel-settings --page printers"; key ret; sleep 2.5; key meta_l-up; sleep 1.2; shot "$out/1-brak-uslugi.png"
+    click 1120 185; auth "uruchomienie usługi: pytanie o hasło"; is "CUPS działa i jest włączony na stałe" "systemctl -q is-active cups && systemctl -q is-enabled cups && test -S /run/cups/cups.sock"; sleep 4; shot "$out/2-pusta.png"
+    click 740 253; sleep 5; shot "$out/3-dodawanie.png"; typetext "localhost:8631"; sleep 0.2; key ret
+    is "drukarka dodana z adresu, bez sterownika i bez hasła" "lpstat -v localhost | grep -q ipp://localhost:8631/ipp/print" 30
+    is "pierwsza drukarka jest domyślna" "grep -q '^Default localhost' ~/.cups/lpoptions"; sleep 1.2; shot "$out/4-dodana.png"
+    click 740 258; sleep 0.8; shot "$out/5-okno.png"; click 453 381; is "strona testowa wydrukowana" "ls /tmp/spool | grep -q strona_testowa" 40; is "kolejka pusta po wydruku" "[ -z \"\$(lpstat -o)\" ]" 60; sleep 3.5; shot "$out/6-po-wydruku.png"
+    click 600 353; is "wstrzymana" "lpstat -p localhost | grep -q disabled"; sleep 1; shot "$out/7-wstrzymana.png"
+    click 453 353; is "wydruk czeka w kolejce" "lpstat -o | grep -q localhost-"; sleep 1.2; shot "$out/8-kolejka.png"
+    click 862 480; is "anulowany" "[ -z \"\$(lpstat -o)\" ]"; sleep 1.2; shot "$out/9-anulowany.png"
+    click 600 381; is "wznowiona" "lpstat -p localhost | grep -q idle"; sleep 1
+    # konto, którego CUPS nie uważa za administratora: zmiana idzie przez okno hasła
+    vssh "sudo sed -i 's/^SystemGroup.*/SystemGroup root/' /etc/cups/cups-files.conf; sudo systemctl restart cups"; sleep 4; shot "$out/10-wznowiona.png"
+    click 520 528; sleep 0.4; shot "$out/11-na-pewno.png"; is "jedno kliknięcie nie usuwa" "lpstat -v localhost"; click 520 528; auth "bez uprawnień w CUPS: pytanie o hasło"
+    is "drukarka usunięta" "! lpstat -v localhost"; sleep 1; shot "$out/12-usunieta.png"
+    click 740 253; sleep 3; click 475 416; auth "szukanie bez uprawnień: pytanie o hasło"; sleep 6; shot "$out/13-znalezione.png"; key esc; sleep 0.5
+    click 740 185; sleep 3; typetext "socket://localhost:9100"; sleep 1.5; click 640 484; typetext "laserjet"; sleep 0.5; click 640 527; sleep 0.3; shot "$out/14-sterownik.png"; click 398 696
+    auth "dodanie ze sterownikiem: pytanie o hasło"; is "drukarka ze sterownikiem z listy" "lpstat -v localhost | grep -q socket://localhost:9100 && lpstat -l -p localhost | grep -qi 'enabled' && sudo grep -qi laserjet /etc/cups/ppd/localhost.ppd" 30; sleep 1; shot "$out/15-ze-sterownikiem.png"
+    vssh "sudo lpadmin -x localhost"
+    vssh "grep -qE 'TypeError|ReferenceError|kafel-settings.*Error' ~/.local/state/kafel/session.log" && bad "błędy QML w logu" || ok "log bez błędów QML"
+    vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel; pkill ippeveprinter; sudo sed -i 's/^SystemGroup.*/SystemGroup sys root wheel/' /etc/cups/cups-files.conf; rm -rf /tmp/spool ~/.cups; sudo rm -f /etc/profile.d/00-kafel-test.sh; sync"
     echo "zrzuty: $out/"
     return $fail
 }
@@ -1376,7 +1414,7 @@ multi() {
 }
 
 case "${1:-}" in
-    setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;  sleep) sleep_lock ;;  poweroff) poweroff_lock ;;  power) power_buttons ;;  users) users ;;  wallet) wallet ;;  keys) keys ;;  record) record ;;
+    setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;  sleep) sleep_lock ;;  poweroff) poweroff_lock ;;  power) power_buttons ;;  users) users ;;  wallet) wallet ;;  keys) keys ;;  printers) printers ;;  record) record ;;
     stop) "$ENGINE" rm -f kafel-vm >/dev/null ;;
     screencast) screencast ;;  pointer) pointer ;;  input) input ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  bluetooth) bluetooth ;;  audio) audio ;;  notes) notes ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
     wheel) for _ in $(seq "${4:-1}"); do click "$2" "$3" wheel-down; done ;;

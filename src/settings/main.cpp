@@ -8,6 +8,7 @@
 #include "../fingerprint.h"
 #include "../wallet.h"
 #include "../bluetooth.h"
+#include "../printers.h"
 #include "../network.h"
 #include "../shortcuts.h"
 #include "../appmodel.h"
@@ -94,6 +95,7 @@ int main(int argc, char *argv[])
     Fingerprint fingerprint;
     Wallet wallet;
     Bluetooth bluetooth;
+    Printers printers;
     Network network;
     Audio audio;
     Sounds sounds;
@@ -105,6 +107,7 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "Wallet", &wallet);
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "TimeDate", &timeDate);
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "Bluetooth", &bluetooth);
+    qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "Printers", &printers);
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "Network", &network);
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "Audio", &audio);
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "Sounds", &sounds);

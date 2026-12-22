@@ -196,6 +196,7 @@ const SettingItem kSettings[] = {
     { "Portfel haseł", "Użytkownicy", "users", "lock", "portfel hasel kwallet magazyn hasel keyring" },
     { "Odcisk palca", "Użytkownicy", "users", "fingerprint", "odcisk palca czytnik linii papilarnych fingerprint" },
     { "Bluetooth", "Bluetooth", "bluetooth", "bluetooth", "bluetooth sluchawki parowanie urzadzenia" },
+    { "Drukarki", "Drukarki", "printers", "printer", "drukarki drukarka drukowanie wydruk kolejka cups tusz toner dodaj" },
     { "Wi-Fi", "Sieć", "network", "network", "wifi wi fi siec internet haslo polaczenie vpn wireguard openvpn adres ip dns kabel eduroam" },
     { "Domyślna przeglądarka", "Domyślne aplikacje", "defaults", "defaults", "domyslne przegladarka poczta otwieraj aplikacje" },
     { "Pendrive'y i dyski", "Domyślne aplikacje", "defaults", "usb", "pendrive dysk nosnik usb karta montowanie automatyczne" },
