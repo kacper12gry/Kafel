@@ -41,6 +41,7 @@ Q_IMPORT_PLUGIN(KafelPixelPlugin)
 #include "timedate.h"
 #include "polkitagent.h"
 #include "disks.h"
+#include "bluetooth.h"
 #include "trayhost.h"
 #include "notifications.h"
 #include "sysconfig.h"
@@ -236,6 +237,7 @@ int main(int argc, char *argv[])
     PolkitAgent polkitAgent;                // okno z hasłem administratora (rejestracja po starcie sesji)
     QObject::connect(&launcher, &Launcher::polkitAgentWanted, &polkitAgent, &PolkitAgent::registerAgent);
     QObject::connect(&polkitAgent, &PolkitAgent::unavailable, &launcher, &Launcher::startForeignPolkitAgent);
+    BluetoothAgent bluetoothAgent;          // kody i zgody przy parowaniu Bluetooth
     Disks disks;                            // pendrive'y, karty, płyty (UDisks2)
     disks.setAutoMount(sysconfig.autoMount());
     QObject::connect(&sysconfig, &SystemConfig::mediaChanged, &disks, [&] { disks.setAutoMount(sysconfig.autoMount()); });
@@ -369,6 +371,7 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "SessionEvents", &sessionEvents);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "PolkitAgent", &polkitAgent);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Disks", &disks);
+    qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "BluetoothAgent", &bluetoothAgent);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Gestures", &gestures);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "OutputControl", &outputControl);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "ShellKeys", &keys);
@@ -450,6 +453,7 @@ int main(int argc, char *argv[])
 
     qInfo("kafel %s: gniazdo Wayland %s, platforma %s", KAFEL_VERSION,
           qPrintable(launcher.socketName()), qPrintable(QGuiApplication::platformName()));
+    if (realSession) bluetoothAgent.registerAgent();
     disks.start(realSession);               // samo montowanie tylko w prawdziwej sesji (obok innego pulpitu robi to tamten)
     return app.exec();
 }

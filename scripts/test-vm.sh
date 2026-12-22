@@ -16,6 +16,7 @@
 #   scripts/test-vm.sh pointer      gra w sesji KMS: zablokowany wskaźnik i ruch względny myszy (libinput)
 #   scripts/test-vm.sh input        ustawienia myszy, gładzika i klawiatury na żywo (wirtualne urządzenia uinput)
 #   scripts/test-vm.sh time         data i czas: zmiana strefy i skok zegara widoczne od razu, zmiana z Ustawień (polkit)
+#   scripts/test-vm.sh bluetooth    parowanie: kod, odmowa, z telefonu, zablokowany ekran, PIN, klawiatura
 #   scripts/test-vm.sh disks        pendrive'y: montowanie, wysuwanie, zajęty, wyrwany, zaszyfrowany, zablokowany ekran
 #   scripts/test-vm.sh polkit       okno hasła administratora (agent polkit): pkexec, złe hasło, anulowanie, próba przejęcia klawiatury
 #   scripts/test-vm.sh presentation czas wyświetlenia klatek (wp_presentation) z page flip karty: vsync, kolejne vblank
@@ -418,6 +419,100 @@ disks() {
     vssh "grep -iE 'TypeError|ReferenceError' ~/.local/state/kafel/session.log" && bad "błędy QML" || ok "log bez błędów QML"
     out_ a; rm -f "$V"/usb-[ab].img
     vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel; sleep 2; sudo rm -f /etc/profile.d/00-kafel-test.sh /usr/local/bin/xdg-open /tmp/opened /tmp/[ab].img" 2>/dev/null
+    echo "zrzuty: $out/"
+    return $fail
+}
+
+# Parowanie Bluetooth (src/bluetooth.*, qml/PairingDialog.qml): prawdziwy BlueZ z dwoma emulowanymi adapterami (btvirt ze źródeł
+# BlueZ, budowany raz w maszynie), a kody PIN i klawiatury – których emulator nie wywoła – przez tests/fake_bluez.py
+bluetooth() {
+    setup; start; push
+    vssh "test -x ~/bz/emulator/btvirt || { sudo dnf -y -q install bluez kernel-modules-\$(uname -r) gcc make glib2-devel dbus-devel systemd-devel readline-devel python3-dbus python3-gobject >/dev/null 2>&1
+          mkdir -p ~/bz && cd ~/bz && curl -fsSL https://www.kernel.org/pub/linux/bluetooth/bluez-5.86.tar.xz | tar -xJ --strip 1 &&
+          ./configure --enable-testing --disable-cups --disable-manpages --disable-obex --disable-client --disable-udev --disable-systemd --disable-monitor >/dev/null 2>&1 && make -j4 emulator/btvirt >/dev/null 2>&1; }
+          test -x ~/bz/emulator/btvirt" || { echo "nie udało się zbudować btvirt"; return 1; }
+    # czyste adaptery i pamięć BlueZ; hci0 = Kafel, hci1 = „telefon”
+    fresh() {
+        vssh "sudo pkill -x btvirt; sudo pkill -f '^python3 /tmp/fake_bluez'; sudo systemctl stop bluetooth; sudo sh -c 'rm -rf /var/lib/bluetooth/00:AA:01:*'; sudo modprobe hci_vhci; sudo systemctl start bluetooth
+              (sudo nohup ~/bz/emulator/btvirt -l2 >/dev/null 2>&1 &); sleep 1.5
+              for a in hci0 hci1; do busctl set-property org.bluez /org/bluez/\$a org.bluez.Adapter1 Powered b true; busctl set-property org.bluez /org/bluez/\$a org.bluez.Adapter1 Discoverable b true; done
+              busctl set-property org.bluez /org/bluez/hci0 org.bluez.Adapter1 Alias s Kafel; busctl set-property org.bluez /org/bluez/hci1 org.bluez.Adapter1 Alias s Telefon"; }
+    fresh
+    vssh "printf 'export KAFEL_WM_STATE=/tmp/kafel-wm.json\n' | sudo tee /etc/profile.d/00-kafel-test.sh >/dev/null"
+    vssh "busctl get-property org.bluez /org/bluez/hci1 org.bluez.Adapter1 Discoverable" | grep -q true || { echo "brak emulowanych adapterów"; return 1; }
+    vssh "cat > /tmp/fake_bluez.py" < tests/fake_bluez.py
+    session
+    local out="$V/bluetooth"; mkdir -p "$out"; rm -f "$out"/*.png
+    local fail=0 A=/org/bluez/hci0/dev_00_AA_01_01_00_01 B=/org/bluez/hci1/dev_00_AA_01_00_00_00
+    ok() { echo "OK    $1"; }
+    bad() { echo "BŁĄD  $1"; fail=1; }
+    st() { vssh "python3 -c 'import json; s=json.load(open(\"/tmp/kafel-wm.json\")); p=s[\"pairing\"]; t=\" | \".join(s[\"toastTexts\"]); print($1)' 2>/dev/null"; }
+    until_() { local got; for _ in $(seq "${4:-20}"); do got="$(st "$2")"; [[ "$got" == $3 ]] && { ok "$1"; return; }; sleep 0.3; done; bad "$1 (jest: $got, oczekiwano: $3)"; }
+    dev() { local got; for _ in $(seq 20); do got="$(vssh "busctl get-property org.bluez $2 org.bluez.Device1 $3 2>/dev/null")"; [ "$got" = "$4" ] && { ok "$1"; return; }; sleep 0.3; done; bad "$1 (jest: $got)"; }
+    said() { local got; for _ in $(seq 12); do got="$(vssh "tail -1 /tmp/bz.out 2>/dev/null")"; [ "$got" = "$2" ] && { ok "$1"; return; }; sleep 0.3; done; bad "$1 (jest: $got, oczekiwano: $2)"; }
+    bz() { vssh "echo '$1' > /tmp/bz.cmd"; }
+    vssh "grep -q 'agent Bluetooth – własny' ~/.local/state/kafel/session.log" && ok "agent Kafla zarejestrowany w BlueZ" || bad "agent niezarejestrowany"
+    key esc; key meta_l-r; sleep 0.8; typetext "/opt/kafel/kafel-settings --page bluetooth"; key ret; sleep 2.5; key meta_l-up; sleep 0.8
+    click 1115 378
+    for _ in $(seq 25); do vssh "busctl get-property org.bluez $A org.bluez.Device1 Alias >/dev/null 2>&1" && break; sleep 0.5; done; sleep 0.6; shot "$out/1-znaleziony.png"
+    # odmowa, potem zgoda
+    click 1130 443; until_ "parowanie z Ustawień: okno z kodem" '(p["kind"], p["device"], len(p["code"]))' "('confirm', 'Telefon', 6)"; shot "$out/2-kod.png"
+    key ret; sleep 0.5; until_ "Enter nic nie potwierdza" 'p["shown"]' True 1
+    key esc; until_ "Esc zamyka okno" 'p["shown"]' False; dev "…i urządzenie nie jest sparowane" $A Paired "b false"; sleep 1; shot "$out/3-odmowa.png"
+    click 1130 501; until_ "druga próba" 'p["kind"]' confirm
+    key tab; key spc; sleep 1.2; [ "$(st 'p["kind"]')" = service ] && key esc      # oba adaptery ma jeden BlueZ: pyta za jedną albo drugą stronę
+    until_ "zgoda z klawiatury (Tab, spacja): dymek" 't' "*Sparowano „*”*"; until_ "okno znika" 'p["shown"]' False; dev "sparowane" $A Paired "b true"; dev "…i zaufane" $A Trusted "b true"
+    sleep 1; shot "$out/4-sparowany.png"
+    # parowanie rozpoczęte na drugim urządzeniu
+    fresh; vssh "cat > /tmp/phone.py <<'P'
+import dbus, dbus.service, dbus.mainloop.glib, sys, time
+from gi.repository import GLib
+dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
+bus = dbus.SystemBus(); D = sys.argv[1]
+class Agent(dbus.service.Object):
+    @dbus.service.method('org.bluez.Agent1', in_signature='ou')
+    def RequestConfirmation(self, d, k): pass
+    @dbus.service.method('org.bluez.Agent1')
+    def Cancel(self): pass
+a = Agent(bus, '/phone/agent')
+dbus.Interface(bus.get_object('org.bluez', '/org/bluez'), 'org.bluez.AgentManager1').RegisterAgent('/phone/agent', 'DisplayYesNo')
+ad = dbus.Interface(bus.get_object('org.bluez', '/org/bluez/hci1'), 'org.bluez.Adapter1'); ad.StartDiscovery()
+om = dbus.Interface(bus.get_object('org.bluez', '/'), 'org.freedesktop.DBus.ObjectManager')
+for _ in range(40):
+    if D in om.GetManagedObjects(): break
+    time.sleep(0.5)
+ad.StopDiscovery(); l = GLib.MainLoop()
+def end(r): print(r, flush=True); l.quit()
+dbus.Interface(bus.get_object('org.bluez', D), 'org.bluez.Device1').Pair(reply_handler=lambda: end('ok'), error_handler=lambda e: end(e.get_dbus_name()), timeout=60)
+l.run()
+P
+          nohup python3 /tmp/phone.py $B > /tmp/phone.out 2>&1 &"
+    until_ "parowanie z telefonu: Kafel pyta" '(p["shown"], p["device"])' "(True, 'Telefon')" 70; shot "$out/5-z-telefonu.png"
+    key tab; key spc; dev "zgoda: telefon sparowany" $A Paired "b true"
+    # przy zablokowanym ekranie nikt się nie sparuje
+    fresh; key meta_l-l; until_ "ekran zablokowany" 's["locked"]' True; vssh "rm -f /tmp/phone.out; timeout 40 python3 /tmp/phone.py $B" > "$out/zablokowany.txt" 2>&1
+    grep -q '^org.bluez.Error' "$out/zablokowany.txt" && ok "zablokowany ekran: parowanie odrzucone" || bad "zablokowany ekran: $(cat "$out/zablokowany.txt")"
+    until_ "…bez okna" 'p["shown"]' False 1
+    key ret; sleep 0.6; typetext kafel; key ret; until_ "odblokowany" 's["locked"]' False
+    # klawiatury i starsze urządzenia: podstawiony BlueZ; Kafel sam rejestruje się u nowej usługi
+    vssh "sudo pkill -x btvirt; sudo systemctl mask --runtime --now bluetooth >/dev/null 2>&1; sleep 0.5; sudo rm -f /tmp/bz.out; (sudo nohup python3 /tmp/fake_bluez.py >/tmp/bz.log 2>&1 &); sleep 1.5; sudo chmod 666 /tmp/bz.out"
+    said "nowa usługa: agent zarejestrowany od nowa" default
+    bz pin; until_ "PIN: pole ma klawiaturę" '(p["kind"], p["focused"])' "('pin', True)"; typetext 0000; shot "$out/6-pin.png"; key ret; said "PIN trafia do urządzenia" "pin ok 0000"
+    bz passkey; until_ "kod z urządzenia" 'p["kind"]' passkey; typetext 12a; key ret; sleep 0.4; until_ "litera nie przechodzi" 'p["shown"]' True 1
+    key backspace; typetext 3; key ret; said "kod jako liczba" "passkey ok 123"
+    bz "show 42 0"; until_ "klawiatura: kod do przepisania" '(p["kind"], p["code"], p["entered"])' "('show', '000042', 0)"
+    bz "show 42 3"; until_ "…postęp wpisywania" 'p["entered"]' 3; shot "$out/7-klawiatura.png"
+    bz paired; until_ "po sparowaniu okno znika" 'p["shown"]' False; said "…a klawiatura jest zaufana" "set Trusted True"
+    bz "show 42 0"; until_ "kod jeszcze raz" 'p["kind"]' show; key esc; said "Esc przerywa parowanie" "cancel-pairing"
+    bz service; until_ "zgoda na połączenie" 'p["kind"]' service; key esc; said "odmowa" "service error org.bluez.Error.Rejected"
+    bz pin; until_ "PIN przed przerwaniem" 'p["shown"]' True; bz cancel; until_ "urządzenie przerwało: okno znika" 'p["shown"]' False
+    # obcy (nawet root) nie wywoła okna: próba na każdym połączeniu Kafla z magistralą
+    local foreign; foreign="$(vssh "for c in \$(busctl --system list --no-legend | awk '\$3==\"kafel\"{print \$1}'); do sudo busctl call \$c /org/kafel/BluetoothAgent org.bluez.Agent1 RequestAuthorization o /x 2>&1; done")"
+    grep -qi 'only bluetoothd\|denied' <<< "$foreign" && ok "obcy proces dostaje odmowę" || bad "obcy proces: $foreign"
+    until_ "…i nie wywoła okna" 'p["shown"]' False 1
+    vssh "grep -iE 'TypeError|ReferenceError' ~/.local/state/kafel/session.log" && bad "błędy QML" || ok "log bez błędów QML"
+    vssh "sudo pkill -f '^python3 /tmp/fake_bluez'; sudo systemctl unmask --runtime bluetooth >/dev/null 2>&1; touch /tmp/kafel-stop; pkill -TERM -x kafel; sleep 2
+          sudo rm -f /etc/profile.d/00-kafel-test.sh /tmp/bz.* /tmp/fake_bluez.py /tmp/phone.*" 2>/dev/null
     echo "zrzuty: $out/"
     return $fail
 }
@@ -852,7 +947,7 @@ multi() {
 case "${1:-}" in
     setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;  sleep) sleep_lock ;;  poweroff) poweroff_lock ;;
     stop) "$ENGINE" rm -f kafel-vm >/dev/null ;;
-    screencast) screencast ;;  pointer) pointer ;;  input) input ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
+    screencast) screencast ;;  pointer) pointer ;;  input) input ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  bluetooth) bluetooth ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
     wheel) for _ in $(seq "${4:-1}"); do click "$2" "$3" wheel-down; done ;;
     shot) shot "$2" ;;  key) key "$2" ;;  type) typetext "$2" ;;  click) click "$2" "$3" ;;  rclick) click "$2" "$3" right ;;
     ssh) shift; vssh "$@" ;;  log) vssh "cat ~/.local/state/kafel/session.log" ;;

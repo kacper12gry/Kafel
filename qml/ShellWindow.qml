@@ -517,7 +517,7 @@ Window {
         childrenOf(chrome).forEach(w => w.minimized = false)
         raise(chrome)
         popupGrab.dismissUnlessClientOf(chrome.xdgSurface)
-        if (!passwordOwnsKeyboard()) {      // klawiatura zostaje przy oknie hasła
+        if (!passwordOwnsKeyboard() && !pairingDialog.ownsKeyboard()) {      // klawiatura zostaje przy oknie hasła albo parowania
             // klawiatura trafia do okna Qt z fokusem: okno programu na innym ekranie – fokus na tamto okno powłoki
             if (chrome.host && !chrome.host.active) chrome.host.requestActivate()
             chrome.takeFocus()
@@ -699,6 +699,7 @@ Window {
                                 toastBottoms: Array.from({ length: toastList.count }, (_, i) => toastList.itemAt(i) ? Math.round(toastList.itemAt(i).mapToItem(null, 0, toastList.itemAt(i).height).y) : 0),
                                 toastTexts: Array.from({ length: toastModel.count }, (_, i) => toastModel.get(i).summary + ": " + toastModel.get(i).body), trayPanel: trayPanel,
                                 disks: Disks.drives, traySlots: taskbar.traySlots(), ejectAt: trayFlyout.ejectButtons(), diskPrompt: { shown: diskPrompt.opened, focused: diskPrompt.fieldFocused, error: diskPrompt.error, busy: diskPrompt.busy, rect: rect(diskPrompt.card) },
+                                pairing: { shown: pairingDialog.opened, kind: BluetoothAgent.kind, device: BluetoothAgent.device, code: BluetoothAgent.code, entered: BluetoothAgent.entered, focused: pairingDialog.fieldFocused, rect: rect(pairingDialog.card) },
                                 ending: { action: sessionEnd.action, shown: sessionEnd.visible, remaining: sessionEnd.remaining.length, rect: rect(sessionEnd) },
                                 blanked: ScreenPower.blanked, pointerOp: pointerOp !== null, cursor: shellCursor, applied: ShellKeys.appliedCursor(), clientShape: clientShape, clientCursor: clientCursorShown, cursorPid: clientCursor.surface && clientCursor.surface.client ? clientCursor.surface.client.processId : 0, pointerFocus: compositor.defaultSeat.mouseFocus !== null, mouseInside: !!mouseTracker.mouseInside, shortcutsInhibited: ShellKeys.shortcutsInhibited, osk: { shown: shell.oskShown, auto: shell.oskAuto, pan: Math.round(shell.oskPan), maxPan: Math.round(shell.oskMaxPan), manual: shell.oskPanManual,
                                        cursor: [Math.round(Qt.inputMethod.cursorRectangle.y), Math.round(Qt.inputMethod.cursorRectangle.height)], tablet: Osk.tabletMode, textField: Osk.textFieldFocused, shellField: shell.shellFieldFocused, height: Math.round(osk.height) }, clipboard: { open: clipboardPanel.opened, texts: Clipboard.entries.map(e => e.kind === "image" ? "[obraz " + e.size + "]" : e.text) }, nightLight: { temperature: NightLight.temperature, wanted: NightLight.wanted, available: NightLight.available }, accent: KTheme.accent + "", startScale: startScreen.k, startSize: [Math.round(startScreen.width), Math.round(startScreen.height)], windows: ws, popups: pops })
@@ -783,10 +784,10 @@ Window {
     function adminPasswordShown() { return authDialog.ownsKeyboard() }
     function passwordOwnsKeyboard() { return authDialog.ownsKeyboard() || diskPrompt.ownsKeyboard() }
     function authClosed() {
-        for (const d of [authDialog, diskPrompt]) if (d.ownsKeyboard()) { d.focusField(); return }
+        for (const d of [authDialog, diskPrompt, pairingDialog]) if (d.ownsKeyboard()) { d.focusField(); return }
         if (!locked && activeWindow && !activeWindow.minimized && !startOpen) activate(activeWindow)
     }
-    readonly property bool passwordShown: authDialog.opened || diskPrompt.opened
+    readonly property bool passwordShown: authDialog.opened || diskPrompt.opened || pairingDialog.opened
 
     // --- blokada ekranu ---
     property bool locked: false
@@ -1654,6 +1655,12 @@ Window {
                 id: diskPrompt
                 shell: shell
                 z: 890400
+            }
+
+            PairingDialog {
+                id: pairingDialog
+                shell: shell
+                z: 890300
             }
 
             // słaba bateria: dymek, a przy prawie pustej odliczanie do uśpienia

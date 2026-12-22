@@ -17,7 +17,6 @@ class SettingsBackend : public QObject
     Q_PROPERTY(bool wifiAvailable READ wifiAvailable NOTIFY wifiChanged)
     Q_PROPERTY(bool wifiEnabled READ wifiEnabled NOTIFY wifiChanged)
     Q_PROPERTY(bool wifiKnown READ wifiKnown NOTIFY wifiChanged)          // stan Wi-Fi już sprawdzony (do tego czasu „Sprawdzanie…”)
-    Q_PROPERTY(bool btKnown READ btKnown NOTIFY btChanged)
     Q_PROPERTY(QString activeSsid READ activeSsid NOTIFY wifiChanged)
     Q_PROPERTY(bool hasTouchpad READ hasTouchpad CONSTANT)
     Q_PROPERTY(bool hasBattery READ hasBattery CONSTANT)
@@ -27,7 +26,7 @@ class SettingsBackend : public QObject
 public:
     explicit SettingsBackend(const QString &initialPage, QObject *parent = nullptr);
     ~SettingsBackend() override;
-    // Polecenia systemowe (pactl, nmcli, bluetoothctl…) nie blokują okna: listy odświeżane są w wątkach tła,
+    // Polecenia systemowe (pactl, nmcli…) nie blokują okna: listy odświeżane są w wątkach tła,
     // a akcje w jednej kolejce tła (po kolei). Przed końcem programu czekamy na zaczęte prace.
     static void waitForBackground(int ms = 4000);
     static QString exec(const QString &program, const QStringList &args, int timeoutMs = 4000);
@@ -94,21 +93,10 @@ public:
     Q_INVOKABLE QVariantList defaultApps() const;       // [{id, label, current, currentName, candidates:[{id,name}]}]
     Q_INVOKABLE void setDefaultApp(const QString &categoryId, const QString &desktopId);
 
-    // --- Bluetooth (bluetoothctl) ---
-    Q_PROPERTY(bool btAvailable READ btAvailable NOTIFY btChanged)
-    Q_PROPERTY(bool btPowered READ btPowered NOTIFY btChanged)
-    bool btAvailable() const { return m_btAvailable; }
-    bool btPowered() const { return m_btPowered; }
-    Q_INVOKABLE void refreshBluetooth();                   // stan + lista urządzeń (btDevices)
-    Q_INVOKABLE void setBtPowered(bool on);
-    Q_INVOKABLE void btScan();                             // ok. 8 s wyszukiwania; potem btDevices
-    Q_INVOKABLE void btAction(const QString &action, const QString &mac);   // connect | disconnect | pair | remove
-
     // --- sieć ---
     bool wifiAvailable() const { return m_wifiAvailable; }
     bool wifiEnabled() const { return m_wifiEnabled; }
     bool wifiKnown() const { return m_wifiKnown; }
-    bool btKnown() const { return m_btKnown; }
     QString activeSsid() const { return m_activeSsid; }
     Q_INVOKABLE void refreshNetwork();                           // stan + lista sieci (wifiScanned)
     Q_INVOKABLE void setWifiEnabled(bool on);
@@ -122,9 +110,6 @@ public:
 signals:
     void wifiChanged();
     void outputModeApplied(bool ok);
-    void btChanged();
-    void btDevices(const QVariantList &devices);   // [{mac, name, paired, connected, trusted}]
-    void btScanning(bool on);
     void wifiScanned(const QVariantList &networks);              // [{ssid, signal, security, active}]
     void audioListed(const QVariantList &sinks, const QVariantList &sources);
     void defaultAppsChanged();
@@ -140,13 +125,12 @@ private:
     void scanWifi();
     QThread m_worker;
     QObject *m_workerCtx = nullptr;
-    bool m_audioBusy = false, m_btBusy = false, m_netBusy = false;
-    bool m_wifiKnown = false, m_btKnown = false;
+    bool m_audioBusy = false, m_netBusy = false;
+    bool m_wifiKnown = false;
     QMutex m_volMutex;
     QHash<QString, double> m_volWanted;     // „kind|name” -> ostatnia wartość z suwaka (wysyłamy tylko ją)
 
     QString m_page;
     bool m_wifiAvailable = false, m_wifiEnabled = false;
-    bool m_btAvailable = false, m_btPowered = false;
     QString m_activeSsid;
 };

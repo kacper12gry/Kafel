@@ -3,6 +3,7 @@
 #include "../sysinfo.h"
 #include "../powerprofiles.h"
 #include "../timedate.h"
+#include "../bluetooth.h"
 #include "../iconprovider.h"
 
 #include <QCommandLineParser>
@@ -75,9 +76,11 @@ int main(int argc, char *argv[])
     SysInfo sysinfo;
     PowerProfiles powerProfiles;
     TimeDate timeDate;
+    Bluetooth bluetooth;
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "Backend", &backend);
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "PowerProfiles", &powerProfiles);
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "TimeDate", &timeDate);
+    qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "Bluetooth", &bluetooth);
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "SystemConfig", &config);
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "SysInfo", &sysinfo);
 
@@ -108,6 +111,6 @@ int main(int argc, char *argv[])
     }
     const int rc = app.exec();
     SystemConfig::waitForApply();      // zamknięcie okna nie przerywa zapisywania motywu
-    SettingsBackend::waitForBackground();    // ani zaczętej akcji (głośność, Bluetooth…)
+    SettingsBackend::waitForBackground();    // ani zaczętej akcji (głośność…)
     return rc;
 }

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(kafel VERSION 0.3.0 LANGUAGES C CXX)
+project(kafel VERSION 0.4.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -40,6 +40,7 @@ qt_add_executable(kafel
     src/sessionevents.h src/sessionevents.cpp
     src/polkitagent.h src/polkitagent.cpp
     src/disks.h src/disks.cpp
+    src/bluetooth.h src/bluetooth.cpp
     src/displays.h src/displays.cpp
     src/search.h src/search.cpp
     src/media.h src/media.cpp
@@ -96,6 +97,7 @@ qt_add_qml_module(kafel
         qml/BatteryWatch.qml
         qml/AuthDialog.qml
         qml/DiskPrompt.qml
+        qml/PairingDialog.qml
         qml/RunDialog.qml
         qml/ClipboardPanel.qml
         qml/OnScreenKeyboard.qml
@@ -383,6 +385,7 @@ qt_add_executable(kafel-settings
     src/sysinfo.h src/sysinfo.cpp
     src/powerprofiles.h src/powerprofiles.cpp
     src/timedate.h src/timedate.cpp
+    src/bluetooth.h src/bluetooth.cpp
     src/autostart.h src/autostart.cpp
 )
 qt_add_qml_module(kafel-settings
@@ -558,6 +561,9 @@ if(TARGET Qt6::Test)
     qt_add_executable(tst_disks tests/tst_disks.cpp src/disks.h src/disks.cpp)
     target_link_libraries(tst_disks PRIVATE Qt6::Core Qt6::DBus Qt6::Test)
     add_test(NAME disks COMMAND tst_disks)
+    qt_add_executable(tst_bluetooth tests/tst_bluetooth.cpp src/bluetooth.h src/bluetooth.cpp)
+    target_link_libraries(tst_bluetooth PRIVATE Qt6::Core Qt6::DBus Qt6::Test)
+    add_test(NAME bluetooth COMMAND tst_bluetooth)
     qt_add_executable(tst_search tests/tst_search.cpp src/search.h src/search.cpp src/appmodel.h src/appmodel.cpp)
     target_link_libraries(tst_search PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
     add_test(NAME search COMMAND tst_search)

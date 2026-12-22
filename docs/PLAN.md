@@ -22,7 +22,8 @@ Wielkość pracy: **M** mała, **Ś** średnia, **D** duża. Zrobione pozycje za
 - [ ] **Dyski, dalej** (Ś) – partycje dysków wbudowanych (np. Windows), formatowanie, telefony i aparaty (MTP).
 - [x] **Własny agent polkit** (Ś) – okno hasła administratora rysuje Kafel (`src/polkitagent.*`, `qml/AuthDialog.qml`,
   2026-12-22).
-- [ ] **Parowanie Bluetooth z kodem PIN** (Ś) – brak własnego agenta.
+- [x] **Parowanie Bluetooth z kodem PIN** (Ś) – własny agent i strona Bluetooth wprost na BlueZ (`src/bluetooth.*`,
+  `qml/PairingDialog.qml`, 2026-12-22).
 - [ ] **Sieć** (Ś) – VPN i adresy IP tylko w zewnętrznym edytorze; sprawdzić sieci ukryte i firmowe (802.1X).
 - [ ] **Dźwięk** (Ś) – głośność osobno dla programów, profile urządzeń, klawisz wyciszenia mikrofonu.
 - [ ] **Powiadomienia** (Ś) – obrazki w danych (`image-data`), odpowiedź w dymku, dźwięki, reguły dla programów.

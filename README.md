@@ -7,7 +7,7 @@ i gestami – w duchu Windows 8.1, ale z własną nazwą, logo i grafiką. To sa
 *Kafel is a Wayland desktop environment for Linux with a full-screen tiled Start screen, inspired by the
 Windows 8.1 layout (own name, logo and artwork). Written in Qt 6/QML; the user interface is in Polish.*
 
-> **Stan: wczesna wersja (0.3).** Codziennie używany i testowany na Fedorze 44 (laptop AMD z ekranem dotykowym),
+> **Stan: wczesna wersja (0.4).** Codziennie używany i testowany na Fedorze 44 (laptop AMD z ekranem dotykowym),
 > budowany też na Arch Linux, openSUSE Tumbleweed, Ubuntu 26.04 i Debianie 13. Spodziewaj się błędów –
 > [zgłoszenia](../../issues) są mile widziane.
 
@@ -73,6 +73,7 @@ Zrzuty (poza ekranem Start) odtwarza `scripts/zrzuty.sh` – Kafel na Xvfb w kon
   blokada, wygaszanie ekranu i tryb zasilania.
 - **Pendrive'y i dyski** – nośnik jest gotowy zaraz po włożeniu, dymek i ikona na pasku pozwalają go otworzyć
   i bezpiecznie wysunąć; zaszyfrowane pytają o hasło, a zajęty nośnik pokazuje, który program go używa.
+- **Bluetooth** – parowanie z kodem, także rozpoczęte na telefonie; klawiatury i starsze urządzenia z kodem PIN.
 - **Hasło administratora** – własne okno potwierdzenia (agent polkit), rysowane nad wszystkimi programami; żaden
   z nich nie przejmie wpisywanego hasła. Nie potrzeba agenta z KDE ani GNOME.
 - **Słaba bateria** – przypomnienie o ładowarce przy 15%, a przy 5% ostrzeżenie z odliczaniem i uśpienie, żeby otwarte
