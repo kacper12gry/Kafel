@@ -9,10 +9,10 @@ Flyout {
     property var shell
     readonly property string panel: shell ? shell.trayPanel : ""
     visible: panel !== "" && panel !== "menu"
-    width: panel === "calendar" ? 290 : panel === "notifications" ? 380 : 300
+    width: panel === "calendar" ? 290 : panel === "notifications" ? 380 : panel === "disks" ? 340 : 300
     title: panel === "workspaces" ? "Pulpity" : panel === "notifications" ? "Powiadomienia" : panel === "network" ? "Sieć"
          : panel === "volume" ? "Głośność" : panel === "brightness" ? (SysStatus.hasBrightness ? "Jasność ekranu" : "Ekran")
-         : panel === "layout" ? "Układ klawiatury" : panel === "battery" ? (SysStatus.hasBattery ? "Bateria" : "Zasilanie") : ""
+         : panel === "disks" ? "Pendrive'y i dyski" : panel === "layout" ? "Układ klawiatury" : panel === "battery" ? (SysStatus.hasBattery ? "Bateria" : "Zasilanie") : ""
     x: shell ? Math.max(0, Math.min(shell.width - width, shell.trayPanelX - width / 2)) : 0
     y: shell ? shell.height - KTheme.taskbarHeight - height - 2 : 0
 
@@ -33,8 +33,8 @@ Flyout {
             x: pr.icon !== "" ? Style.s3 + 18 + Style.s3 : Style.s3
             width: parent.width - x - Style.s3
             anchors.verticalCenter: parent.verticalCenter
-            Label { width: parent.width; text: pr.text; wrapMode: Text.NoWrap; elide: Text.ElideRight; color: pr.chosen ? Style.accentText : Style.text }
-            Label { width: parent.width; visible: pr.detail !== ""; text: pr.detail; level: "caption"; wrapMode: Text.NoWrap; elide: Text.ElideRight
+            Label { width: parent.width; text: pr.text; textFormat: Text.PlainText; wrapMode: Text.NoWrap; elide: Text.ElideRight; color: pr.chosen ? Style.accentText : Style.text }
+            Label { width: parent.width; visible: pr.detail !== ""; text: pr.detail; textFormat: Text.PlainText; level: "caption"; wrapMode: Text.NoWrap; elide: Text.ElideRight
                     color: pr.chosen ? Qt.rgba(1, 1, 1, 0.8) : Style.subtext }
         }
         MouseArea { id: pma; anchors.fill: parent; hoverEnabled: true; onClicked: pr.clicked() }
@@ -203,6 +203,57 @@ Flyout {
             onClicked: NightLight.toggle()
         }
         Button { width: parent.width; text: "Ustawienia wyświetlacza"; onClicked: { fly.shell.hideTrayPanel(); fly.shell.openSettings("display") } }
+    }
+
+    // testy: środki przycisków „Wysuń” według nazwy pierwszego woluminu
+    function ejectButtons() {
+        const out = {}
+        for (let i = 0; i < driveList.count; ++i) {
+            const it = driveList.itemAt(i)
+            if (!it) continue
+            const p = it.ejectButton.mapToItem(null, it.ejectButton.width / 2, it.ejectButton.height / 2)
+            out[it.modelData.volumes[0].label] = [Math.round(p.x), Math.round(p.y)]
+        }
+        return out
+    }
+    // --- nośniki wymienne ---
+    Column {
+        visible: fly.panel === "disks"
+        width: parent.width; spacing: Style.s3
+        Repeater {
+            id: driveList
+            model: fly.panel === "disks" ? Disks.drives : []
+            Column {
+                id: drv
+                property alias ejectButton: ej
+                required property var modelData
+                width: parent.width; spacing: Style.s1
+                Item {
+                    width: parent.width; height: Style.controlHeight
+                    Label { width: parent.width - ej.width - Style.s2; anchors.verticalCenter: parent.verticalCenter; text: drv.modelData.name; textFormat: Text.PlainText
+                            font.weight: Font.DemiBold; wrapMode: Text.NoWrap; elide: Text.ElideRight }
+                    Button { id: ej; anchors.right: parent.right; icon: "eject"; text: drv.modelData.busy ? "Wysuwanie…" : "Wysuń"; enabled: !drv.modelData.busy
+                             onClicked: Disks.eject(drv.modelData.id) }
+                }
+                Repeater {
+                    model: drv.modelData.volumes
+                    PanelRow {
+                        required property var modelData
+                        icon: modelData.locked ? "lock" : drv.modelData.kind
+                        text: modelData.label
+                        detail: modelData.detail
+                        opacity: drv.modelData.busy ? 0.6 : 1
+                        onClicked: if (!drv.modelData.busy) Disks.open(modelData.id)
+                    }
+                }
+            }
+        }
+        Label { visible: Disks.drives.length === 0; text: "Brak podłączonych nośników"; secondary: true }
+        Item {
+            width: parent.width; height: am.height
+            Label { anchors.verticalCenter: parent.verticalCenter; text: "Montuj nowe od razu" }
+            Switch { id: am; anchors.right: parent.right; checked: SystemConfig.autoMount; onToggled: (v) => SystemConfig.setAutoMount(v) }
+        }
     }
 
     // --- układ klawiatury ---

@@ -17,7 +17,9 @@ Wielkość pracy: **M** mała, **Ś** średnia, **D** duża. Zrobione pozycje za
 
 ## 2. Codzienna praca
 
-- [ ] **Pendrive'y i dyski** (Ś) – wykrywanie, montowanie i bezpieczne wysuwanie przez UDisks2.
+- [x] **Pendrive'y i dyski** (Ś) – montowanie, bezpieczne wysuwanie, nośniki zaszyfrowane (`src/disks.*`,
+  `qml/DiskPrompt.qml`, 2026-12-22).
+- [ ] **Dyski, dalej** (Ś) – partycje dysków wbudowanych (np. Windows), formatowanie, telefony i aparaty (MTP).
 - [x] **Własny agent polkit** (Ś) – okno hasła administratora rysuje Kafel (`src/polkitagent.*`, `qml/AuthDialog.qml`,
   2026-12-22).
 - [ ] **Parowanie Bluetooth z kodem PIN** (Ś) – brak własnego agenta.

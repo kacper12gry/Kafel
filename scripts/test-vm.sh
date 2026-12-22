@@ -16,6 +16,7 @@
 #   scripts/test-vm.sh pointer      gra w sesji KMS: zablokowany wskaźnik i ruch względny myszy (libinput)
 #   scripts/test-vm.sh input        ustawienia myszy, gładzika i klawiatury na żywo (wirtualne urządzenia uinput)
 #   scripts/test-vm.sh time         data i czas: zmiana strefy i skok zegara widoczne od razu, zmiana z Ustawień (polkit)
+#   scripts/test-vm.sh disks        pendrive'y: montowanie, wysuwanie, zajęty, wyrwany, zaszyfrowany, zablokowany ekran
 #   scripts/test-vm.sh polkit       okno hasła administratora (agent polkit): pkexec, złe hasło, anulowanie, próba przejęcia klawiatury
 #   scripts/test-vm.sh presentation czas wyświetlenia klatek (wp_presentation) z page flip karty: vsync, kolejne vblank
 #   scripts/test-vm.sh cursor       kursor po dotknięciu krawędzi okna palcem (virtio-multitouch) wraca do zwykłego
@@ -350,6 +351,73 @@ polkit() {
     ask; until_auth "po restarcie polkitd agent dalej działa" asking True; typetext kafel; key ret; result "hasło drugim sposobem" "0 rc=0 "
     vssh "sudo setenforce 1; sudo systemctl $([ "$sock" = active ] && echo start || echo stop) polkit-agent-helper.socket
           touch /tmp/kafel-stop; pkill -TERM -x kafel; sleep 2; sudo rm -f /etc/profile.d/00-kafel-test.sh /tmp/pk.sh /tmp/pk.out" 2>/dev/null
+    echo "zrzuty: $out/"
+    return $fail
+}
+
+# Pendrive'y (src/disks.*, qml/DiskPrompt.qml) z prawdziwym UDisks2: pamięci USB wkładane i wyjmowane przez QEMU
+disks() {
+    setup; start; push
+    vssh "rpm -q udisks2 cryptsetup dosfstools >/dev/null || sudo dnf -y -q install udisks2 cryptsetup dosfstools >/dev/null 2>&1
+          rm -f /tmp/[ab].img; truncate -s 64M /tmp/a.img /tmp/b.img; mkfs.vfat -n KAFEL /tmp/a.img >/dev/null
+          printf sekret | sudo cryptsetup -q luksFormat --type luks2 --pbkdf pbkdf2 --pbkdf-force-iterations 1000 /tmp/b.img -
+          printf sekret | sudo cryptsetup open /tmp/b.img kafeltest -; sudo mkfs.ext4 -q -L Tajne -E root_owner=1000:1000 /dev/mapper/kafeltest; sudo cryptsetup close kafeltest
+          printf 'export KAFEL_WM_STATE=/tmp/kafel-wm.json\n' | sudo tee /etc/profile.d/00-kafel-test.sh >/dev/null
+          printf '#!/bin/sh\necho \"\$1\" >> /tmp/opened\n' | sudo tee /usr/local/bin/xdg-open >/dev/null; sudo chmod +x /usr/local/bin/xdg-open; rm -f /tmp/opened"
+    vssh "cat /tmp/a.img" > "$V/usb-a.img"; vssh "cat /tmp/b.img" > "$V/usb-b.img"
+    out_() { hmp "device_del $1"; sleep 0.7; hmp "drive_del d$1"; }
+    in_() { hmp "drive_add 0 if=none,id=d$1,file=$V/usb-$1.img,format=raw"; hmp "device_add usb-storage,id=$1,drive=d$1,bus=kusb.0,removable=on"; }
+    out_ a; out_ b; hmp "device_add qemu-xhci,id=kusb"      # kontroler zostaje do wyłączenia maszyny
+    session
+    local out="$V/disks"; mkdir -p "$out"; rm -f "$out"/*.png
+    local fail=0
+    ok() { echo "OK    $1"; }
+    bad() { echo "BŁĄD  $1"; fail=1; }
+    st() { vssh "python3 -c 'import json; s=json.load(open(\"/tmp/kafel-wm.json\")); v={x[\"label\"]: x for d in s[\"disks\"] for x in d[\"volumes\"]}; p=s[\"diskPrompt\"]; t=\" | \".join(s[\"toastTexts\"]); print($1)' 2>/dev/null"; }
+    until_() { local got; for _ in $(seq "${4:-20}"); do got="$(st "$2")"; [[ "$got" == $3 ]] && { ok "$1"; return; }; sleep 0.3; done; bad "$1 (jest: $got, oczekiwano: $3)"; }
+    opened() { local got; for _ in $(seq 12); do got="$(vssh "tail -1 /tmp/opened 2>/dev/null")"; [ "$got" = "$2" ] && { ok "$1"; return; }; sleep 0.3; done; bad "$1 (jest: $got)"; }
+    # przycisk dymka, który zaczyna się od $1; $2 = 0 lewy, 1 prawy
+    toastbtn() { local y; y="$(st '[b for b,x in zip(s["toastBottoms"], s["toastTexts"]) if x.startswith("'"$1"'")][-1]')"; click $(( W - 12 - 250 + $2 * 160 )) $(( y - 25 )); }
+    key esc; sleep 0.5
+    in_ a; until_ "pendrive zamontowany po włożeniu" 'v.get("KAFEL",{}).get("path")' "/run/media/tester/KAFEL"
+    [ $fail = 0 ] || { echo "nośnik się nie pojawił – dalsze kroki nie mają sensu"; return 1; }
+    until_ "dymek o nośniku" 't' "*KAFEL: Nośnik gotowy*"; shot "$out/1-wlozony.png"
+    toastbtn KAFEL 0; opened "„Otwórz” z dymka otwiera katalog" /run/media/tester/KAFEL
+    # program trzyma plik: odmowa z jego nazwą, dane bezpieczne
+    vssh "echo dane > /run/media/tester/KAFEL/plik.txt; nohup tail -f /run/media/tester/KAFEL/plik.txt >/dev/null 2>&1 &"
+    local x; x="$(st 's["traySlots"]["disks"]')"; click "$x" $(( H - 20 )); sleep 1; until_ "panel na pasku zadań" 's["trayPanel"]' disks; shot "$out/2-panel.png"
+    local ex ey; read -r ex ey <<< "$(st 'str(s["ejectAt"]["KAFEL"][0])+" "+str(s["ejectAt"]["KAFEL"][1])')"
+    click "$ex" "$ey"; until_ "nośnik w użyciu: nazwa programu" 't' "*Nie można wysunąć*tail*"; shot "$out/3-zajety.png"
+    vssh "pkill -x tail"; click "$ex" "$ey"; until_ "wysunięty" 't' "*Można odłączyć „KAFEL”*"; until_ "znika z listy" '"KAFEL" in v' False; sleep 1; shot "$out/4-wysuniety.png"
+    until_ "stare komunikaty zniknęły" '"Zapisywanie" in t or "Nie można" in t' False 1
+    until_ "bez ostrzeżenia o wyrwaniu" '"bez wysunięcia" in t' False 1
+    out_ a; [ "$(mtype -i "$V/usb-a.img" ::plik.txt 2>/dev/null || vssh "cat > /tmp/a.img; mkdir -p /tmp/m; sudo mount -o ro,loop /tmp/a.img /tmp/m; cat /tmp/m/plik.txt; sudo umount /tmp/m" < "$V/usb-a.img")" = dane ] && ok "dane zapisane na nośniku" || bad "brak danych na nośniku"
+    # wyrwany bez wysunięcia
+    in_ a; until_ "włożony ponownie" 'v.get("KAFEL",{}).get("mounted")' True; sleep 0.5; out_ a
+    until_ "wyrwany: ostrzeżenie" 't' "*odłączony bez wysunięcia*"; shot "$out/5-wyrwany.png"
+    # wysunięcie poza Kaflem nie jest wyrwaniem
+    session; key esc; in_ a; until_ "włożony po nowym starcie" 'v.get("KAFEL",{}).get("mounted")' True
+    vssh "sudo udisksctl unmount -b \$(readlink -f /dev/disk/by-label/KAFEL) >/dev/null && sudo udisksctl power-off -b \$(readlink -f /dev/disk/by-label/KAFEL)"
+    until_ "wysunięty innym programem: znika" '"KAFEL" in v' False; until_ "…bez ostrzeżenia" '"bez wysunięcia" in t' False 1; out_ a
+    # zablokowany ekran: nic się nie montuje, dopóki użytkownik nie wróci
+    key meta_l-l; sleep 1; in_ a; until_ "zablokowany ekran: nośnik czeka" '(s["locked"], v.get("KAFEL",{}).get("mounted"))' "(True, False)"; sleep 1.5
+    until_ "…dalej niezamontowany" 'v["KAFEL"]["mounted"]' False 1
+    key ret; sleep 0.6; typetext kafel; key ret; until_ "po odblokowaniu zamontowany" 'v["KAFEL"]["mounted"]' True
+    # zaszyfrowany
+    in_ b; until_ "zaszyfrowany: dymek" 't' "*Zaszyfrowany nośnik*zaszyfrowany*"; sleep 0.5; shot "$out/6-szyfrowany.png"
+    toastbtn Zaszyfrowany 0; until_ "okno hasła z klawiaturą" 'p["focused"]' True; shot "$out/7-haslo.png"
+    typetext zle; key ret; until_ "złe hasło: komunikat" 'p["error"]' "Nieprawidłowe hasło" 40; until_ "…i znów można pisać" '(p["busy"], p["focused"])' "(False, True)"
+    typetext sekret; key ret; until_ "odblokowany i zamontowany" 'v.get("Tajne",{}).get("path")' "/run/media/tester/Tajne" 40; opened "…i otwarty" /run/media/tester/Tajne
+    until_ "okno hasła znika" 'p["shown"]' False
+    click "$x" $(( H - 20 )); sleep 1; shot "$out/8-dwa.png"; read -r ex ey <<< "$(st 'str(s["ejectAt"]["Tajne"][0])+" "+str(s["ejectAt"]["Tajne"][1])')"
+    click "$ex" "$ey"; until_ "zaszyfrowany wysunięty" 't' "*Można odłączyć „Tajne”*"; vssh "ls /dev/mapper" | grep -q luks && bad "nośnik dalej odblokowany" || ok "…i zamknięty"
+    until_ "bez ostrzeżenia" '"bez wysunięcia" in t' False 1
+    # wyłączone automatyczne montowanie
+    key esc; out_ b; vssh "echo '{\"media\":{\"autoMount\":false}}' > ~/.config/kafel/n.json; mv ~/.config/kafel/n.json ~/.config/kafel/system.json"; sleep 0.7
+    out_ a; sleep 1; in_ a; until_ "bez automatu: tylko dymek" '("KAFEL: Podłączono" in t, v.get("KAFEL",{}).get("mounted"))' "(True, False)"
+    vssh "grep -iE 'TypeError|ReferenceError' ~/.local/state/kafel/session.log" && bad "błędy QML" || ok "log bez błędów QML"
+    out_ a; rm -f "$V"/usb-[ab].img
+    vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel; sleep 2; sudo rm -f /etc/profile.d/00-kafel-test.sh /usr/local/bin/xdg-open /tmp/opened /tmp/[ab].img" 2>/dev/null
     echo "zrzuty: $out/"
     return $fail
 }
@@ -784,7 +852,7 @@ multi() {
 case "${1:-}" in
     setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;  sleep) sleep_lock ;;  poweroff) poweroff_lock ;;
     stop) "$ENGINE" rm -f kafel-vm >/dev/null ;;
-    screencast) screencast ;;  pointer) pointer ;;  input) input ;;  time) datetime ;;  polkit) polkit ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
+    screencast) screencast ;;  pointer) pointer ;;  input) input ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
     wheel) for _ in $(seq "${4:-1}"); do click "$2" "$3" wheel-down; done ;;
     shot) shot "$2" ;;  key) key "$2" ;;  type) typetext "$2" ;;  click) click "$2" "$3" ;;  rclick) click "$2" "$3" right ;;
     ssh) shift; vssh "$@" ;;  log) vssh "cat ~/.local/state/kafel/session.log" ;;

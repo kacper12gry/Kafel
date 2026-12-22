@@ -69,6 +69,8 @@ dm=$(systemctl status display-manager 2>/dev/null | sed -n 's/.*Main PID.*(\(.*\
 
 have dbus-run-session && ok "dbus-run-session" || warn "brak dbus-run-session (potrzebne tylko bez magistrali sesji)"
 have dbus-update-activation-environment && ok "dbus-update-activation-environment" || warn "brak dbus-update-activation-environment – portale mogą nie widzieć Kafla"
+if busctl --system list --no-legend 2>/dev/null | grep -q '^org.freedesktop.UDisks2 '; then ok "pendrive'y i dyski: UDisks2"
+else warn "brak UDisks2 (pakiet udisks2) – pendrive'y nie będą się montować"; fi
 # okno z hasłem administratora rysuje Kafel; hasło sprawdza pomocnik z pakietu polkit
 pa=$(findhelper polkit-agent-helper-1 polkit-1 policykit-1)
 if [ -n "$pa" ] || [ -e /run/polkit/agent-helper.socket ]; then ok "agent polkit: wbudowany (pomocnik: ${pa:-gniazdo systemd})"

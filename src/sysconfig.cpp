@@ -61,7 +61,7 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
         const auto oldLayouts = m_layouts; const auto oldToggle = m_toggle, oldCaps = m_capsLock;
         const int oldDelay = m_repeatDelay, oldRate = m_repeatRate; const QVariantMap oldMouse = m_mouse, oldPad = m_touchpad, oldClock = m_clock;
         const QStringList oldLook { m_scheme, m_qtStyle, m_gtkTheme, m_iconTheme, m_accent };
-        const int oldLock = m_lockMinutes, oldBlank = m_blankMinutes; const bool oldSleep = m_lockOnSleep, oldCrit = m_criticalSleep;
+        const int oldLock = m_lockMinutes, oldBlank = m_blankMinutes; const bool oldSleep = m_lockOnSleep, oldCrit = m_criticalSleep, oldMount = m_autoMount;
         const int oldWs = m_workspaces; const bool oldSc = m_scAny; const double oldStart = m_startScale;
         const QString oldTablet = m_tablet;
         const QStringList oldNight { m_nightMode, QString::number(m_nightTemp), m_nightFrom, m_nightTo };
@@ -75,6 +75,7 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
         if (oldClock != m_clock) emit clockChanged();
         if (oldLook != QStringList { m_scheme, m_qtStyle, m_gtkTheme, m_iconTheme, m_accent }) emit appearanceChanged();
         if (oldLock != m_lockMinutes || oldSleep != m_lockOnSleep || oldBlank != m_blankMinutes || oldCrit != m_criticalSleep) emit powerChanged();
+        if (oldMount != m_autoMount) emit mediaChanged();
         if (oldWs != m_workspaces) emit workspacesChanged();
         if (oldTablet != m_tablet) emit tabletModeChanged();
         if (!qFuzzyCompare(oldStart + 1, m_startScale + 1)) emit startScaleChanged();
@@ -273,6 +274,7 @@ void SystemConfig::load()
     const QVariantMap pw = root.value(QStringLiteral("power")).toMap();
     m_lockMinutes = qBound(0, pw.value(QStringLiteral("lockMinutes"), 10).toInt(), 24 * 60);
     m_lockOnSleep = pw.value(QStringLiteral("lockOnSleep"), true).toBool();
+    m_autoMount = root.value(QStringLiteral("media")).toMap().value(QStringLiteral("autoMount"), true).toBool();
     m_criticalSleep = pw.value(QStringLiteral("criticalSleep"), true).toBool();
     m_blankMinutes = qBound(0, pw.value(QStringLiteral("blankMinutes"), 15).toInt(), 24 * 60);
     const QVariantMap ap = root.value(QStringLiteral("appearance")).toMap();
@@ -291,6 +293,7 @@ void SystemConfig::save() const
                     { "repeatDelay", m_repeatDelay }, { "repeatRate", m_repeatRate } };
     QJsonObject root{ { "keyboard", kb }, { "mouse", QJsonObject::fromVariantMap(m_mouse) }, { "touchpad", QJsonObject::fromVariantMap(m_touchpad) },
                       { "clock", QJsonObject::fromVariantMap(m_clock) },
+                      { "media", QJsonObject{ { "autoMount", m_autoMount } } },
                       { "workspaces", m_workspaces }, { "tablet", QJsonObject{ { "mode", m_tablet } } }, { "screencast", QJsonObject{ { "allowAny", m_scAny } } }, { "appearance", QJsonObject{ { "scheme", m_scheme }, { "qtStyle", m_qtStyle }, { "gtkTheme", m_gtkTheme }, { "iconTheme", m_iconTheme }, { "accent", m_accent } } },
                       { "display", QJsonObject{ { "scale", m_scale }, { "startScale", m_startScale }, { "mode", QJsonObject::fromVariantMap(m_mode) },
                                                 { "heads", QJsonObject::fromVariantMap(m_heads) }, { "order", QJsonArray::fromStringList(m_order) },
@@ -453,6 +456,13 @@ void SystemConfig::setNightLight(const QString &mode, int temperature, const QSt
     if (before == QStringList { m_nightMode, QString::number(m_nightTemp), m_nightFrom, m_nightTo }) return;
     save();
     emit nightLightChanged();
+}
+
+void SystemConfig::setAutoMount(bool on)
+{
+    m_autoMount = on;
+    save();
+    emit mediaChanged();
 }
 
 void SystemConfig::setCriticalSleep(bool on)

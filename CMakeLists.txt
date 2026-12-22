@@ -39,6 +39,7 @@ qt_add_executable(kafel
     src/portal/framegrabber.h src/portal/framegrabber.cpp
     src/sessionevents.h src/sessionevents.cpp
     src/polkitagent.h src/polkitagent.cpp
+    src/disks.h src/disks.cpp
     src/displays.h src/displays.cpp
     src/search.h src/search.cpp
     src/media.h src/media.cpp
@@ -94,6 +95,7 @@ qt_add_qml_module(kafel
         qml/SessionEnd.qml
         qml/BatteryWatch.qml
         qml/AuthDialog.qml
+        qml/DiskPrompt.qml
         qml/RunDialog.qml
         qml/ClipboardPanel.qml
         qml/OnScreenKeyboard.qml
@@ -553,6 +555,9 @@ if(TARGET Qt6::Test)
     qt_add_executable(tst_polkitagent tests/tst_polkitagent.cpp src/polkitagent.h src/polkitagent.cpp src/distro.h src/distro.cpp)
     target_link_libraries(tst_polkitagent PRIVATE Qt6::Core Qt6::DBus Qt6::Test)
     add_test(NAME polkitagent COMMAND tst_polkitagent)
+    qt_add_executable(tst_disks tests/tst_disks.cpp src/disks.h src/disks.cpp)
+    target_link_libraries(tst_disks PRIVATE Qt6::Core Qt6::DBus Qt6::Test)
+    add_test(NAME disks COMMAND tst_disks)
     qt_add_executable(tst_search tests/tst_search.cpp src/search.h src/search.cpp src/appmodel.h src/appmodel.cpp)
     target_link_libraries(tst_search PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
     add_test(NAME search COMMAND tst_search)

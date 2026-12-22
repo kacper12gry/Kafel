@@ -31,7 +31,7 @@ Window {
         { id: "power",      label: "Blokada i zasilanie", icon: "power",     comp: "PowerPage.qml",       keys: "bateria wygaszanie uśpienie hasło" },
         { id: "bluetooth",  label: "Bluetooth",         icon: "bluetooth",   comp: "BluetoothPage.qml",   keys: "słuchawki urządzenia parowanie" },
         { id: "network",    label: "Sieć",              icon: "network",     comp: "NetworkPage.qml",     keys: "wifi wi-fi internet hasło" },
-        { id: "defaults",   label: "Domyślne aplikacje", icon: "defaults",   comp: "DefaultAppsPage.qml", keys: "przeglądarka poczta otwieranie" },
+        { id: "defaults",   label: "Domyślne aplikacje", icon: "defaults",   comp: "DefaultAppsPage.qml", keys: "przeglądarka poczta otwieranie pendrive dysk nośnik montowanie" },
         { id: "autostart",  label: "Autostart",         icon: "autostart",   comp: "AutostartPage.qml",   keys: "uruchamianie programy startowe" },
         { id: "about",      label: "O systemie",        icon: "about",       comp: "AboutPage.qml",       keys: "wersja komputer procesor pamięć" },
         // katalog komponentów Kafel.Ui (dla twórców; tylko z --page ui)

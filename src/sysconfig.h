@@ -32,6 +32,7 @@ class SystemConfig : public QObject
     Q_PROPERTY(QString dateFormat READ dateFormat NOTIFY clockChanged)
     Q_PROPERTY(int lockMinutes READ lockMinutes NOTIFY powerChanged)                  // 0 = nigdy
     Q_PROPERTY(bool lockOnSleep READ lockOnSleep NOTIFY powerChanged)
+    Q_PROPERTY(bool autoMount READ autoMount NOTIFY mediaChanged)                      // nowe nośniki montują się same
     Q_PROPERTY(bool criticalSleep READ criticalSleep NOTIFY powerChanged)             // uśpienie przy prawie pustej baterii
     Q_PROPERTY(int blankMinutes READ blankMinutes NOTIFY powerChanged)                // wygaszenie ekranu; 0 = nigdy
     Q_PROPERTY(bool screencastAllowAny READ screencastAllowAny NOTIFY screencastChanged)   // pozwól każdemu programowi przechwytywać ekran
@@ -141,6 +142,8 @@ public:
     bool lockOnSleep() const { return m_lockOnSleep; }
     Q_INVOKABLE void setPower(int lockMinutes, bool lockOnSleep);
     bool criticalSleep() const { return m_criticalSleep; }
+    bool autoMount() const { return m_autoMount; }
+    Q_INVOKABLE void setAutoMount(bool on);
     Q_INVOKABLE void setCriticalSleep(bool on);
     int blankMinutes() const { return m_blankMinutes; }
     Q_INVOKABLE void setBlankMinutes(int minutes);
@@ -188,6 +191,7 @@ signals:
     void keyRepeatChanged();
     void pointerChanged();
     void clockChanged();
+    void mediaChanged();
     void appearanceChanged();
     void powerChanged();
     void displayChanged();
@@ -233,6 +237,7 @@ private:
     bool m_lockOnSleep = true;
     int m_blankMinutes = 15;
     bool m_criticalSleep = true;
+    bool m_autoMount = true;
     double m_startScale = 0;
     void normalizeNight(const QString &mode, int temperature, const QString &from, const QString &to);
     QString m_nightMode = QStringLiteral("off");

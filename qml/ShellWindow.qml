@@ -406,7 +406,7 @@ Window {
     // panele zasobnika (sieć / głośność / bateria)
     property string trayPanel: ""
     property real trayPanelX: 0
-    function showTrayPanel(name, x) { hideTaskMenu(); SysStatus.refresh(); trayPanelX = x; trayPanel = name; if (name === "notifications") unread = 0 }
+    function showTrayPanel(name, x) { hideTaskMenu(); SysStatus.refresh(); trayPanelX = x; trayPanel = name; if (name === "disks") Disks.refreshSpace(); if (name === "notifications") unread = 0 }
     function hideTrayPanel() { trayPanel = "" }
     // menu ikony aplikacji (dbusmenu)
     property var trayMenuItems: []
@@ -517,7 +517,7 @@ Window {
         childrenOf(chrome).forEach(w => w.minimized = false)
         raise(chrome)
         popupGrab.dismissUnlessClientOf(chrome.xdgSurface)
-        if (!authDialog.ownsKeyboard()) {   // hasło administratora: klawiatura zostaje przy oknie hasła
+        if (!passwordOwnsKeyboard()) {      // klawiatura zostaje przy oknie hasła
             // klawiatura trafia do okna Qt z fokusem: okno programu na innym ekranie – fokus na tamto okno powłoki
             if (chrome.host && !chrome.host.active) chrome.host.requestActivate()
             chrome.takeFocus()
@@ -696,6 +696,9 @@ Window {
                                 battery: { level: batteryWatch.level, percent: SysStatus.batteryPercent, shown: batteryWatch.visible, left: batteryWatch.secondsLeft,
                                            rect: rect(batteryWatch) }, unread: unread, auth: { shown: authDialog.opened, asking: authDialog.asking, focused: authDialog.fieldFocused, action: PolkitAgent.actionId, program: PolkitAgent.program,
                                         users: PolkitAgent.users.length, error: PolkitAgent.error, rect: rect(authDialog.card) }, clock: taskbar.clockTexts, toasts: toastModel.count,
+                                toastBottoms: Array.from({ length: toastList.count }, (_, i) => toastList.itemAt(i) ? Math.round(toastList.itemAt(i).mapToItem(null, 0, toastList.itemAt(i).height).y) : 0),
+                                toastTexts: Array.from({ length: toastModel.count }, (_, i) => toastModel.get(i).summary + ": " + toastModel.get(i).body), trayPanel: trayPanel,
+                                disks: Disks.drives, traySlots: taskbar.traySlots(), ejectAt: trayFlyout.ejectButtons(), diskPrompt: { shown: diskPrompt.opened, focused: diskPrompt.fieldFocused, error: diskPrompt.error, busy: diskPrompt.busy, rect: rect(diskPrompt.card) },
                                 ending: { action: sessionEnd.action, shown: sessionEnd.visible, remaining: sessionEnd.remaining.length, rect: rect(sessionEnd) },
                                 blanked: ScreenPower.blanked, pointerOp: pointerOp !== null, cursor: shellCursor, applied: ShellKeys.appliedCursor(), clientShape: clientShape, clientCursor: clientCursorShown, cursorPid: clientCursor.surface && clientCursor.surface.client ? clientCursor.surface.client.processId : 0, pointerFocus: compositor.defaultSeat.mouseFocus !== null, mouseInside: !!mouseTracker.mouseInside, shortcutsInhibited: ShellKeys.shortcutsInhibited, osk: { shown: shell.oskShown, auto: shell.oskAuto, pan: Math.round(shell.oskPan), maxPan: Math.round(shell.oskMaxPan), manual: shell.oskPanManual,
                                        cursor: [Math.round(Qt.inputMethod.cursorRectangle.y), Math.round(Qt.inputMethod.cursorRectangle.height)], tablet: Osk.tabletMode, textField: Osk.textFieldFocused, shellField: shell.shellFieldFocused, height: Math.round(osk.height) }, clipboard: { open: clipboardPanel.opened, texts: Clipboard.entries.map(e => e.kind === "image" ? "[obraz " + e.size + "]" : e.text) }, nightLight: { temperature: NightLight.temperature, wanted: NightLight.wanted, available: NightLight.available }, accent: KTheme.accent + "", startScale: startScreen.k, startSize: [Math.round(startScreen.width), Math.round(startScreen.height)], windows: ws, popups: pops })
@@ -777,7 +780,13 @@ Window {
         switcherFinish(false)
         runDialog.close(); clipboardPanel.close(); taskManager.close()
     }
-    function authClosed() { if (!locked && activeWindow && !activeWindow.minimized && !startOpen) activate(activeWindow) }
+    function adminPasswordShown() { return authDialog.ownsKeyboard() }
+    function passwordOwnsKeyboard() { return authDialog.ownsKeyboard() || diskPrompt.ownsKeyboard() }
+    function authClosed() {
+        for (const d of [authDialog, diskPrompt]) if (d.ownsKeyboard()) { d.focusField(); return }
+        if (!locked && activeWindow && !activeWindow.minimized && !startOpen) activate(activeWindow)
+    }
+    readonly property bool passwordShown: authDialog.opened || diskPrompt.opened
 
     // --- blokada ekranu ---
     property bool locked: false
@@ -942,12 +951,29 @@ Window {
 
     // krótkie powiadomienie wewnętrzne (zrzut ekranu, błędy)
     // urgent: także przy „Nie przeszkadzaj” i dłużej (np. słaba bateria)
-    function toast(summary, body, urgent) {
+    // actions: [{ key, label }] – przyciski, handler(key) po kliknięciu (kliknięcie dymka = pierwszy); zwraca numer dymka
+    function toast(summary, body, urgent, actions, handler) {
         pushHistory("Kafel", "", summary, body || "")
-        if (dnd && !urgent) return
-        toastModel.append({ nid: 900000 + (++toastSeq), app: "Kafel", icon: "", summary: summary, body: body || "", timeout: urgent ? 20000 : 5000, stamp: Date.now(),
-                           actions: "[]", hasDefault: false })
+        if (dnd && !urgent) return 0
+        var nid = 900000 + (++toastSeq)
+        if (handler) toastHandlers[nid] = handler
+        toastModel.append({ nid: nid, app: "Kafel", icon: "", summary: summary, body: body || "", timeout: urgent ? 20000 : handler ? 12000 : 5000, stamp: Date.now(),
+                           actions: JSON.stringify(actions || []), hasDefault: !!handler })
         while (toastModel.count > 5) toastModel.remove(0)
+        return nid
+    }
+    property var toastHandlers: ({})
+    function closeToast(nid) {
+        for (var i = 0; i < toastModel.count; ++i)
+            if (toastModel.get(i).nid === nid) { toastModel.remove(i); break }
+        delete toastHandlers[nid]
+    }
+    // kliknięty dymek ("default") albo jego przycisk: dymki Kafla mają własną obsługę, pozostałe należą do programów
+    function invokeToast(nid, key, actions) {
+        var h = toastHandlers[nid]
+        if (nid <= 900000) { Notifications.invoke(nid, key); return }
+        delete toastHandlers[nid]
+        if (h) h(key === "default" && actions.length ? actions[0].key : key)
     }
     property int toastSeq: 0
 
@@ -1266,9 +1292,9 @@ Window {
     // --- skróty globalne ---
     Connections {
         target: ShellKeys
-        function onSuperTapped() { if (!shell.locked && !authDialog.opened) shell.toggleStart() }
+        function onSuperTapped() { if (!shell.locked && !shell.passwordShown) shell.toggleStart() }
         function onShortcut(name) {
-            if ((shell.locked || (authDialog.opened && name !== "L")) && ["VolumeUp", "VolumeDown", "VolumeMute", "BrightnessUp", "BrightnessDown",
+            if ((shell.locked || (shell.passwordShown && name !== "L")) && ["VolumeUp", "VolumeDown", "VolumeMute", "BrightnessUp", "BrightnessDown",
                                  "MediaPlayPause", "MediaNext", "MediaPrevious", "MediaStop"].indexOf(name) < 0)
                 return
             switch (name) {
@@ -1622,6 +1648,12 @@ Window {
                 id: authDialog
                 shell: shell
                 z: 890500
+            }
+
+            DiskPrompt {
+                id: diskPrompt
+                shell: shell
+                z: 890400
             }
 
             // słaba bateria: dymek, a przy prawie pustej odliczanie do uśpienia
@@ -2002,6 +2034,7 @@ Window {
                 anchors.margins: 12
                 spacing: 8
                 Repeater {
+                    id: toastList
                     model: toastModel
                     delegate: Rectangle {
                         id: toast
@@ -2033,7 +2066,7 @@ Window {
                             y: 10
                             width: parent.width - x - 12
                             spacing: 3
-                            Text { width: parent.width; elide: Text.ElideRight; text: toast.summary; color: KTheme.text
+                            Text { width: parent.width; elide: Text.ElideRight; text: toast.summary; textFormat: Text.PlainText; color: KTheme.text
                                    font.family: KTheme.font; font.pixelSize: 15; font.bold: true }
                             Text { width: parent.width; visible: text !== ""; text: toast.body; color: KTheme.subtext
                                    textFormat: Text.StyledText; wrapMode: Text.Wrap; maximumLineCount: 4; elide: Text.ElideRight
@@ -2043,9 +2076,10 @@ Window {
                             anchors.fill: parent
                             // kliknięcie dymka: akcja domyślna programu (np. otwarcie rozmowy), inaczej tylko zamknięcie
                             onClicked: {
-                                if (toast.hasDefault) Notifications.invoke(toast.nid, "default")
-                                else Notifications.dismiss(toast.nid, 2)
+                                const nid = toast.nid, has = toast.hasDefault, b = toast.buttons, sh = shell
                                 toastModel.remove(toast.index)
+                                if (has) sh.invokeToast(nid, "default", b)
+                                else Notifications.dismiss(nid, 2)
                             }
                         }
                         // przyciski akcji (Odpowiedz, Oznacz jako przeczytane…)
@@ -2072,7 +2106,7 @@ Window {
                                     MouseArea {
                                         id: actArea
                                         anchors.fill: parent; hoverEnabled: true
-                                        onClicked: { Notifications.invoke(toast.nid, parent.modelData.key); toastModel.remove(toast.index) }
+                                        onClicked: { const nid = toast.nid, key = parent.modelData.key, sh = shell; toastModel.remove(toast.index); sh.invokeToast(nid, key, []) }
                                     }
                                 }
                             }
@@ -2081,7 +2115,7 @@ Window {
                             // timeout < 0: domyślnie 6 s; 0: dłużej (nie ma obsługi „stałych” dymków)
                             interval: toast.timeout > 0 ? toast.timeout : toast.timeout === 0 ? 15000 : 6000
                             running: true
-                            onTriggered: { Notifications.dismiss(toast.nid, 1); toastModel.remove(toast.index) }
+                            onTriggered: { Notifications.dismiss(toast.nid, 1); delete shell.toastHandlers[toast.nid]; toastModel.remove(toast.index) }
                         }
                     }
                 }

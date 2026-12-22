@@ -1,11 +1,19 @@
 import QtQuick
 import Kafel.Core
+import Kafel.Ui
 
 // Zasobnik systemowy na pasku zadań: sieć, głośność, bateria. Kliknięcie otwiera panel (ShellWindow.trayPanel).
 Row {
     id: tray
     property var shell
     height: parent.height
+
+    // testy: środek każdej ikony na ekranie
+    function slots() {
+        const out = {}
+        for (const c of children) if (c.panel && c.visible) out[c.panel] = Math.round(c.mapToItem(null, c.width / 2, 0).x)
+        return out
+    }
 
     component Slot: Rectangle {
         id: slot
@@ -160,6 +168,14 @@ Row {
                        text: ti.title; font.family: KTheme.font; font.pixelSize: 12; color: KTheme.text }
             }
         }
+    }
+
+    // nośniki wymienne (tylko gdy jakiś jest podłączony)
+    Slot {
+        panel: "disks"
+        visible: Disks.drives.length > 0
+        width: visible ? 30 : 0
+        Icon { anchors.centerIn: parent; name: "usb"; size: 19; color: "white" }
     }
 
     // układ klawiatury (tylko przy kilku układach)

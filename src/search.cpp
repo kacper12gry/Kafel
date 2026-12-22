@@ -187,6 +187,7 @@ const SettingItem kSettings[] = {
     { "Bluetooth", "Bluetooth", "bluetooth", "bluetooth", "bluetooth sluchawki parowanie urzadzenia" },
     { "Wi-Fi", "Sieć", "network", "network", "wifi wi fi siec internet haslo polaczenie" },
     { "Domyślna przeglądarka", "Domyślne aplikacje", "defaults", "defaults", "domyslne przegladarka poczta otwieraj aplikacje" },
+    { "Pendrive'y i dyski", "Domyślne aplikacje", "defaults", "usb", "pendrive dysk nosnik usb karta montowanie automatyczne" },
     { "Programy startowe", "Autostart", "autostart", "autostart", "autostart uruchamianie start programy startowe" },
     { "O systemie", "O systemie", "about", "about", "o systemie wersja komputer procesor pamiec kafel" },
 };

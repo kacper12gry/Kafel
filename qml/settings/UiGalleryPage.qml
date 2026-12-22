@@ -78,7 +78,8 @@ Page {
                     model: ["keyboard", "appearance", "language", "themes", "display", "gestures", "screenshare", "sound", "power",
                             "bluetooth", "network", "defaults", "autostart", "about", "lock", "tablet", "moon", "battery", "monitors", "microphone",
                             "chevron-right", "chevron-down", "check", "close", "plus", "minus", "arrow-up", "arrow-down", "search",
-                            "refresh", "delete", "edit", "info", "success", "warning", "error", "external", "drag"]
+                            "refresh", "delete", "edit", "info", "success", "warning", "error", "external", "drag",
+                            "usb", "disk", "card", "optical", "eject"]
                     Column {
                         required property string modelData
                         width: 76; spacing: Style.s1

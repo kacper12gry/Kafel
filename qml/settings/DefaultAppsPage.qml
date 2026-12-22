@@ -34,4 +34,13 @@ Page {
             }
         }
     }
+
+    Section {
+        title: "Nośniki wymienne"
+        SettingRow {
+            title: "Montuj podłączone nośniki od razu"
+            description: "Pendrive'y, karty i płyty są gotowe zaraz po włożeniu. Przy zablokowanym ekranie czekają na odblokowanie."
+            Switch { checked: SystemConfig.autoMount; onToggled: (v) => SystemConfig.setAutoMount(v) }
+        }
+    }
 }
