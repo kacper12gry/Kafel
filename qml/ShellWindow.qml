@@ -73,8 +73,7 @@ Window {
     function moveToHost(chrome, target) {
         if (!chrome || !target) return
         var root = rootOf(chrome)
-        var all = [root]
-        for (var i = 0; i < all.length; ++i) all = all.concat(childrenOf(all[i]))
+        var all = familyOf(root)
         all.forEach(w => { if (w.host !== target) w.transferTo(target, null) })
         if (activeWindow === root || all.indexOf(activeWindow) >= 0) activate(activeWindow)
     }
@@ -142,6 +141,7 @@ Window {
     onShellCursorChanged: scheduleCursor()
     // kształt kursora nazwany przez program pod wskaźnikiem (wp_cursor_shape_v1) – rysuje go Kafel z motywu
     property var cursorShape: null
+    property var foreign: null         // XdgForeign: rodzice okien z innych programów
     // rysik nad programem, który dostaje zdarzenia rysika (zwp_tablet_v2) – kursor tego programu
     property var tablet: null
     readonly property bool tabletFocused: !!tablet && tablet.focused
@@ -487,8 +487,6 @@ Window {
         chrome.uid = "kafel-" + (++uidCounter)
         var pi = pendingIcons.findIndex(p => p.toplevel === toplevel)
         if (pi >= 0) { chrome.customIcon = pendingIcons[pi].icon; pendingIcons.splice(pi, 1) }
-        // dialog dziedziczy pulpit rodzica
-        if (chrome.parentChrome) chrome.workspace = chrome.parentChrome.workspace
         windows = windows.concat([chrome])
         startOpen = false
         activate(chrome)
@@ -500,6 +498,22 @@ Window {
         return null
     }
     function childrenOf(chrome) { return windows.filter(w => w.parentChrome === chrome) }
+    // okno z dialogami, także dialogami dialogów (każde raz, nawet gdyby programy podały sobie rodziców w kółko)
+    function familyOf(chrome) {
+        var all = [chrome]
+        for (var i = 0; i < all.length; ++i) all = all.concat(childrenOf(all[i]).filter(w => all.indexOf(w) < 0))
+        return all
+    }
+    // Okno dostało rodzica: przechodzi na jego pulpit i ekran, a tuż po pojawieniu się staje na jego środku
+    function joinParent(chrome) {
+        var p = chrome.parentChrome
+        if (chrome.removed || windows.indexOf(chrome) < 0) return
+        var wasActive = activeWindow === chrome       // przed zmianą pulpitu – aktywne jest zawsze okno z bieżącego
+        chrome.workspace = p.workspace
+        if (chrome.host !== p.host) chrome.transferTo(p.host, null)
+        if (chrome.placed && chrome.mode === "normal" && !chrome.drag && Date.now() - chrome.placedAt < 2000) { chrome.placeNormal(); chrome.relayout() }
+        if (wasActive) activate(chrome)
+    }
     function rootOf(chrome) {
         var c = chrome
         for (var i = 0; c && c.parentChrome && i < 16; ++i) c = c.parentChrome
@@ -524,12 +538,7 @@ Window {
         for (var c = chrome.parentChrome, i = 0; c && i < 16; c = c.parentChrome, ++i) chain.unshift(c)
         chain.forEach(w => w.z = ++topZ)
         chrome.z = ++topZ
-        var stack = childrenOf(chrome)
-        while (stack.length) {
-            var ch = stack.shift()
-            ch.z = ++topZ
-            stack = stack.concat(childrenOf(ch))
-        }
+        familyOf(chrome).slice(1).forEach(w => w.z = ++topZ)
     }
     function activate(chrome) {
         if (!chrome)
@@ -558,8 +567,7 @@ Window {
     // Minimalizacja dotyczy okna głównego razem z dialogami (jak w Windows)
     function minimize(chrome) {
         var root = rootOf(chrome)
-        var all = [root]
-        for (var i = 0; i < all.length; ++i) all = all.concat(childrenOf(all[i]))
+        var all = familyOf(root)
         popupGrab.dismissAll()
         all.forEach(w => { w.updateThumbnail(); w.minimized = true })
         focusHistory = all.concat(focusHistory.filter(w => all.indexOf(w) < 0))
@@ -582,9 +590,7 @@ Window {
         // okno przeciągane w tej chwili jedzie z kursorem na nowy pulpit (razem z dialogami)
         var dragged = windows.find(w => w.interactiveMove)
         if (dragged) {
-            var all = [rootOf(dragged)]
-            for (var i = 0; i < all.length; ++i) all = all.concat(childrenOf(all[i]))
-            all.forEach(w => w.workspace = n)
+            familyOf(rootOf(dragged)).forEach(w => w.workspace = n)
         }
         currentWorkspace = n
         var w = activeWindow
@@ -594,8 +600,7 @@ Window {
         if (!chrome) return
         n = Math.max(0, Math.min(workspaceCount - 1, n))
         chrome = rootOf(chrome)
-        var all = [chrome]
-        for (var i = 0; i < all.length; ++i) all = all.concat(childrenOf(all[i]))
+        var all = familyOf(chrome)
         all.forEach(w => w.workspace = n)
         if (follow) {
             currentWorkspace = n

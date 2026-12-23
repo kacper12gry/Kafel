@@ -19,6 +19,9 @@
  *   dnd-src TYTUŁ TEKST      – wl_data_device_manager 3: kliknięcie w okno zaczyna przeciąganie (kopiuj|przenieś);
  *                              "action N", "dnd_drop_performed", "dnd_finished", "cancelled"
  *   dnd-dst TYTUŁ            – cel przeciągania v3 (woli przenieś): "source_actions N", "action N", "dropped TEKST"
+ *   foreign-export TYTUŁ PLIK [v1] – xdg_foreign: uchwyt swojego okna do PLIKU: "handle …"
+ *   foreign-import TYTUŁ PLIK [v1][modal][late] – okno 200x120 z rodzicem o uchwycie z PLIKU: "parent", "destroyed";
+ *                              modal – xdg_dialog_v1.set_modal (SIGUSR1: unset_modal), late – sekundę po pokazaniu okna
  *   globals -                – wypisuje widoczne globale ("global NAZWA") i kończy
  *   secctx - GNIAZDO         – jak Flatpak: gniazdo nasłuchujące GNIAZDO zgłoszone przez wp_security_context_v1
  *                              (org.flatpak, org.example.Piaskownica): "listening"; koniec procesu = koniec gniazda
@@ -45,6 +48,10 @@
 #include "xdg-toplevel-icon-v1-client-protocol.h"
 #include "ext-data-control-v1-client-protocol.h"
 #include "security-context-v1-client-protocol.h"
+#include "xdg-foreign-unstable-v1-client-protocol.h"
+#include "xdg-foreign-unstable-v2-client-protocol.h"
+#include "xdg-dialog-v1-client-protocol.h"
+#include <signal.h>
 #include <sys/socket.h>
 #include <sys/un.h>
 
@@ -69,6 +76,13 @@ static struct xdg_system_bell_v1 *bellm;
 static struct xdg_toplevel_icon_manager_v1 *iconm;
 static struct ext_data_control_manager_v1 *dcm;
 static struct wp_security_context_manager_v1 *scm;
+static struct zxdg_exporter_v1 *expo1;
+static struct zxdg_exporter_v2 *expo2;
+static struct zxdg_importer_v1 *imp1;
+static struct zxdg_importer_v2 *imp2;
+static struct xdg_wm_dialog_v1 *dlgm;
+static volatile sig_atomic_t usr1;
+static void on_usr1(int s) { usr1 = 1; }
 static struct wl_surface *surf;
 static struct wl_display *dpy;
 static int W = 320, H = 200, configured;
@@ -99,6 +113,11 @@ static void reg_global(void *d, struct wl_registry *r, uint32_t name, const char
 	else if (!strcmp(iface, "wp_viewporter")) vp = wl_registry_bind(r, name, &wp_viewporter_interface, 1);
 	else if (!strcmp(iface, "wp_cursor_shape_manager_v1")) csm = wl_registry_bind(r, name, &wp_cursor_shape_manager_v1_interface, 1);
 	else if (!strcmp(iface, "ext_idle_notifier_v1")) idlen = wl_registry_bind(r, name, &ext_idle_notifier_v1_interface, 1);
+	else if (!strcmp(iface, "zxdg_exporter_v1")) expo1 = wl_registry_bind(r, name, &zxdg_exporter_v1_interface, 1);
+	else if (!strcmp(iface, "zxdg_exporter_v2")) expo2 = wl_registry_bind(r, name, &zxdg_exporter_v2_interface, 1);
+	else if (!strcmp(iface, "zxdg_importer_v1")) imp1 = wl_registry_bind(r, name, &zxdg_importer_v1_interface, 1);
+	else if (!strcmp(iface, "zxdg_importer_v2")) imp2 = wl_registry_bind(r, name, &zxdg_importer_v2_interface, 1);
+	else if (!strcmp(iface, "xdg_wm_dialog_v1")) dlgm = wl_registry_bind(r, name, &xdg_wm_dialog_v1_interface, 1);
 	else if (!strcmp(iface, "xdg_system_bell_v1")) bellm = wl_registry_bind(r, name, &xdg_system_bell_v1_interface, 1);
 	else if (!strcmp(iface, "xdg_toplevel_icon_manager_v1")) iconm = wl_registry_bind(r, name, &xdg_toplevel_icon_manager_v1_interface, 1);
 	else if (!strcmp(iface, "ext_data_control_manager_v1")) dcm = wl_registry_bind(r, name, &ext_data_control_manager_v1_interface, 1);
@@ -113,6 +132,38 @@ static const struct xdg_surface_listener xs_l = { xs_configure };
 static void tl_configure(void *d, struct xdg_toplevel *t, int32_t w, int32_t h, struct wl_array *st) {}
 static void tl_close(void *d, struct xdg_toplevel *t) { exit(0); }
 static const struct xdg_toplevel_listener tl_l = { tl_configure, tl_close };
+
+/* --- okna innych programów --- */
+static void handle_got(const char *h)
+{
+	FILE *f = fopen(arg, "w");
+	if (f) { fputs(h, f); fclose(f); }
+	printf("handle %s\n", h); fflush(stdout);
+}
+static void ex1_handle(void *d, struct zxdg_exported_v1 *e, const char *h) { handle_got(h); }
+static void ex2_handle(void *d, struct zxdg_exported_v2 *e, const char *h) { handle_got(h); }
+static const struct zxdg_exported_v1_listener ex1_l = { ex1_handle };
+static const struct zxdg_exported_v2_listener ex2_l = { ex2_handle };
+static void im1_destroyed(void *d, struct zxdg_imported_v1 *i) { out("destroyed"); }
+static void im2_destroyed(void *d, struct zxdg_imported_v2 *i) { out("destroyed"); }
+static const struct zxdg_imported_v1_listener im1_l = { im1_destroyed };
+static const struct zxdg_imported_v2_listener im2_l = { im2_destroyed };
+static void set_foreign_parent(int v1)
+{
+	char h[256] = "";
+	FILE *f = fopen(arg, "r");
+	if (f) { if (!fgets(h, sizeof h, f)) h[0] = 0; fclose(f); }
+	if (v1) {
+		struct zxdg_imported_v1 *i = zxdg_importer_v1_import(imp1, h);
+		zxdg_imported_v1_add_listener(i, &im1_l, NULL);
+		zxdg_imported_v1_set_parent_of(i, surf);
+	} else {
+		struct zxdg_imported_v2 *i = zxdg_importer_v2_import_toplevel(imp2, h);
+		zxdg_imported_v2_add_listener(i, &im2_l, NULL);
+		zxdg_imported_v2_set_parent_of(i, surf);
+	}
+	out("parent");
+}
 
 /* --- zaznaczenie: źródło --- */
 static void src_send(void *d, struct zwp_primary_selection_source_v1 *s, const char *mime, int32_t fd)
@@ -428,6 +479,10 @@ int main(int argc, char **argv)
 	if (!strcmp(mode, "bell") && !bellm) { fprintf(stderr, "brak xdg_system_bell_v1\n"); return 2; }
 	if (!strcmp(mode, "icon") && !iconm) { fprintf(stderr, "brak xdg_toplevel_icon_manager_v1\n"); return 2; }
 	if (!strcmp(mode, "globals")) { out("end"); return 0; }
+	const char *opts = argc > 4 ? argv[4] : "";
+	const int v1 = strstr(opts, "v1") != NULL, foreign_import = !strcmp(mode, "foreign-import");
+	if (!strncmp(mode, "foreign-", 8) && (!expo1 || !expo2 || !imp1 || !imp2 || !dlgm)) { fprintf(stderr, "brak xdg_foreign/xdg_dialog\n"); return 2; }
+	if (foreign_import) { W = 200; H = 120; signal(SIGUSR1, on_usr1); }
 	if (!strcmp(mode, "secctx")) {
 		if (!scm) { fprintf(stderr, "brak wp_security_context_manager_v1\n"); return 2; }
 		const char *path = argc > 3 ? argv[3] : "";
@@ -477,6 +532,13 @@ int main(int argc, char **argv)
 	xdg_toplevel_add_listener(tl, &tl_l, NULL);
 	xdg_toplevel_set_title(tl, title);
 	xdg_toplevel_set_app_id(tl, title);
+	struct xdg_dialog_v1 *dlg = strstr(opts, "modal") ? xdg_wm_dialog_v1_get_xdg_dialog(dlgm, tl) : NULL;
+	if (dlg) xdg_dialog_v1_set_modal(dlg);
+	if (foreign_import && !strstr(opts, "late")) set_foreign_parent(v1);
+	if (!strcmp(mode, "foreign-export")) {
+		if (v1) zxdg_exported_v1_add_listener(zxdg_exporter_v1_export(expo1, surf), &ex1_l, NULL);
+		else zxdg_exported_v2_add_listener(zxdg_exporter_v2_export_toplevel(expo2, surf), &ex2_l, NULL);
+	}
 	int bw = W, bh = H;
 	if (!strcmp(mode, "fscale")) {
 		struct wp_fractional_scale_v1 *fs = wp_fractional_scale_manager_v1_get_fractional_scale(fsm, surf);
@@ -528,6 +590,8 @@ int main(int argc, char **argv)
 	time_t start = time(NULL), end = start + 120;
 	struct pollfd pfd = { wl_display_get_fd(dpy), POLLIN, 0 };
 	while (time(NULL) < end) {
+		if (foreign_import && strstr(opts, "late") && !done_once && time(NULL) > start) { set_foreign_parent(v1); done_once = 1; }
+		if (usr1 && dlg) { usr1 = 0; xdg_dialog_v1_unset_modal(dlg); out("unset"); }
 		if (!strcmp(mode, "bell") && !done_once && time(NULL) >= start + atoi(arg)) {
 			xdg_system_bell_v1_ring(bellm, surf);
 			done_once = 1;

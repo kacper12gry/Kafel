@@ -51,8 +51,15 @@ Item {
     readonly property string snap: mode === "tiled" ? zone : ""
     readonly property bool active: toplevel ? toplevel.activated : false
 
-    // dialogi (xdg_toplevel.set_parent): okno rodzica w powłoce
-    readonly property var parentChrome: toplevel && toplevel.parentToplevel ? shell.chromeFor(toplevel.parentToplevel) : null
+    // dialogi: okno rodzica w powłoce – z tego samego programu (xdg_toplevel.set_parent) albo z innego (xdg_foreign: portale)
+    readonly property var parentChrome: {
+        if (toplevel && toplevel.parentToplevel) return shell.chromeFor(toplevel.parentToplevel)
+        var f = shell ? shell.foreign : null
+        var s = f && f.revision > 0 && xdgSurface ? f.parentOf(xdgSurface.surface) : null
+        return s ? shell.windowForSurface(s) : null
+    }
+    // program podaje rodzica dopiero po utworzeniu okna
+    onParentChromeChanged: if (parentChrome) shell.joinParent(chrome)
     readonly property bool modal: toplevel && toplevel.modal !== undefined ? toplevel.modal : false
     readonly property bool isResizable: toplevel ? WindowGeometry.resizable(toplevel.minSize, toplevel.maxSize) : true
 
@@ -200,6 +207,16 @@ Item {
         var p = WindowGeometry.placeNew(Qt.size(fw, fh), area, occupiedRects(), parentRect)
         normalGeometry = Qt.rect(p.x, p.y, contentWidth, contentHeight)
     }
+    // Nowe okno większe niż obszar roboczy (np. wybór pliku GTK na małym ekranie): dół z przyciskami byłby pod paskiem zadań
+    function fitToArea() {
+        var bw = 2 * borderFor("normal"), bh = titleFor("normal") + borderFor("normal")
+        if (!isResizable || (contentWidth + bw <= area.width && contentHeight + bh <= area.height)) return
+        var s = WindowGeometry.clampToClient(Qt.size(Math.min(contentWidth, area.width - bw), Math.min(contentHeight, area.height - bh)),
+                                             toplevel.minSize, toplevel.maxSize)
+        var p = WindowGeometry.placeNew(Qt.size(s.width + bw, s.height + bh), area, [], Qt.rect(normalGeometry.x, normalGeometry.y, contentWidth + bw, contentHeight + bh))
+        normalGeometry = Qt.rect(p.x, p.y, s.width, s.height)
+        configure()
+    }
     // Rozmiar ramki się zmienił (klient zatwierdził nowy bufor/geometrię)
     function frameSizeChanged() {
         if (surfaceItem.width <= 1 || surfaceItem.height <= 1) return
@@ -217,7 +234,7 @@ Item {
         if (!placed) {
             placed = true
             placedAt = Date.now()
-            if (mode === "normal") placeNormal()
+            if (mode === "normal") { placeNormal(); fitToArea() }
             console.info("kafel: okno zmapowane:", appId || title)
             if (tabletManaged) Qt.callLater(applyTablet)
         } else if (mode === "normal" && !resizing && awaiting.width < 0 && toplevel && !toplevel.maximized && !toplevel.fullscreen) {

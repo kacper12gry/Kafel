@@ -59,6 +59,7 @@ qt_add_executable(kafel
     src/pointerinput.h src/pointerconstraints.h src/pointerconstraints.cpp
     src/pointergestures.h src/pointergestures.cpp
     src/xdgactivation.h src/xdgactivation.cpp
+    src/xdgforeign.h src/xdgforeign.cpp
     src/primaryselection.h src/primaryselection.cpp
     src/shortcutsinhibit.h src/shortcutsinhibit.cpp
     src/fractionalscale.h src/fractionalscale.cpp
@@ -319,6 +320,15 @@ qt6_generate_wayland_protocol_server_sources(kafel
 # Okno na wierzch na prośbę programu: xdg_activation_v1
 qt6_generate_wayland_protocol_server_sources(kafel
     FILES "${WAYLAND_PROTOCOLS_DIR}/staging/xdg-activation/xdg-activation-v1.xml")
+# Okna portali przypięte do programu: xdg_foreign v1 i v2 (xdg_dialog ma Qt)
+# „export” to słowo kluczowe C++ – w kopii opisu v1 żądanie ma inną nazwę (przez gniazdo idzie tylko jego numer)
+file(READ "${WAYLAND_PROTOCOLS_DIR}/unstable/xdg-foreign/xdg-foreign-unstable-v1.xml" _foreign_v1)
+string(REPLACE "<request name=\"export\">" "<request name=\"export_toplevel\">" _foreign_v1 "${_foreign_v1}")
+string(REPLACE "<request name=\"import\">" "<request name=\"import_toplevel\">" _foreign_v1 "${_foreign_v1}")
+file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/protocols/xdg-foreign-unstable-v1.xml" CONTENT "${_foreign_v1}" @ONLY)
+qt6_generate_wayland_protocol_server_sources(kafel
+    FILES "${CMAKE_CURRENT_BINARY_DIR}/protocols/xdg-foreign-unstable-v1.xml"
+          "${WAYLAND_PROTOCOLS_DIR}/unstable/xdg-foreign/xdg-foreign-unstable-v2.xml")
 # Wklejanie środkowym przyciskiem: zwp_primary_selection_device_manager_v1
 qt6_generate_wayland_protocol_server_sources(kafel
     FILES "${WAYLAND_PROTOCOLS_DIR}/unstable/primary-selection/primary-selection-unstable-v1.xml")
@@ -513,7 +523,8 @@ if(WAYLAND_SCANNER_BIN AND EXISTS "${WAYLAND_PROTOCOLS_DIR}/stable/xdg-shell/xdg
             "staging/ext-idle-notify/ext-idle-notify-v1" "staging/xdg-system-bell/xdg-system-bell-v1"
             "staging/xdg-toplevel-icon/xdg-toplevel-icon-v1" "staging/ext-data-control/ext-data-control-v1"
             "staging/security-context/security-context-v1" "stable/presentation-time/presentation-time"
-            "staging/single-pixel-buffer/single-pixel-buffer-v1" "staging/fifo/fifo-v1" "staging/commit-timing/commit-timing-v1")
+            "staging/single-pixel-buffer/single-pixel-buffer-v1" "staging/fifo/fifo-v1" "staging/commit-timing/commit-timing-v1"
+            "unstable/xdg-foreign/xdg-foreign-unstable-v1" "unstable/xdg-foreign/xdg-foreign-unstable-v2" "staging/xdg-dialog/xdg-dialog-v1")
         get_filename_component(_n "${_x}" NAME)
         add_custom_command(
             OUTPUT "${II_GEN}/${_n}-client-protocol.h" "${II_GEN}/${_n}-client.c"
@@ -592,7 +603,10 @@ if(WAYLAND_SCANNER_BIN AND EXISTS "${WAYLAND_PROTOCOLS_DIR}/stable/xdg-shell/xdg
         "${II_GEN}/xdg-toplevel-icon-v1-client.c" "${II_GEN}/ext-data-control-v1-client.c"
         "${II_GEN}/ext-idle-notify-v1-client-protocol.h" "${II_GEN}/xdg-system-bell-v1-client-protocol.h"
         "${II_GEN}/xdg-toplevel-icon-v1-client-protocol.h" "${II_GEN}/ext-data-control-v1-client-protocol.h"
-        "${II_GEN}/security-context-v1-client.c" "${II_GEN}/security-context-v1-client-protocol.h")
+        "${II_GEN}/security-context-v1-client.c" "${II_GEN}/security-context-v1-client-protocol.h"
+        "${II_GEN}/xdg-foreign-unstable-v1-client.c" "${II_GEN}/xdg-foreign-unstable-v1-client-protocol.h"
+        "${II_GEN}/xdg-foreign-unstable-v2-client.c" "${II_GEN}/xdg-foreign-unstable-v2-client-protocol.h"
+        "${II_GEN}/xdg-dialog-v1-client.c" "${II_GEN}/xdg-dialog-v1-client-protocol.h")
     target_include_directories(kafel-proto-test PRIVATE "${II_GEN}")
     target_link_libraries(kafel-proto-test PRIVATE PkgConfig::WAYLAND_CLIENT)
 endif()

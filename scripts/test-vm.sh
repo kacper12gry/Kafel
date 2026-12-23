@@ -35,6 +35,7 @@
 #   scripts/test-vm.sh cursor       kursor po dotknięciu krawędzi okna palcem (virtio-multitouch) wraca do zwykłego
 #   scripts/test-vm.sh tablet       rysik (zwp_tablet_v2): wirtualny rysik uinput -> libinput -> program do rysowania
 #   scripts/test-vm.sh layout       kolejność, główny i wyłączony ekran bez wylogowania (karta vkms); scale – skala interfejsu;
+#   scripts/test-vm.sh portal-parent [v1]  okno wyboru pliku z portalu GTK przypięte do programu (xdg_foreign)
 #   scripts/test-vm.sh mirror       kopia ekranu głównego na drugim (vkms): obraz, kursor, dotyk, obrót, zmiany układu
 #                                       screen-scale – osobna skala każdego ekranu
 #   scripts/test-vm.sh multi        dwa monitory w trybie KMS: wirtualna karta vkms z dwoma wyjściami (configfs),
@@ -1867,6 +1868,44 @@ scanout() {
     echo "dziennik: $out/session.log"; return $fail
 }
 
+# Okno prawdziwego portalu (xdg-desktop-portal-gtk) przypięte do programu, który o nie prosił (xdg_foreign)
+portal_parent() {
+    setup; start; push
+    local out="$V/portal" fail=0 L='~/.local/state/kafel/session.log' pid; mkdir -p "$out"; rm -f "$out"/*
+    ok() { echo "OK    $1"; }
+    bad() { echo "BŁĄD  $1"; fail=1; }
+    local W="python3 -c \"import json; print([(w['title'],w['parent'],w['modal'],w['active'],w['frame']) for w in json.load(open('/tmp/kafel-wm.json'))['windows']])\""
+    is() { local i; for i in $(seq "${3:-20}"); do vssh "$2" >/dev/null 2>&1 && { ok "$1"; return; }; sleep 0.3; done; bad "$1"; vssh "$W; cat /tmp/pr.out /tmp/prosba.out"; }
+    w() { echo "python3 -c \"import json; s=json.load(open('/tmp/kafel-wm.json')); w=s['windows']; p=[x for x in w if x['title']=='Program']; d=[x for x in w if x['parent']=='Program']; assert $1\""; }
+    vssh "printf 'export KAFEL_WM_STATE=/tmp/kafel-wm.json\n' | sudo tee /etc/profile.d/00-kafel-test.sh >/dev/null"
+    tar -C build-host -cf - kafel-proto-test | vssh "tar -C /opt/kafel -xf -"
+    session; pid="$(vssh 'pgrep -x kafel')"; key esc; sleep 0.7
+    vssh "export XDG_RUNTIME_DIR=/run/user/\$(id -u) WAYLAND_DISPLAY=\$(sed -n 's/.*gniazdo Wayland \([^, ]*\).*/\1/p' $L | tail -1); rm -f /tmp/uchwyt; setsid nohup /opt/kafel/kafel-proto-test foreign-export Program /tmp/uchwyt ${1:-v2} > /tmp/pr.out 2>&1 < /dev/null &"
+    is "program oddał uchwyt okna" "[ -s /tmp/uchwyt ]"
+    # proces trzyma połączenie, bo portal zamyka okno, gdy proszący się rozłączy
+    vssh "cat > /tmp/prosba.py" <<'PY'
+import os, time
+os.environ['DBUS_SESSION_BUS_ADDRESS'] = f'unix:path=/run/user/{os.getuid()}/bus'
+from gi.repository import Gio, GLib
+b = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+print(b.call_sync('org.freedesktop.portal.Desktop', '/org/freedesktop/portal/desktop', 'org.freedesktop.portal.FileChooser', 'OpenFile',
+    GLib.Variant('(ssa{sv})', ('wayland:' + open('/tmp/uchwyt').read(), 'Wybierz plik', {'modal': GLib.Variant('b', True)})), None, 0, 20000, None), flush=True)
+time.sleep(60)
+PY
+    vssh "setsid nohup python3 /tmp/prosba.py > /tmp/prosba.out 2>&1 < /dev/null &"
+    is "okno wyboru pliku ma rodzica – program" "$(w "len(d)==1 and d[0]['mapped'] and d[0]['active']")" 50
+    sleep 1; shot "$out/okno-pliku.png"
+    is "…stoi na nim i nie ma przycisku na pasku" "$(w "s['taskItems']==1 and abs(p[0]['frame']['x']+p[0]['frame']['w']/2-d[0]['frame']['x']-d[0]['frame']['w']/2)<30")" 5
+    is "…mieści się nad paskiem zadań" "$(w "d[0]['frame']['y']>=0 and d[0]['frame']['y']+d[0]['frame']['h']<=s['area']['h']")" 5
+    vssh "$W"
+    key esc; is "Escape zamyka okno, program zostaje aktywny" "$(w "not d and len(w)==1 and p[0]['active']")"
+    [ "$(vssh 'pgrep -x kafel')" = "$pid" ] && ok "ta sama sesja" || bad "Kafel uruchomił się ponownie"
+    vssh "cat /tmp/prosba.out; pkill -f prosba.p[y]; pkill -f kafel-proto-tes[t]; cat $L" > "$out/session.log"
+    grep -aE 'ReferenceError|TypeError|Unable to assign' "$out/session.log" && bad "błędy w dzienniku" || ok "dziennik bez błędów"
+    vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel; sleep 2; sudo rm -f /etc/profile.d/00-kafel-test.sh"
+    echo "zrzut: $out/okno-pliku.png"; return $fail
+}
+
 # Kopia ekranu głównego na drugim (karta vkms): kafel-fb-read czyta z karty, co naprawdę pokazują oba wyjścia
 mirror() {
     setup; start; push
@@ -2089,7 +2128,7 @@ PY
 case "${1:-}" in
     setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;  sleep) sleep_lock ;;  poweroff) poweroff_lock ;;  power) power_buttons ;;  users) users ;;  wallet) wallet ;;  keys) keys ;;  printers) printers ;;  privacy) privacy ;;  system) system_pages ;;  resolution) resolution ;;  record) record ;;
     stop) "$ENGINE" rm -f kafel-vm >/dev/null ;;
-    screencast) screencast ;;  rotate) rotate ;;  scanout) scanout ;;  share-screen) share_screen ;;  pointer) pointer ;;  input) input ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  bluetooth) bluetooth ;;  audio) audio ;;  notes) notes ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  layout) screens_layout ;;  mirror) mirror ;;  screen-scale) screen_scale ;;  scale) live_scale ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
+    screencast) screencast ;;  rotate) rotate ;;  scanout) scanout ;;  share-screen) share_screen ;;  pointer) pointer ;;  input) input ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  bluetooth) bluetooth ;;  audio) audio ;;  notes) notes ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  layout) screens_layout ;;  mirror) mirror ;;  portal-parent) portal_parent "${2:-}" ;;  screen-scale) screen_scale ;;  scale) live_scale ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
     wheel) for _ in $(seq "${4:-1}"); do click "$2" "$3" wheel-down; done ;;
     shot) shot "$2" ;;  key) key "$2" ;;  type) typetext "$2" ;;  click) click "$2" "$3" ;;  rclick) click "$2" "$3" right ;;
     ssh) shift; vssh "$@" ;;  log) vssh "cat ~/.local/state/kafel/session.log" ;;

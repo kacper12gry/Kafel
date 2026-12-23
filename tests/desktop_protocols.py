@@ -5,7 +5,7 @@ skrótów, kształty kursora i skala ułamkowa (uruchamia scripts/test-desktop-p
 Kafel na Xvfb (platforma xcb), program testowy tools/proto-test.c, xdotool; powiadomienia przez
 org.freedesktop.Notifications, atrapa odtwarzacza MPRIS (org.mpris.MediaPlayer2.atrapa).
 """
-import json, os, queue, shutil, subprocess, sys, tempfile, threading, time
+import json, os, queue, shutil, signal, subprocess, sys, tempfile, threading, time
 
 from gi.repository import Gio, GLib
 
@@ -573,6 +573,64 @@ def main():
     pump(0.5)
     _, rc2 = globals_via(sandbox_sock)
     check("koniec piaskownicy (zamknięty close_fd): gniazdo nie przyjmuje połączeń", rc2 != 0, rc2)
+
+    # ================= rodzic z innego programu (xdg_foreign v1 i v2) i okno modalne (xdg_dialog) =================
+    hf = os.path.join(run, "uchwyt")
+    wsn = lambda s: s["workspace"]
+
+    def exporter(*opts):
+        if os.path.exists(hf): os.unlink(hf)
+        c = Client("foreign-export", "Program", hf, *opts)
+        h = c.expect(lambda l: l.startswith("handle "))
+        wait(lambda s: (w := win("Program", s)) and w["mapped"])
+        return c, h
+
+    for ev, iv in (("v2", "v2"), ("v1", "v1"), ("v1", "v2")):
+        ex, h = exporter(ev)
+        im = Client("foreign-import", "Portal", hf, iv + ",modal")
+        w = wait(lambda s: (w := win("Portal", s)) and w["mapped"] and w["parent"] == "Program" and w)
+        check(f"xdg_foreign: uchwyt {ev}, okno portalu {iv} ma rodzica z innego programu", h and w and w["modal"], (h, im.log, w))
+        if (ev, iv) == ("v2", "v2") and w:
+            a, b = win("Program")["frame"], w["frame"]
+            check("…stoi na środku rodzica", abs(a["gx"] + a["w"] / 2 - b["gx"] - b["w"] / 2) < 3 and abs(a["gy"] + a["h"] / 2 - b["gy"] - b["h"] / 2) < 40, (a, b))
+            check("…nie ma własnego przycisku na pasku zadań", state()["taskItems"] == 1, state()["taskItems"])
+            xdo("mousemove", a["gx"] + 60, a["gy"] + 12); xdo("click", 1); pump(0.5)
+            check("…kliknięcie programu aktywuje okno modalne", win("Portal")["active"], win("Portal"))
+            im.p.send_signal(signal.SIGUSR1)
+            check("xdg_dialog: koniec modalności", wait(lambda s: not win("Portal", s)["modal"]) is not None, im.log)
+            click_center("Portal"); pump(0.2)
+            xdo("mousemove", a["gx"] + 60, a["gy"] + 12); xdo("click", 1)
+            check("…teraz kliknięcie aktywuje program", active("Program") is not None)
+            xdo("key", "super+Down")
+            check("…minimalizują się razem", wait(lambda s: win("Program", s)["minimized"] and win("Portal", s)["minimized"]) is not None)
+            xdo("key", "alt+Tab")
+            check("…i razem wracają", wait(lambda s: not win("Program", s)["minimized"] and not win("Portal", s)["minimized"]) is not None)
+            ex.p.terminate()
+            check("koniec programu: okno portalu dostaje „destroyed” i zostaje bez rodzica",
+                  im.expect(lambda l: l == "destroyed") is not None and wait(lambda s: win("Program", s) is None and win("Portal", s)["parent"] == "") is not None, im.log)
+        im.p.terminate(); ex.p.terminate()
+        wait(lambda s: not s["windows"])
+    with open(hf, "w") as f:
+        f.write("nie-ma-takiego")
+    im = Client("foreign-import", "Portal", hf)
+    check("nieznany uchwyt: od razu „destroyed”, okno zwykłe", im.expect(lambda l: l == "destroyed") is not None
+          and wait(lambda s: (w := win("Portal", s)) and w["mapped"] and w["parent"] == "") is not None, im.log)
+    im.p.terminate(); wait(lambda s: not s["windows"])
+    # rodzic na innym pulpicie, podany dopiero po pokazaniu okna
+    ex, h = exporter()
+    ws0 = wsn(state())
+    xdo("key", "super+ctrl+Right")
+    check("inny pulpit", wait(lambda s: wsn(s) != ws0) is not None)
+    im = Client("foreign-import", "Portal", hf, "late")
+    check("rodzic podany po pokazaniu: okno przechodzi na jego pulpit i środek",
+          wait(lambda s: (w := win("Portal", s)) and w["parent"] == "Program" and w["workspace"] == ws0 and wsn(s) == ws0 and w["active"]
+               and abs(win("Program", s)["frame"]["gx"] + win("Program", s)["frame"]["w"] / 2 - w["frame"]["gx"] - w["frame"]["w"] / 2) < 3) is not None,
+          (win("Portal"), win("Program"), wsn(state()), ex.p.poll()))
+    # QML nie może uznać okna rodzica za swoje i usunąć go przy sprzątaniu pamięci (kilka sekund pracy powłoki)
+    for i in range(12):
+        xdo("key", "super+ctrl+" + ("Right" if i % 2 == 0 else "Left")); pump(0.6)
+    check("okno rodzica nie znika po chwili pracy", win("Program") is not None and ex.p.poll() is None and win("Portal")["parent"] == "Program", win("Portal"))
+    im.p.terminate(); ex.p.terminate(); wait(lambda s: not s["windows"])
 
     # ================= wl_seat 5 (wl_pointer.frame), przeciąganie v3, foot =================
     fr = Client("frames", "Ramki")

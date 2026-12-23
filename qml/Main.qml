@@ -59,6 +59,7 @@ KafelCompositor {
             xdgShell: xdg
             screencast: screencast
             cursorShape: cursorShape
+            foreign: xdgForeign
             tablet: tabletManager
         }
     }
@@ -172,6 +173,9 @@ KafelCompositor {
         target: ScreenSaver
         function onActivity() { idleNotify.activity() }
     }
+
+    // okna portali (wybór pliku, zgody, druk) przypięte do programu, który o nie prosił
+    XdgForeign { id: xdgForeign }
 
     // dzwonek terminala / GTK 4: widoczny (bez dźwięku)
     SystemBell { onRang: (surface) => shell.bell(surface) }
