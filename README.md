@@ -69,6 +69,8 @@ Zrzuty (poza ekranem Start) odtwarza `scripts/zrzuty.sh` – Kafel na Xvfb w kon
   według czujnika położenia (`iio-sensor-proxy`), a blokada obrotu jest w zasobniku. Sesja na karcie graficznej.
 - **Pełny ekran bez pośrednika** – obraz odtwarzacza albo gry na pełnym ekranie karta wyświetla wprost z bufora
   programu, bez ponownego rysowania przez Kafla (mniej pracy GPU); wideo YUV i skalowanie też, jeśli karta to umie. Dymek, menu czy pasek nad oknem – i wraca zwykłe składanie.
+  Gra z wyłączoną synchronizacją pionową może zmieniać obraz bez czekania na odświeżenie (wyłącznik w Ustawieniach → Wyświetlacz),
+  a telewizor na HDMI dowiaduje się, czy ogląda film, czy grę.
 - **Światło nocne** – cieplejsze barwy wieczorem według harmonogramu albo na stałe, z płynnym przejściem;
   szybki przełącznik w zasobniku. Kafel ustawia krzywe gamma karty sam, bez dodatkowych programów.
 - **Aplikacja Ustawienia** – klawiatura (układy, powtarzanie, rola Caps Lock, Num Lock, Compose), mysz i gładzik (szybkość, przewijanie,

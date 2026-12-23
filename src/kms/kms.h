@@ -78,6 +78,9 @@ void scaleChanged();
 struct PointerAt { QScreen *screen = nullptr; QPoint pixels; };
 PointerAt pointerAt();                           // ekran i miejsce wskaźnika w pikselach
 QScreen *screenNamed(const QString &name);
+bool asyncFlips();                               // karta umie zmienić obraz bez czekania na odświeżenie
+// Rodzaj treści dla monitora na HDMI (właściwość złącza „content type”): 0 = brak, 1 = zdjęcie, 2 = film, 3 = gra
+void setContentType(const QString &screen, int content);
 bool showing();                                  // Kafel ma kartę i ekran nie jest wygaszony
 QString pickCard();
 // Wyjścia dla Ustawień → Wyświetlacz: [{name, description, enabled, current, modes, applyOnLogin}]
@@ -94,7 +97,8 @@ void reloadCursor();
 QString writeEglfsConfig(const QString &card);
 // Zakończony page flip ekranu (integracja kafel_kms, kmsplugin.cpp): numer vblank i czas (CLOCK_MONOTONIC).
 // Wołane z wątku czytnika zdarzeń DRM – obsługa musi być bezpieczna wątkowo.
-using PageFlipHandler = std::function<void(QScreen *screen, unsigned sequence, unsigned sec, unsigned usec)>;
+// async: obraz zmienił się w trakcie odświeżania – to nie jest chwila vblank.
+using PageFlipHandler = std::function<void(QScreen *screen, unsigned sequence, unsigned sec, unsigned usec, bool async)>;
 void setPageFlipHandler(PageFlipHandler handler);
 // ekran zgłasza page flip (tryb KMS z GPU); inaczej – brak czasu z karty
 bool hasPageFlipEvents(QScreen *screen);

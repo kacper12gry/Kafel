@@ -1,6 +1,7 @@
 #include "directscanout.h"
 #include "scanout.h"
 #include "../dmabuf/kafeldmabuf.h"
+#include "../surfacehints.h"
 #ifdef KAFEL_HAVE_PIXEL
 #include "../pixel/kafelpixel.h"
 #endif
@@ -262,7 +263,8 @@ void DirectScanout::latch()
             QMutexLocker lock(&m_lock);
             m_held.append({ serial, ref });
             lock.unlock();
-            Kms::setScanout(screen, Kms::ScanoutMode::Buffer, std::static_pointer_cast<Kms::ScanoutBuffer>(a.scanout->buffer), serial, place);
+            Kms::setScanout(screen, Kms::ScanoutMode::Buffer, std::static_pointer_cast<Kms::ScanoutBuffer>(a.scanout->buffer), serial, place,
+                             SurfaceHints::tearing(m_item->surface()));
             return;
         }
         QMetaObject::invokeMethod(this, [this, key] { refused(key, EINVAL); }, Qt::QueuedConnection);

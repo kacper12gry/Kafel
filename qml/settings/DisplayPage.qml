@@ -315,6 +315,18 @@ Page {
         }
     }
 
+    // --- gry ---
+    Section {
+        visible: page.outs.some(o => o.tearing)
+        title: "Gry"
+        SettingRow {
+            icon: "refresh"
+            title: "Obraz bez czekania na odświeżenie"
+            description: "Mniejsze opóźnienie na pełnym ekranie w grach z wyłączoną synchronizacją pionową. Przy szybkim ruchu obraz może się rozrywać."
+            Switch { checked: SystemConfig.tearing; onToggled: (v) => SystemConfig.setTearing(v) }
+        }
+    }
+
     // --- skala ---
     Section {
         title: "Skala"

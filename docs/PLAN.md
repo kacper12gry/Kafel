@@ -94,7 +94,8 @@ Protokoły Wayland:
 - [x] `wp_fifo_v1` i `wp_commit_timing_v1` (Ś) – równe tempo klatek: kolejka commitów powierzchni (`src/framequeue.*`, 2026-12-23).
 - [x] `xdg_foreign` i `xdg_dialog` (M) – okna portali przypięte do programu (`src/xdgforeign.*`, v1 i v2; `xdg_dialog` daje
   Qt), dialog przechodzi na pulpit i monitor rodzica, za duże nowe okno mieści się nad paskiem (2026-12-23).
-- [ ] `content_type`, `tearing_control` (M) – gry i wideo.
+- [x] `content_type`, `tearing_control` (M) – gry i wideo (`src/surfacehints.*`): gra bez synchronizacji pionowej na pełnym
+  ekranie zmienia obraz od razu, telewizor na HDMI dostaje rodzaj treści (2026-12-23; na prawdziwej karcie do sprawdzenia).
 - [ ] `input_method_v2` (D) – fcitx5/IBus: chiński, japoński, koreański.
 - [ ] `layer-shell` (D) – zewnętrzne paski i nakładki; do decyzji, pasek Kafla go nie potrzebuje.
 

@@ -1839,6 +1839,9 @@ scanout() {
     [ "$(sed -n 's/.*brak_bufora=\([0-9]*\).*/\1/p' <<< "$n")" -le 5 ] 2>/dev/null && ok "bufory wracają do programu" || bad "program czekał na bufory: $n"
     run Alfa AR24 2060a0 0 opaque; is "AR24 z obszarem nieprzezroczystym: wprost" "$direct && $C | grep -q 'piksel=2060a0'"; quit
     run Alfa AR24 2060a0; sleep 2; is "AR24 bez niego: składanie, obraz poprawny" "$scene && $C | grep -q 'piksel=2060a0'"; quit
+    # gra bez synchronizacji: vkms nie umie zmienić obrazu od razu, więc klatki mają iść zwyczajnie (na AMD i Intelu – od razu)
+    run Szybka XR24 c01040 0 async; is "gra bez synchronizacji: wprost" "$direct && $C | grep -q 'piksel=c01040'" 40; sleep 2; quit
+    n="$(vssh 'grep summary /tmp/sc.out')"; awk '{ sub(/.*fps=/, ""); exit !($1 > 40) }' <<< "$n" && ok "…$n" || bad "…$n"
     run Inny XB24 30a050; sleep 2; is "inny układ kolorów: obraz poprawny" "$C | grep -q '50a030\|30a050'"; vssh "$C" | sed 's/^/      /'; quit
     run Pol XR24 a0a020 0 half; sleep 2; is "bufor mniejszy niż ekran: składanie" "$scene"; quit
     # wideo YUV i inny rozmiar: płaszczyzna karty na czarnym tle

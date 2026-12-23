@@ -22,6 +22,9 @@
  *   foreign-export TYTUŁ PLIK [v1] – xdg_foreign: uchwyt swojego okna do PLIKU: "handle …"
  *   foreign-import TYTUŁ PLIK [v1][modal][late] – okno 200x120 z rodzicem o uchwycie z PLIKU: "parent", "destroyed";
  *                              modal – xdg_dialog_v1.set_modal (SIGUSR1: unset_modal), late – sekundę po pokazaniu okna
+ *   hints TYTUŁ [twice]      – gra (wp_content_type_v1) bez synchronizacji (wp_tearing_control_v1); SIGUSR1: film
+ *                              z synchronizacją, bez commit ("set"), drugi SIGUSR1: commit, trzeci: koniec obu obiektów
+ *                              i commit; twice – drugi obiekt dla tej samej powierzchni (błąd protokołu)
  *   globals -                – wypisuje widoczne globale ("global NAZWA") i kończy
  *   secctx - GNIAZDO         – jak Flatpak: gniazdo nasłuchujące GNIAZDO zgłoszone przez wp_security_context_v1
  *                              (org.flatpak, org.example.Piaskownica): "listening"; koniec procesu = koniec gniazda
@@ -51,6 +54,8 @@
 #include "xdg-foreign-unstable-v1-client-protocol.h"
 #include "xdg-foreign-unstable-v2-client-protocol.h"
 #include "xdg-dialog-v1-client-protocol.h"
+#include "tearing-control-v1-client-protocol.h"
+#include "content-type-v1-client-protocol.h"
 #include <signal.h>
 #include <sys/socket.h>
 #include <sys/un.h>
@@ -81,6 +86,8 @@ static struct zxdg_exporter_v2 *expo2;
 static struct zxdg_importer_v1 *imp1;
 static struct zxdg_importer_v2 *imp2;
 static struct xdg_wm_dialog_v1 *dlgm;
+static struct wp_tearing_control_manager_v1 *tearm;
+static struct wp_content_type_manager_v1 *ctm;
 static volatile sig_atomic_t usr1;
 static void on_usr1(int s) { usr1 = 1; }
 static struct wl_surface *surf;
@@ -117,6 +124,8 @@ static void reg_global(void *d, struct wl_registry *r, uint32_t name, const char
 	else if (!strcmp(iface, "zxdg_exporter_v2")) expo2 = wl_registry_bind(r, name, &zxdg_exporter_v2_interface, 1);
 	else if (!strcmp(iface, "zxdg_importer_v1")) imp1 = wl_registry_bind(r, name, &zxdg_importer_v1_interface, 1);
 	else if (!strcmp(iface, "zxdg_importer_v2")) imp2 = wl_registry_bind(r, name, &zxdg_importer_v2_interface, 1);
+	else if (!strcmp(iface, "wp_tearing_control_manager_v1")) tearm = wl_registry_bind(r, name, &wp_tearing_control_manager_v1_interface, 1);
+	else if (!strcmp(iface, "wp_content_type_manager_v1")) ctm = wl_registry_bind(r, name, &wp_content_type_manager_v1_interface, 1);
 	else if (!strcmp(iface, "xdg_wm_dialog_v1")) dlgm = wl_registry_bind(r, name, &xdg_wm_dialog_v1_interface, 1);
 	else if (!strcmp(iface, "xdg_system_bell_v1")) bellm = wl_registry_bind(r, name, &xdg_system_bell_v1_interface, 1);
 	else if (!strcmp(iface, "xdg_toplevel_icon_manager_v1")) iconm = wl_registry_bind(r, name, &xdg_toplevel_icon_manager_v1_interface, 1);
@@ -539,6 +548,19 @@ int main(int argc, char **argv)
 		if (v1) zxdg_exported_v1_add_listener(zxdg_exporter_v1_export(expo1, surf), &ex1_l, NULL);
 		else zxdg_exported_v2_add_listener(zxdg_exporter_v2_export_toplevel(expo2, surf), &ex2_l, NULL);
 	}
+	struct wp_tearing_control_v1 *tear = NULL;
+	struct wp_content_type_v1 *content = NULL;
+	int step = 0;
+	if (!strcmp(mode, "hints")) {
+		if (!tearm || !ctm) { fprintf(stderr, "brak tearing_control/content_type\n"); return 2; }
+		signal(SIGUSR1, on_usr1);
+		tear = wp_tearing_control_manager_v1_get_tearing_control(tearm, surf);
+		content = wp_content_type_manager_v1_get_surface_content_type(ctm, surf);
+		wp_tearing_control_v1_set_presentation_hint(tear, WP_TEARING_CONTROL_V1_PRESENTATION_HINT_ASYNC);
+		wp_content_type_v1_set_content_type(content, WP_CONTENT_TYPE_V1_TYPE_GAME);
+		if (argc > 3 && !strcmp(argv[3], "twice")) wp_content_type_manager_v1_get_surface_content_type(ctm, surf);
+		if (argc > 3 && !strcmp(argv[3], "twice2")) wp_tearing_control_manager_v1_get_tearing_control(tearm, surf);
+	}
 	int bw = W, bh = H;
 	if (!strcmp(mode, "fscale")) {
 		struct wp_fractional_scale_v1 *fs = wp_fractional_scale_manager_v1_get_fractional_scale(fsm, surf);
@@ -591,6 +613,19 @@ int main(int argc, char **argv)
 	struct pollfd pfd = { wl_display_get_fd(dpy), POLLIN, 0 };
 	while (time(NULL) < end) {
 		if (foreign_import && strstr(opts, "late") && !done_once && time(NULL) > start) { set_foreign_parent(v1); done_once = 1; }
+		if (usr1 && tear) {
+			usr1 = 0;
+			if (++step == 1) {
+				wp_tearing_control_v1_set_presentation_hint(tear, WP_TEARING_CONTROL_V1_PRESENTATION_HINT_VSYNC);
+				wp_content_type_v1_set_content_type(content, WP_CONTENT_TYPE_V1_TYPE_VIDEO);
+			} else if (step == 3) {
+				wp_tearing_control_v1_destroy(tear);
+				wp_content_type_v1_destroy(content);
+			}
+			if (step > 1) wl_surface_commit(surf);
+			out("set");
+			if (step == 3) tear = NULL;
+		}
 		if (usr1 && dlg) { usr1 = 0; xdg_dialog_v1_unset_modal(dlg); out("unset"); }
 		if (!strcmp(mode, "bell") && !done_once && time(NULL) >= start + atoi(arg)) {
 			xdg_system_bell_v1_ring(bellm, surf);

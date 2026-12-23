@@ -60,8 +60,8 @@ void Presentation::initialize()
     init(compositor->display(), qMin(2, QtWaylandServer::wp_presentation::interfaceVersion()));
     g_instance = this;
 #ifdef KAFEL_HAVE_KMS
-    Kms::setPageFlipHandler([](QScreen *screen, unsigned sequence, unsigned sec, unsigned usec) {
-        if (g_instance) g_instance->pageFlipped(screen, sequence, sec, usec);
+    Kms::setPageFlipHandler([](QScreen *screen, unsigned sequence, unsigned sec, unsigned usec, bool async) {
+        if (g_instance) g_instance->pageFlipped(screen, sequence, sec, usec, async);
     });
 #endif
 }
@@ -232,7 +232,7 @@ void Presentation::swapped(QQuickWindow *window)
     }, Qt::QueuedConnection);
 }
 
-void Presentation::pageFlipped(QScreen *screen, unsigned sequence, unsigned sec, unsigned usec)
+void Presentation::pageFlipped(QScreen *screen, unsigned sequence, unsigned sec, unsigned usec, bool async)
 {
     Frame f;
     {
@@ -243,14 +243,14 @@ void Presentation::pageFlipped(QScreen *screen, unsigned sequence, unsigned sec,
     }
     QPointer<QQuickWindow> w(f.window);
     const quint64 frame = f.frame;
-    QMetaObject::invokeMethod(this, [this, w, frame, screen, sequence, sec, usec] {
+    QMetaObject::invokeMethod(this, [this, w, frame, screen, sequence, sec, usec, async] {
         if (!w) return;
         const quint32 refresh = screen && QGuiApplication::screens().contains(screen) && screen->refreshRate() > 0
                                     ? quint32(1e9 / screen->refreshRate()) : 0;
-        FrameQueue::flipped(w, qint64(sec) * 1000000000 + qint64(usec) * 1000, refresh);
+        if (!async) FrameQueue::flipped(w, qint64(sec) * 1000000000 + qint64(usec) * 1000, refresh);
         // czas i numer vblank od sterownika, klatka na ekranie po zakończeniu page flip
         present(w, frame, sec, usec * 1000, refresh, sequence,
-                QtWaylandServer::wp_presentation_feedback::kind_vsync | QtWaylandServer::wp_presentation_feedback::kind_hw_clock
+                (async ? 0u : quint32(QtWaylandServer::wp_presentation_feedback::kind_vsync)) | QtWaylandServer::wp_presentation_feedback::kind_hw_clock
                     | QtWaylandServer::wp_presentation_feedback::kind_hw_completion);
     }, Qt::QueuedConnection);
 }

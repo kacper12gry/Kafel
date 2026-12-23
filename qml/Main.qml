@@ -60,6 +60,7 @@ KafelCompositor {
             screencast: screencast
             cursorShape: cursorShape
             foreign: xdgForeign
+            hints: surfaceHints
             tablet: tabletManager
         }
     }
@@ -173,6 +174,9 @@ KafelCompositor {
         target: ScreenSaver
         function onActivity() { idleNotify.activity() }
     }
+
+    // gry: obraz bez czekania na odświeżenie; rodzaj treści (film, gra) dla telewizora
+    SurfaceHints { id: surfaceHints }
 
     // okna portali (wybór pliku, zgody, druk) przypięte do programu, który o nie prosił
     XdgForeign { id: xdgForeign }

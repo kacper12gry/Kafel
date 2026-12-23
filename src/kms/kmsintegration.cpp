@@ -221,7 +221,7 @@ QJsonArray describeOutputs()
                                  { QStringLiteral("enabled"), !ActiveScreens::isOff(s) }, { QStringLiteral("mirror"), ActiveScreens::isMirror(s) }, { QStringLiteral("current"), cur }, { QStringLiteral("modes"), modeList(o.modes, o.preferred_mode) },
                                  { QStringLiteral("x"), s->geometry().x() }, { QStringLiteral("y"), s->geometry().y() },
                                  { QStringLiteral("primary"), s == QGuiApplication::primaryScreen() },
-                                 { QStringLiteral("internal"), internalName(o.name) }, { QStringLiteral("applyOnLogin"), false },
+                                 { QStringLiteral("internal"), internalName(o.name) }, { QStringLiteral("applyOnLogin"), false }, { QStringLiteral("tearing"), asyncFlips() },
                                  { QStringLiteral("rotation"), rotationOf(s) }, { QStringLiteral("sensor"), g_sensor && s->name() == panelName() } });
     }
     // złącza z monitorem, które Kafel ma wyłączone (Ustawienia) – żeby dało się je z powrotem włączyć
@@ -247,6 +247,48 @@ QJsonArray describeOutputs()
     }
     if (res) drmModeFreeResources(res);
     return out;
+}
+
+static int driFd() { return int(reinterpret_cast<qintptr>(QGuiApplication::platformNativeInterface()->nativeResourceForIntegration("dri_fd"))); }
+
+bool asyncFlips()
+{
+    static const bool can = [] {
+        uint64_t value = 0;
+        const int fd = driFd();
+        return fd > 0 && drmGetCap(fd, DRM_CAP_ASYNC_PAGE_FLIP, &value) == 0 && value;
+    }();
+    return can;
+}
+
+static QHash<QString, int> g_content;                 // ustawione przez Kafla
+
+static void applyContentType(QScreen *screen, int content)
+{
+    static const char *const names[] = { "No Data", "Photo", "Cinema", "Game" };
+    auto *ks = screen ? dynamic_cast<QEglFSKmsScreen *>(screen->handle()) : nullptr;
+    const int fd = driFd();
+    drmModeObjectProperties *props = ks && fd > 0 ? drmModeObjectGetProperties(fd, ks->output().connector_id, DRM_MODE_OBJECT_CONNECTOR) : nullptr;
+    for (uint32_t i = 0; props && i < props->count_props; ++i) {
+        drmModePropertyRes *p = drmModeGetProperty(fd, props->props[i]);
+        if (!p) continue;
+        if (qstrcmp(p->name, "content type") == 0)
+            for (int e = 0; e < p->count_enums; ++e)
+                if (qstrcmp(p->enums[e].name, names[content]) == 0 && p->enums[e].value != props->prop_values[i]) {
+                    const int error = drmModeObjectSetProperty(fd, ks->output().connector_id, DRM_MODE_OBJECT_CONNECTOR, p->prop_id, p->enums[e].value);
+                    qInfo("kafel: KMS: %s: rodzaj treści dla monitora: %s%s", qPrintable(screen->name()), names[content], error ? " – karta odmówiła" : "");
+                }
+        drmModeFreeProperty(p);
+    }
+    if (props) drmModeFreeObjectProperties(props);
+}
+
+void setContentType(const QString &screen, int content)
+{
+    content = qBound(0, content, 3);
+    if (g_content.value(screen) == content) return;
+    g_content.insert(screen, content);
+    if (showing()) applyContentType(screenNamed(screen), content);
 }
 
 QScreen *screenNamed(const QString &name)
@@ -433,6 +475,8 @@ void resetModes()
             ks->output().mode_set = false;
             ks->output().forced_plane_set = false;
         }
+    // w tym czasie treść mogła się zmienić, a inna konsola – przestawić złącze
+    for (auto it = g_content.cbegin(); it != g_content.cend(); ++it) applyContentType(screenNamed(it.key()), it.value());
 }
 
 }

@@ -127,6 +127,7 @@ public:
     // wątek czytnika zdarzeń DRM (albo wątek renderowania – bez czytnika); czas: CLOCK_MONOTONIC
     void pageFlipped(unsigned int sequence, unsigned int tv_sec, unsigned int tv_usec) override
     {
+        const bool async = m_flipAsync.exchange(false);
         QEglFSKmsGbmScreen::pageFlipped(sequence, tv_sec, tv_usec);
         std::function<void(quint64)> flipped;
         quint64 serial = 0;
@@ -140,14 +141,15 @@ public:
             QMutexLocker lock(&g_flipLock);
             handler = g_flipHandler;
         }
-        if (handler) handler(screen(), sequence, tv_sec, tv_usec);
+        if (handler) handler(screen(), sequence, tv_sec, tv_usec, async);
     }
 
     // ---- bufor programu wprost na ekran (scanout.h) ----
     void setEvents(Kms::ScanoutEvents events) { QMutexLocker lock(&m_scanoutLock); m_events = std::move(events); }
-    void setScanout(Kms::ScanoutMode mode, const Kms::ScanoutPtr &buffer, quint64 serial, const Kms::ScanoutPlace &place)
+    void setScanout(Kms::ScanoutMode mode, const Kms::ScanoutPtr &buffer, quint64 serial, const Kms::ScanoutPlace &place, bool async)
     {
         m_mode = mode;
+        m_wantAsync = async;
         m_wantPlace = place;
         m_want = buffer;
         m_wantSerial = serial;
@@ -209,6 +211,11 @@ public:
             if (!error) m_shownPlace = m_wantPlace;
             if (!error) {
                 queued(m_wantSerial);
+                if (same && m_wantAsync && m_want != m_shown && flipAsync(fd)) {
+                    m_next = m_want;
+                    m_waitDirect = true;
+                    return;
+                }
                 if (drmModePageFlip(fd, op.crtc_id, m_want->fb, DRM_MODE_PAGE_FLIP_EVENT, static_cast<QEglFSKmsScreen *>(this)) == 0) {
                     m_next = m_want;
                     m_waitDirect = true;
@@ -233,6 +240,21 @@ public:
             else unqueued();
             drmModeFreeCrtc(now);
         }
+    }
+    // Nowy bufor od razu, nawet w połowie odświeżania. Karta może odmówić (inny układ pamięci, sterownik bez tej
+    // funkcji) – wtedy klatka idzie zwyczajnie, a próbujemy znowu po chwili.
+    bool flipAsync(int fd)
+    {
+        if (!Kms::asyncFlips() || m_asyncPause > 0) { if (m_asyncPause > 0) --m_asyncPause; return false; }
+        m_flipAsync = true;                      // przed zleceniem: zdarzenie może przyjść od razu, w innym wątku
+        const bool ok = drmModePageFlip(fd, output().crtc_id, m_want->fb, DRM_MODE_PAGE_FLIP_EVENT | DRM_MODE_PAGE_FLIP_ASYNC,
+                                        static_cast<QEglFSKmsScreen *>(this)) == 0;
+        if (!ok) { m_flipAsync = false; m_asyncPause = 120; }
+        if (int(ok) != m_asyncNow) {
+            m_asyncNow = ok;
+            qInfo("kafel: KMS: %s: %s", qPrintable(name()), ok ? "obraz gry bez czekania na odświeżenie" : "karta nie zmieniła obrazu od razu – klatki co odświeżenie");
+        }
+        return ok;
     }
     // główna płaszczyzna ekranu
     struct Primary { uint32_t id = 0, formats = 0, matrix = 0, range = 0; uint64_t matrices[3] = {}, ranges[2] = {}; bool colors = false; };
@@ -297,6 +319,10 @@ private:
     }
     Primary m_primary;
     Kms::ScanoutPlace m_wantPlace, m_shownPlace;
+    bool m_wantAsync = false;
+    int m_asyncNow = -1;                         // wynik ostatniej próby (-1: jeszcze żadnej) – do dziennika
+    int m_asyncPause = 0;                        // klatki do następnej próby po odmowie
+    std::atomic<bool> m_flipAsync { false };     // rodzaj zamiany, na której koniec czekamy
 
     // numery klatek wysłanych na ekran, w kolejności zdarzeń page flip
     void queued(quint64 serial) { QMutexLocker lock(&m_scanoutLock); m_flips.append(serial); }
@@ -558,9 +584,9 @@ bool canScanout(const QScreen *screen)
 
 QSize panelSize(const QScreen *screen) { auto *s = kmsScreen(screen); return s ? s->rawGeometry().size() : QSize(); }
 void setScanoutEvents(QScreen *screen, ScanoutEvents events) { if (auto *s = kmsScreen(screen)) s->setEvents(std::move(events)); }
-void setScanout(QScreen *screen, ScanoutMode mode, const ScanoutPtr &buffer, quint64 serial, const ScanoutPlace &place)
+void setScanout(QScreen *screen, ScanoutMode mode, const ScanoutPtr &buffer, quint64 serial, const ScanoutPlace &place, bool async)
 {
-    if (auto *s = kmsScreen(screen)) s->setScanout(mode, buffer, serial, place);
+    if (auto *s = kmsScreen(screen)) s->setScanout(mode, buffer, serial, place, async);
 }
 
 #ifdef KAFEL_HAVE_DMABUF

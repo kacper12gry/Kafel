@@ -73,6 +73,7 @@ Q_IMPORT_QML_PLUGIN(Kafel_UiPlugin)
 #include "pointergestures.h"
 #include "xdgactivation.h"
 #include "xdgforeign.h"
+#include "surfacehints.h"
 #include "primaryselection.h"
 #include "shortcutsinhibit.h"
 #include "fractionalscale.h"
@@ -389,6 +390,9 @@ int main(int argc, char *argv[])
     qmlRegisterType<FrameQueue>("Kafel.Core", 1, 0, "FrameQueue");
     qmlRegisterType<IdleNotify>("Kafel.Core", 1, 0, "IdleNotify");
     qmlRegisterType<SystemBell>("Kafel.Core", 1, 0, "SystemBell");
+    qmlRegisterType<SurfaceHints>("Kafel.Core", 1, 0, "SurfaceHints");
+    SurfaceHints::setTearingAllowed(sysconfig.tearing());
+    QObject::connect(&sysconfig, &SystemConfig::displayChanged, &sysconfig, [&] { SurfaceHints::setTearingAllowed(sysconfig.tearing()); });
     qmlRegisterType<XdgForeign>("Kafel.Core", 1, 0, "XdgForeign");
     qmlRegisterType<ToplevelTagManager>("Kafel.Core", 1, 0, "ToplevelTagManager");
     qmlRegisterType<ToplevelIconManager>("Kafel.Core", 1, 0, "ToplevelIconManager");

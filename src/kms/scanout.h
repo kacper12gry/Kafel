@@ -37,7 +37,8 @@ QSize panelSize(const QScreen *screen);
 ScanoutPtr importScanout(QScreen *screen, const KafelDmabufAttributes &buffer);      // nullptr = karta nie umie
 // Co ma trafić na ekran w najbliższej klatce (wątek rysowania): scena, bufor programu albo jeszcze raz to samo
 enum class ScanoutMode { Scene, Buffer, Repeat };
-void setScanout(QScreen *screen, ScanoutMode mode, const ScanoutPtr &buffer, quint64 serial, const ScanoutPlace &place = {});
+void setScanout(QScreen *screen, ScanoutMode mode, const ScanoutPtr &buffer, quint64 serial, const ScanoutPlace &place = {},
+                bool async = false);                      // async: nowy bufor od razu, bez czekania na odświeżenie (gra), jeśli karta umie
 struct ScanoutEvents {
     std::function<void(quint64 serial)> flipped;          // klatka na ekranie (dowolny wątek)
     std::function<void(int error)> refused;               // karta odmówiła – zostało poprzednie (wątek rysowania)

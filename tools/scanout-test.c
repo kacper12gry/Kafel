@@ -2,6 +2,7 @@
  * Użycie: kafel-scanout-test TYTUŁ [XR24|AR24|XB24] [RRGGBB] [klatki, 0 = bez końca] [opaque] [half]
  *   buf=SZERxWYS – rozmiar bufora, dst=X,Y,SZER,WYS – film w podpowierzchni (wp_viewport skaluje) nad tłem bg=RRGGBB
  *   NV12 – kolor przeliczony na BT.709 w zakresie ograniczonym (bufor poniżej 720 linii: BT.601)
+ *   async – zamiana obrazu bez czekania na odświeżenie (wp_tearing_control_v1)
  *   opaque – AR24 z podanym obszarem nieprzezroczystym, half – bufor o połowie wysokości ekranu
  * Rysuje jednolity kolor, a w lewym górnym rogu pasek zmienny co klatkę. Wyjście: feedback (tranche „scanout”),
  * na końcu „summary klatki=… fps=… brak_bufora=…” (brak_bufora: wywołanie frame bez wolnego bufora). */
@@ -22,11 +23,14 @@
 #include "xdg-shell-client-protocol.h"
 #include "linux-dmabuf-v1-client-protocol.h"
 #include "viewporter-client-protocol.h"
+#include "tearing-control-v1-client-protocol.h"
 
 static struct wl_compositor *comp;
 static struct wl_subcompositor *subcomp;
 static struct wl_shm *shm;
 static struct wp_viewporter *viewporter;
+static struct wp_tearing_control_manager_v1 *tearm;
+static int async;
 static struct xdg_wm_base *wm;
 static struct zwp_linux_dmabuf_v1 *dmabuf;
 static struct wl_surface *surf;
@@ -41,6 +45,7 @@ static void reg_global(void *d, struct wl_registry *r, uint32_t name, const char
 	if (!strcmp(iface, "wl_compositor")) comp = wl_registry_bind(r, name, &wl_compositor_interface, 4);
 	else if (!strcmp(iface, "wl_subcompositor")) subcomp = wl_registry_bind(r, name, &wl_subcompositor_interface, 1);
 	else if (!strcmp(iface, "wl_shm")) shm = wl_registry_bind(r, name, &wl_shm_interface, 1);
+	else if (!strcmp(iface, "wp_tearing_control_manager_v1")) tearm = wl_registry_bind(r, name, &wp_tearing_control_manager_v1_interface, 1);
 	else if (!strcmp(iface, "wp_viewporter")) viewporter = wl_registry_bind(r, name, &wp_viewporter_interface, 1);
 	else if (!strcmp(iface, "xdg_wm_base")) wm = wl_registry_bind(r, name, &xdg_wm_base_interface, 1);
 	else if (!strcmp(iface, "zwp_linux_dmabuf_v1")) dmabuf = wl_registry_bind(r, name, &zwp_linux_dmabuf_v1_interface, 4);
@@ -144,6 +149,7 @@ int main(int argc, char **argv)
 	for (int i = 2; i < argc; ++i) {
 		if (!strcmp(argv[i], "opaque")) opaque = 1;
 		else if (!strcmp(argv[i], "half")) half = 1;
+		else if (!strcmp(argv[i], "async")) async = 1;
 		else if (sscanf(argv[i], "buf=%dx%d", &BW, &BH) == 2) {}
 		else if (sscanf(argv[i], "dst=%d,%d,%d,%d", &dst[0], &dst[1], &dst[2], &dst[3]) == 4) {}
 		else if (sscanf(argv[i], "bg=%x", (unsigned *)&bg) == 1) {}
@@ -187,6 +193,10 @@ int main(int argc, char **argv)
 		wl_surface_attach(top, wl_shm_pool_create_buffer(pool, 0, 1, 1, 4, WL_SHM_FORMAT_ARGB8888), 0, 0);
 		wl_surface_damage_buffer(top, 0, 0, 1, 1);
 		wl_surface_commit(top);
+	}
+	if (async) {
+		if (!tearm) { fprintf(stderr, "brak wp_tearing_control_manager_v1\n"); return 2; }
+		wp_tearing_control_v1_set_presentation_hint(wp_tearing_control_manager_v1_get_tearing_control(tearm, surf), WP_TEARING_CONTROL_V1_PRESENTATION_HINT_ASYNC);
 	}
 	if (opaque) {
 		struct wl_region *r = wl_compositor_create_region(comp);

@@ -141,6 +141,7 @@ Window {
     onShellCursorChanged: scheduleCursor()
     // kształt kursora nazwany przez program pod wskaźnikiem (wp_cursor_shape_v1) – rysuje go Kafel z motywu
     property var cursorShape: null
+    property var hints: null           // SurfaceHints: rodzaj treści okien
     property var foreign: null         // XdgForeign: rodzice okien z innych programów
     // rysik nad programem, który dostaje zdarzenia rysika (zwp_tablet_v2) – kursor tego programu
     property var tablet: null
@@ -719,7 +720,7 @@ Window {
                                      ch: Math.round(w.contentHeight), normal: { x: w.normalGeometry.x, y: w.normalGeometry.y,
                                      w: w.normalGeometry.width, h: w.normalGeometry.height }, minimized: w.minimized,
                                      workspace: w.workspace, active: w === activeWindow, visible: w.visible, z: w.z,
-                                     parent: w.parentChrome ? w.parentChrome.title : "", modal: w.modal, resizable: w.isResizable,
+                                     parent: w.parentChrome ? w.parentChrome.title : "", modal: w.modal, content: w.contentType, tearing: !!hints && !!w.xdgSurface && hints.tearingOf(w.xdgSurface.surface), resizable: w.isResizable,
                                      decorated: w.decorated, attention: w.attention, icon: w.icon, bells: w.bellCount, alive: !!w.toplevel, screen: w.host ? w.host.screenName : "", dragging: w.drag !== null, mapped: w.mapped, min: w.toplevel ? [w.toplevel.minSize.width, w.toplevel.minSize.height] : [], max: w.toplevel ? [w.toplevel.maxSize.width, w.toplevel.maxSize.height] : [] }))
         var pops = popupItems.filter(p => p && p.visible).map(p => rect(p))
         return JSON.stringify({ screen: { w: width, h: height }, area: { w: workArea.width, h: workArea.height },
@@ -938,6 +939,24 @@ Window {
     // Programy wstrzymujące automatyczną blokadę: zwp_idle_inhibitor_v1 działa tylko, gdy okno jest widoczne
     // (bieżący pulpit, nie zminimalizowane, nie pod ekranem Start); wstrzymania z D-Bus – zawsze, dopóki program żyje.
     // xdg-activation: okno programu na wierzch (ważny token) albo tylko prośba o uwagę
+    // Rodzaj treści na pełnym ekranie każdego monitora – telewizor na HDMI dobiera do niego tryb obrazu. Z opóźnieniem,
+    // bo niektóre przy zmianie na chwilę gasną, a okno często tylko przechodzi przez pełny ekran.
+    function contentOn(h) {
+        if (startOpen && h === shell) return 0
+        var top = null
+        for (var i = 0; i < windows.length; ++i) {
+            var w = windows[i]
+            if (w.host === h && w.visible && (!top || w.z > top.z)) top = w
+        }
+        return top && top.fullscreen ? top.contentType : 0
+    }
+    readonly property string screenContents: JSON.stringify(hosts.map(h => [h.screenName, contentOn(h)]))
+    onScreenContentsChanged: contentTimer.restart()
+    Timer {
+        id: contentTimer
+        interval: 1000
+        onTriggered: if (shell.hints) JSON.parse(shell.screenContents).forEach(c => shell.hints.showContent(c[0], c[1]))
+    }
     function windowForSurface(surface) {
         for (var i = 0; i < windows.length; ++i)
             if (windows[i].xdgSurface && windows[i].xdgSurface.surface === surface) return windows[i]

@@ -58,6 +58,8 @@ Item {
         var s = f && f.revision > 0 && xdgSurface ? f.parentOf(xdgSurface.surface) : null
         return s ? shell.windowForSurface(s) : null
     }
+    // wp_content_type: 1 = zdjęcie, 2 = film, 3 = gra
+    readonly property int contentType: shell && shell.hints && shell.hints.revision > 0 && xdgSurface ? shell.hints.contentOf(xdgSurface.surface) : 0
     // program podaje rodzica dopiero po utworzeniu okna
     onParentChromeChanged: if (parentChrome) shell.joinParent(chrome)
     readonly property bool modal: toplevel && toplevel.modal !== undefined ? toplevel.modal : false

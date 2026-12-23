@@ -51,6 +51,7 @@ class SystemConfig : public QObject
     Q_PROPERTY(QString tabletMode READ tabletMode NOTIFY tabletModeChanged)
     // Obrót ekranów (stopnie zgodnie z ruchem wskazówek, nazwa → 90/180/270) i z czujnika: tablet | always | off
     Q_PROPERTY(QVariantMap displayRotations READ displayRotations NOTIFY displayChanged)
+    Q_PROPERTY(bool tearing READ tearing NOTIFY displayChanged)          // gry mogą zmieniać obraz bez czekania na odświeżenie
     Q_PROPERTY(QString autoRotate READ autoRotate NOTIFY displayChanged)
     Q_PROPERTY(QVariantMap displayMode READ displayMode NOTIFY displayChanged)     // zapisany tryb wyjścia {head,w,h,hz}
     // Kilka ekranów: tryby wszystkich wyjść {nazwa: {w,h,hz}}, kolejność od lewej, ekran główny, wyjścia wyłączone
@@ -162,6 +163,8 @@ public:
     double displayScale() const { return m_scale; }
     QVariantMap displayRotations() const { return m_rotations; }
     QString autoRotate() const { return m_autoRotate; }
+    bool tearing() const { return m_tearing; }
+    Q_INVOKABLE void setTearing(bool on);
     Q_INVOKABLE void setScreenRotation(const QString &screen, int degrees);
     Q_INVOKABLE void setAutoRotate(const QString &mode);
     QVariantMap displayScales() const { return m_scales; }
@@ -283,6 +286,7 @@ private:
     QVariantMap m_heads;
     QVariantMap m_rotations;
     QString m_autoRotate = QStringLiteral("tablet");
+    bool m_tearing = true;
     QStringList m_order;
     QString m_primary;
     QStringList m_off, m_mirror;

@@ -632,6 +632,25 @@ def main():
     check("okno rodzica nie znika po chwili pracy", win("Program") is not None and ex.p.poll() is None and win("Portal")["parent"] == "Program", win("Portal"))
     im.p.terminate(); ex.p.terminate(); wait(lambda s: not s["windows"])
 
+    # ================= wskazówki o treści: wp_tearing_control_v1 i wp_content_type_v1 =================
+    h = Client("hints", "Gra")
+    hint = lambda c, t: wait(lambda s: (w := win("Gra", s)) and w["mapped"] and w["content"] == c and w["tearing"] == t, 3) is not None
+    check("gra: rodzaj treści i obraz bez synchronizacji", hint(3, True), (win("Gra"), h.log))
+    h.p.send_signal(signal.SIGUSR1); h.expect(lambda l: l == "set"); pump(0.4)
+    check("…zmiana dopiero od commit", hint(3, True), win("Gra"))
+    h.p.send_signal(signal.SIGUSR1); h.expect(lambda l: l == "set")
+    check("…po commit: film z synchronizacją", hint(2, False), win("Gra"))
+    h.p.send_signal(signal.SIGUSR1); h.expect(lambda l: l == "set")
+    check("…usunięte obiekty: bez wskazówek", hint(0, False), win("Gra"))
+    h.p.terminate(); wait(lambda s: not s["windows"])
+    for opt in ("twice", "twice2"):
+        h = Client("hints", "Gra", opt)
+        try: code = h.p.wait(5)
+        except subprocess.TimeoutExpired: code = None
+        check(f"drugi obiekt dla tej samej powierzchni: błąd protokołu ({opt})", code not in (0, 2, None), (code, h.log))
+        h.p.kill()
+    wait(lambda s: not s["windows"])
+
     # ================= wl_seat 5 (wl_pointer.frame), przeciąganie v3, foot =================
     fr = Client("frames", "Ramki")
     wait(lambda s: (w := win("Ramki", s)) and w["mapped"])

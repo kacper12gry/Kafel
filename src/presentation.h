@@ -68,7 +68,7 @@ private:
     void hookWindow(QQuickWindow *window);
     void latch(QQuickWindow *window);                     // wątek renderowania
     void swapped(QQuickWindow *window);                   // wątek renderowania
-    void pageFlipped(QScreen *screen, unsigned sequence, unsigned sec, unsigned usec);   // wątek DRM
+    void pageFlipped(QScreen *screen, unsigned sequence, unsigned sec, unsigned usec, bool async);   // wątek DRM
     // wątek GUI: wyślij presented dla treści z klatek okna do numeru `frame` włącznie
     void present(QQuickWindow *window, quint64 frame, quint64 sec, quint32 nsec, quint32 refreshNs, quint64 seq, quint32 flags);
     void discard(PresentationFeedback *f);
