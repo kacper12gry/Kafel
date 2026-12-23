@@ -22,11 +22,6 @@ Item {
         onTriggered: live.page = 1 - live.page
     }
 
-    readonly property var days: ["niedziela", "poniedziałek", "wtorek", "środa", "czwartek", "piątek", "sobota"]
-    readonly property var months: ["stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca",
-                                   "sierpnia", "września", "października", "listopada", "grudnia"]
-    readonly property var monthsNom: ["styczeń", "luty", "marzec", "kwiecień", "maj", "czerwiec", "lipiec",
-                                      "sierpień", "wrzesień", "październik", "listopad", "grudzień"]
 
     property string memText: SysInfo.memoryText()
     property real memUsage: SysInfo.memoryUsage()
@@ -68,7 +63,7 @@ Item {
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     visible: !live.compact
-                    text: live.days[live.now.getDay()] + ", " + live.now.getDate() + " " + live.months[live.now.getMonth()]
+                    text: Qt.locale().toString(live.now, qsTr("dddd, d MMMM"))
                     color: "white"; font.family: KTheme.font; font.pixelSize: 13
                 }
             }
@@ -88,7 +83,7 @@ Item {
                     visible: !live.compact
                     x: 14
                     y: live.size === "medium" ? 78 : 84
-                    text: live.days[live.now.getDay()]
+                    text: Qt.locale().toString(live.now, "dddd")
                     color: "white"; font.family: KTheme.font; font.pixelSize: 13
                 }
             }
@@ -107,7 +102,7 @@ Item {
                 }
                 Text {
                     visible: !live.compact
-                    text: "Pamięć: " + live.memText
+                    text: qsTr("Pamięć: ") + live.memText
                     color: "white"; font.family: KTheme.font; font.pixelSize: 12
                 }
                 Rectangle {
@@ -130,16 +125,16 @@ Item {
                 width: parent.width - 24
                 spacing: 4
                 Text {
-                    text: live.kind === "clock" ? "Dzień " + live.dayOfYear() + " z " + live.daysInYear()
-                        : live.kind === "calendar" ? live.monthsNom[live.now.getMonth()] + " " + live.now.getFullYear()
-                        : "Czas pracy: " + live.uptime
+                    text: live.kind === "clock" ? qsTr("Dzień %1 z %2").arg(live.dayOfYear()).arg(live.daysInYear())
+                        : live.kind === "calendar" ? Qt.locale().standaloneMonthName(live.now.getMonth()) + " " + live.now.getFullYear()
+                        : qsTr("Czas pracy: ") + live.uptime
                     color: "white"; font.family: KTheme.font; font.pixelSize: 16
                     width: parent.width; wrapMode: Text.WordWrap
                 }
                 Text {
-                    text: live.kind === "clock" ? "Tydzień " + live.weekNumber()
-                        : live.kind === "calendar" ? "Brak wydarzeń na dziś"
-                        : "Obciążenie CPU: " + Math.round(live.cpu * 100) + "%"
+                    text: live.kind === "clock" ? qsTr("Tydzień ") + live.weekNumber()
+                        : live.kind === "calendar" ? qsTr("Brak wydarzeń na dziś")
+                        : qsTr("Obciążenie CPU: ") + Math.round(live.cpu * 100) + "%"
                     color: Qt.rgba(1, 1, 1, 0.8); font.family: KTheme.font; font.pixelSize: 12
                     width: parent.width; wrapMode: Text.WordWrap
                 }

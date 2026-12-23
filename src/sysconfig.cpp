@@ -70,7 +70,7 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
         const QVariantMap oldPower = m_power, oldFonts = m_look;
         const int oldLock = m_lockMinutes, oldBlank = m_blankMinutes; const bool oldSleep = m_lockOnSleep, oldMount = m_autoMount;
         const QVariantMap oldNotes = m_notifications, oldKeys = m_shortcuts;
-        const int oldWs = m_workspaces; const bool oldSc = m_scAny; const double oldStart = m_startScale;
+        const int oldWs = m_workspaces; const QString oldLang = m_language; const bool oldSc = m_scAny; const double oldStart = m_startScale;
         const QString oldTablet = m_tablet;
         const double oldScale = m_scale, oldSavedScale = m_savedScale; const QVariantMap oldHeads = m_heads, oldScales = m_scales, oldRotations = m_rotations; const QString oldAuto = m_autoRotate; const bool oldTearing = m_tearing;
         const QStringList oldOrder = m_order, oldOff = m_off, oldMirror = m_mirror; const QString oldPrimary = m_primary;
@@ -91,6 +91,7 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
         if (oldNotes != m_notifications) emit notificationsChanged();
         if (oldKeys != m_shortcuts) emit shortcutsChanged();
         if (oldWs != m_workspaces) emit workspacesChanged();
+        if (oldLang != m_language) emit languageChanged();
         if (oldTablet != m_tablet) emit tabletModeChanged();
         if (!qFuzzyCompare(oldScale, m_scale) || !qFuzzyCompare(oldSavedScale, m_savedScale) || oldHeads != m_heads || oldScales != m_scales
             || oldRotations != m_rotations || oldAuto != m_autoRotate || oldTearing != m_tearing
@@ -343,6 +344,7 @@ void SystemConfig::load()
     m_mouse = normalizePointer(root.value(QStringLiteral("mouse")).toMap(), false);
     m_touchpad = normalizePointer(root.value(QStringLiteral("touchpad")).toMap(), true);
     m_clock = normalizeClock(root.value(QStringLiteral("clock")).toMap());
+    m_language = root.value(QStringLiteral("language"), QStringLiteral("auto")).toString();
     m_workspaces = qBound(1, root.value(QStringLiteral("workspaces"), 4).toInt(), 8);
     m_tablet = root.value(QStringLiteral("tablet")).toMap().value(QStringLiteral("mode"), QStringLiteral("auto")).toString();
     if (m_tablet != QLatin1String("on") && m_tablet != QLatin1String("off")) m_tablet = QStringLiteral("auto");
@@ -424,7 +426,7 @@ void SystemConfig::save() const
                       { "notifications", QJsonObject::fromVariantMap(m_notifications) },
                       { "location", QJsonObject{ { "enabled", m_location }, { "apps", QJsonObject::fromVariantMap(m_locationApps) } } },
                       { "media", QJsonObject{ { "autoMount", m_autoMount } } },
-                      { "workspaces", m_workspaces }, { "tablet", QJsonObject{ { "mode", m_tablet } } }, { "screencast", QJsonObject{ { "allowAny", m_scAny } } }, { "appearance", appearance },
+                      { "language", m_language }, { "workspaces", m_workspaces }, { "tablet", QJsonObject{ { "mode", m_tablet } } }, { "screencast", QJsonObject{ { "allowAny", m_scAny } } }, { "appearance", appearance },
                       { "display", QJsonObject{ { "scale", m_savedScale }, { "scales", QJsonObject::fromVariantMap(m_scales) }, { "startScale", m_startScale }, { "mode", QJsonObject::fromVariantMap(m_mode) },
                                                 { "heads", QJsonObject::fromVariantMap(m_heads) }, { "order", QJsonArray::fromStringList(m_order) },
                                                 { "rotations", QJsonObject::fromVariantMap(m_rotations) }, { "autoRotate", m_autoRotate }, { "tearing", m_tearing },
@@ -507,6 +509,14 @@ void SystemConfig::setScreencastAllowAny(bool on)
     m_scAny = on;
     save();
     emit screencastChanged();
+}
+
+void SystemConfig::setLanguage(const QString &code)
+{
+    if (code == m_language) return;
+    m_language = code;
+    save();
+    emit languageChanged();
 }
 
 void SystemConfig::setWorkspaces(int n)
@@ -1128,7 +1138,7 @@ bool SystemConfig::writeGtkTheme()
     const QString base = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/themes/Kafel");
     const QString accent = SystemConfig::accentColor();
     bool ok = writeFile(base + QStringLiteral("/index.theme"),
-        QStringLiteral("[Desktop Entry]\nType=X-GNOME-Metatheme\nName=Kafel\nComment=Płaski, kwadratowy motyw Kafla (akcent z ustawień)\n"
+        QStringLiteral("[Desktop Entry]\nType=X-GNOME-Metatheme\nName=Kafel\nComment=Płaski, kwadratowy motyw Kafla (akcent z ustawień)\n"    // bez tłumaczenia
                        "[X-GNOME-Metatheme]\nGtkTheme=Kafel\nIconTheme=breeze\n"));
     for (bool dark : { false, true }) {
         const QString suffix = dark ? QStringLiteral("gtk-dark.css") : QStringLiteral("gtk.css");
@@ -1256,7 +1266,7 @@ QString schemeText(bool dark, const QColor &accent)
     const QString nm = dark ? QStringLiteral("KafelDark") : QStringLiteral("Kafel");
     const QString title = dark ? QStringLiteral("Kafel Dark") : QStringLiteral("Kafel");
     QString t;
-    t += QStringLiteral("# Schemat kolorów Kafla (generowany z ustawień Kafla; akcent zależy od ustawienia kolor akcentu).\n"
+    t += QStringLiteral("# Schemat kolorów Kafla (generowany z ustawień Kafla; akcent zależy od ustawienia kolor akcentu).\n"    // bez tłumaczenia
                         "# SPDX-License-Identifier: MIT\n\n");
     t += QStringLiteral("[ColorEffects:Disabled]\nColor=56,56,56\nColorAmount=0\nColorEffect=0\nContrastAmount=0.65\nContrastEffect=1\nIntensityAmount=0.1\nIntensityEffect=2\n\n");
     t += QStringLiteral("[ColorEffects:Inactive]\nChangeSelectionColor=true\nColor=112,111,110\nColorAmount=0.025\nColorEffect=2\nContrastAmount=0.1\nContrastEffect=2\nEnable=false\nIntensityAmount=0\nIntensityEffect=0\n\n");

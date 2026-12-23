@@ -67,5 +67,7 @@ private slots:
     }
 };
 
+// nazwy stref i miast sprawdzane po polsku, niezależnie od języka komputera
+static const bool polish = [] { QLocale::setDefault(QLocale(QLocale::Polish, QLocale::Poland)); return true; }();
 QTEST_GUILESS_MAIN(TestTimeDate)
 #include "tst_timedate.moc"

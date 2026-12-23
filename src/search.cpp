@@ -1,4 +1,5 @@
 #include "search.h"
+#include "translator.h"
 #include "appmodel.h"
 
 #include <QDir>
@@ -132,8 +133,8 @@ QString formatNumber(double v)
     if (std::fabs(v) < 1e-12) v = 0;                       // sin(180) = 1,2e-16 → 0
     const double r = std::round(v);
     if (std::fabs(v - r) < 1e-9 * std::max(1.0, std::fabs(v)) && std::fabs(r) < 1e15)
-        return QLocale(QLocale::Polish).toString(qint64(r)).replace(QChar(0x00A0), QLatin1Char(' '));
-    QString t = QLocale(QLocale::Polish).toString(v, 'g', 12);
+        return QLocale().toString(qint64(r)).replace(QChar(0x00A0), QLatin1Char(' '));
+    QString t = QLocale().toString(v, 'g', 12);
     return t.replace(QChar(0x00A0), QLatin1Char(' '));
 }
 }
@@ -155,60 +156,60 @@ namespace {
 struct SettingItem { const char *title; const char *detail; const char *page; const char *icon; const char *keys; };
 // Pojedyncze opcje aplikacji Ustawienia (strona = --page). Słowa kluczowe bez polskich znaków (porównanie po fold).
 const SettingItem kSettings[] = {
-    { "Układ klawiatury", "Klawiatura", "keyboard", "keyboard", "uklad klawiatura jezyk pisania polski us dodaj" },
-    { "Przełączanie układów", "Klawiatura", "keyboard", "keyboard", "skrot alt shift caps lock przelacz" },
-    { "Powtarzanie klawiszy", "Klawiatura", "keyboard", "keyboard", "powtarzanie klawisze opoznienie tempo przytrzymanie" },
-    { "Num Lock po zalogowaniu", "Klawiatura", "keyboard", "keyboard", "num lock numlock klawiatura numeryczna cyfry" },
-    { "Klawisz Compose", "Klawiatura", "keyboard", "keyboard", "compose skladanie znakow akcenty znaki specjalne" },
-    { "Klawisz Caps Lock", "Klawiatura", "keyboard", "keyboard", "caps lock ctrl escape zamiana" },
-    { "Szybkość myszy", "Mysz i gładzik", "mouse", "mouse", "mysz myszka szybkosc predkosc wskaznik kursor przyspieszenie leworeczny przyciski" },
-    { "Gładzik", "Mysz i gładzik", "mouse", "touchpad", "gladzik touchpad stukniecie klikniecie szybkosc pisanie" },
-    { "Kierunek przewijania", "Mysz i gładzik", "mouse", "mouse", "przewijanie naturalne kolko kierunek odwrotne scroll" },
-    { "Data i godzina", "Data i czas", "datetime", "clock", "czas zegar godzina ustaw synchronizacja ntp internet" },
-    { "Strefa czasowa", "Data i czas", "datetime", "clock", "strefa czas miasto utc" },
-    { "Format zegara", "Data i czas", "datetime", "clock", "zegar 12 24 godziny am pm sekundy format daty kalendarz tydzien" },
-    { "Tryb jasny i ciemny", "Wygląd", "appearance", "appearance", "ciemny jasny motyw dark light tryb nocny" },
-    { "Kolor akcentu", "Wygląd", "appearance", "appearance", "akcent kolor barwa" },
-    { "Skróty klawiszowe", "Skróty klawiszowe", "shortcuts", "keyboard", "skroty klawiszowe klawisze kombinacja super wlasny skrot program polecenie" },
-    { "Pulpity wirtualne", "Wygląd", "appearance", "monitors", "pulpity wirtualne obszary robocze workspace" },
-    { "Język systemu", "Język i region", "language", "language", "jezyk region locale format daty" },
-    { "Styl programów Qt i GTK", "Motywy aplikacji", "themes", "themes", "motyw styl qt gtk kde breeze adwaita" },
-    { "Motyw ikon", "Motywy aplikacji", "themes", "themes", "ikony motyw ikon papirus breeze" },
-    { "Rozdzielczość ekranu", "Wyświetlacz", "display", "display", "rozdzielczosc ekran monitor odswiezanie hz" },
-    { "Kilka monitorów", "Wyświetlacz", "display", "monitors", "monitory ekrany drugi monitor uklad ekran glowny" },
-    { "Skala interfejsu", "Wyświetlacz", "display", "display", "skala skalowanie powiekszenie dpi hidpi" },
-    { "Światło nocne", "Wyświetlacz", "display", "moon", "swiatlo nocne niebieskie cieple barwy noc" },
-    { "Tryb tabletu", "Gesty i tablet", "gestures", "tablet", "tablet tryb tabletu 2 w 1 dotyk" },
-    { "Gesty", "Gesty i tablet", "gestures", "gestures", "gesty gladzik touchpad dotyk palce czulosc" },
-    { "Udostępnianie ekranu", "Udostępnianie ekranu", "screenshare", "screenshare", "udostepnianie nagrywanie obs transmisja portal" },
-    { "Głośność i urządzenia dźwięku", "Dźwięk", "sound", "sound", "dzwiek glosnosc glosniki sluchawki audio" },
-    { "Powiadomienia i „Nie przeszkadzaj”", "Powiadomienia", "notifications", "bell", "powiadomienia dymki cisza nie przeszkadzaj dzwieki reguly programow" },
-    { "Mikrofon", "Dźwięk", "sound", "microphone", "mikrofon wejscie nagrywanie" },
-    { "Blokada ekranu", "Blokada i zasilanie", "power", "lock", "blokada haslo blokuj ekran" },
-    { "Wygaszanie ekranu", "Blokada i zasilanie", "power", "display", "wygaszanie wylacz ekran bezczynnosc" },
-    { "Słaba bateria", "Blokada i zasilanie", "power", "power", "slaba bateria krytyczna uspij uspienie rozladowana" },
-    { "Usypianie i hibernacja", "Blokada i zasilanie", "power", "moon", "usypianie uspij uspienie hibernacja hibernuj automatyczne bezczynnosc sen" },
-    { "Przycisk zasilania i pokrywa", "Blokada i zasilanie", "power", "power", "przycisk zasilania pokrywa klapa laptopa zamkniecie wylacznik" },
-    { "Tryb zasilania", "Blokada i zasilanie", "power", "power", "zasilanie bateria oszczedzanie wydajnosc energia" },
-    { "Hasło konta", "Użytkownicy", "users", "lock", "haslo konta zmien haslo uzytkownik" },
-    { "Obraz konta", "Użytkownicy", "users", "user", "obraz konta awatar avatar zdjecie uzytkownik" },
-    { "Dodaj konto użytkownika", "Użytkownicy", "users", "user", "uzytkownicy konta nowe konto dodaj administrator przelacz uzytkownika" },
-    { "Portfel haseł", "Użytkownicy", "users", "lock", "portfel hasel kwallet magazyn hasel keyring" },
-    { "Odcisk palca", "Użytkownicy", "users", "fingerprint", "odcisk palca czytnik linii papilarnych fingerprint" },
-    { "Bluetooth", "Bluetooth", "bluetooth", "bluetooth", "bluetooth sluchawki parowanie urzadzenia" },
-    { "Czcionki", "Czcionki", "fonts", "fonts", "czcionka font kroj pisma rozmiar tekstu" },
-    { "Kursor myszy (wygląd)", "Motywy aplikacji", "themes", "themes", "kursor wskaznik strzalka motyw rozmiar" },
-    { "Miejsce na dysku", "Miejsce na dysku", "storage", "storage", "dysk wolne miejsce zajetosc kosz oproznij" },
-    { "Aktualizacje", "Aktualizacje", "updates", "updates", "aktualizacja aktualizacje update pakiety flatpak" },
-    { "Prywatność", "Prywatność", "privacy", "privacy", "prywatnosc uprawnienia kamera mikrofon dostep zgody" },
-    { "Położenie (lokalizacja)", "Prywatność", "privacy", "location", "lokalizacja polozenie gps geolokalizacja mapa" },
-    { "Uprawnienia programów z Flatpaka", "Prywatność", "privacy", "privacy", "flatpak flatseal uprawnienia programy pliki siec" },
-    { "Drukarki", "Drukarki", "printers", "printer", "drukarki drukarka drukowanie wydruk kolejka cups tusz toner dodaj" },
-    { "Wi-Fi", "Sieć", "network", "network", "wifi wi fi siec internet haslo polaczenie vpn wireguard openvpn adres ip dns kabel eduroam" },
-    { "Domyślna przeglądarka", "Domyślne aplikacje", "defaults", "defaults", "domyslne przegladarka poczta otwieraj aplikacje" },
-    { "Pendrive'y i dyski", "Domyślne aplikacje", "defaults", "usb", "pendrive dysk nosnik usb karta montowanie automatyczne" },
-    { "Programy startowe", "Autostart", "autostart", "autostart", "autostart uruchamianie start programy startowe" },
-    { "O systemie", "O systemie", "about", "about", "o systemie wersja komputer procesor pamiec kafel" },
+    { tlMark("Układ klawiatury"), tlMark("Klawiatura"), "keyboard", "keyboard", tlMark("uklad klawiatura jezyk pisania polski us dodaj") },
+    { tlMark("Przełączanie układów"), tlMark("Klawiatura"), "keyboard", "keyboard", tlMark("skrot alt shift caps lock przelacz") },
+    { tlMark("Powtarzanie klawiszy"), tlMark("Klawiatura"), "keyboard", "keyboard", tlMark("powtarzanie klawisze opoznienie tempo przytrzymanie") },
+    { tlMark("Num Lock po zalogowaniu"), tlMark("Klawiatura"), "keyboard", "keyboard", tlMark("num lock numlock klawiatura numeryczna cyfry") },
+    { tlMark("Klawisz Compose"), tlMark("Klawiatura"), "keyboard", "keyboard", tlMark("compose skladanie znakow akcenty znaki specjalne") },
+    { tlMark("Klawisz Caps Lock"), tlMark("Klawiatura"), "keyboard", "keyboard", tlMark("caps lock ctrl escape zamiana") },
+    { tlMark("Szybkość myszy"), tlMark("Mysz i gładzik"), "mouse", "mouse", tlMark("mysz myszka szybkosc predkosc wskaznik kursor przyspieszenie leworeczny przyciski") },
+    { tlMark("Gładzik"), tlMark("Mysz i gładzik"), "mouse", "touchpad", tlMark("gladzik touchpad stukniecie klikniecie szybkosc pisanie") },
+    { tlMark("Kierunek przewijania"), tlMark("Mysz i gładzik"), "mouse", "mouse", tlMark("przewijanie naturalne kolko kierunek odwrotne scroll") },
+    { tlMark("Data i godzina"), tlMark("Data i czas"), "datetime", "clock", tlMark("czas zegar godzina ustaw synchronizacja ntp internet") },
+    { tlMark("Strefa czasowa"), tlMark("Data i czas"), "datetime", "clock", tlMark("strefa czas miasto utc") },
+    { tlMark("Format zegara"), tlMark("Data i czas"), "datetime", "clock", tlMark("zegar 12 24 godziny am pm sekundy format daty kalendarz tydzien") },
+    { tlMark("Tryb jasny i ciemny"), tlMark("Wygląd"), "appearance", "appearance", tlMark("ciemny jasny motyw dark light tryb nocny") },
+    { tlMark("Kolor akcentu"), tlMark("Wygląd"), "appearance", "appearance", tlMark("akcent kolor barwa") },
+    { tlMark("Skróty klawiszowe"), tlMark("Skróty klawiszowe"), "shortcuts", "keyboard", tlMark("skroty klawiszowe klawisze kombinacja super wlasny skrot program polecenie") },
+    { tlMark("Pulpity wirtualne"), tlMark("Wygląd"), "appearance", "monitors", tlMark("pulpity wirtualne obszary robocze workspace") },
+    { tlMark("Język systemu"), tlMark("Język i region"), "language", "language", tlMark("jezyk region locale format daty") },
+    { tlMark("Styl programów Qt i GTK"), tlMark("Motywy aplikacji"), "themes", "themes", tlMark("motyw styl qt gtk kde breeze adwaita") },
+    { tlMark("Motyw ikon"), tlMark("Motywy aplikacji"), "themes", "themes", tlMark("ikony motyw ikon papirus breeze") },
+    { tlMark("Rozdzielczość ekranu"), tlMark("Wyświetlacz"), "display", "display", tlMark("rozdzielczosc ekran monitor odswiezanie hz") },
+    { tlMark("Kilka monitorów"), tlMark("Wyświetlacz"), "display", "monitors", tlMark("monitory ekrany drugi monitor uklad ekran glowny") },
+    { tlMark("Skala interfejsu"), tlMark("Wyświetlacz"), "display", "display", tlMark("skala skalowanie powiekszenie dpi hidpi") },
+    { tlMark("Światło nocne"), tlMark("Wyświetlacz"), "display", "moon", tlMark("swiatlo nocne niebieskie cieple barwy noc") },
+    { tlMark("Tryb tabletu"), tlMark("Gesty i tablet"), "gestures", "tablet", tlMark("tablet tryb tabletu 2 w 1 dotyk") },
+    { tlMark("Gesty"), tlMark("Gesty i tablet"), "gestures", "gestures", tlMark("gesty gladzik touchpad dotyk palce czulosc") },
+    { tlMark("Udostępnianie ekranu"), tlMark("Udostępnianie ekranu"), "screenshare", "screenshare", tlMark("udostepnianie nagrywanie obs transmisja portal") },
+    { tlMark("Głośność i urządzenia dźwięku"), tlMark("Dźwięk"), "sound", "sound", tlMark("dzwiek glosnosc glosniki sluchawki audio") },
+    { tlMark("Powiadomienia i „Nie przeszkadzaj”"), tlMark("Powiadomienia"), "notifications", "bell", tlMark("powiadomienia dymki cisza nie przeszkadzaj dzwieki reguly programow") },
+    { tlMark("Mikrofon"), tlMark("Dźwięk"), "sound", "microphone", tlMark("mikrofon wejscie nagrywanie") },
+    { tlMark("Blokada ekranu"), tlMark("Blokada i zasilanie"), "power", "lock", tlMark("blokada haslo blokuj ekran") },
+    { tlMark("Wygaszanie ekranu"), tlMark("Blokada i zasilanie"), "power", "display", tlMark("wygaszanie wylacz ekran bezczynnosc") },
+    { tlMark("Słaba bateria"), tlMark("Blokada i zasilanie"), "power", "power", tlMark("slaba bateria krytyczna uspij uspienie rozladowana") },
+    { tlMark("Usypianie i hibernacja"), tlMark("Blokada i zasilanie"), "power", "moon", tlMark("usypianie uspij uspienie hibernacja hibernuj automatyczne bezczynnosc sen") },
+    { tlMark("Przycisk zasilania i pokrywa"), tlMark("Blokada i zasilanie"), "power", "power", tlMark("przycisk zasilania pokrywa klapa laptopa zamkniecie wylacznik") },
+    { tlMark("Tryb zasilania"), tlMark("Blokada i zasilanie"), "power", "power", tlMark("zasilanie bateria oszczedzanie wydajnosc energia") },
+    { tlMark("Hasło konta"), tlMark("Użytkownicy"), "users", "lock", tlMark("haslo konta zmien haslo uzytkownik") },
+    { tlMark("Obraz konta"), tlMark("Użytkownicy"), "users", "user", tlMark("obraz konta awatar avatar zdjecie uzytkownik") },
+    { tlMark("Dodaj konto użytkownika"), tlMark("Użytkownicy"), "users", "user", tlMark("uzytkownicy konta nowe konto dodaj administrator przelacz uzytkownika") },
+    { tlMark("Portfel haseł"), tlMark("Użytkownicy"), "users", "lock", tlMark("portfel hasel kwallet magazyn hasel keyring") },
+    { tlMark("Odcisk palca"), tlMark("Użytkownicy"), "users", "fingerprint", tlMark("odcisk palca czytnik linii papilarnych fingerprint") },
+    { tlMark("Bluetooth"), tlMark("Bluetooth"), "bluetooth", "bluetooth", tlMark("bluetooth sluchawki parowanie urzadzenia") },
+    { tlMark("Czcionki"), tlMark("Czcionki"), "fonts", "fonts", tlMark("czcionka font kroj pisma rozmiar tekstu") },
+    { tlMark("Kursor myszy (wygląd)"), tlMark("Motywy aplikacji"), "themes", "themes", tlMark("kursor wskaznik strzalka motyw rozmiar") },
+    { tlMark("Miejsce na dysku"), tlMark("Miejsce na dysku"), "storage", "storage", tlMark("dysk wolne miejsce zajetosc kosz oproznij") },
+    { tlMark("Aktualizacje"), tlMark("Aktualizacje"), "updates", "updates", tlMark("aktualizacja aktualizacje update pakiety flatpak") },
+    { tlMark("Prywatność"), tlMark("Prywatność"), "privacy", "privacy", tlMark("prywatnosc uprawnienia kamera mikrofon dostep zgody") },
+    { tlMark("Położenie (lokalizacja)"), tlMark("Prywatność"), "privacy", "location", tlMark("lokalizacja polozenie gps geolokalizacja mapa") },
+    { tlMark("Uprawnienia programów z Flatpaka"), tlMark("Prywatność"), "privacy", "privacy", tlMark("flatpak flatseal uprawnienia programy pliki siec") },
+    { tlMark("Drukarki"), tlMark("Drukarki"), "printers", "printer", tlMark("drukarki drukarka drukowanie wydruk kolejka cups tusz toner dodaj") },
+    { tlMark("Wi-Fi"), tlMark("Sieć"), "network", "network", tlMark("wifi wi fi siec internet haslo polaczenie vpn wireguard openvpn adres ip dns kabel eduroam") },
+    { tlMark("Domyślna przeglądarka"), tlMark("Domyślne aplikacje"), "defaults", "defaults", tlMark("domyslne przegladarka poczta otwieraj aplikacje") },
+    { tlMark("Pendrive'y i dyski"), tlMark("Domyślne aplikacje"), "defaults", "usb", tlMark("pendrive dysk nosnik usb karta montowanie automatyczne") },
+    { tlMark("Programy startowe"), tlMark("Autostart"), "autostart", "autostart", tlMark("autostart uruchamianie start programy startowe") },
+    { tlMark("O systemie"), tlMark("O systemie"), "about", "about", tlMark("o systemie wersja komputer procesor pamiec kafel") },
 };
 }
 
@@ -219,8 +220,8 @@ QVariantList Search::settings(const QString &query, int limit)
     struct Hit { int score; const SettingItem *it; };
     QVector<Hit> hits;
     for (const SettingItem &it : kSettings) {
-        const QString title = AppModel::fold(QString::fromUtf8(it.title));
-        const QString keys = QString::fromLatin1(it.keys);
+        const QString title = AppModel::fold(tl(it.title));
+        const QString keys = AppModel::fold(tl(it.keys));
         int score = 0;
         if (title.startsWith(q)) score = 4;
         else if (title.contains(QLatin1Char(' ') + q)) score = 3;
@@ -232,7 +233,7 @@ QVariantList Search::settings(const QString &query, int limit)
     QVariantList out;
     for (const Hit &h : std::as_const(hits)) {
         if (out.size() >= limit) break;
-        out << QVariantMap { { "title", QString::fromUtf8(h.it->title) }, { "detail", QString::fromUtf8(h.it->detail) },
+        out << QVariantMap { { "title", tl(h.it->title) }, { "detail", tl(h.it->detail) },
                              { "page", QString::fromLatin1(h.it->page) }, { "icon", QString::fromLatin1(h.it->icon) } };
     }
     return out;

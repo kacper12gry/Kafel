@@ -110,10 +110,10 @@ Item {
             id: hint
             anchors.centerIn: parent
             color: KTheme.text; font.family: KTheme.font; font.pixelSize: 14
-            text: picker.mode === "area" ? "Przeciągnij, aby zaznaczyć obszar  ·  Enter – cały ekran  ·  Esc – anuluj"
-                : picker.mode === "window" ? "Kliknij okno  ·  Esc – anuluj"
-                : picker.mode === "screen" ? "Kliknij ekran do zrzutu  ·  Esc – anuluj"
-                : "Kliknij, aby wybrać kolor  ·  Esc – anuluj"
+            text: picker.mode === "area" ? qsTr("Przeciągnij, aby zaznaczyć obszar  ·  Enter – cały ekran  ·  Esc – anuluj")
+                : picker.mode === "window" ? qsTr("Kliknij okno  ·  Esc – anuluj")
+                : picker.mode === "screen" ? qsTr("Kliknij ekran do zrzutu  ·  Esc – anuluj")
+                : qsTr("Kliknij, aby wybrać kolor  ·  Esc – anuluj")
         }
     }
 

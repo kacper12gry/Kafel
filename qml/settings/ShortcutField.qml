@@ -40,7 +40,7 @@ Column {
         MouseArea { id: ma; anchors.fill: parent; hoverEnabled: true; onClicked: box.forceActiveFocus() }
         KeyCaps { visible: field.combo !== ""; x: Style.s3; anchors.verticalCenter: parent.verticalCenter; keys: Shortcuts.keys(field.combo) }
         Label { visible: field.combo === ""; x: Style.s3; anchors.verticalCenter: parent.verticalCenter; color: Style.faint
-                text: box.activeFocus ? "Naciśnij skrót na klawiaturze…" : "Brak – kliknij, aby ustawić" }
+                text: box.activeFocus ? qsTr("Naciśnij skrót na klawiaturze…") : qsTr("Brak – kliknij, aby ustawić") }
         Button { visible: field.combo !== ""; anchors.right: parent.right; anchors.rightMargin: 6; anchors.verticalCenter: parent.verticalCenter
                  kind: "subtle"; icon: "close"; activeFocusOnTab: false; onClicked: { field.combo = ""; field.error = ""; box.forceActiveFocus() } }
     }
@@ -49,6 +49,6 @@ Column {
         width: parent.width; level: "caption"
         visible: text !== ""
         color: field.error !== "" ? Style.danger : Style.subtext
-        text: field.error !== "" ? field.error : taken !== "" ? "Ten skrót ma teraz „" + taken + "”. Po zapisaniu przejdzie tutaj." : Shortcuts.warning(field.combo)
+        text: field.error !== "" ? field.error : taken !== "" ? qsTr("Ten skrót ma teraz „%1”. Po zapisaniu przejdzie tutaj.").arg(taken) : Shortcuts.warning(field.combo)
     }
 }

@@ -17,9 +17,9 @@ Item {
     function runCustom(id) {
         const c = Shortcuts.custom.find(x => x.id === id)
         if (!c) return
-        if (c.kind === "app" ? !Apps.contains(c.target) : false) { shell.toast("Skrót „" + c.name + "”", "Tego programu nie ma już w systemie."); return }
+        if (c.kind === "app" ? !Apps.contains(c.target) : false) { shell.toast(qsTr("Skrót „%1”").arg(c.name), qsTr("Tego programu nie ma już w systemie.")); return }
         if (c.kind === "app") shell.launch(c.target)
-        else if (!Launcher.run(c.target)) shell.toast("Skrót „" + c.name + "”", "Nie udało się uruchomić polecenia: " + c.target)
+        else if (!Launcher.run(c.target)) shell.toast(qsTr("Skrót „%1”").arg(c.name), qsTr("Nie udało się uruchomić polecenia: ") + c.target)
     }
     Connections {
         target: ShellKeys

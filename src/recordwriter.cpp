@@ -1,4 +1,5 @@
 #include "recordwriter.h"
+#include "translator.h"
 #include "recordaudio.h"
 
 #include <QDateTime>
@@ -338,15 +339,15 @@ QString RecordWriter::record(QString *path)
     {
         QMutexLocker lock(&m_mutex);
         while (!m_stop && m_frameSerial == 0) m_wake.wait(&m_mutex);
-        if (m_frameSerial == 0) return QStringLiteral("Nie udało się pobrać obrazu.");
+        if (m_frameSerial == 0) return tl("Nie udało się pobrać obrazu.");
         m_size = canvas(m_frame.size);
     }
     const Encoder encoder = encoderFor(m_size, m_options.fps);
     if (encoder.name.isEmpty())
-        return program().isEmpty() ? QStringLiteral("Brak programu ffmpeg.") : QStringLiteral("Zainstalowany ffmpeg nie potrafi zapisać filmu (brak kodera H.264 i VP8).");
+        return program().isEmpty() ? tl("Brak programu ffmpeg.") : tl("Zainstalowany ffmpeg nie potrafi zapisać filmu (brak kodera H.264 i VP8).");
 
-    if (!QDir().mkpath(m_options.folder)) return QStringLiteral("Nie można utworzyć folderu %1.").arg(m_options.folder);
-    const QString base = m_options.folder + QStringLiteral("/Nagranie ekranu ") + QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd HH-mm-ss"));
+    if (!QDir().mkpath(m_options.folder)) return tl("Nie można utworzyć folderu %1.").arg(m_options.folder);
+    const QString base = m_options.folder + QLatin1Char('/') + tl("Nagranie ekranu ") + QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd HH-mm-ss"));
     QString file = base + QLatin1Char('.') + encoder.suffix;
     for (int i = 2; QFileInfo::exists(file); ++i) file = QStringLiteral("%1 (%2).%3").arg(base).arg(i).arg(encoder.suffix);
 
@@ -364,7 +365,7 @@ QString RecordWriter::record(QString *path)
     args << QStringLiteral("file:") + file;
 
     Child child;
-    if (!child.start(args, audio != nullptr)) return QStringLiteral("Nie udało się uruchomić ffmpeg.");
+    if (!child.start(args, audio != nullptr)) return tl("Nie udało się uruchomić ffmpeg.");
     *path = file;
     qInfo("kafel: nagrywanie %d×%d, %d kl./s, koder %s%s", m_size.width(), m_size.height(), m_options.fps, qPrintable(encoder.name), audio ? ", dźwięk" : "");
 
@@ -431,6 +432,6 @@ QString RecordWriter::record(QString *path)
     if (code == 0 && !failed && QFileInfo(file).size() > 0) return {};
     const QString why = child.message();
     if (QFileInfo(file).size() == 0) { QFile::remove(file); path->clear(); }
-    return why.contains(QLatin1String("No space left")) ? QStringLiteral("Na dysku skończyło się miejsce.")
-                                                       : QStringLiteral("Zapis przerwany%1").arg(why.isEmpty() ? QStringLiteral(".") : QStringLiteral(": ") + why);
+    return why.contains(QLatin1String("No space left")) ? tl("Na dysku skończyło się miejsce.")
+                                                       : tl("Zapis przerwany%1").arg(why.isEmpty() ? QStringLiteral(".") : QStringLiteral(": ") + why);
 }

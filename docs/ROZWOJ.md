@@ -144,6 +144,13 @@ Styl Metro: ostre narożniki, płasko, akcent; żadnych gotowych kontrolek Qt.
   komponentów i ikon: `kafel-settings --page ui`.
 - Fokus klawiatury (Tab) pokazuje `FocusRing`; przyciski, przełączniki i listy obsługują Spację/Enter/strzałki.
 
+## Tłumaczenia
+
+Językiem źródłowym jest polski, tłumaczenia leżą w `i18n/en.json` (wspólny plik powłoki i Ustawień; polskie odmiany liczb w
+`i18n/pl.json`). Zasady i narzędzie: README w Kafel-Ui. `ctest` (test `i18n`) nie przejdzie, gdy brakuje tłumaczenia.
+Język wybiera się w Ustawieniach → Język i region (`language` w `system.json`: `auto`, `pl`, `en`); działa od następnego
+zalogowania. Dziennik i błędy protokołu Wayland zostają po polsku. Nowy język trzeba też dopisać do listy w `LanguagePage.qml`.
+
 ## Sesja (`data/kafel-session.in`)
 
 - **Tryb KMS (domyślny):** Kafel jest jedynym kompozytorem – rysuje przez Qt `eglfs_kms` (GBM), wejście czyta

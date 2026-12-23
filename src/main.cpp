@@ -33,6 +33,7 @@ Q_IMPORT_PLUGIN(KafelPixelPlugin)
 #include "appmodel.h"
 #include "iconprovider.h"      // Kafel-Ui
 #include "icontheme.h"
+#include "translator.h"      // Kafel-Ui
 #include "keyfilter.h"
 #include "shortcuts.h"
 #include "launcher.h"
@@ -229,6 +230,7 @@ int main(int argc, char *argv[])
 #endif
         if (!integrations.isEmpty()) qputenv("QT_WAYLAND_HARDWARE_INTEGRATION", integrations.join(';') + ";wayland-egl");
     }
+    Translator::install(&app);              // przed pierwszym napisem
     QGuiApplication::setApplicationName(QStringLiteral("kafel"));
     QGuiApplication::setApplicationVersion(QStringLiteral(KAFEL_VERSION));
     QGuiApplication::setFont(QFont(QStringLiteral("Noto Sans"), 10));
@@ -336,7 +338,7 @@ int main(int argc, char *argv[])
         QObject::connect(notifier, &QSocketNotifier::activated, &app, [endSession] {
             char c;
             [[maybe_unused]] auto r = ::read(signalPipe[0], &c, 1);
-            endSession("sygnał zakończenia");
+            endSession("sygnał zakończenia");    // bez tłumaczenia
         });
         std::signal(SIGTERM, onUnixSignal);
         std::signal(SIGHUP, onUnixSignal);

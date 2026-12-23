@@ -1,4 +1,5 @@
 #include "displays.h"
+#include "translator.h"
 
 #include <QtGui/private/qhighdpiscaling_p.h>
 #include <QtWaylandCompositor/QWaylandOutput>
@@ -71,7 +72,7 @@ Displays::Displays(const QVariantMap &scales, QObject *parent) : QAbstractListMo
     for (QScreen *s : QGuiApplication::screens()) {
         const QRect g = s->geometry();
         names << QStringLiteral("%1 %2x%3+%4+%5%6").arg(s->name()).arg(g.width()).arg(g.height()).arg(g.x()).arg(g.y())
-                     .arg(s == QGuiApplication::primaryScreen() ? QStringLiteral(" (główny)") : QString());
+                     .arg(s == QGuiApplication::primaryScreen() ? tl(" (główny)") : QString());
     }
     qInfo("kafel: ekrany: %s", qPrintable(names.join(QStringLiteral(", "))));
 }

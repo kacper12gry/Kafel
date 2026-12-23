@@ -67,7 +67,7 @@ bool Authenticator::tryPam(const QString &service, const QString &user, const QS
     auto auth = reinterpret_cast<PamAuthenticate>(lib.resolve("pam_authenticate"));
     auto acct = reinterpret_cast<PamAcctMgmt>(lib.resolve("pam_acct_mgmt"));
     auto end = reinterpret_cast<PamEnd>(lib.resolve("pam_end"));
-    if (!start || !auth || !end) { *error = QStringLiteral("niepełna libpam"); return false; }
+    if (!start || !auth || !end) { *error = QStringLiteral("niepełna libpam"); return false; }    // bez tłumaczenia
 
     const QByteArray pw = password.toUtf8();
     PamConv conv { conversation, const_cast<char *>(pw.constData()) };

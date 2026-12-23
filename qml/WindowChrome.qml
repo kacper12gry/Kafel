@@ -665,7 +665,7 @@ Item {
                 width: parent.width - 2 * captionButtons.width - 40
                 horizontalAlignment: Text.AlignHCenter
                 elide: Text.ElideRight
-                text: chrome.title + (chrome.unresponsive ? "  (nie odpowiada)" : "")
+                text: chrome.title + (chrome.unresponsive ? "  (" + qsTr("nie odpowiada") + ")" : "")
                 color: chrome.unresponsive ? (chrome.active || KTheme.dark ? "#ffb3a8" : KTheme.danger) : chrome.active ? "white" : frame.inactiveInk
                 font.family: KTheme.font
                 font.pixelSize: 13

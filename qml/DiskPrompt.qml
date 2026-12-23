@@ -71,9 +71,9 @@ Item {
             prompt.dropToast(id)
             const one = d.volumes.length === 1 ? d.volumes[0] : null
             prompt.toasts[id] = prompt.shell.toast(one ? one.label : d.name,
-                prompt.plain(!one ? "Partycje: " + d.volumes.map(v => v.label).join(", ") : one.locked ? "Nośnik jest zaszyfrowany." : one.mounted ? "Nośnik gotowy do użycia." : "Podłączono nośnik."),
+                prompt.plain(!one ? qsTr("Partycje: ") + d.volumes.map(v => v.label).join(", ") : one.locked ? qsTr("Nośnik jest zaszyfrowany.") : one.mounted ? qsTr("Nośnik gotowy do użycia.") : qsTr("Podłączono nośnik.")),
                 false,
-                [{ key: "open", label: one && one.locked ? "Odblokuj" : "Otwórz" }, { key: "eject", label: "Wysuń" }],
+                [{ key: "open", label: one && one.locked ? qsTr("Odblokuj") : qsTr("Otwórz") }, { key: "eject", label: qsTr("Wysuń") }],
                 (key) => {
                     const now = Disks.drive(id)
                     if (!now.volumes) return
@@ -95,14 +95,14 @@ Item {
         function onWriting(id, name) {
             prompt.dropToast(id)
             prompt.shell.closeToast(prompt.statusToast)
-            prompt.statusToast = prompt.shell.toast("Zapisywanie danych…", prompt.plain("Nie odłączaj jeszcze „" + name + "”."), true)
+            prompt.statusToast = prompt.shell.toast(qsTr("Zapisywanie danych…"), prompt.plain(qsTr("Nie odłączaj jeszcze „%1”.").arg(name)), true)
         }
         function onEjected(name, kind) {
             prompt.shell.closeToast(prompt.statusToast)
-            prompt.shell.toast("Można odłączyć „" + name + "”", kind === "optical" ? "Płyta została wysunięta." : kind === "card" ? "Kartę można bezpiecznie wyjąć." : "Wszystkie dane są zapisane.")
+            prompt.shell.toast(qsTr("Można odłączyć „%1”").arg(name), kind === "optical" ? qsTr("Płyta została wysunięta.") : kind === "card" ? qsTr("Kartę można bezpiecznie wyjąć.") : qsTr("Wszystkie dane są zapisane."))
         }
         function onPulledOut(name) {
-            prompt.shell.toast("Nośnik odłączony bez wysunięcia", prompt.plain("Ostatnio zapisane pliki na „" + name + "” mogą być uszkodzone. Następnym razem najpierw wybierz „Wysuń”."), true)
+            prompt.shell.toast(qsTr("Nośnik odłączony bez wysunięcia"), prompt.plain(qsTr("Ostatnio zapisane pliki na „%1” mogą być uszkodzone. Następnym razem najpierw wybierz „Wysuń”.").arg(name)), true)
         }
         function onFailed(title, message) { prompt.shell.closeToast(prompt.statusToast); prompt.statusToast = prompt.shell.toast(title, prompt.plain(message), true) }
     }
@@ -115,22 +115,22 @@ Item {
         width: Math.min(440, prompt.width - 24)
         x: (prompt.width - width) / 2
         y: Math.max(12, (Math.min(prompt.shell.oskTop, prompt.height) - height) / 2)
-        title: "Zaszyfrowany nośnik"
-        buttons: [{ id: "ok", label: prompt.busy ? "Odblokowywanie…" : "Odblokuj", kind: "accent", enabled: !prompt.busy && field.text !== "" },
-                  { id: "cancel", label: "Anuluj" }]
+        title: qsTr("Zaszyfrowany nośnik")
+        buttons: [{ id: "ok", label: prompt.busy ? qsTr("Odblokowywanie…") : qsTr("Odblokuj"), kind: "accent", enabled: !prompt.busy && field.text !== "" },
+                  { id: "cancel", label: qsTr("Anuluj") }]
         onClicked: (id) => id === "ok" ? prompt.submit() : prompt.close()
         onRejected: prompt.close()
-        Label { width: parent.width; textFormat: Text.PlainText; text: "Podaj hasło, aby otworzyć „" + prompt.label + "”."; maximumLineCount: 3; elide: Text.ElideRight }
+        Label { width: parent.width; textFormat: Text.PlainText; text: qsTr("Podaj hasło, aby otworzyć „%1”.").arg(prompt.label); maximumLineCount: 3; elide: Text.ElideRight }
         TextField {
             id: field
             width: parent.width
             password: true
-            placeholder: prompt.busy ? "Sprawdzanie…" : "Hasło nośnika"
+            placeholder: prompt.busy ? qsTr("Sprawdzanie…") : qsTr("Hasło nośnika")
             onAccepted: prompt.submit()
             onKeyPressed: (e) => { if (e.key === Qt.Key_Escape) { prompt.close(); e.accepted = true } }
         }
-        Label { visible: ShellKeys.capsLock; text: "Caps Lock jest włączony"; level: "caption"; secondary: true }
-        Label { visible: SystemConfig.layoutCodes.length > 1; text: "Układ klawiatury: " + prompt.shell.layoutCode; level: "caption"; secondary: true }
+        Label { visible: ShellKeys.capsLock; text: qsTr("Caps Lock jest włączony"); level: "caption"; secondary: true }
+        Label { visible: SystemConfig.layoutCodes.length > 1; text: qsTr("Układ klawiatury: ") + prompt.shell.layoutCode; level: "caption"; secondary: true }
         Label { width: parent.width; visible: text !== ""; text: prompt.error; textFormat: Text.PlainText; color: Style.danger }
     }
 }

@@ -1,4 +1,5 @@
 #include "passwordchange.h"
+#include "translator.h"
 
 #include <QElapsedTimer>
 #include <QRegularExpression>
@@ -25,24 +26,24 @@ Prompt prompt(const QString &output)
 QString explain(const QString &output)
 {
     static const QRegularExpression shorter(QStringLiteral("shorter than (\\d+) characters"));
-    if (const auto m = shorter.match(output); m.hasMatch()) return QStringLiteral("Hasło jest za krótkie – potrzeba co najmniej %1 znaków.").arg(m.captured(1));
+    if (const auto m = shorter.match(output); m.hasMatch()) return tl("Hasło jest za krótkie – potrzeba co najmniej %1 znaków.").arg(m.captured(1));
     static const std::pair<const char *, const char *> known[] = {
-        { "too short", "Hasło jest za krótkie." }, { "choose a longer", "Hasło jest za krótkie." },
-        { "too similar", "Hasło jest zbyt podobne do poprzedniego." }, { "just rotated", "Hasło jest zbyt podobne do poprzedniego." },
-        { "changes only", "Hasło jest zbyt podobne do poprzedniego." },
-        { "same as the old", "To jest obecne hasło. Wpisz inne." }, { "password unchanged", "To jest obecne hasło. Wpisz inne." },
-        { "already used", "To hasło było już używane. Wpisz inne." }, { "user name", "Hasło nie może zawierać nazwy konta." },
-        { "dictionary", "Hasło jest zbyt łatwe do odgadnięcia (popularne słowo albo ciąg)." }, { "too simpl", "Hasło jest zbyt proste." },
-        { "too simple", "Hasło jest zbyt proste." }, { "palindrome", "Hasło jest zbyt proste (czytane wspak jest takie samo)." },
-        { "different characters", "Hasło ma za mało różnych znaków." }, { "digits", "Hasło ma za mało cyfr." },
-        { "uppercase", "Hasło ma za mało wielkich liter." }, { "lowercase", "Hasło ma za mało małych liter." },
-        { "character classes", "Hasło ma za mało rodzajów znaków (litery, cyfry, znaki specjalne)." },
-        { "must wait longer", "Hasło zmieniono niedawno. System pozwoli zmienić je znowu później." },
-        { "do not match", "Hasła się różnią." } };
+        { "too short", tlMark("Hasło jest za krótkie.") }, { "choose a longer", tlMark("Hasło jest za krótkie.") },
+        { "too similar", tlMark("Hasło jest zbyt podobne do poprzedniego.") }, { "just rotated", tlMark("Hasło jest zbyt podobne do poprzedniego.") },
+        { "changes only", tlMark("Hasło jest zbyt podobne do poprzedniego.") },
+        { "same as the old", tlMark("To jest obecne hasło. Wpisz inne.") }, { "password unchanged", tlMark("To jest obecne hasło. Wpisz inne.") },
+        { "already used", tlMark("To hasło było już używane. Wpisz inne.") }, { "user name", tlMark("Hasło nie może zawierać nazwy konta.") },
+        { "dictionary", tlMark("Hasło jest zbyt łatwe do odgadnięcia (popularne słowo albo ciąg).") }, { "too simpl", tlMark("Hasło jest zbyt proste.") },
+        { "too simple", tlMark("Hasło jest zbyt proste.") }, { "palindrome", tlMark("Hasło jest zbyt proste (czytane wspak jest takie samo).") },
+        { "different characters", tlMark("Hasło ma za mało różnych znaków.") }, { "digits", tlMark("Hasło ma za mało cyfr.") },
+        { "uppercase", tlMark("Hasło ma za mało wielkich liter.") }, { "lowercase", tlMark("Hasło ma za mało małych liter.") },
+        { "character classes", tlMark("Hasło ma za mało rodzajów znaków (litery, cyfry, znaki specjalne).") },
+        { "must wait longer", tlMark("Hasło zmieniono niedawno. System pozwoli zmienić je znowu później.") },
+        { "do not match", tlMark("Hasła się różnią.") } };
     for (const auto &[en, pl] : known)
-        if (output.contains(QLatin1String(en), Qt::CaseInsensitive)) return QString::fromUtf8(pl);
+        if (output.contains(QLatin1String(en), Qt::CaseInsensitive)) return tl(pl);
     static const QRegularExpression bad(QStringLiteral("BAD PASSWORD: *(.+)"));
-    if (const auto m = bad.match(output); m.hasMatch()) return QStringLiteral("System odrzucił hasło: %1").arg(m.captured(1).trimmed());
+    if (const auto m = bad.match(output); m.hasMatch()) return tl("System odrzucił hasło: %1").arg(m.captured(1).trimmed());
     return {};
 }
 
@@ -59,7 +60,7 @@ Result run(const QString &program, const QStringList &arguments, const QString &
 
     int fd = -1;
     const pid_t pid = ::forkpty(&fd, nullptr, nullptr, nullptr);
-    if (pid < 0) return { false, QStringLiteral("Nie udało się uruchomić polecenia passwd.") };
+    if (pid < 0) return { false, tl("Nie udało się uruchomić polecenia passwd.") };
     if (pid == 0) {
         ::execve(argv[0], argv.data(), envp);
         ::_exit(127);
@@ -88,7 +89,7 @@ Result run(const QString &program, const QStringList &arguments, const QString &
         const int left = timeoutMs - int(clock.elapsed());
         pollfd p { fd, POLLIN, 0 };
         if (left <= 0 || ::poll(&p, 1, left) == 0) {
-            refused = QStringLiteral("System nie odpowiedział na zmianę hasła.");
+            refused = tl("System nie odpowiedział na zmianę hasła.");
             killed = true;
             break;
         }
@@ -101,11 +102,11 @@ Result run(const QString &program, const QStringList &arguments, const QString &
         const Prompt q = prompt(tail);
         if (q == Prompt::None) continue;
         // drugie pytanie o to samo albo „BAD PASSWORD” przed następnym = odmowa; program pytałby w kółko
-        if (q == Prompt::Current && ++current_ > 1) { refused = QStringLiteral("Obecne hasło jest nieprawidłowe."); killed = true; break; }
+        if (q == Prompt::Current && ++current_ > 1) { refused = tl("Obecne hasło jest nieprawidłowe."); killed = true; break; }
         if (q == Prompt::New) {
             ++new_;
             const QString why = new_ > 1 ? explain(tail) : QString();
-            if (!why.isEmpty() || new_ > 2) { refused = why.isEmpty() ? QStringLiteral("System odrzucił hasło.") : why; killed = true; break; }
+            if (!why.isEmpty() || new_ > 2) { refused = why.isEmpty() ? tl("System odrzucił hasło.") : why; killed = true; break; }
         }
         answer(q == Prompt::Current ? current : next);
     }
@@ -115,10 +116,10 @@ Result run(const QString &program, const QStringList &arguments, const QString &
     while (::waitpid(pid, &status, 0) < 0 && errno == EINTR) { }
     if (!killed && WIFEXITED(status) && WEXITSTATUS(status) == 0) return { true, {} };
     if (!refused.isEmpty()) return { false, refused };
-    if (WIFEXITED(status) && WEXITSTATUS(status) == 127) return { false, QStringLiteral("W systemie nie ma polecenia passwd.") };
-    if (current_ == 1 && new_ == 0) return { false, QStringLiteral("Obecne hasło jest nieprawidłowe.") };
+    if (WIFEXITED(status) && WEXITSTATUS(status) == 127) return { false, tl("W systemie nie ma polecenia passwd.") };
+    if (current_ == 1 && new_ == 0) return { false, tl("Obecne hasło jest nieprawidłowe.") };
     const QString why = explain(all);
-    return { false, why.isEmpty() ? QStringLiteral("System nie zmienił hasła.") : why };
+    return { false, why.isEmpty() ? tl("System nie zmienił hasła.") : why };
 }
 
 }

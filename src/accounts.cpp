@@ -1,4 +1,5 @@
 #include "accounts.h"
+#include "translator.h"
 #include "passwordchange.h"
 
 #include <QBuffer>
@@ -55,8 +56,8 @@ QString failure(const QDBusError &e)
     const QString n = e.name();
     if (n.contains(QLatin1String("PermissionDenied")) || n.contains(QLatin1String("NotAuthorized")) || e.type() == QDBusError::AccessDenied
         || n.contains(QLatin1String("InteractiveAuthorizationRequired")))
-        return QStringLiteral("Zmiana wymaga zgody administratora.");
-    if (n.contains(QLatin1String("UserExists"))) return QStringLiteral("Takie konto już istnieje.");
+        return tl("Zmiana wymaga zgody administratora.");
+    if (n.contains(QLatin1String("UserExists"))) return tl("Takie konto już istnieje.");
     return e.message();
 }
 }
@@ -252,7 +253,7 @@ void Accounts::done(const QString &op, bool ok, const QString &message)
 void Accounts::change(const QString &op, const QString &path, const QString &method, const QVariantList &args, const std::function<void()> &then)
 {
     if (m_busy) return;
-    if (path.isEmpty()) { emit finished(op, false, QStringLiteral("Tego konta już nie ma.")); return; }
+    if (path.isEmpty()) { emit finished(op, false, tl("Tego konta już nie ma.")); return; }
     setBusy(true);
     call(message(kService, path, path == kRoot ? kService : kUser, method, args),
          [this, op, then](const QDBusMessage &) { if (then) then(); m_refresh.start(); done(op, true); },
@@ -263,7 +264,7 @@ void Accounts::setRealName(qlonglong uid, const QString &name)
 {
     // dwukropek i nowy wiersz psują /etc/passwd, przecinek oddziela tam inne pola
     static const QRegularExpression bad(QStringLiteral("[:,\\x00-\\x1f]"));
-    if (name.contains(bad)) { emit finished(QStringLiteral("name"), false, QStringLiteral("Nazwa nie może zawierać dwukropka ani przecinka.")); return; }
+    if (name.contains(bad)) { emit finished(QStringLiteral("name"), false, tl("Nazwa nie może zawierać dwukropka ani przecinka.")); return; }
     change(QStringLiteral("name"), pathOf(uid), QStringLiteral("SetRealName"), { name.trimmed() });
 }
 
@@ -291,12 +292,12 @@ void Accounts::setIcon(qlonglong uid, const QString &path)
     if (m_busy) return;
     if (path.isEmpty()) { change(op, pathOf(uid), QStringLiteral("SetIconFile"), { QString() }); return; }
     const QByteArray png = squarePng(path);
-    if (png.isEmpty()) { emit finished(op, false, QStringLiteral("Tego pliku nie da się odczytać jako obrazu.")); return; }
+    if (png.isEmpty()) { emit finished(op, false, tl("Tego pliku nie da się odczytać jako obrazu.")); return; }
     // usługa kopiuje plik do siebie; ma własny /tmp, więc przekazujemy go przez katalog domowy
     const QString dir = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + QStringLiteral("/kafel");
     const QString file = dir + QStringLiteral("/obraz-konta.png");
     QFile f(file);
-    if (!QDir().mkpath(dir) || !f.open(QIODevice::WriteOnly) || f.write(png) != png.size()) { emit finished(op, false, QStringLiteral("Nie udało się zapisać obrazu.")); return; }
+    if (!QDir().mkpath(dir) || !f.open(QIODevice::WriteOnly) || f.write(png) != png.size()) { emit finished(op, false, tl("Nie udało się zapisać obrazu.")); return; }
     f.close();
     change(op, pathOf(uid), QStringLiteral("SetIconFile"), { file }, [file] { QFile::remove(file); });
 }
@@ -304,7 +305,7 @@ void Accounts::setIcon(qlonglong uid, const QString &path)
 void Accounts::setAdmin(qlonglong uid, bool admin)
 {
     if (!admin && admins() <= 1 && describe(m_users.value(pathOf(uid))).value(QStringLiteral("admin")).toBool()) {
-        emit finished(QStringLiteral("type"), false, QStringLiteral("To jedyne konto administratora."));
+        emit finished(QStringLiteral("type"), false, tl("To jedyne konto administratora."));
         return;
     }
     change(QStringLiteral("type"), pathOf(uid), QStringLiteral("SetAccountType"), { int(admin) });
@@ -330,7 +331,7 @@ QString Accounts::hashPassword(const QString &password)
 void Accounts::setPassword(qlonglong uid, const QString &password)
 {
     const QString hash = hashPassword(password);
-    if (hash.isEmpty()) { emit finished(QStringLiteral("password"), false, QStringLiteral("System nie umie zaszyfrować hasła (libcrypt).")); return; }
+    if (hash.isEmpty()) { emit finished(QStringLiteral("password"), false, tl("System nie umie zaszyfrować hasła (libcrypt).")); return; }
     change(QStringLiteral("password"), pathOf(uid), QStringLiteral("SetPassword"), { hash, QString() });
 }
 
@@ -352,13 +353,13 @@ void Accounts::create(const QString &name, const QString &realName, const QStrin
     const QString op = QStringLiteral("create");
     if (m_busy) return;
     const QString hash = hashPassword(password);
-    if (hash.isEmpty()) { emit finished(op, false, QStringLiteral("System nie umie zaszyfrować hasła (libcrypt).")); return; }
+    if (hash.isEmpty()) { emit finished(op, false, tl("System nie umie zaszyfrować hasła (libcrypt).")); return; }
     setBusy(true);
     call(message(kService, kRoot, kService, QStringLiteral("CreateUser"), { name, realName.trimmed(), int(admin) }), [this, op, hash](const QDBusMessage &r) {
         const QString path = r.arguments().value(0).value<QDBusObjectPath>().path();
         call(message(kService, path, kUser, QStringLiteral("SetPassword"), { hash, QString() }),
              [this, op](const QDBusMessage &) { m_refresh.start(); done(op, true); },
-             [this, op](const QString &e) { m_refresh.start(); done(op, false, QStringLiteral("Konto powstało, ale bez hasła: %1").arg(e)); });
+             [this, op](const QString &e) { m_refresh.start(); done(op, false, tl("Konto powstało, ale bez hasła: %1").arg(e)); });
     }, [this, op](const QString &e) { done(op, false, e); });
 }
 
@@ -366,7 +367,7 @@ void Accounts::remove(qlonglong uid, bool withFiles)
 {
     const QVariantMap u = describe(m_users.value(pathOf(uid)));
     if (uid == qlonglong(getuid()) || u.value(QStringLiteral("loggedIn")).toBool()) {
-        emit finished(QStringLiteral("delete"), false, QStringLiteral("Zalogowanego konta nie można usunąć."));
+        emit finished(QStringLiteral("delete"), false, tl("Zalogowanego konta nie można usunąć."));
         return;
     }
     change(QStringLiteral("delete"), pathOf(uid).isEmpty() ? QString() : kRoot, QStringLiteral("DeleteUser"), { uid, withFiles });
@@ -402,7 +403,7 @@ void Accounts::lockAndSwitch(const QString &session)
         connect(a, &QDBusPendingCallWatcher::finished, this, [this, session](QDBusPendingCallWatcher *a) {
             a->deleteLater();
             const QDBusPendingReply<bool> r = *a;
-            if (r.isError() || !r.value()) { done(QStringLiteral("switch"), false, QStringLiteral("Ekran nie dał się zablokować, więc konto zostało to samo.")); return; }
+            if (r.isError() || !r.value()) { done(QStringLiteral("switch"), false, tl("Ekran nie dał się zablokować, więc konto zostało to samo.")); return; }
             if (session.isEmpty()) greet(); else switchTo(session);
         });
     });
@@ -424,15 +425,15 @@ QString Accounts::suggestName(const QString &realName)
 QString Accounts::nameProblem(const QString &name) const
 {
     static const QRegularExpression good(QStringLiteral("^[a-z][a-z0-9_-]{0,30}$"));
-    if (name.isEmpty()) return QStringLiteral("Podaj nazwę konta.");
-    if (!good.match(name).hasMatch()) return QStringLiteral("Nazwa konta: małe litery bez polskich znaków, cyfry, „-” i „_”; na początku litera.");
-    if (getpwnam(name.toLocal8Bit().constData())) return QStringLiteral("Takie konto już istnieje.");
+    if (name.isEmpty()) return tl("Podaj nazwę konta.");
+    if (!good.match(name).hasMatch()) return tl("Nazwa konta: małe litery bez polskich znaków, cyfry, „-” i „_”; na początku litera.");
+    if (getpwnam(name.toLocal8Bit().constData())) return tl("Takie konto już istnieje.");
     return {};
 }
 
 QString Accounts::passwordProblem(const QString &password, const QString &again)
 {
-    if (password.isEmpty()) return QStringLiteral("Podaj hasło.");
-    if (password.size() < 6) return QStringLiteral("Hasło jest za krótkie – potrzeba co najmniej 6 znaków.");
-    return password == again ? QString() : QStringLiteral("Hasła się różnią.");
+    if (password.isEmpty()) return tl("Podaj hasło.");
+    if (password.size() < 6) return tl("Hasło jest za krótkie – potrzeba co najmniej 6 znaków.");
+    return password == again ? QString() : tl("Hasła się różnią.");
 }

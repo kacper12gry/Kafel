@@ -10,9 +10,9 @@ Flyout {
     readonly property string panel: shell ? shell.trayPanel : ""
     visible: panel !== "" && panel !== "menu"
     width: panel === "calendar" ? 290 : panel === "notifications" ? 380 : panel === "disks" ? 340 : 300
-    title: panel === "workspaces" ? "Pulpity" : panel === "notifications" ? "Powiadomienia" : panel === "network" ? "Sieć"
-         : panel === "volume" ? "Głośność" : panel === "brightness" ? (SysStatus.hasBrightness ? "Jasność ekranu" : "Ekran")
-         : panel === "disks" ? "Pendrive'y i dyski" : panel === "layout" ? "Układ klawiatury" : panel === "battery" ? (SysStatus.hasBattery ? "Bateria" : "Zasilanie") : ""
+    title: panel === "workspaces" ? qsTr("Pulpity") : panel === "notifications" ? qsTr("Powiadomienia") : panel === "network" ? qsTr("Sieć")
+         : panel === "volume" ? qsTr("Głośność") : panel === "brightness" ? (SysStatus.hasBrightness ? qsTr("Jasność ekranu") : qsTr("Ekran"))
+         : panel === "disks" ? qsTr("Pendrive'y i dyski") : panel === "layout" ? qsTr("Układ klawiatury") : panel === "battery" ? (SysStatus.hasBattery ? qsTr("Bateria") : qsTr("Zasilanie")) : ""
     x: shell ? Math.max(0, Math.min(shell.width - width, shell.trayPanelX - width / 2)) : 0
     y: shell ? shell.height - KTheme.taskbarHeight - height - 2 : 0
 
@@ -49,14 +49,14 @@ Flyout {
             PanelRow {
                 required property int index
                 icon: "monitors"
-                text: "Pulpit " + (index + 1)
-                detail: { var n = fly.shell.windowsOn(index).length; return n === 0 ? "pusty" : n + (n === 1 ? " okno" : n < 5 ? " okna" : " okien") }
+                text: qsTr("Pulpit %1").arg(index + 1)
+                detail: { var n = fly.shell.windowsOn(index).length; return n === 0 ? qsTr("pusty") : qsTr("%n okno", "", n) }
                 chosen: index === fly.shell.currentWorkspace
                 onClicked: { fly.shell.hideTrayPanel(); fly.shell.switchWorkspace(index) }
             }
         }
         Label { width: parent.width; topPadding: Style.s1; level: "caption"; secondary: true
-                text: "Ctrl+Alt+←/→ przełącza, Ctrl+Shift+←/→ przenosi okno." }
+                text: qsTr("Ctrl+Alt+←/→ przełącza, Ctrl+Shift+←/→ przenosi okno.") }
     }
 
     // --- centrum powiadomień ---
@@ -69,7 +69,7 @@ Flyout {
         width: parent.width; spacing: Style.s2
         Item {
             width: parent.width; height: dnd.height
-            Label { anchors.verticalCenter: parent.verticalCenter; text: "Nie przeszkadzaj" }
+            Label { anchors.verticalCenter: parent.verticalCenter; text: qsTr("Nie przeszkadzaj") }
             Switch { id: dnd; anchors.right: parent.right; checked: fly.shell.dnd; onToggled: (v) => fly.shell.setDnd(v) }
         }
         ListView {
@@ -110,9 +110,9 @@ Flyout {
                 }
             }
         }
-        Label { visible: fly.shell.notificationHistory.count === 0; text: "Brak powiadomień"; secondary: true }
-        Button { visible: fly.shell.notificationHistory.count > 0; width: parent.width; text: "Wyczyść wszystko"; onClicked: fly.shell.clearHistory() }
-        Button { width: parent.width; text: "Ustawienia powiadomień"; onClicked: { fly.shell.hideTrayPanel(); fly.shell.openSettings("notifications") } }
+        Label { visible: fly.shell.notificationHistory.count === 0; text: qsTr("Brak powiadomień"); secondary: true }
+        Button { visible: fly.shell.notificationHistory.count > 0; width: parent.width; text: qsTr("Wyczyść wszystko"); onClicked: fly.shell.clearHistory() }
+        Button { width: parent.width; text: qsTr("Ustawienia powiadomień"); onClicked: { fly.shell.hideTrayPanel(); fly.shell.openSettings("notifications") } }
     }
 
     // --- kalendarz ---
@@ -124,13 +124,14 @@ Flyout {
             width: parent.width; height: Style.controlHeight
             Button { icon: "chevron-left"; kind: "subtle"; onClicked: fly.shell.calShift(-1) }
             Label { anchors.centerIn: parent; level: "subtitle"; font.weight: Font.DemiBold
-                    text: { var m = Qt.locale("pl_PL").standaloneMonthName(fly.shell.calMonth); return m.charAt(0).toUpperCase() + m.slice(1) + " " + fly.shell.calYear } }
+                    text: { var m = Qt.locale().standaloneMonthName(fly.shell.calMonth); return m.charAt(0).toUpperCase() + m.slice(1) + " " + fly.shell.calYear } }
             Button { anchors.right: parent.right; icon: "chevron-right"; kind: "subtle"; onClicked: fly.shell.calShift(1) }
         }
         Grid {
             anchors.horizontalCenter: parent.horizontalCenter
             columns: 7; spacing: 2
-            Repeater { model: SystemConfig.clock.weekStart === 7 ? ["Nd", "Pn", "Wt", "Śr", "Cz", "Pt", "So"] : ["Pn", "Wt", "Śr", "Cz", "Pt", "So", "Nd"]
+            Repeater { model: SystemConfig.clock.weekStart === 7 ? [qsTr("Nd"), qsTr("Pn"), qsTr("Wt"), qsTr("Śr"), qsTr("Cz"), qsTr("Pt"), qsTr("So")]
+                                                                    : [qsTr("Pn"), qsTr("Wt"), qsTr("Śr"), qsTr("Cz"), qsTr("Pt"), qsTr("So"), qsTr("Nd")]
                 Label { required property string modelData; width: 34; height: 24; horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter; text: modelData; level: "caption"; color: Style.faint } }
             Repeater {
@@ -145,8 +146,8 @@ Flyout {
             }
         }
         Label { width: parent.width; horizontalAlignment: Text.AlignHCenter; secondary: true
-                text: Qt.locale("pl_PL").toString(calClock.now, "dddd, d MMMM yyyy") }
-        Button { width: parent.width; text: "Ustawienia daty i czasu"; onClicked: { fly.shell.hideTrayPanel(); fly.shell.openSettings("datetime") } }
+                text: Qt.locale().toString(calClock.now, qsTr("dddd, d MMMM yyyy")) }
+        Button { width: parent.width; text: qsTr("Ustawienia daty i czasu"); onClicked: { fly.shell.hideTrayPanel(); fly.shell.openSettings("datetime") } }
     }
 
     // --- sieć ---
@@ -155,8 +156,8 @@ Flyout {
         width: parent.width; spacing: Style.s3
         PanelRow {
             icon: "network"
-            text: SysStatus.networkKind === "none" ? "Brak połączenia" : SysStatus.networkName || "Połączono"
-            detail: SysStatus.networkKind === "wifi" ? "Wi-Fi" : SysStatus.networkKind === "none" ? "" : "Kabel"
+            text: SysStatus.networkKind === "none" ? qsTr("Brak połączenia") : SysStatus.networkName || qsTr("Połączono")
+            detail: SysStatus.networkKind === "wifi" ? "Wi-Fi" : SysStatus.networkKind === "none" ? "" : qsTr("Kabel")
             chosen: SysStatus.networkKind !== "none"
             onClicked: { fly.shell.hideTrayPanel(); fly.shell.openSettings("network") }
         }
@@ -166,12 +167,12 @@ Flyout {
                 required property var modelData
                 icon: "lock"
                 text: modelData.name
-                detail: "VPN  ·  " + (modelData.active ? "Połączono" : modelData.connecting ? "Łączenie…" : "Rozłączono")
+                detail: "VPN  ·  " + (modelData.active ? qsTr("Połączono") : modelData.connecting ? qsTr("Łączenie…") : qsTr("Rozłączono"))
                 chosen: modelData.active
                 onClicked: { if (Network.busy === modelData.id) Network.cancel(); else if (modelData.active || modelData.connecting) Network.deactivate(modelData.id); else Network.activate(modelData.id) }
             }
         }
-        Button { width: parent.width; text: "Ustawienia sieci"; onClicked: { fly.shell.hideTrayPanel(); fly.shell.openSettings("network") } }
+        Button { width: parent.width; text: qsTr("Ustawienia sieci"); onClicked: { fly.shell.hideTrayPanel(); fly.shell.openSettings("network") } }
     }
 
     // --- głośność ---
@@ -201,7 +202,7 @@ Flyout {
                 onClicked: Audio.setDefault(modelData)
             }
         }
-        Label { visible: Audio.streams.length > 0; text: "Programy"; level: "caption"; secondary: true }
+        Label { visible: Audio.streams.length > 0; text: qsTr("Programy"); level: "caption"; secondary: true }
         Repeater {
             model: Audio.streams.slice(0, 6)
             Column {
@@ -213,7 +214,7 @@ Flyout {
                 Volume { target: app.modelData }
             }
         }
-        Button { width: parent.width; text: "Ustawienia dźwięku"; onClicked: { fly.shell.hideTrayPanel(); fly.shell.openSettings("sound") } }
+        Button { width: parent.width; text: qsTr("Ustawienia dźwięku"); onClicked: { fly.shell.hideTrayPanel(); fly.shell.openSettings("sound") } }
     }
 
     // --- jasność i światło nocne ---
@@ -238,13 +239,13 @@ Flyout {
         PanelRow {
             visible: NightLight.available
             icon: "moon"
-            text: "Światło nocne"
-            detail: SystemConfig.nightMode === "schedule" ? "Harmonogram " + SystemConfig.nightFrom + "–" + SystemConfig.nightTo
-                  : SystemConfig.nightMode === "always" ? "Zawsze" : "Bez harmonogramu"
+            text: qsTr("Światło nocne")
+            detail: SystemConfig.nightMode === "schedule" ? qsTr("Harmonogram %1–%2").arg(SystemConfig.nightFrom).arg(SystemConfig.nightTo)
+                  : SystemConfig.nightMode === "always" ? qsTr("Zawsze") : qsTr("Bez harmonogramu")
             chosen: NightLight.wanted
             onClicked: NightLight.toggle()
         }
-        Button { width: parent.width; text: "Ustawienia wyświetlacza"; onClicked: { fly.shell.hideTrayPanel(); fly.shell.openSettings("display") } }
+        Button { width: parent.width; text: qsTr("Ustawienia wyświetlacza"); onClicked: { fly.shell.hideTrayPanel(); fly.shell.openSettings("display") } }
     }
 
     // testy: środki przycisków „Wysuń” według nazwy pierwszego woluminu
@@ -274,7 +275,7 @@ Flyout {
                     width: parent.width; height: Style.controlHeight
                     Label { width: parent.width - ej.width - Style.s2; anchors.verticalCenter: parent.verticalCenter; text: drv.modelData.name; textFormat: Text.PlainText
                             font.weight: Font.DemiBold; wrapMode: Text.NoWrap; elide: Text.ElideRight }
-                    Button { id: ej; anchors.right: parent.right; icon: "eject"; text: drv.modelData.busy ? "Wysuwanie…" : "Wysuń"; enabled: !drv.modelData.busy
+                    Button { id: ej; anchors.right: parent.right; icon: "eject"; text: drv.modelData.busy ? qsTr("Wysuwanie…") : qsTr("Wysuń"); enabled: !drv.modelData.busy
                              onClicked: Disks.eject(drv.modelData.id) }
                 }
                 Repeater {
@@ -290,10 +291,10 @@ Flyout {
                 }
             }
         }
-        Label { visible: Disks.drives.length === 0; text: "Brak podłączonych nośników"; secondary: true }
+        Label { visible: Disks.drives.length === 0; text: qsTr("Brak podłączonych nośników"); secondary: true }
         Item {
             width: parent.width; height: am.height
-            Label { anchors.verticalCenter: parent.verticalCenter; text: "Montuj nowe od razu" }
+            Label { anchors.verticalCenter: parent.verticalCenter; text: qsTr("Montuj nowe od razu") }
             Switch { id: am; anchors.right: parent.right; checked: SystemConfig.autoMount; onToggled: (v) => SystemConfig.setAutoMount(v) }
         }
     }
@@ -305,10 +306,10 @@ Flyout {
         PanelRow {
             icon: "keyboard"
             text: fly.shell.layoutCode
-            detail: "Przełączanie: " + ({ alt_shift: "Alt+Shift", ctrl_shift: "Ctrl+Shift", win_space: "Super+Spacja", caps: "Caps Lock" }[SystemConfig.layoutToggle] || "–")
+            detail: qsTr("Przełączanie: ") + ({ alt_shift: "Alt+Shift", ctrl_shift: "Ctrl+Shift", win_space: qsTr("Super+Spacja"), caps: "Caps Lock" }[SystemConfig.layoutToggle] || "–")
             chosen: true
         }
-        Button { width: parent.width; text: "Ustawienia klawiatury"; onClicked: { fly.shell.hideTrayPanel(); fly.shell.openSettings("keyboard") } }
+        Button { width: parent.width; text: qsTr("Ustawienia klawiatury"); onClicked: { fly.shell.hideTrayPanel(); fly.shell.openSettings("keyboard") } }
     }
 
     // --- bateria i tryb zasilania ---
@@ -322,10 +323,10 @@ Flyout {
             Column {
                 x: bat.width + Style.s3; anchors.verticalCenter: parent.verticalCenter
                 Label { text: SysStatus.batteryPercent + "%"; level: "title" }
-                Label { text: SysStatus.charging ? "Ładowanie / zasilanie sieciowe" : "Na baterii"; level: "caption"; secondary: true }
+                Label { text: SysStatus.charging ? qsTr("Ładowanie / zasilanie sieciowe") : qsTr("Na baterii"); level: "caption"; secondary: true }
             }
         }
-        Label { visible: PowerProfiles.available; topPadding: SysStatus.hasBattery ? Style.s2 : 0; text: "Tryb zasilania"; font.weight: Font.DemiBold }
+        Label { visible: PowerProfiles.available; topPadding: SysStatus.hasBattery ? Style.s2 : 0; text: qsTr("Tryb zasilania"); font.weight: Font.DemiBold }
         Repeater {
             model: PowerProfiles.available ? PowerProfiles.profiles : []
             PanelRow {
@@ -343,6 +344,6 @@ Flyout {
         // programy, które wstrzymują automatyczną blokadę ekranu (np. odtwarzane wideo)
         Label { visible: SystemConfig.lockMinutes > 0 && fly.shell.idleInhibitors.length > 0
                 width: parent.width; topPadding: Style.s2; level: "caption"; secondary: true
-                text: "Automatyczna blokada wstrzymana: " + fly.shell.idleInhibitors.join(", ") }
+                text: qsTr("Automatyczna blokada wstrzymana: ") + fly.shell.idleInhibitors.join(", ") }
     }
 }

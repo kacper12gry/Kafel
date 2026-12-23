@@ -1,4 +1,5 @@
 #include "storageusage.h"
+#include "translator.h"
 #include "disks.h"
 
 #include <QCoreApplication>
@@ -69,26 +70,26 @@ QList<StorageUsage::Place> StorageUsage::knownPlaces()
 {
     QList<Place> out;
     const std::pair<QStandardPaths::StandardLocation, const char *> dirs[] = {
-        { QStandardPaths::DocumentsLocation, "Dokumenty" }, { QStandardPaths::PicturesLocation, "Obrazy" }, { QStandardPaths::MoviesLocation, "Filmy" },
-        { QStandardPaths::MusicLocation, "Muzyka" }, { QStandardPaths::DownloadLocation, "Pobrane" }, { QStandardPaths::DesktopLocation, "Pulpit" } };
+        { QStandardPaths::DocumentsLocation, tlMark("Dokumenty") }, { QStandardPaths::PicturesLocation, tlMark("Obrazy") }, { QStandardPaths::MoviesLocation, tlMark("Filmy") },
+        { QStandardPaths::MusicLocation, tlMark("Muzyka") }, { QStandardPaths::DownloadLocation, tlMark("Pobrane") }, { QStandardPaths::DesktopLocation, tlMark("Pulpit") } };
     for (const auto &[where, name] : dirs) {
         const QString p = QDir::cleanPath(QStandardPaths::writableLocation(where));
-        if (!p.isEmpty() && p != QDir::cleanPath(QDir::homePath())) out << Place { QStringLiteral("folder"), QString::fromUtf8(name), p };
+        if (!p.isEmpty() && p != QDir::cleanPath(QDir::homePath())) out << Place { QStringLiteral("folder"), tl(name), p };
     }
     const QString data = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
-    out << Place { QStringLiteral("trash"), tr("Kosz"), trashPath() }
-        << Place { QStringLiteral("cache"), tr("Pamięć podręczna programów"), QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) }
-        << Place { QStringLiteral("apps"), tr("Dane programów z Flatpaka"), QDir::homePath() + QStringLiteral("/.var/app") }
-        << Place { QStringLiteral("apps"), tr("Programy z Flatpaka (tylko Twoje)"), data + QStringLiteral("/flatpak") }
-        << Place { QStringLiteral("apps"), tr("Kontenery i maszyny wirtualne"), data + QStringLiteral("/containers") }
-        << Place { QStringLiteral("apps"), tr("Gry ze Steama"), data + QStringLiteral("/Steam") };
+    out << Place { QStringLiteral("trash"), tl("Kosz"), trashPath() }
+        << Place { QStringLiteral("cache"), tl("Pamięć podręczna programów"), QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) }
+        << Place { QStringLiteral("apps"), tl("Dane programów z Flatpaka"), QDir::homePath() + QStringLiteral("/.var/app") }
+        << Place { QStringLiteral("apps"), tl("Programy z Flatpaka (tylko Twoje)"), data + QStringLiteral("/flatpak") }
+        << Place { QStringLiteral("apps"), tl("Kontenery i maszyny wirtualne"), data + QStringLiteral("/containers") }
+        << Place { QStringLiteral("apps"), tl("Gry ze Steama"), data + QStringLiteral("/Steam") };
     return out;
 }
 
 QList<StorageUsage::Place> StorageUsage::measureHome(const QString &home, QList<Place> places, const Stop &stop, const std::function<void(const QList<Place> &)> &step)
 {
     const int hidden = int(places.size());
-    places << Place { QStringLiteral("settings"), tr("Ustawienia i dane pozostałych programów"), home } << Place { QStringLiteral("files"), tr("Pliki bezpośrednio w katalogu domowym"), home };
+    places << Place { QStringLiteral("settings"), tl("Ustawienia i dane pozostałych programów"), home } << Place { QStringLiteral("files"), tl("Pliki bezpośrednio w katalogu domowym"), home };
     struct stat root;
     const int fd = ::open(QFile::encodeName(home).constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
     if (fd < 0 || ::fstat(fd, &root) != 0) { if (fd >= 0) ::close(fd); return places; }
@@ -147,7 +148,7 @@ QVariantList StorageUsage::measureFolder(const QString &path, const Stop &stop)
         if (out.size() < 30) out << QVariantMap{ { "name", i.name }, { "path", QString(path + QLatin1Char('/') + i.name) }, { "size", double(i.size) }, { "folder", i.dir } };
         else { rest += i.size; ++more; }
     }
-    if (more) out << QVariantMap{ { "name", tr("Pozostałe (%1)").arg(more) }, { "path", QString() }, { "size", double(rest) }, { "folder", false } };
+    if (more) out << QVariantMap{ { "name", tl("Pozostałe (%1)").arg(more) }, { "path", QString() }, { "size", double(rest) }, { "folder", false } };
     return out;
 }
 
@@ -183,7 +184,7 @@ void StorageUsage::refresh()
                 || root.startsWith(QLatin1String("/boot")) || root.startsWith(QLatin1String("/efi")) || root.startsWith(QLatin1String("/var/lib/")) || seen.contains(device)) continue;
             seen << device;
             const bool system = root == QLatin1String("/"), hasHome = device == QString::fromLocal8Bit(home.device());
-            const QString name = system ? tr("Dysk systemowy") : root == QLatin1String("/home") ? tr("Katalogi domowe") : !v.name().isEmpty() ? v.name() : QFileInfo(root).fileName();
+            const QString name = system ? tl("Dysk systemowy") : root == QLatin1String("/home") ? tl("Katalogi domowe") : !v.name().isEmpty() ? v.name() : QFileInfo(root).fileName();
             volumes << QVariantMap{ { "name", name }, { "path", root }, { "detail", QString(device + QStringLiteral(" · ") + QString::fromLatin1(v.fileSystemType())) },
                                     { "total", double(v.bytesTotal()) }, { "free", double(v.bytesAvailable()) }, { "home", hasHome } };
         }

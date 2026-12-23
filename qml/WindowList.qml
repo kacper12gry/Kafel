@@ -39,7 +39,7 @@ Item {
         Text {
             id: header
             x: 20; y: 18
-            text: list.entries.length ? "Okna (" + list.entries.length + ")" : "Brak otwartych okien"
+            text: list.entries.length ? qsTr("Okna (%1)").arg(list.entries.length) : qsTr("Brak otwartych okien")
             color: KTheme.text; font.family: KTheme.font; font.pixelSize: 22; font.weight: Font.Light
         }
 
@@ -99,7 +99,7 @@ Item {
                         Text {
                             anchors.bottom: parent.bottom; anchors.right: parent.right; anchors.margins: 6
                             visible: card.w.minimized
-                            text: "zminimalizowane"; color: KTheme.subtext; font.family: KTheme.font; font.pixelSize: 11
+                            text: qsTr("zminimalizowane"); color: KTheme.subtext; font.family: KTheme.font; font.pixelSize: 11
                         }
                     }
                     // stuknięcie – przełącz; przesunięcie w bok – zamknij
@@ -143,8 +143,8 @@ Item {
                 Text { anchors.centerIn: parent; text: btn.label; color: KTheme.text; font.family: KTheme.font; font.pixelSize: 14 }
                 MouseArea { id: bma; anchors.fill: parent; hoverEnabled: true; onClicked: btn.activated() }
             }
-            Btn { label: "Ekran Start"; onActivated: { list.shell.windowListOpen = false; list.shell.startOpen = true } }
-            Btn { label: "Zamknij wszystkie"; visible: list.entries.length > 0
+            Btn { label: qsTr("Ekran Start"); onActivated: { list.shell.windowListOpen = false; list.shell.startOpen = true } }
+            Btn { label: qsTr("Zamknij wszystkie"); visible: list.entries.length > 0
                   onActivated: { list.entries.forEach(w => w.close()); list.shell.windowListOpen = false } }
         }
     }

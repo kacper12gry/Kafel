@@ -5,20 +5,20 @@ import KafelSettings.Core
 
 Page {
     id: page
-    title: "Dźwięk"
-    description: "Urządzenia, głośność programów i profile kart. Głośność zmienisz też na pasku i klawiszami multimedialnymi."
+    title: qsTr("Dźwięk")
+    description: qsTr("Urządzenia, głośność programów i profile kart. Głośność zmienisz też na pasku i klawiszami multimedialnymi.")
     Component.onCompleted: Audio.start()
     function item(id) { return Audio.items[id] || ({}) }
-    function percent(i) { return i.muted ? "Wyciszone" : Math.round((i.volume || 0) * 100) + "%" }
+    function percent(i) { return i.muted ? qsTr("Wyciszone") : Math.round((i.volume || 0) * 100) + "%" }
 
-    InfoBar { visible: Audio.known && !Audio.available; kind: "error"; text: "Serwer dźwięku (PipeWire) nie działa. Kafel połączy się z nim, gdy tylko wystartuje." }
+    InfoBar { visible: Audio.known && !Audio.available; kind: "error"; text: qsTr("Serwer dźwięku (PipeWire) nie działa. Kafel połączy się z nim, gdy tylko wystartuje.") }
 
     component Level: Row {
         property int target: 0
         readonly property var info: page.item(target)
         spacing: Style.s2
         LevelSlider { width: 200; anchors.verticalCenter: parent.verticalCenter; level: parent.info.volume || 0; onMoved: (v) => Audio.setVolume(parent.target, v) }
-        Button { text: parent.info.muted ? "Włącz" : "Wycisz"; width: 84; onClicked: Audio.toggleMuted(parent.target) }
+        Button { text: parent.info.muted ? qsTr("Włącz") : qsTr("Wycisz"); width: 84; onClicked: Audio.toggleMuted(parent.target) }
     }
 
     component Devices: Section {
@@ -31,14 +31,14 @@ Page {
         SettingRow {
             visible: sec.current !== 0
             icon: sec.output ? "sound" : "microphone"
-            title: "Głośność"
+            title: qsTr("Głośność")
             description: page.percent(sec.info)
             Level { target: sec.current }
         }
         SettingRow {
             visible: (sec.info.ports || []).length > 1
-            title: sec.output ? "Gniazdo" : "Mikrofon w użyciu"
-            description: sec.output ? "Głośniki czy słuchawki tej samej karty. Po podłączeniu zmienia się samo." : "Wbudowany czy podłączony. Po podłączeniu zmienia się samo."
+            title: sec.output ? qsTr("Gniazdo") : qsTr("Mikrofon w użyciu")
+            description: sec.output ? qsTr("Głośniki czy słuchawki tej samej karty. Po podłączeniu zmienia się samo.") : qsTr("Wbudowany czy podłączony. Po podłączeniu zmienia się samo.")
             Dropdown { model: sec.info.ports || []; current: sec.info.port; onSelected: (id) => Audio.setPort(sec.current, id) }
         }
         Repeater {
@@ -60,8 +60,8 @@ Page {
         SettingRow {
             visible: Audio.known && sec.devices.length === 0
             icon: "warning"; iconColor: Style.subtext
-            title: sec.output ? "Nie znaleziono urządzeń wyjściowych" : "Nie znaleziono mikrofonów"
-            description: "Jeśli karta jest podłączona, sprawdź jej profil na dole strony."
+            title: sec.output ? qsTr("Nie znaleziono urządzeń wyjściowych") : qsTr("Nie znaleziono mikrofonów")
+            description: qsTr("Jeśli karta jest podłączona, sprawdź jej profil na dole strony.")
         }
     }
 
@@ -81,7 +81,7 @@ Page {
                 description: (info.detail ? info.detail + "  ·  " : "") + page.percent(info)
                 Dropdown {
                     visible: progs.devices.length > 1; width: 180
-                    model: [{ id: 0, label: "Domyślne" }].concat(progs.devices.map((d) => ({ id: d, label: page.item(d).name || "" })))
+                    model: [{ id: 0, label: qsTr("Domyślne") }].concat(progs.devices.map((d) => ({ id: d, label: page.item(d).name || "" })))
                     current: prog.info.target || 0
                     onSelected: (id) => Audio.setTarget(prog.modelData, id)
                 }
@@ -90,13 +90,13 @@ Page {
         }
     }
 
-    Devices { title: "Wyjście (głośniki, słuchawki)"; devices: Audio.sinks }
-    Devices { title: "Wejście (mikrofon)"; output: false; devices: Audio.sources }
-    Programs { title: "Programy"; description: "Programy, które teraz odtwarzają dźwięk. Głośność każdego zostaje zapamiętana."; streams: Audio.streams; devices: Audio.sinks }
-    Programs { title: "Programy, które nagrywają"; streams: Audio.recorders; devices: Audio.sources }
+    Devices { title: qsTr("Wyjście (głośniki, słuchawki)"); devices: Audio.sinks }
+    Devices { title: qsTr("Wejście (mikrofon)"); output: false; devices: Audio.sources }
+    Programs { title: qsTr("Programy"); description: qsTr("Programy, które teraz odtwarzają dźwięk. Głośność każdego zostaje zapamiętana."); streams: Audio.streams; devices: Audio.sinks }
+    Programs { title: qsTr("Programy, które nagrywają"); streams: Audio.recorders; devices: Audio.sources }
     Section {
-        title: "Karty dźwiękowe"
-        description: "Profil decyduje, które wyjścia i wejścia karty działają. W słuchawkach Bluetooth to wybór między lepszym dźwiękiem a działającym mikrofonem."
+        title: qsTr("Karty dźwiękowe")
+        description: qsTr("Profil decyduje, które wyjścia i wejścia karty działają. W słuchawkach Bluetooth to wybór między lepszym dźwiękiem a działającym mikrofonem.")
         visible: Audio.cards.length > 0
         Repeater {
             model: Audio.cards

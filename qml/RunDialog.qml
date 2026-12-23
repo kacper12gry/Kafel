@@ -37,8 +37,8 @@ Dialog {
     width: 520
     x: (parent.width - width) / 2
     y: parent.height * 0.22
-    title: "Uruchom"
-    buttons: [{ id: "run", label: "Uruchom", kind: "accent", enabled: field.text.trim() !== "" }, { id: "cancel", label: "Anuluj" }]
+    title: qsTr("Uruchom")
+    buttons: [{ id: "run", label: qsTr("Uruchom"), kind: "accent", enabled: field.text.trim() !== "" }, { id: "cancel", label: qsTr("Anuluj") }]
     onClicked: (id) => id === "run" ? run() : close()
     onRejected: close()
 
@@ -48,7 +48,7 @@ Dialog {
     TextField {
         id: field
         width: parent.width
-        placeholder: "Nazwa aplikacji lub polecenie"
+        placeholder: qsTr("Nazwa aplikacji lub polecenie")
         onTextChanged: {
             var q = text.trim()
             dlg.results = q.length >= 1 ? Apps.list(q).slice(0, 6) : []
@@ -82,7 +82,7 @@ Dialog {
     Label {
         visible: dlg.results.length === 0
         width: parent.width; elide: Text.ElideRight; wrapMode: Text.NoWrap
-        text: field.text.trim() === "" ? "Wpisz nazwę aplikacji lub polecenie i naciśnij Enter" : "Enter uruchomi polecenie: " + field.text.trim()
+        text: field.text.trim() === "" ? qsTr("Wpisz nazwę aplikacji lub polecenie i naciśnij Enter") : qsTr("Enter uruchomi polecenie: ") + field.text.trim()
         secondary: true; level: "caption"
     }
 }

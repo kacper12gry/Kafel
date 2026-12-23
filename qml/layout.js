@@ -9,7 +9,7 @@ var SIZES = {
 }
 
 var SIZE_NAMES = ["small", "medium", "wide", "large"]
-var SIZE_LABELS = { small: "Mały", medium: "Średni", wide: "Szeroki", large: "Duży" }
+var SIZE_LABELS = { small: qsTr("Mały"), medium: qsTr("Średni"), wide: qsTr("Szeroki"), large: qsTr("Duży") }
 
 // Pakuje kafelki grupy w pasy o szerokości bandWidth jednostek i wysokości maxRows.
 // Wewnątrz pasa kafelki układają się wierszami; gdy pas jest pełny, zaczyna się kolejny po prawej.
@@ -79,7 +79,7 @@ function defaultGroups(apps) {
             if (system.length < 9) system.push({ id: a.appId, size: size })
         }
     }
-    var groups = [{ name: "Codzienne", tiles: daily }]
+    var groups = [{ name: qsTr("Codzienne"), tiles: daily }]
     if (media.length) groups.push({ name: "Multimedia", tiles: media })
     groups.push({ name: "System", tiles: system })
     return groups

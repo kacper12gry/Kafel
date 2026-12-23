@@ -1,4 +1,5 @@
 #include "updates.h"
+#include "translator.h"
 #include "distro.h"
 
 #include <QDBusArgument>
@@ -121,11 +122,11 @@ void Updates::onTransaction(const QDBusMessage &m)
     } else if (what == QLatin1String("Finished")) {
         const uint exit = a.value(0).toUInt();
         if (exit == ExitCancelled) m_cancelled = true;
-        finishTransaction(exit == ExitSuccess, exit == ExitKeyRequired || exit == ExitUntrusted ? tr("Repozytorium używa klucza, którego system jeszcze nie zna. Pierwszą aktualizację zrób w terminalu: %1").arg(command())
-                                             : exit == ExitEulaRequired ? tr("Jeden z pakietów wymaga zgody na licencję. Zaktualizuj go w terminalu: %1").arg(command())
-                                             : m_transactionError.isEmpty() ? tr("Usługa aktualizacji zgłosiła błąd.") : m_transactionError);
+        finishTransaction(exit == ExitSuccess, exit == ExitKeyRequired || exit == ExitUntrusted ? tl("Repozytorium używa klucza, którego system jeszcze nie zna. Pierwszą aktualizację zrób w terminalu: %1").arg(command())
+                                             : exit == ExitEulaRequired ? tl("Jeden z pakietów wymaga zgody na licencję. Zaktualizuj go w terminalu: %1").arg(command())
+                                             : m_transactionError.isEmpty() ? tl("Usługa aktualizacji zgłosiła błąd.") : m_transactionError);
     } else if (what == QLatin1String("Destroy")) {
-        finishTransaction(false, tr("Usługa aktualizacji przerwała pracę."));
+        finishTransaction(false, tl("Usługa aktualizacji przerwała pracę."));
     } else if (what == QLatin1String("PropertiesChanged")) {
         const QVariantMap v = qdbus_cast<QVariantMap>(a.value(1));
         if (!v.contains(QStringLiteral("Percentage"))) return;
@@ -266,8 +267,8 @@ void Updates::updateApps()
     connect(p, &QProcess::finished, this, [p, end](int code, QProcess::ExitStatus s) {
         p->deleteLater();
         const QString text = QString::fromUtf8(p->readAllStandardError()).trimmed();
-        end(s == QProcess::NormalExit && code == 0 ? QString() : text.isEmpty() ? tr("Nie udało się zaktualizować programów z Flatpaka.") : text.section(QLatin1Char('\n'), -1));
+        end(s == QProcess::NormalExit && code == 0 ? QString() : text.isEmpty() ? tl("Nie udało się zaktualizować programów z Flatpaka.") : text.section(QLatin1Char('\n'), -1));
     });
-    connect(p, &QProcess::errorOccurred, this, [p, end](QProcess::ProcessError e) { if (e == QProcess::FailedToStart) { p->deleteLater(); end(tr("Nie ma polecenia flatpak.")); } });
+    connect(p, &QProcess::errorOccurred, this, [p, end](QProcess::ProcessError e) { if (e == QProcess::FailedToStart) { p->deleteLater(); end(tl("Nie ma polecenia flatpak.")); } });
     p->start(QStringLiteral("flatpak"), { QStringLiteral("update"), QStringLiteral("-y"), QStringLiteral("--noninteractive") });
 }

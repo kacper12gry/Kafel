@@ -49,9 +49,9 @@ Item {
         function onPicked(what) { panel.picking = false; panel.countdown(what) }
         function onPickCancelled() { panel.picking = false }
         function onFinished(path, error) {
-            if (!path) { shell.toast("Nie udało się nagrać ekranu", error, true); return }
-            shell.toast(error ? "Nagranie przerwane i zapisane" : "Zapisano nagranie ekranu", (error ? error + " " : "") + path, false,
-                        [{ key: "play", label: "Odtwórz" }, { key: "folder", label: "Pokaż folder" }],
+            if (!path) { shell.toast(qsTr("Nie udało się nagrać ekranu"), error, true); return }
+            shell.toast(error ? qsTr("Nagranie przerwane i zapisane") : qsTr("Zapisano nagranie ekranu"), (error ? error + " " : "") + path, false,
+                        [{ key: "play", label: qsTr("Odtwórz") }, { key: "folder", label: qsTr("Pokaż folder") }],
                         (key) => Launcher.openFile(key === "folder" ? path.slice(0, path.lastIndexOf("/")) : path))
         }
     }
@@ -120,33 +120,34 @@ Item {
         visible: panel.opened
         width: 440
         anchors.centerIn: parent
-        title: "Nagrywanie ekranu"
-        buttons: [{ id: "start", label: "Nagraj", kind: "accent", enabled: Recorder.available }, { id: "cancel", label: "Anuluj" }]
+        title: qsTr("Nagrywanie ekranu")
+        buttons: [{ id: "start", label: qsTr("Nagraj"), kind: "accent", enabled: Recorder.available }, { id: "cancel", label: qsTr("Anuluj") }]
         onClicked: (id) => id === "start" ? panel.begin() : panel.cancel()
         Segmented {
             id: sources
-            model: [{ id: "screen", label: "Cały ekran" }, { id: "area", label: "Obszar" }, { id: "window", label: "Okno" }]
+            model: [{ id: "screen", label: qsTr("Cały ekran") }, { id: "area", label: qsTr("Obszar") }, { id: "window", label: qsTr("Okno") }]
             current: panel.kind
             onSelected: (id) => panel.kind = id
         }
         Segmented {
             visible: panel.kind === "screen" && panel.shell.hosts.length > 1
-            model: panel.shell.hosts.map(h => ({ id: h.screenName, label: h.isPrimary ? "Główny" : h.screenName }))
+            model: panel.shell.hosts.map(h => ({ id: h.screenName, label: h.isPrimary ? qsTr("Główny") : h.screenName }))
             current: panel.screen
             onSelected: (id) => panel.screen = id
         }
-        Option { label: "Dźwięk komputera"; key: "sound"; visible: Audio.available }
-        Option { label: "Mikrofon"; key: "microphone"; visible: Audio.available && Audio.sources.length > 0
-                 detail: Audio.micMuted ? "Wyciszony – włącz go w panelu dźwięku" : "" }
-        Option { label: "Kursor myszy"; key: "cursor" }
+        Option { label: qsTr("Dźwięk komputera"); key: "sound"; visible: Audio.available }
+        Option { label: qsTr("Mikrofon"); key: "microphone"; visible: Audio.available && Audio.sources.length > 0
+                 detail: Audio.micMuted ? qsTr("Wyciszony – włącz go w panelu dźwięku") : "" }
+        Option { label: qsTr("Kursor myszy"); key: "cursor" }
         Item {
             width: parent.width; height: 44
-            Label { anchors.verticalCenter: parent.verticalCenter; text: "Klatki na sekundę" }
+            Label { anchors.verticalCenter: parent.verticalCenter; text: qsTr("Klatki na sekundę") }
             Segmented { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                         model: [{ id: 30, label: "30" }, { id: 60, label: "60" }]; current: panel.options.fps; onSelected: (id) => panel.set("fps", id) }
         }
-        InfoBar { visible: !Recorder.available; width: parent.width; kind: "warning"; title: "Brak programu ffmpeg"; text: "Zapisuje film na dysku. Instalacja: " + Recorder.installCommand }
+        InfoBar { visible: !Recorder.available; width: parent.width; kind: "warning"; title: qsTr("Brak programu ffmpeg"); text: qsTr("Zapisuje film na dysku. Instalacja: ") + Recorder.installCommand }
         Label { visible: Recorder.available; width: parent.width; level: "caption"; secondary: true
-                text: "Koniec nagrania: " + (panel.shortcut ? panel.shortcut + " albo " : "") + "czerwony zegar na pasku zadań. Zablokowanie ekranu też kończy nagranie." }
+                text: panel.shortcut ? qsTr("Koniec nagrania: %1 albo czerwony zegar na pasku zadań. Zablokowanie ekranu też kończy nagranie.").arg(panel.shortcut)
+                            : qsTr("Koniec nagrania: czerwony zegar na pasku zadań. Zablokowanie ekranu też kończy nagranie.") }
     }
 }

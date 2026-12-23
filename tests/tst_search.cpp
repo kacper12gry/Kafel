@@ -113,5 +113,7 @@ private slots:
     }
 };
 
+// liczby sprawdzane w polskim zapisie, niezależnie od języka komputera
+static const bool polish = [] { QLocale::setDefault(QLocale(QLocale::Polish, QLocale::Poland)); return true; }();
 QTEST_GUILESS_MAIN(TstSearch)
 #include "tst_search.moc"

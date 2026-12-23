@@ -60,6 +60,6 @@ Modal {
         }
         ScrollBar { flickable: list; parent: list }
         Label { anchors.centerIn: parent; visible: !picker.entries.length; secondary: true
-                text: "Nie ma tu plików " + picker.suffixes.map((s) => "." + s).join(", ") }
+                text: qsTr("Nie ma tu plików ") + picker.suffixes.map((s) => "." + s).join(", ") }
     }
 }

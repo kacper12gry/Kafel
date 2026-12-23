@@ -28,7 +28,7 @@ Item {
         const at = (item, label) => { const p = item.mapToItem(null, item.width / 2, item.height / 2); return { label: label, x: Math.round(p.x), y: Math.round(p.y) } }
         const out = []
         for (let i = 0; i < row.count; ++i) if (row.itemAt(i) && !replying) out.push(at(row.itemAt(i), row.itemAt(i).text))
-        if (replying) out.push(at(field, "pole"), at(sendButton, "wyślij"))
+        if (replying) out.push(at(field, "pole"), at(sendButton, "wyślij"))   // bez tłumaczenia: klucze dla testów
         out.push(at(close, "zamknij"))
         return out
     }
@@ -88,11 +88,11 @@ Item {
             TextField {
                 id: field
                 width: parent.width - sendButton.width - 6; height: 32
-                placeholder: content.note.replyHint || "Napisz odpowiedź"
+                placeholder: content.note.replyHint || qsTr("Napisz odpowiedź")
                 onAccepted: content.send()
                 onKeyPressed: (e) => { if (e.key === Qt.Key_Escape) { content.stopReply(); e.accepted = true } }
             }
-            Button { id: sendButton; height: 32; kind: "accent"; text: content.note.replyLabel || "Wyślij"; enabled: field.text.trim() !== ""; onClicked: content.send() }
+            Button { id: sendButton; height: 32; kind: "accent"; text: content.note.replyLabel || qsTr("Wyślij"); enabled: field.text.trim() !== ""; onClicked: content.send() }
         }
     }
     Item {

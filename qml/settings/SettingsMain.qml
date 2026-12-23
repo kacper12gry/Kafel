@@ -10,7 +10,7 @@ Window {
     width: Math.min(1060, Screen.width - 20); height: Math.min(700, Screen.height - 90)
     minimumWidth: 600; minimumHeight: 300
     visible: true
-    title: "Ustawienia"
+    title: qsTr("Ustawienia")
     color: Style.bg
 
     // styl Kafel.Ui: tryb i akcent z ustawień systemu (zmiana od razu)
@@ -20,32 +20,32 @@ Window {
 
     // keys – słowa do wyszukiwania w nawigacji (oprócz nazwy strony)
     readonly property var pages: [
-        { id: "keyboard",   label: "Klawiatura",        icon: "keyboard",    comp: "KeyboardPage.qml",    keys: "układ pisanie polskie znaki" },
-        { id: "shortcuts",  label: "Skróty klawiszowe", icon: "keyboard",    comp: "ShortcutsPage.qml",   keys: "klawisze super win kombinacja program polecenie zrzut" },
-        { id: "mouse",      label: "Mysz i gładzik",    icon: "mouse",       comp: "MousePage.qml",       keys: "touchpad wskaźnik kursor szybkość przewijanie stuknięcie leworęczny" },
-        { id: "appearance", label: "Wygląd",            icon: "appearance",  comp: "AppearancePage.qml",  keys: "ciemny jasny akcent kolor pulpity wirtualne" },
-        { id: "language",   label: "Język i region",    icon: "language",    comp: "LanguagePage.qml",    keys: "locale" },
-        { id: "datetime",   label: "Data i czas",       icon: "clock",       comp: "DateTimePage.qml",    keys: "zegar godzina strefa czasowa synchronizacja ntp format sekundy kalendarz tydzień" },
-        { id: "themes",     label: "Motywy aplikacji",  icon: "themes",      comp: "ThemesPage.qml",      keys: "gtk qt kde ikony styl kursor wskaźnik strzałka" },
-        { id: "fonts",      label: "Czcionki",          icon: "fonts",       comp: "FontsPage.qml",       keys: "font krój pisma rozmiar tekst litery" },
-        { id: "display",    label: "Wyświetlacz",       icon: "display",     comp: "DisplayPage.qml",     keys: "rozdzielczość skala monitor ekrany światło nocne" },
-        { id: "gestures",   label: "Gesty i tablet",    icon: "gestures",    comp: "GesturesPage.qml",    keys: "dotyk gładzik tryb tabletu" },
-        { id: "screenshare", label: "Udostępnianie ekranu", icon: "screenshare", comp: "ScreenSharePage.qml", keys: "nagrywanie obs transmisja" },
-        { id: "sound",      label: "Dźwięk",            icon: "sound",       comp: "SoundPage.qml",       keys: "głośność głośniki mikrofon słuchawki programy profil karta hdmi" },
-        { id: "notifications", label: "Powiadomienia",  icon: "bell",        comp: "NotificationsPage.qml", keys: "dymki dźwięk nie przeszkadzaj cisza programy" },
-        { id: "power",      label: "Blokada i zasilanie", icon: "power",     comp: "PowerPage.qml",       keys: "bateria wygaszanie uśpienie hasło" },
-        { id: "users",      label: "Użytkownicy",       icon: "user",        comp: "UsersPage.qml",       keys: "konto konta hasło obraz awatar odcisk palca administrator dodaj przełącz" },
-        { id: "bluetooth",  label: "Bluetooth",         icon: "bluetooth",   comp: "BluetoothPage.qml",   keys: "słuchawki urządzenia parowanie" },
-        { id: "network",    label: "Sieć",              icon: "network",     comp: "NetworkPage.qml",     keys: "wifi wi-fi internet hasło vpn wireguard openvpn adres ip dns kabel eduroam" },
-        { id: "printers",   label: "Drukarki",          icon: "printer",     comp: "PrintersPage.qml",    keys: "drukowanie wydruk kolejka cups tusz toner" },
-        { id: "privacy",    label: "Prywatność",        icon: "privacy",     comp: "PrivacyPage.qml",     keys: "uprawnienia kamera mikrofon lokalizacja położenie gps flatpak dostęp zgody" },
-        { id: "defaults",   label: "Domyślne aplikacje", icon: "defaults",   comp: "DefaultAppsPage.qml", keys: "przeglądarka poczta otwieranie pendrive dysk nośnik montowanie" },
-        { id: "autostart",  label: "Autostart",         icon: "autostart",   comp: "AutostartPage.qml",   keys: "uruchamianie programy startowe" },
-        { id: "storage",    label: "Miejsce na dysku",  icon: "storage",     comp: "StoragePage.qml",     keys: "dysk wolne zajętość kosz pliki pamięć porządki" },
-        { id: "updates",    label: "Aktualizacje",      icon: "updates",     comp: "UpdatesPage.qml",     keys: "update pakiety flatpak system nowa wersja" },
-        { id: "about",      label: "O systemie",        icon: "about",       comp: "AboutPage.qml",       keys: "wersja komputer procesor pamięć" },
+        { id: "keyboard",   label: qsTr("Klawiatura"),        icon: "keyboard",    comp: "KeyboardPage.qml",    keys: qsTr("układ pisanie polskie znaki") },
+        { id: "shortcuts",  label: qsTr("Skróty klawiszowe"), icon: "keyboard",    comp: "ShortcutsPage.qml",   keys: qsTr("klawisze super win kombinacja program polecenie zrzut") },
+        { id: "mouse",      label: qsTr("Mysz i gładzik"),    icon: "mouse",       comp: "MousePage.qml",       keys: qsTr("touchpad wskaźnik kursor szybkość przewijanie stuknięcie leworęczny") },
+        { id: "appearance", label: qsTr("Wygląd"),            icon: "appearance",  comp: "AppearancePage.qml",  keys: qsTr("ciemny jasny akcent kolor pulpity wirtualne") },
+        { id: "language",   label: qsTr("Język i region"),    icon: "language",    comp: "LanguagePage.qml",    keys: "locale" },
+        { id: "datetime",   label: qsTr("Data i czas"),       icon: "clock",       comp: "DateTimePage.qml",    keys: qsTr("zegar godzina strefa czasowa synchronizacja ntp format sekundy kalendarz tydzień") },
+        { id: "themes",     label: qsTr("Motywy aplikacji"),  icon: "themes",      comp: "ThemesPage.qml",      keys: qsTr("gtk qt kde ikony styl kursor wskaźnik strzałka") },
+        { id: "fonts",      label: qsTr("Czcionki"),          icon: "fonts",       comp: "FontsPage.qml",       keys: qsTr("font krój pisma rozmiar tekst litery") },
+        { id: "display",    label: qsTr("Wyświetlacz"),       icon: "display",     comp: "DisplayPage.qml",     keys: qsTr("rozdzielczość skala monitor ekrany światło nocne") },
+        { id: "gestures",   label: qsTr("Gesty i tablet"),    icon: "gestures",    comp: "GesturesPage.qml",    keys: qsTr("dotyk gładzik tryb tabletu") },
+        { id: "screenshare", label: qsTr("Udostępnianie ekranu"), icon: "screenshare", comp: "ScreenSharePage.qml", keys: qsTr("nagrywanie obs transmisja") },
+        { id: "sound",      label: qsTr("Dźwięk"),            icon: "sound",       comp: "SoundPage.qml",       keys: qsTr("głośność głośniki mikrofon słuchawki programy profil karta hdmi") },
+        { id: "notifications", label: qsTr("Powiadomienia"),  icon: "bell",        comp: "NotificationsPage.qml", keys: qsTr("dymki dźwięk nie przeszkadzaj cisza programy") },
+        { id: "power",      label: qsTr("Blokada i zasilanie"), icon: "power",     comp: "PowerPage.qml",       keys: qsTr("bateria wygaszanie uśpienie hasło") },
+        { id: "users",      label: qsTr("Użytkownicy"),       icon: "user",        comp: "UsersPage.qml",       keys: qsTr("konto konta hasło obraz awatar odcisk palca administrator dodaj przełącz") },
+        { id: "bluetooth",  label: "Bluetooth",         icon: "bluetooth",   comp: "BluetoothPage.qml",   keys: qsTr("słuchawki urządzenia parowanie") },
+        { id: "network",    label: qsTr("Sieć"),              icon: "network",     comp: "NetworkPage.qml",     keys: qsTr("wifi wi-fi internet hasło vpn wireguard openvpn adres ip dns kabel eduroam") },
+        { id: "printers",   label: qsTr("Drukarki"),          icon: "printer",     comp: "PrintersPage.qml",    keys: qsTr("drukowanie wydruk kolejka cups tusz toner") },
+        { id: "privacy",    label: qsTr("Prywatność"),        icon: "privacy",     comp: "PrivacyPage.qml",     keys: qsTr("uprawnienia kamera mikrofon lokalizacja położenie gps flatpak dostęp zgody") },
+        { id: "defaults",   label: qsTr("Domyślne aplikacje"), icon: "defaults",   comp: "DefaultAppsPage.qml", keys: qsTr("przeglądarka poczta otwieranie pendrive dysk nośnik montowanie") },
+        { id: "autostart",  label: qsTr("Autostart"),         icon: "autostart",   comp: "AutostartPage.qml",   keys: qsTr("uruchamianie programy startowe") },
+        { id: "storage",    label: qsTr("Miejsce na dysku"),  icon: "storage",     comp: "StoragePage.qml",     keys: qsTr("dysk wolne zajętość kosz pliki pamięć porządki") },
+        { id: "updates",    label: qsTr("Aktualizacje"),      icon: "updates",     comp: "UpdatesPage.qml",     keys: qsTr("update pakiety flatpak system nowa wersja") },
+        { id: "about",      label: qsTr("O systemie"),        icon: "about",       comp: "AboutPage.qml",       keys: qsTr("wersja komputer procesor pamięć") },
         // katalog komponentów Kafel.Ui (dla twórców; tylko z --page ui)
-        { id: "ui",         label: "Komponenty",        icon: "themes",      comp: "UiGalleryPage.qml",   keys: "", hidden: true }
+        { id: "ui",         label: qsTr("Komponenty"),        icon: "themes",      comp: "UiGalleryPage.qml",   keys: "", hidden: true }
     ]
     property int modals: 0              // otwarte okna dialogowe (Modal.qml) – reszta nie przyjmuje klawiatury
     property string current: "keyboard"
@@ -68,11 +68,11 @@ Window {
         color: Style.nav
         Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Style.line }
 
-        Label { x: Style.s5; y: Style.s5; text: "Ustawienia"; level: "title"; font.pixelSize: 24; font.weight: Font.Light }
+        Label { x: Style.s5; y: Style.s5; text: qsTr("Ustawienia"); level: "title"; font.pixelSize: 24; font.weight: Font.Light }
         TextField {
             id: search
             x: Style.s4; y: 70; width: parent.width - 2 * Style.s4
-            placeholder: "Szukaj ustawienia"
+            placeholder: qsTr("Szukaj ustawienia")
             onTextChanged: win.query = text
             onAccepted: if (win.visiblePages.length) win.current = win.visiblePages[0].id
         }
@@ -105,13 +105,13 @@ Window {
         Label {
             x: Style.s5; y: nav.y + Style.s2
             visible: win.visiblePages.length === 0
-            text: "Nic nie znaleziono"; secondary: true
+            text: qsTr("Nic nie znaleziono"); secondary: true
         }
         // wygląd stosowany w tle (gsettings, schemat KDE) – informacja, że jeszcze trwa
         Label {
             x: Style.s5; y: parent.height - 34
             visible: SystemConfig.applying
-            text: "Stosowanie wyglądu…"; level: "caption"; secondary: true
+            text: qsTr("Stosowanie wyglądu…"); level: "caption"; secondary: true
         }
     }
 

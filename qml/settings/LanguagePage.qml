@@ -5,9 +5,11 @@ import KafelSettings.Core
 
 Page {
     id: page
-    title: "Język i region"
-    description: "Zmiana języka wymaga uprawnień administratora (pojawi się okno z hasłem) i wejdzie w życie po ponownym zalogowaniu."
+    title: qsTr("Język i region")
+    description: qsTr("Zmiana języka wymaga uprawnień administratora (pojawi się okno z hasłem) i wejdzie w życie po ponownym zalogowaniu.")
     property string current: Backend.currentLocale()
+    property string languageAtStart: "auto"
+    Component.onCompleted: languageAtStart = SystemConfig.language
     property string status: ""
     property bool statusOk: true
     property string chosen: ""          // zaznaczony na liście; zmiana dopiero przyciskiem „Zastosuj”
@@ -30,8 +32,8 @@ Page {
             page.busy = false
             if (ok) page.chosen = ""
             page.statusOk = ok
-            page.status = ok ? "Zapisano. Zmiana wejdzie w życie po ponownym zalogowaniu."
-                             : "Nie udało się zmienić języka" + (message ? ": " + message : "")
+            page.status = ok ? qsTr("Zapisano. Zmiana wejdzie w życie po ponownym zalogowaniu.")
+                             : qsTr("Nie udało się zmienić języka") + (message ? ": " + message : "")
             page.current = Backend.currentLocale()
         }
     }
@@ -39,31 +41,45 @@ Page {
     InfoBar { visible: page.status !== ""; kind: page.statusOk ? "success" : "error"; text: page.status }
 
     Section {
-        title: "Język systemu"
+        title: qsTr("Język Kafla")
+        SettingRow {
+            icon: "language"
+            title: qsTr("Kafel i jego programy")
+            description: SystemConfig.language !== page.languageAtStart ? qsTr("Zmiana będzie widoczna po ponownym zalogowaniu, a w Ustawieniach po ponownym otwarciu.")
+                                                                       : qsTr("Inne programy używają języka systemu.")
+            Dropdown {      // nazwy we własnym języku – znajdzie je też ktoś, kto nie rozumie obecnego
+                model: [{ id: "auto", label: qsTr("Jak w systemie") }, { id: "pl", label: "Polski" }, { id: "en", label: "English" }]
+                current: SystemConfig.language
+                onSelected: (id) => SystemConfig.setLanguage(id)
+            }
+        }
+    }
+    Section {
+        title: qsTr("Język systemu")
         SettingRow {
             icon: "language"
             title: page.nameOf(page.current)
             description: page.current
-            Button { visible: page.chosen !== "" && page.chosen !== page.current; text: "Anuluj"; enabled: !page.busy; onClicked: page.chosen = "" }
+            Button { visible: page.chosen !== "" && page.chosen !== page.current; text: qsTr("Anuluj"); enabled: !page.busy; onClicked: page.chosen = "" }
             Button {
                 visible: page.chosen !== "" && page.chosen !== page.current
-                text: page.busy ? "Zmienianie…" : "Zmień na: " + page.nameOf(page.chosen)
+                text: page.busy ? qsTr("Zmienianie…") : qsTr("Zmień na: ") + page.nameOf(page.chosen)
                 kind: "accent"; enabled: !page.busy
                 onClicked: { page.busy = true; page.status = ""; Backend.setLocale(page.chosen) }
             }
         }
         CardBlock {
-            TextField { id: search; width: parent.width; placeholder: "Szukaj języka" }
+            TextField { id: search; width: parent.width; placeholder: qsTr("Szukaj języka") }
             SelectList {
                 width: parent.width; height: 360
                 current: page.chosen || page.current
-                emptyText: "Nic nie pasuje"
+                emptyText: qsTr("Nic nie pasuje")
                 model: {
                     var q = search.text.toLowerCase(), out = []
                     for (var i = 0; i < page.all.length; ++i) {
                         var l = page.all[i]
                         if (!q || l.name.toLowerCase().indexOf(q) >= 0 || l.code.toLowerCase().indexOf(q) >= 0)
-                            out.push({ id: l.code, label: l.name, detail: (l.code === page.current ? "obecny  ·  " : "") + l.code })
+                            out.push({ id: l.code, label: l.name, detail: (l.code === page.current ? qsTr("obecny  ·  ") : "") + l.code })
                     }
                     return out
                 }

@@ -1,3 +1,4 @@
+// bez tłumaczenia: początek – wewnętrzny przegląd komponentów
 import QtQuick
 import Kafel.Ui
 

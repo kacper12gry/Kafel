@@ -70,12 +70,13 @@ Item {
         width: Math.min(560, ask.width - 24)
         x: (ask.width - width) / 2
         y: Math.max(12, (Math.min(ask.shell.oskTop, ask.height) - height) / 2)
-        title: "Skróty działające w tle"
-        buttons: [{ id: "ok", label: "Zezwól", kind: "accent" }, { id: "no", label: "Odmów" }]
+        title: qsTr("Skróty działające w tle")
+        buttons: [{ id: "ok", label: qsTr("Zezwól"), kind: "accent" }, { id: "no", label: qsTr("Odmów") }]
         onClicked: (id) => GlobalShortcuts.answer(id === "ok", ask.combos)
         onRejected: GlobalShortcuts.answer(false)
         Label { width: parent.width; textFormat: Text.PlainText; maximumLineCount: 3; elide: Text.ElideRight
-                text: (GlobalShortcuts.app ? "„" + (Apps.nameForAppId(GlobalShortcuts.app) || GlobalShortcuts.app) + "”" : "Program") + " chce reagować na te klawisze także wtedy, gdy używasz innego okna. Kliknij wiersz, aby zmienić skrót." }
+                text: GlobalShortcuts.app ? qsTr("„%1” chce reagować na te klawisze także wtedy, gdy używasz innego okna. Kliknij wiersz, aby zmienić skrót.").arg(Apps.nameForAppId(GlobalShortcuts.app) || GlobalShortcuts.app)
+                                  : qsTr("Program chce reagować na te klawisze także wtedy, gdy używasz innego okna. Kliknij wiersz, aby zmienić skrót.") }
         Flickable {
             width: parent.width
             height: Math.min(contentHeight, Math.max(120, ask.height - 300))
@@ -109,7 +110,7 @@ Item {
                                 width: row.combo !== "" ? drawn.width : none.implicitWidth; height: 26
                                 KeyCaps { id: drawn; visible: row.combo !== ""; keys: Shortcuts.keys(row.combo) }
                                 Label { id: none; visible: row.combo === ""; anchors.verticalCenter: parent.verticalCenter; color: Style.faint; wrapMode: Text.NoWrap
-                                        text: row.recording ? "Naciśnij skrót…" : "Brak" }
+                                        text: row.recording ? qsTr("Naciśnij skrót…") : qsTr("Brak") }
                             }
                             MouseArea { id: ma; anchors.fill: parent; hoverEnabled: true; onClicked: ask.record(row.index) }
                         }
@@ -118,13 +119,13 @@ Item {
                             readonly property string other: ask.taken(row.index)
                             width: parent.width; level: "caption"; visible: text !== ""
                             color: error !== "" ? Style.danger : Style.subtext
-                            text: error !== "" ? error : other !== "" ? "Ten skrót ma teraz „" + other + "”. Po zgodzie przejdzie tutaj." : Shortcuts.warning(row.combo)
+                            text: error !== "" ? error : other !== "" ? qsTr("Ten skrót ma teraz „%1”. Po zgodzie przejdzie tutaj.").arg(other) : Shortcuts.warning(row.combo)
                         }
                     }
                 }
             }
         }
         Label { width: parent.width; level: "caption"; secondary: true
-                text: GlobalShortcuts.app ? "Kafel zapamięta odpowiedź. Klawisze zmienisz w Ustawieniach, na stronie Skróty klawiszowe." : "Program nie podał nazwy, więc Kafel zapyta też następnym razem." }
+                text: GlobalShortcuts.app ? qsTr("Kafel zapamięta odpowiedź. Klawisze zmienisz w Ustawieniach, na stronie Skróty klawiszowe.") : qsTr("Program nie podał nazwy, więc Kafel zapyta też następnym razem.") }
     }
 }

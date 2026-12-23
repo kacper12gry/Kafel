@@ -1,4 +1,5 @@
 #include "screenshotdbus.h"
+#include "translator.h"
 
 #include <QDateTime>
 #include <QDBusArgument>
@@ -292,9 +293,9 @@ uint ScreenshotPortalAdaptor::Screenshot(const QDBusObjectPath &, const QString 
     auto save = [reply](const QImage &image, const QVariantMap &) {
         QString base = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
         if (base.isEmpty()) base = QDir::homePath();
-        const QString dir = base + QStringLiteral("/Zrzuty ekranu");
+        const QString dir = base + QLatin1Char('/') + tl("Zrzuty ekranu");
         QDir().mkpath(dir);
-        const QString path = dir + QStringLiteral("/Zrzut ekranu ")
+        const QString path = dir + QLatin1Char('/') + tl("Zrzut ekranu ")
                              + QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd HH-mm-ss-zzz")) + QStringLiteral(".png");
         QImage plain = image;
         plain.setDevicePixelRatio(1.0);
@@ -303,7 +304,7 @@ uint ScreenshotPortalAdaptor::Screenshot(const QDBusObjectPath &, const QString 
     };
     auto cancel = [reply](const QString &, const QString &) { reply(1, {}); };
     qInfo("kafel: portal Screenshot dla %s (%s)", qUtf8Printable(appId.isEmpty() ? QStringLiteral("programu") : appId),
-          interactive ? "z wyborem" : permitted ? "bez wyboru – zgoda zapisana" : "wybór na ekranie – brak zgody");
+          interactive ? "z wyborem" : permitted ? "bez wyboru – zgoda zapisana" : "wybór na ekranie – brak zgody");    // bez tłumaczenia
     // bez zgody z magazynu uprawnień program nie dostanie ekranu po cichu: wybór obszaru (Enter = cały ekran)
     if (!interactive && permitted) Screenshots::instance()->captureWorkspace(Screenshots::Options(), save, cancel);
     else Screenshots::instance()->captureInteractive(2, Screenshots::Options(), save, cancel);

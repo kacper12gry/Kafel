@@ -6,7 +6,7 @@ import Kafel.Ui
 SidePane {
     id: pane
     property var shell
-    title: "Personalizuj"
+    title: qsTr("Personalizuj")
     width: 460
 
     // lista obrazów wczytywana przy pierwszym otwarciu panelu
@@ -22,7 +22,7 @@ SidePane {
     component ImagePicker: Flow {
         id: picker
         property string settingKey
-        property string defaultLabel: "Domyślna"
+        property string defaultLabel: qsTr("Domyślna")
         property int thumbW: 124
         property int thumbH: 70
         readonly property string current: pane.shell.settings[settingKey] || ""
@@ -71,12 +71,12 @@ SidePane {
         width: parent.width
         spacing: 12
 
-        SectionTitle { text: "Tło ekranu Start" }
+        SectionTitle { text: qsTr("Tło ekranu Start") }
         Flow {
             width: parent.width
             spacing: 6
             Repeater {
-                model: ["Brak", "Pasy", "Kropki", "Pulpit", "Obraz"]
+                model: [qsTr("Brak"), qsTr("Pasy"), qsTr("Kropki"), qsTr("Pulpit"), qsTr("Obraz")]
                 Rectangle {
                     required property string modelData
                     required property int index
@@ -91,16 +91,16 @@ SidePane {
         }
         Label {
             visible: pane.shell.settings.startBackground === 4
-            text: "Obraz tła ekranu Start"
+            text: qsTr("Obraz tła ekranu Start")
             secondary: true
         }
         ImagePicker {
             visible: pane.shell.settings.startBackground === 4
             settingKey: "startImage"
-            defaultLabel: "Brak"
+            defaultLabel: qsTr("Brak")
         }
 
-        SectionTitle { text: "Kolor akcentu" }
+        SectionTitle { text: qsTr("Kolor akcentu") }
         Grid {
             columns: 5
             spacing: 8
@@ -118,19 +118,19 @@ SidePane {
             }
         }
 
-        SectionTitle { text: "Tapeta pulpitu" }
+        SectionTitle { text: qsTr("Tapeta pulpitu") }
         ImagePicker { settingKey: "wallpaper" }
 
-        SectionTitle { text: "Awatar" }
+        SectionTitle { text: qsTr("Awatar") }
         ImagePicker {
             settingKey: "avatar"
-            defaultLabel: "Z konta"
+            defaultLabel: qsTr("Z konta")
             thumbW: 70
             thumbH: 70
         }
         Label {
             width: parent.width
-            text: "Obrazy pochodzą z folderu Obrazy i z tapet systemowych."
+            text: qsTr("Obrazy pochodzą z folderu Obrazy i z tapet systemowych.")
             level: "caption"; color: Style.faint
         }
     }

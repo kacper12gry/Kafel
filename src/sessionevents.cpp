@@ -1,4 +1,5 @@
 #include "sessionevents.h"
+#include "translator.h"
 
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -12,7 +13,7 @@ SessionEvents::SessionEvents(QObject *parent) : QObject(parent)
 {
     m_giveUp.setSingleShot(true);
     m_giveUp.setInterval(2000);
-    connect(&m_giveUp, &QTimer::timeout, this, [this] { releaseSleepDelay("ekran nie narysował blokady w 2 s"); });
+    connect(&m_giveUp, &QTimer::timeout, this, [this] { releaseSleepDelay("ekran nie narysował blokady w 2 s"); });    // bez tłumaczenia
 
     auto bus = QDBusConnection::systemBus();
     if (!bus.isConnected()) return;
@@ -59,7 +60,7 @@ void SessionEvents::takeSleepDelay()
 {
     auto msg = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.login1"), QStringLiteral("/org/freedesktop/login1"),
                                               QStringLiteral("org.freedesktop.login1.Manager"), QStringLiteral("Inhibit"));
-    msg << QStringLiteral("sleep") << QStringLiteral("Kafel") << QStringLiteral("Blokada ekranu przed uśpieniem")
+    msg << QStringLiteral("sleep") << QStringLiteral("Kafel") << tl("Blokada ekranu przed uśpieniem")
         << QStringLiteral("delay");
     auto *w = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(msg), this);
     connect(w, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w) {
@@ -110,7 +111,7 @@ void SessionEvents::sleepReady(bool waitForFrame)
             if (m_frames.isEmpty()) releaseSleepDelay("ekran blokady widoczny");
         }, Qt::QueuedConnection);
         m_frameConns << connect(q, &QObject::destroyed, this, [this, q] {
-            if (m_frames.remove(q) && m_frames.isEmpty()) releaseSleepDelay("ekran odłączony");
+            if (m_frames.remove(q) && m_frames.isEmpty()) releaseSleepDelay("ekran odłączony");    // bez tłumaczenia
         });
         q->update();
     }

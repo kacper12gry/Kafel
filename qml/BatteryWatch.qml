@@ -29,7 +29,7 @@ Dialog {
         if (level !== "critical") secondsLeft = graceSeconds
         if (level === "low" && !warned) {
             warned = true
-            shell.toast("Słaba bateria: " + SysStatus.batteryPercent + "%", "Podłącz ładowarkę.", true)
+            shell.toast(qsTr("Słaba bateria: %1%").arg(SysStatus.batteryPercent), qsTr("Podłącz ładowarkę."), true)
             if (SystemConfig.notifications.sounds) Sounds.play("dialog-warning")
         } else if (level === "critical") {
             warned = true
@@ -61,10 +61,11 @@ Dialog {
     x: (parent.width - width) / 2
     y: parent.height * 0.3
     danger: true
-    title: "Bateria prawie pusta: " + SysStatus.batteryPercent + "%"
-    text: willSleep ? "Podłącz ładowarkę. Komputer " + (hibernates ? "zahibernuje się" : "uśpi się") + " za " + secondsLeft + " s, żeby otwarte programy przetrwały."
-                    : "Podłącz ładowarkę i zapisz pracę – komputer może się zaraz wyłączyć."
-    buttons: willSleep ? [{ id: "sleep", label: hibernates ? "Hibernuj teraz" : "Uśpij teraz", kind: "accent" }, { id: "ignore", label: hibernates ? "Nie hibernuj" : "Nie usypiaj" }]
-                       : [{ id: "ignore", label: "Rozumiem", kind: "accent" }]
+    title: qsTr("Bateria prawie pusta: %1%").arg(SysStatus.batteryPercent)
+    text: willSleep ? (hibernates ? qsTr("Podłącz ładowarkę. Komputer zahibernuje się za %1 s, żeby otwarte programy przetrwały.")
+                                  : qsTr("Podłącz ładowarkę. Komputer uśpi się za %1 s, żeby otwarte programy przetrwały.")).arg(secondsLeft)
+                    : qsTr("Podłącz ładowarkę i zapisz pracę – komputer może się zaraz wyłączyć.")
+    buttons: willSleep ? [{ id: "sleep", label: hibernates ? qsTr("Hibernuj teraz") : qsTr("Uśpij teraz"), kind: "accent" }, { id: "ignore", label: hibernates ? qsTr("Nie hibernuj") : qsTr("Nie usypiaj") }]
+                       : [{ id: "ignore", label: qsTr("Rozumiem"), kind: "accent" }]
     onClicked: (id) => { dismissed = true; if (id === "sleep") shell.sleepNow(SystemConfig.power.criticalAction, true) }
 }

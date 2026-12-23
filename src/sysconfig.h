@@ -32,6 +32,7 @@ class SystemConfig : public QObject
     Q_PROPERTY(QString timeFormat READ timeFormat NOTIFY clockChanged)
     Q_PROPERTY(QString barTimeFormat READ barTimeFormat NOTIFY clockChanged)
     Q_PROPERTY(QString dateFormat READ dateFormat NOTIFY clockChanged)
+    Q_PROPERTY(QString language READ language NOTIFY languageChanged)                 // auto | pl | en… (Kafel-Ui: Translator); od następnego uruchomienia
     Q_PROPERTY(int lockMinutes READ lockMinutes NOTIFY powerChanged)                  // 0 = nigdy
     Q_PROPERTY(bool lockOnSleep READ lockOnSleep NOTIFY powerChanged)
     Q_PROPERTY(bool locationEnabled READ locationEnabled NOTIFY locationChanged)       // domyślnie wyłączone: zwykłym programom GeoClue daje położenie bez pytania
@@ -148,6 +149,8 @@ public:
     Q_INVOKABLE void setGestureTuning(double sensitivity, bool invertWorkspace);
     bool screencastAllowAny() const { return m_scAny; }
     Q_INVOKABLE void setScreencastAllowAny(bool on);
+    QString language() const { return m_language; }
+    Q_INVOKABLE void setLanguage(const QString &code);
     int workspaces() const { return m_workspaces; }
     Q_INVOKABLE void setWorkspaces(int n);
     QString tabletMode() const { return m_tablet; }
@@ -251,6 +254,7 @@ signals:
     void nightLightChanged();
     void gesturesChanged();
     void workspacesChanged();
+    void languageChanged();
     void tabletModeChanged();
     void screencastChanged();
     void applyingChanged();
@@ -277,6 +281,7 @@ private:
     bool m_applying = false;
     bool m_haveAppearance = false;
     int m_workspaces = 4;
+    QString m_language = QStringLiteral("auto");
     QString m_tablet = QStringLiteral("auto");
     bool m_scAny = false;
     double m_scale = 1.0, m_savedScale = 1.0;     // obowiązująca (przy starcie KAFEL_SCALE) | zapisana w Ustawieniach

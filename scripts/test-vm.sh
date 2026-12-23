@@ -121,6 +121,7 @@ push() {
     sed -e 's|^KAFEL_BIN=.*|KAFEL_BIN="/opt/kafel/kafel"|' build-host/kafel-session > "$V/kafel-session.vm"
     tar -C build-host -cf - kafel kafel-settings qt-plugins | vssh "tar -C /opt/kafel -xf -"
     vssh "cat > /opt/kafel/kafel-session && chmod +x /opt/kafel/kafel-session" < "$V/kafel-session.vm"
+    vssh "echo LANG=C.UTF-8 | sudo tee /etc/locale.conf >/dev/null; echo 'export LANG=C.UTF-8' | sudo tee /etc/profile.d/00-jezyk.sh >/dev/null"   # Kafel po polsku (testy szukają polskich napisów)
 }
 
 session() {   # (ponowny) start sesji na tty1; $1 = tryb z ~/.config/kafel/session-mode (np. software), $2 = system.json

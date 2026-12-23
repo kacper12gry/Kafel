@@ -9,10 +9,10 @@ Item {
     property var shell
     property bool opened: false
     property int current: 0
-    readonly property var actions: [{ id: "suspend", label: "Uśpij", icon: "sleep" }]
-        .concat(PowerControl.canHibernate ? [{ id: "hibernate", label: "Hibernuj", icon: "sleep" }] : [],
-                [{ id: "poweroff", label: "Zamknij", icon: "power" }, { id: "reboot", label: "Uruchom ponownie", icon: "restart" },
-                 { id: "logout", label: "Wyloguj", icon: "logout" }, { id: "lock", label: "Zablokuj", icon: "lock" }])
+    readonly property var actions: [{ id: "suspend", label: qsTr("Uśpij"), icon: "sleep" }]
+        .concat(PowerControl.canHibernate ? [{ id: "hibernate", label: qsTr("Hibernuj"), icon: "sleep" }] : [],
+                [{ id: "poweroff", label: qsTr("Zamknij", "zasilanie"), icon: "power" }, { id: "reboot", label: qsTr("Uruchom ponownie"), icon: "restart" },
+                 { id: "logout", label: qsTr("Wyloguj"), icon: "logout" }, { id: "lock", label: qsTr("Zablokuj"), icon: "lock" }])
     readonly property Item card: dlg
 
     function open() {
@@ -45,8 +45,8 @@ Item {
         id: dlg
         width: 340
         anchors.centerIn: parent
-        title: "Zasilanie"
-        buttons: [{ id: "cancel", label: "Anuluj" }]
+        title: qsTr("Zasilanie")
+        buttons: [{ id: "cancel", label: qsTr("Anuluj") }]
         onClicked: menu.close()
         Column {
             width: parent.width

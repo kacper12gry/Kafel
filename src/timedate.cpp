@@ -1,4 +1,5 @@
 #include "timedate.h"
+#include "translator.h"
 
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -32,14 +33,16 @@ QDateTime parseLocal(const QString &date, const QString &time)
     return QDateTime(d, t);
 }
 
-// Polskie nazwy: regiony i miasta, które po polsku nazywają się inaczej niż w bazie stref
+// Polskie nazwy: regiony i miasta, które po polsku nazywają się inaczej niż w bazie stref (inne języki: nazwy z bazy)
+// bez tłumaczenia: początek
+bool polish() { return QLocale().language() == QLocale::Polish; }
 QString regionName(const QString &r)
 {
     static const QHash<QString, QString> n {
         { "Europe", "Europa" }, { "America", "Ameryka" }, { "Asia", "Azja" }, { "Africa", "Afryka" }, { "Australia", "Australia" },
         { "Pacific", "Pacyfik" }, { "Atlantic", "Atlantyk" }, { "Indian", "Ocean Indyjski" }, { "Antarctica", "Antarktyda" },
         { "Arctic", "Arktyka" } };
-    return n.value(r, r);
+    return polish() ? n.value(r, r) : r;
 }
 QString cityName(const QString &id)
 {
@@ -60,9 +63,10 @@ QString cityName(const QString &id)
         { "Asia/Nicosia", "Nikozja" }, { "Asia/Jakarta", "Dżakarta" }, { "Asia/Vladivostok", "Władywostok" },
         { "Africa/Cairo", "Kair" }, { "Africa/Algiers", "Algier" }, { "Africa/Tripoli", "Trypolis" }, { "Atlantic/Canary", "Wyspy Kanaryjskie" },
         { "Atlantic/Reykjavik", "Reykjavík" }, { "Atlantic/Madeira", "Madera" }, { "Atlantic/Azores", "Azory" } };
-    const QString pl = n.value(id);
+    const QString pl = polish() ? n.value(id) : QString();
     return pl.isEmpty() ? id.section('/', 1).replace('_', ' ').replace(QStringLiteral("/"), QStringLiteral(" / ")) : pl;
 }
+// bez tłumaczenia: koniec
 }
 
 // Wynik zawsze później, z pętli zdarzeń – także gdy magistrali nie ma i błąd jest od razu (watcher wtedy milczy)
@@ -151,7 +155,7 @@ void TimeDate::call(const QString &method, const QVariantList &args)
             const QString name = r.error().name();
             const bool denied = name.contains(QLatin1String("AccessDenied")) || name.contains(QLatin1String("InteractiveAuthorizationRequired"))
                              || name.contains(QLatin1String("NotAuthorized"));
-            emit failed(denied ? QStringLiteral("Zmiana wymaga potwierdzenia hasłem administratora.") : r.error().message());
+            emit failed(denied ? tl("Zmiana wymaga potwierdzenia hasłem administratora.") : r.error().message());
         }
         refresh();      // także po błędzie: przełącznik wraca do prawdziwego stanu
     });
@@ -165,7 +169,7 @@ bool TimeDate::validTime(const QString &date, const QString &time) { return pars
 void TimeDate::setTime(const QString &date, const QString &time)
 {
     const QDateTime t = parseLocal(date, time);
-    if (!t.isValid()) { emit failed(QStringLiteral("Nieprawidłowa data albo godzina.")); return; }
+    if (!t.isValid()) { emit failed(tl("Nieprawidłowa data albo godzina.")); return; }
     call(QStringLiteral("SetTime"), { qlonglong(t.toMSecsSinceEpoch()) * 1000, false, true });
 }
 
@@ -201,7 +205,7 @@ QVariantList TimeDate::timezones()
     if (ids.isEmpty())
         for (const QByteArray &id : QTimeZone::availableTimeZoneIds())
             if (id.contains('/') && !id.startsWith("Etc/")) ids << QString::fromUtf8(id);
-    const QLocale pl(QLocale::Polish, QLocale::Poland);
+    const QLocale language;
     const QDateTime now = QDateTime::currentDateTimeUtc();
     struct Zone { QString id, label, detail; int offset; };
     QList<Zone> zones;
@@ -212,13 +216,13 @@ QVariantList TimeDate::timezones()
         const QString utc = QStringLiteral("UTC%1%2:%3").arg(off < 0 ? QChar(0x2212) : QChar('+'))
                                 .arg(qAbs(off) / 3600, 2, 10, QLatin1Char('0')).arg(qAbs(off) / 60 % 60, 2, 10, QLatin1Char('0'));
         // „standardowy” myliłoby latem – przesunięcie pokazujemy bieżące
-        const QString name = z.displayName(QTimeZone::GenericTime, QTimeZone::LongName, pl).remove(QStringLiteral(" standardowy"));
+        const QString name = z.displayName(QTimeZone::GenericTime, QTimeZone::LongName, language).remove(QStringLiteral(" standardowy"));
         const bool named = !name.isEmpty() && name != id && !name.startsWith(QLatin1String("UTC")) && !name.startsWith(QLatin1String("GMT"));
         zones << Zone { id, cityName(id) + QStringLiteral(" (") + regionName(id.section('/', 0, 0)) + QLatin1Char(')'),
                         named ? utc + QStringLiteral("  ·  ") + name : utc, off };
     }
     std::sort(zones.begin(), zones.end(), [](const Zone &a, const Zone &b) { return a.label.localeAwareCompare(b.label) < 0; });
-    zones.prepend({ QStringLiteral("UTC"), QStringLiteral("UTC (czas uniwersalny)"), QStringLiteral("UTC+00:00"), 0 });
+    zones.prepend({ QStringLiteral("UTC"), tl("UTC (czas uniwersalny)"), QStringLiteral("UTC+00:00"), 0 });
     for (const Zone &z : std::as_const(zones))
         cache << QVariantMap { { "id", z.id }, { "label", z.label }, { "detail", z.detail },
                                { "key", fold(z.label + QLatin1Char(' ') + z.id + QLatin1Char(' ') + z.detail) } };

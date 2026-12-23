@@ -1,4 +1,5 @@
 #include "screenshots.h"
+#include "translator.h"
 #include "kms/kms.h"
 #include "clipboard.h"
 #include "cursortheme.h"
@@ -282,9 +283,9 @@ void Screenshots::saveImage(const QImage &img)
 {
     QString base = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
     if (base.isEmpty()) base = QDir::homePath();
-    const QString dir = base + QStringLiteral("/Zrzuty ekranu");
+    const QString dir = base + QLatin1Char('/') + tl("Zrzuty ekranu");
     QDir().mkpath(dir);
-    const QString path = dir + QStringLiteral("/Zrzut ekranu ")
+    const QString path = dir + QLatin1Char('/') + tl("Zrzut ekranu ")
                          + QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd HH-mm-ss")) + QStringLiteral(".png");
     QImage plain = img;
     plain.setDevicePixelRatio(1.0);

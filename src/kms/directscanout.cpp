@@ -1,3 +1,4 @@
+// bez tłumaczenia: początek – powody trafiają tylko do dziennika
 #include "directscanout.h"
 #include "scanout.h"
 #include "../dmabuf/kafeldmabuf.h"

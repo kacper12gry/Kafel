@@ -39,7 +39,7 @@ KafelCompositor {
             output: output
             manager: xdgOutputManager
             name: Displays.primaryName || "Kafel-1"
-            description: "Kafel – ekran główny"
+            description: qsTr("Kafel – ekran główny")
             logicalPosition: output.position
             logicalSize: Qt.size(shell.width, shell.height)
         }
@@ -89,7 +89,7 @@ KafelCompositor {
                 output: extraOutput
                 manager: xdgOutputManager
                 name: extraOutput.name
-                description: "Kafel – " + extraOutput.name
+                description: qsTr("Kafel – ") + extraOutput.name
                 logicalPosition: extraOutput.position
                 logicalSize: extraOutput.window ? Qt.size(extraOutput.window.width, extraOutput.window.height) : Qt.size(geometry.width, geometry.height)
             }
@@ -150,8 +150,8 @@ KafelCompositor {
         onAnnounce: (surface) => {
             var w = shell.windowForSurface(surface)
             if (w && w.appId === "kafel-settings") return        // nagrywanie skrótu w Ustawieniach
-            shell.toast("Skróty klawiszowe przejęte", (w ? "„" + w.title + "” dostaje" : "Program dostaje")
-                        + " wszystkie skróty, także Super i Alt+Tab. Super+Esc przywraca skróty Kafla.")
+            shell.toast(qsTr("Skróty klawiszowe przejęte"), w ? qsTr("„%1” dostaje wszystkie skróty, także Super i Alt+Tab. Super+Esc przywraca skróty Kafla.").arg(w.title)
+                          : qsTr("Program dostaje wszystkie skróty, także Super i Alt+Tab. Super+Esc przywraca skróty Kafla."))
         }
     }
     Binding { target: ShellKeys; property: "shortcutsInhibited"; value: shortcutsInhibit.active }

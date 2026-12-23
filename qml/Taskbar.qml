@@ -278,7 +278,7 @@ Rectangle {
         width: Math.max(80, clockText.implicitWidth + 14)
         height: parent.height
         readonly property string timeText: Qt.formatTime(now, SystemConfig.barTimeFormat)
-        readonly property string dateText: Qt.locale("pl_PL").toString(now, SystemConfig.dateFormat)
+        readonly property string dateText: Qt.locale().toString(now, SystemConfig.dateFormat)
         readonly property date now: taskbarClock.now
         MinuteClock { id: taskbarClock; seconds: SystemConfig.clock.seconds }
         Rectangle { anchors.fill: parent; color: clockArea.containsMouse || bar.shell.trayPanel === "calendar" ? Qt.rgba(1, 1, 1, 0.15) : "transparent"; z: -1 }

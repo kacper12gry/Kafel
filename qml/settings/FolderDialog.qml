@@ -7,15 +7,15 @@ Modal {
     id: dlg
     property string base
     readonly property bool deeper: StorageUsage.folder !== base && StorageUsage.folder !== ""
-    okText: ""; cancelText: "Zamknij"
+    okText: ""; cancelText: qsTr("Zamknij")
     dialogWidth: 640
-    extraButtons: [{ id: "open", label: "Otwórz w menedżerze plików" }].concat(deeper ? [{ id: "up", label: "Wyżej" }] : [])
+    extraButtons: [{ id: "open", label: qsTr("Otwórz w menedżerze plików") }].concat(deeper ? [{ id: "up", label: qsTr("Wyżej") }] : [])
     function show(name, path) { title = name; base = path; StorageUsage.browse(path); open() }
     onExtra: (id) => id === "open" ? StorageUsage.open(StorageUsage.folder) : StorageUsage.browse(StorageUsage.folder.substring(0, StorageUsage.folder.lastIndexOf("/")))
     onClosed: StorageUsage.browse("")
 
     Label { width: parent.width; text: StorageUsage.folder; secondary: true; textFormat: Text.PlainText; elide: Text.ElideMiddle; wrapMode: Text.NoWrap }
-    Label { visible: StorageUsage.browsing || StorageUsage.items.length === 0; text: StorageUsage.browsing ? "Liczę…" : "Katalog jest pusty."; secondary: true }
+    Label { visible: StorageUsage.browsing || StorageUsage.items.length === 0; text: StorageUsage.browsing ? qsTr("Liczę…") : qsTr("Katalog jest pusty."); secondary: true }
     Column {
         width: parent.width
         Repeater {

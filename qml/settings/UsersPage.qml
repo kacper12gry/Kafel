@@ -5,13 +5,13 @@ import KafelSettings.Core
 
 Page {
     id: page
-    title: "Użytkownicy"
-    description: "Twoje konto i inne konta na tym komputerze."
+    title: qsTr("Użytkownicy")
+    description: qsTr("Twoje konto i inne konta na tym komputerze.")
     property string error: ""
     property var openUid: -1            // rozwinięte konto
     readonly property var me: Accounts.me
     readonly property var others: Accounts.users.filter(u => !u.me)
-    function role(u) { return (u.admin ? "Administrator" : "Zwykłe konto") + (u.locked ? " · wyłączone" : u.loggedIn && !u.me ? " · zalogowany" : "") }
+    function role(u) { return (u.admin ? qsTr("Administrator") : qsTr("Zwykłe konto")) + (u.locked ? " · " + qsTr("wyłączone") : u.loggedIn && !u.me ? " · " + qsTr("zalogowany") : "") }
 
     // wyniki, na które nie czeka żadne okno
     Connections {
@@ -27,15 +27,15 @@ Page {
         id: removal
         property var user: null
         property string choice: "keep"
-        title: user ? "Usunąć konto „" + user.title + "”?" : ""
-        okText: choice === "keep" ? "Usuń konto" : "Usuń konto i pliki"
+        title: user ? qsTr("Usunąć konto „%1”?").arg(user.title) : ""
+        okText: choice === "keep" ? qsTr("Usuń konto") : qsTr("Usuń konto i pliki")
         function start(u) { user = u; choice = "keep"; open() }
         onAccepted: { Accounts.remove(user.uid, choice === "delete"); close() }
         Segmented { current: removal.choice; onSelected: (id) => removal.choice = id
-                    model: [{ id: "keep", label: "Zostaw pliki" }, { id: "delete", label: "Usuń też pliki" }] }
+                    model: [{ id: "keep", label: qsTr("Zostaw pliki") }, { id: "delete", label: qsTr("Usuń też pliki") }] }
         Label { width: parent.width; secondary: true
-                text: removal.choice === "keep" ? "Folder domowy zostanie na dysku. Otworzy go administrator."
-                                               : "Folder domowy, a w nim dokumenty, zdjęcia i ustawienia tej osoby, zniknie bezpowrotnie." }
+                text: removal.choice === "keep" ? qsTr("Folder domowy zostanie na dysku. Otworzy go administrator.")
+                                               : qsTr("Folder domowy, a w nim dokumenty, zdjęcia i ustawienia tej osoby, zniknie bezpowrotnie.") }
     }
     component Avatar: Rectangle {
         id: av
@@ -46,15 +46,15 @@ Page {
         Image { id: face; anchors.fill: parent; source: av.user.icon; sourceSize: Qt.size(192, 192); fillMode: Image.PreserveAspectCrop; asynchronous: true }
     }
 
-    InfoBar { visible: page.error !== ""; kind: "error"; title: "Nie udało się"; text: page.error }
+    InfoBar { visible: page.error !== ""; kind: "error"; title: qsTr("Nie udało się"); text: page.error }
     InfoBar {
         visible: Accounts.known && !Accounts.available
-        kind: "info"; title: "Zarządzanie kontami niedostępne"
-        text: "Zmienisz tylko własne hasło. Reszta wymaga usługi kont. Instalacja: " + Backend.installCommand(["accountsservice"])
+        kind: "info"; title: qsTr("Zarządzanie kontami niedostępne")
+        text: qsTr("Zmienisz tylko własne hasło. Reszta wymaga usługi kont. Instalacja: ") + Backend.installCommand(["accountsservice"])
     }
 
     Section {
-        title: "Twoje konto"
+        title: qsTr("Twoje konto")
         Item {
             width: parent.width; height: 128
             Avatar { id: big; x: Style.s4; anchors.verticalCenter: parent.verticalCenter; width: 96; height: 96; user: page.me }
@@ -67,32 +67,32 @@ Page {
             }
         }
         SettingRow {
-            visible: Accounts.available; icon: "photo"; title: "Obraz konta"
-            description: "Widać go na ekranie Start, ekranie blokady i przy logowaniu."
-            Button { text: "Zmień…"; enabled: !Accounts.busy; onClicked: avatars.start(page.me) }
+            visible: Accounts.available; icon: "photo"; title: qsTr("Obraz konta")
+            description: qsTr("Widać go na ekranie Start, ekranie blokady i przy logowaniu.")
+            Button { text: qsTr("Zmień…"); enabled: !Accounts.busy; onClicked: avatars.start(page.me) }
         }
         SettingRow {
-            visible: Accounts.available; icon: "edit"; title: "Wyświetlana nazwa"; description: page.me.realName || "Nie ustawiono"
-            Button { text: "Zmień…"; enabled: !Accounts.busy; onClicked: form.start(page.me) }
+            visible: Accounts.available; icon: "edit"; title: qsTr("Wyświetlana nazwa"); description: page.me.realName || qsTr("Nie ustawiono")
+            Button { text: qsTr("Zmień…"); enabled: !Accounts.busy; onClicked: form.start(page.me) }
         }
         SettingRow {
-            icon: "lock"; title: "Hasło"
-            Button { text: "Zmień…"; enabled: !Accounts.busy; onClicked: passwords.start(page.me) }
+            icon: "lock"; title: qsTr("Hasło")
+            Button { text: qsTr("Zmień…"); enabled: !Accounts.busy; onClicked: passwords.start(page.me) }
         }
     }
 
     Section {
         visible: Fingerprint.available
-        title: "Odcisk palca"
+        title: qsTr("Odcisk palca")
         SettingRow {
-            icon: "fingerprint"; title: Fingerprint.enrolled.length ? "Dodane palce" : "Brak dodanych palców"
+            icon: "fingerprint"; title: Fingerprint.enrolled.length ? qsTr("Dodane palce") : qsTr("Brak dodanych palców")
             description: Fingerprint.enrolled.map(f => Fingerprint.label(f)).join(", ") || Fingerprint.deviceName
-            Button { text: "Dodaj…"; onClicked: finger.start() }
-            Button { visible: Fingerprint.enrolled.length > 0; text: "Usuń wszystkie"; onClicked: Fingerprint.removeAll() }
+            Button { text: qsTr("Dodaj…"); onClicked: finger.start() }
+            Button { visible: Fingerprint.enrolled.length > 0; text: qsTr("Usuń wszystkie"); onClicked: Fingerprint.removeAll() }
         }
         SettingRow {
-            icon: "lock"; title: "Odblokowuj ekran palcem"
-            description: "Hasło działa zawsze. Po pięciu nieudanych próbach Kafel prosi już tylko o nie."
+            icon: "lock"; title: qsTr("Odblokowuj ekran palcem")
+            description: qsTr("Hasło działa zawsze. Po pięciu nieudanych próbach Kafel prosi już tylko o nie.")
             Switch { checked: SystemConfig.power.fingerprint; onToggled: (v) => SystemConfig.setPowerOption("fingerprint", v) }
         }
     }
@@ -100,7 +100,7 @@ Page {
 
     Section {
         visible: Accounts.available
-        title: "Inni użytkownicy"
+        title: qsTr("Inni użytkownicy")
         Repeater {
             model: page.others
             SettingRow {
@@ -112,44 +112,44 @@ Page {
                 icon: modelData.icon ? "" : "user"
                 clickable: true; chevron: true
                 onClicked: page.openUid = page.openUid === modelData.uid ? -1 : modelData.uid
-                Button { visible: row.modelData.session !== ""; text: "Przełącz"; onClicked: Accounts.lockAndSwitch(row.modelData.session) }
+                Button { visible: row.modelData.session !== ""; text: qsTr("Przełącz"); onClicked: Accounts.lockAndSwitch(row.modelData.session) }
                 below: Flow {
                     visible: page.openUid === row.modelData.uid
                     width: parent.width; spacing: Style.s2
                     enabled: !Accounts.busy
-                    Button { text: "Nazwa i typ…"; onClicked: form.start(row.modelData) }
-                    Button { text: "Nowe hasło…"; onClicked: passwords.start(row.modelData) }
-                    Button { text: "Obraz…"; onClicked: avatars.start(row.modelData) }
-                    Button { text: row.modelData.loggedIn ? "Usuń (po wylogowaniu)" : "Usuń konto…"; enabled: !row.modelData.loggedIn; onClicked: removal.start(row.modelData) }
+                    Button { text: qsTr("Nazwa i typ…"); onClicked: form.start(row.modelData) }
+                    Button { text: qsTr("Nowe hasło…"); onClicked: passwords.start(row.modelData) }
+                    Button { text: qsTr("Obraz…"); onClicked: avatars.start(row.modelData) }
+                    Button { text: row.modelData.loggedIn ? qsTr("Usuń (po wylogowaniu)") : qsTr("Usuń konto…"); enabled: !row.modelData.loggedIn; onClicked: removal.start(row.modelData) }
                 }
             }
         }
         SettingRow {
-            icon: "plus"; title: "Dodaj konto"; description: "Każda osoba ma własne pliki, programy i ustawienia."
+            icon: "plus"; title: qsTr("Dodaj konto"); description: qsTr("Każda osoba ma własne pliki, programy i ustawienia.")
             clickable: !Accounts.busy; chevron: true
             onClicked: form.start(null)
         }
         SettingRow {
             visible: Accounts.canGreet
-            icon: "external"; title: "Zaloguj inną osobę"; description: "Ten ekran się zablokuje, a Twoje programy będą działać dalej."
+            icon: "external"; title: qsTr("Zaloguj inną osobę"); description: qsTr("Ten ekran się zablokuje, a Twoje programy będą działać dalej.")
             clickable: true; chevron: true
             onClicked: Accounts.lockAndSwitch("")
         }
     }
 
     Section {
-        title: "Portfel haseł"
+        title: qsTr("Portfel haseł")
         readonly property var w: Wallet.status
         id: wallet
         Component.onCompleted: Wallet.refresh()
         SettingRow {
             icon: "lock"; title: "KWallet"
-            description: !wallet.w.installed ? "Nie zainstalowany. Instalacja: " + wallet.w.command
-                       : !wallet.w.enabled ? "Wyłączony w ustawieniach KDE."
-                       : !wallet.w.login ? "Pyta o hasło po każdym zalogowaniu. Żeby otwierał się sam, zainstaluj: " + wallet.w.command
-                       : !wallet.w.created ? "Powstanie przy następnym logowaniu, z hasłem konta."
-                       : "Otwiera się przy logowaniu, jeśli ma to samo hasło co konto."
-            Label { visible: !!wallet.w.open && wallet.w.created; secondary: true; text: wallet.w.open === "open" ? "Otwarty" : "Zamknięty" }
+            description: !wallet.w.installed ? qsTr("Nie zainstalowany. Instalacja: ") + wallet.w.command
+                       : !wallet.w.enabled ? qsTr("Wyłączony w ustawieniach KDE.")
+                       : !wallet.w.login ? qsTr("Pyta o hasło po każdym zalogowaniu. Żeby otwierał się sam, zainstaluj: ") + wallet.w.command
+                       : !wallet.w.created ? qsTr("Powstanie przy następnym logowaniu, z hasłem konta.")
+                       : qsTr("Otwiera się przy logowaniu, jeśli ma to samo hasło co konto.")
+            Label { visible: !!wallet.w.open && wallet.w.created; secondary: true; text: wallet.w.open === "open" ? qsTr("Otwarty") : qsTr("Zamknięty") }
         }
     }
 }

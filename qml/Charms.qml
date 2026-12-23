@@ -62,11 +62,11 @@ Item {
 
         Repeater {
             model: [
-                { icon: "search",   label: "Wyszukaj" },
-                { icon: "share",    label: "Udostępnij" },
-                { icon: "start",    label: "Start" },
-                { icon: "devices",  label: "Urządzenia" },
-                { icon: "settings", label: "Ustawienia" }
+                { icon: "search",   label: qsTr("Wyszukaj") },
+                { icon: "share",    label: qsTr("Udostępnij") },
+                { icon: "start",    label: qsTr("Start") },
+                { icon: "devices",  label: qsTr("Urządzenia") },
+                { icon: "settings", label: qsTr("Ustawienia") }
             ]
             delegate: Item {
                 id: charm
@@ -152,12 +152,11 @@ Item {
             Column {
                 anchors.verticalCenter: parent.verticalCenter
                 Text {
-                    text: ["niedziela", "poniedziałek", "wtorek", "środa", "czwartek", "piątek", "sobota"][clockBox.now.getDay()]
+                    text: Qt.locale().toString(clockBox.now, "dddd")
                     color: KTheme.text; font.family: KTheme.font; font.pixelSize: 26; font.weight: Font.Light
                 }
                 Text {
-                    text: clockBox.now.getDate() + " " + ["stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca",
-                          "sierpnia", "września", "października", "listopada", "grudnia"][clockBox.now.getMonth()]
+                    text: Qt.locale().toString(clockBox.now, qsTr("d MMMM"))
                     color: KTheme.text; font.family: KTheme.font; font.pixelSize: 26; font.weight: Font.Light
                 }
             }
@@ -173,7 +172,7 @@ Item {
 
     // --- panele ---
     SidePane {
-        title: "Ustawienia"
+        title: qsTr("Ustawienia")
         shown: charms.pane === "settings"
         onCloseRequested: charms.pane = ""
 
@@ -184,15 +183,15 @@ Item {
             Rectangle {
                 width: parent.width; height: 40
                 color: allSet.containsMouse ? Qt.lighter(KTheme.accent, 1.2) : KTheme.accent
-                Text { anchors.centerIn: parent; text: "Wszystkie ustawienia"; color: KTheme.accentText; font.family: KTheme.font; font.pixelSize: 15 }
+                Text { anchors.centerIn: parent; text: qsTr("Wszystkie ustawienia"); color: KTheme.accentText; font.family: KTheme.font; font.pixelSize: 15 }
                 MouseArea {
                     id: allSet; anchors.fill: parent; hoverEnabled: true
                     onClicked: { charms.pane = ""; charms.shell.openSettings("") }
                 }
             }
 
-            SectionTitle { text: "Personalizacja" }
-            Text { text: "Kolor akcentu"; color: KTheme.subtext; font.family: KTheme.font; font.pixelSize: 13 }
+            SectionTitle { text: qsTr("Personalizacja") }
+            Text { text: qsTr("Kolor akcentu"); color: KTheme.subtext; font.family: KTheme.font; font.pixelSize: 13 }
             Grid {
                 columns: 5
                 spacing: 8
@@ -208,11 +207,11 @@ Item {
                     }
                 }
             }
-            Text { text: "Tło ekranu Start"; color: KTheme.subtext; font.family: KTheme.font; font.pixelSize: 13 }
+            Text { text: qsTr("Tło ekranu Start"); color: KTheme.subtext; font.family: KTheme.font; font.pixelSize: 13 }
             Row {
                 spacing: 8
                 Repeater {
-                    model: ["Brak", "Pasy", "Kropki", "Pulpit", "Obraz"]
+                    model: [qsTr("Brak"), qsTr("Pasy"), qsTr("Kropki"), qsTr("Pulpit"), qsTr("Obraz")]
                     Rectangle {
                         required property string modelData
                         required property int index
@@ -226,17 +225,17 @@ Item {
                 }
             }
             Toggle {
-                text: "Po zalogowaniu pokaż pulpit zamiast ekranu Start"
+                text: qsTr("Po zalogowaniu pokaż pulpit zamiast ekranu Start")
                 checked: charms.shell.settings.bootToDesktop
                 onToggled: (v) => charms.shell.setSetting("bootToDesktop", v)
             }
 
-            SectionTitle { text: "Zasilanie" }
+            SectionTitle { text: qsTr("Zasilanie") }
             Flow {
                 width: parent.width
                 spacing: 8
                 Repeater {
-                    model: [["lock", "Zablokuj"], ["logout", "Wyloguj"], ["suspend", "Uśpij"]].concat(PowerControl.canHibernate ? [["hibernate", "Hibernuj"]] : [], [["reboot", "Uruchom ponownie"], ["poweroff", "Zamknij"]])
+                    model: [["lock", qsTr("Zablokuj")], ["logout", qsTr("Wyloguj")], ["suspend", qsTr("Uśpij")]].concat(PowerControl.canHibernate ? [["hibernate", qsTr("Hibernuj")]] : [], [["reboot", qsTr("Uruchom ponownie")], ["poweroff", qsTr("Zamknij", "zasilanie")]])
                     Rectangle {
                         required property var modelData
                         width: 140; height: 36
@@ -247,42 +246,42 @@ Item {
                 }
             }
 
-            SectionTitle { text: "Informacje" }
+            SectionTitle { text: qsTr("Informacje") }
             InfoLine { label: "Kafel"; value: SysInfo.version }
             InfoLine { label: "System"; value: SysInfo.osName }
-            InfoLine { label: "Jądro"; value: SysInfo.kernel }
-            InfoLine { label: "Komputer"; value: SysInfo.hostName }
-            InfoLine { label: "Gniazdo Wayland"; value: Launcher.socketName }
+            InfoLine { label: qsTr("Jądro"); value: SysInfo.kernel }
+            InfoLine { label: qsTr("Komputer"); value: SysInfo.hostName }
+            InfoLine { label: qsTr("Gniazdo Wayland"); value: Launcher.socketName }
         }
     }
 
     SidePane {
-        title: "Urządzenia"
+        title: qsTr("Urządzenia")
         shown: charms.pane === "devices"
         onCloseRequested: charms.pane = ""
         Column {
             width: parent.width
             spacing: 14
-            SectionTitle { text: "Ekran" }
-            InfoLine { label: "Rozdzielczość"; value: charms.shell.width + " × " + charms.shell.height }
-            InfoLine { label: "Tryb"; value: Launcher.nested ? "zagnieżdżony (okno)" : "pełny ekran (KMS)" }
+            SectionTitle { text: qsTr("Ekran") }
+            InfoLine { label: qsTr("Rozdzielczość"); value: charms.shell.width + " × " + charms.shell.height }
+            InfoLine { label: qsTr("Tryb"); value: Launcher.nested ? qsTr("zagnieżdżony (okno)") : qsTr("pełny ekran (KMS)") }
             Text {
                 width: parent.width
                 wrapMode: Text.WordWrap
-                text: "Brak innych urządzeń do wyświetlenia."
+                text: qsTr("Brak innych urządzeń do wyświetlenia.")
                 color: KTheme.subtext; font.family: KTheme.font; font.pixelSize: 13
             }
         }
     }
 
     SidePane {
-        title: "Udostępnij"
+        title: qsTr("Udostępnij")
         shown: charms.pane === "share"
         onCloseRequested: charms.pane = ""
         Text {
             width: parent.width
             wrapMode: Text.WordWrap
-            text: "Z tej aplikacji nie można niczego udostępnić."
+            text: qsTr("Z tej aplikacji nie można niczego udostępnić.")
             color: KTheme.subtext; font.family: KTheme.font; font.pixelSize: 15
         }
     }

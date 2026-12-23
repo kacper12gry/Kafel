@@ -63,11 +63,11 @@ Item {
         x: (auth.width - width) / 2 + shift
         y: Math.max(12, (Math.min(auth.shell.oskTop, auth.height) - height) / 2)
         property real shift: 0
-        title: "Potrzebne potwierdzenie"
+        title: qsTr("Potrzebne potwierdzenie")
         buttons: PolkitAgent.canRetry
-                 ? [{ id: "retry", label: "Spróbuj ponownie", kind: "accent" }, { id: "cancel", label: "Anuluj" }]
-                 : [{ id: "ok", label: PolkitAgent.busy ? "Sprawdzanie…" : "Potwierdź", kind: "accent", enabled: auth.asking && !PolkitAgent.busy },
-                    { id: "cancel", label: "Anuluj" }]
+                 ? [{ id: "retry", label: qsTr("Spróbuj ponownie"), kind: "accent" }, { id: "cancel", label: qsTr("Anuluj") }]
+                 : [{ id: "ok", label: PolkitAgent.busy ? qsTr("Sprawdzanie…") : qsTr("Potwierdź"), kind: "accent", enabled: auth.asking && !PolkitAgent.busy },
+                    { id: "cancel", label: qsTr("Anuluj") }]
         onClicked: (id) => id === "ok" ? auth.submit() : id === "retry" ? PolkitAgent.retry() : PolkitAgent.cancel()
         onRejected: PolkitAgent.cancel()
         SequentialAnimation {
@@ -80,12 +80,12 @@ Item {
 
         // PlainText: treść pochodzi od programów – bez formatowania i odsyłaczy
         Label { width: parent.width; text: PolkitAgent.message; textFormat: Text.PlainText; maximumLineCount: 6; elide: Text.ElideRight }
-        Label { width: parent.width; textFormat: Text.PlainText; visible: PolkitAgent.command !== ""; text: "Polecenie: " + PolkitAgent.command; wrapMode: Text.WrapAnywhere; maximumLineCount: 4; elide: Text.ElideRight }
+        Label { width: parent.width; textFormat: Text.PlainText; visible: PolkitAgent.command !== ""; text: qsTr("Polecenie: ") + PolkitAgent.command; wrapMode: Text.WrapAnywhere; maximumLineCount: 4; elide: Text.ElideRight }
         Label { width: parent.width; textFormat: Text.PlainText; level: "caption"; secondary: true; wrapMode: Text.WrapAnywhere
-                text: (PolkitAgent.program !== "" ? "Program: " + PolkitAgent.program + "\n" : "") + "Działanie: " + PolkitAgent.actionId }
+                text: (PolkitAgent.program !== "" ? qsTr("Program: ") + PolkitAgent.program + "\n" : "") + qsTr("Działanie: ") + PolkitAgent.actionId }
 
         // czyim hasłem: wybór tylko, gdy administratorów jest kilku
-        Label { visible: PolkitAgent.users.length === 1; text: "Konto: " + (PolkitAgent.users.length ? PolkitAgent.users[0].label : "") }
+        Label { visible: PolkitAgent.users.length === 1; text: qsTr("Konto: ") + (PolkitAgent.users.length ? PolkitAgent.users[0].label : "") }
         Repeater {
             model: PolkitAgent.users.length > 1 ? PolkitAgent.users.slice(0, 6) : []
             Item {
@@ -104,12 +104,12 @@ Item {
             visible: !PolkitAgent.canRetry
             enabled: auth.asking
             password: !PolkitAgent.echo
-            placeholder: PolkitAgent.busy ? "Sprawdzanie…" : auth.asking ? PolkitAgent.prompt : "Czekaj…"
+            placeholder: PolkitAgent.busy ? qsTr("Sprawdzanie…") : auth.asking ? PolkitAgent.prompt : qsTr("Czekaj…")
             onAccepted: auth.submit()
             onKeyPressed: (e) => { if (e.key === Qt.Key_Escape) { PolkitAgent.cancel(); e.accepted = true } }
         }
-        Label { visible: ShellKeys.capsLock && auth.asking && !PolkitAgent.echo; text: "Caps Lock jest włączony"; level: "caption"; secondary: true }
-        Label { visible: SystemConfig.layoutCodes.length > 1 && auth.asking; text: "Układ klawiatury: " + auth.shell.layoutCode; level: "caption"; secondary: true }
+        Label { visible: ShellKeys.capsLock && auth.asking && !PolkitAgent.echo; text: qsTr("Caps Lock jest włączony"); level: "caption"; secondary: true }
+        Label { visible: SystemConfig.layoutCodes.length > 1 && auth.asking; text: qsTr("Układ klawiatury: ") + auth.shell.layoutCode; level: "caption"; secondary: true }
         Label { width: parent.width; visible: text !== ""; text: PolkitAgent.error; textFormat: Text.PlainText; color: Style.danger }
     }
 }

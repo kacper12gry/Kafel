@@ -28,7 +28,7 @@ Rectangle {
         x: 14; y: 9; width: parent.width - 28; spacing: 3
         Text {
             width: parent.width; elide: Text.ElideRight
-            text: (Media.playing ? "Odtwarzanie" : "Wstrzymano") + (Media.player ? " · " + Media.player : "")
+            text: (Media.playing ? qsTr("Odtwarzanie") : qsTr("Wstrzymano")) + (Media.player ? " · " + Media.player : "")
             color: KTheme.text; font.family: KTheme.font; font.pixelSize: 13
         }
         Text {
@@ -40,13 +40,13 @@ Rectangle {
     Text {
         visible: !osd.media
         x: 14; y: 8
-        text: osd.profile ? "Tryb zasilania" : shell.osdKind === "dnd" ? "Nie przeszkadzaj" : shell.osdKind === "brightness" ? "Jasność" : shell.osdKind === "mic" ? (Audio.micMuted ? "Mikrofon wyłączony" : "Mikrofon włączony") : Audio.muted ? "Głośność: wyciszona" : "Głośność"
+        text: osd.profile ? qsTr("Tryb zasilania") : shell.osdKind === "dnd" ? qsTr("Nie przeszkadzaj") : shell.osdKind === "brightness" ? qsTr("Jasność") : shell.osdKind === "mic" ? (Audio.micMuted ? qsTr("Mikrofon wyłączony") : qsTr("Mikrofon włączony")) : Audio.muted ? qsTr("Głośność: wyciszona") : qsTr("Głośność")
         color: KTheme.text; font.family: KTheme.font; font.pixelSize: 13
     }
     Text {
         visible: !osd.media
         anchors.right: parent.right; anchors.rightMargin: 14; y: 8
-        text: osd.profile ? PowerProfiles.label(PowerProfiles.active) : shell.osdKind === "dnd" ? (shell.dnd ? "włączone" : "wyłączone") : Math.round(osd.level * 100) + "%"
+        text: osd.profile ? PowerProfiles.label(PowerProfiles.active) : shell.osdKind === "dnd" ? (shell.dnd ? qsTr("włączone") : qsTr("wyłączone")) : Math.round(osd.level * 100) + "%"
         color: KTheme.text; font.family: KTheme.font; font.pixelSize: 13
     }
     Rectangle { visible: !osd.media; x: 14; y: 40; width: parent.width - 28; height: 6; color: KTheme.track }

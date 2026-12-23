@@ -4,8 +4,8 @@ import KafelSettings.Core
 
 Page {
     id: page
-    title: "Sieć"
-    description: "Wi-Fi, kabel, adresy IP i VPN."
+    title: qsTr("Sieć")
+    description: qsTr("Wi-Fi, kabel, adresy IP i VPN.")
     property string status: ""
     property bool statusOk: true
 
@@ -23,7 +23,7 @@ Page {
         }
     }
     function securityText(s) {
-        return s === "eap" ? "firmowa (802.1X)" : s === "psk" || s === "sae" ? "zabezpieczona" : s === "wep" ? "słabo zabezpieczona (WEP)" : s === "owe" ? "szyfrowana, bez hasła" : "otwarta"
+        return s === "eap" ? qsTr("firmowa (802.1X)") : s === "psk" || s === "sae" ? qsTr("zabezpieczona") : s === "wep" ? qsTr("słabo zabezpieczona (WEP)") : s === "owe" ? qsTr("szyfrowana, bez hasła") : qsTr("otwarta")
     }
     function openNetwork(n) {
         page.status = ""
@@ -36,15 +36,15 @@ Page {
     ConnectionDialog { id: connectionDialog }
 
     InfoBar { visible: page.status !== ""; kind: page.statusOk ? "success" : "error"; text: page.status }
-    InfoBar { visible: Network.known && !Network.available; kind: "error"; text: "Usługa NetworkManager nie działa, więc Kafel nie może zarządzać siecią. Instalacja: " + Backend.installCommand(["nmcli"]) }
+    InfoBar { visible: Network.known && !Network.available; kind: "error"; text: qsTr("Usługa NetworkManager nie działa, więc Kafel nie może zarządzać siecią. Instalacja: ") + Backend.installCommand(["nmcli"]) }
 
     Section {
         visible: Network.available
         SettingRow {
             icon: "network"
             title: "Wi-Fi"
-            description: !Network.wifiAvailable ? "Brak karty Wi-Fi" : Network.wifiBlocked ? "Wyłączone przełącznikiem w komputerze"
-                       : !Network.wifiEnabled ? "Wyłączone" : Network.ssid ? "Połączono z „" + Network.ssid + "”" : "Nie połączono"
+            description: !Network.wifiAvailable ? qsTr("Brak karty Wi-Fi") : Network.wifiBlocked ? qsTr("Wyłączone przełącznikiem w komputerze")
+                       : !Network.wifiEnabled ? qsTr("Wyłączone") : Network.ssid ? qsTr("Połączono z „%1”").arg(Network.ssid) : qsTr("Nie połączono")
             Switch { visible: Network.wifiAvailable; enabled: !Network.wifiBlocked; checked: Network.wifiEnabled; onToggled: (v) => Network.setWifiEnabled(v); anchors.verticalCenter: parent.verticalCenter }
         }
         Repeater {
@@ -52,9 +52,9 @@ Page {
             SettingRow {
                 required property var modelData
                 icon: "display"
-                title: "Kabel (" + modelData.device + ")"
-                description: modelData.active ? "Połączono" : modelData.connecting ? "Łączenie…" : modelData.cable ? "Rozłączono" : "Kabel odłączony"
-                Button { visible: modelData.id !== "" && (modelData.active || modelData.cable) && !modelData.connecting; text: modelData.active ? "Rozłącz" : "Połącz"
+                title: qsTr("Kabel (%1)").arg(modelData.device)
+                description: modelData.active ? qsTr("Połączono") : modelData.connecting ? qsTr("Łączenie…") : modelData.cable ? qsTr("Rozłączono") : qsTr("Kabel odłączony")
+                Button { visible: modelData.id !== "" && (modelData.active || modelData.cable) && !modelData.connecting; text: modelData.active ? qsTr("Rozłącz") : qsTr("Połącz")
                          onClicked: { page.status = ""; modelData.active ? Network.deactivate(modelData.id) : Network.activate(modelData.id) } }
                 Button { visible: modelData.id !== ""; icon: "edit"; onClicked: connectionDialog.start(modelData.id) }
             }
@@ -62,7 +62,7 @@ Page {
     }
 
     Section {
-        title: "Sieci Wi-Fi"
+        title: qsTr("Sieci Wi-Fi")
         visible: Network.wifiAvailable && Network.wifiEnabled
         Repeater {
             model: Network.networks
@@ -71,28 +71,28 @@ Page {
                 icon: modelData.security === "open" || modelData.security === "owe" ? "network" : "lock"
                 iconColor: modelData.signal >= 60 ? Style.accentInk : modelData.signal >= 30 ? Style.text : Style.subtext
                 title: modelData.ssid
-                description: (modelData.active ? "Połączono" : modelData.connecting || Network.busy === modelData.key ? "Łączenie…" : modelData.saved ? "Zapisana" : "Nowa")
-                             + "  ·  " + page.securityText(modelData.security) + "  ·  sygnał " + modelData.signal + "%"
+                description: (modelData.active ? qsTr("Połączono") : modelData.connecting || Network.busy === modelData.key ? qsTr("Łączenie…") : modelData.saved ? qsTr("Zapisana") : qsTr("Nowa"))
+                             + "  ·  " + page.securityText(modelData.security) + "  ·  " + qsTr("sygnał %1%").arg(modelData.signal)
                 selected: modelData.active
                 clickable: !modelData.active && Network.busy === ""
                 onClicked: page.openNetwork(modelData)
-                Button { visible: modelData.active; text: "Rozłącz"; onClicked: Network.deactivate(modelData.saved) }
-                Button { visible: Network.busy === modelData.key; text: "Anuluj"; onClicked: Network.cancel() }
+                Button { visible: modelData.active; text: qsTr("Rozłącz"); onClicked: Network.deactivate(modelData.saved) }
+                Button { visible: Network.busy === modelData.key; text: qsTr("Anuluj"); onClicked: Network.cancel() }
                 Button { visible: modelData.saved !== ""; icon: "edit"; onClicked: connectionDialog.start(modelData.saved) }
             }
         }
-        SettingRow { visible: Network.networks.length === 0; icon: "search"; iconColor: Style.subtext; title: "Szukanie sieci…" }
+        SettingRow { visible: Network.networks.length === 0; icon: "search"; iconColor: Style.subtext; title: qsTr("Szukanie sieci…") }
         SettingRow {
-            icon: "plus"; title: "Sieć ukryta"; description: Network.busy === "hidden" ? "Łączenie…" : "Sieć, która nie rozgłasza nazwy"
+            icon: "plus"; title: qsTr("Sieć ukryta"); description: Network.busy === "hidden" ? qsTr("Łączenie…") : qsTr("Sieć, która nie rozgłasza nazwy")
             clickable: Network.busy === ""; chevron: Network.busy === ""
             onClicked: { page.status = ""; wifiDialog.start(null) }
-            Button { visible: Network.busy === "hidden"; text: "Anuluj"; onClicked: Network.cancel() }
+            Button { visible: Network.busy === "hidden"; text: qsTr("Anuluj"); onClicked: Network.cancel() }
         }
     }
 
     Section {
         title: "VPN"
-        description: "Pliki WireGuard (.conf) i OpenVPN (.ovpn) – daje je administrator albo dostawca VPN."
+        description: qsTr("Pliki WireGuard (.conf) i OpenVPN (.ovpn) – daje je administrator albo dostawca VPN.")
         visible: Network.available
         Repeater {
             model: Network.vpns
@@ -100,7 +100,7 @@ Page {
                 required property var modelData
                 icon: "lock"
                 title: modelData.name
-                description: modelData.type + "  ·  " + (modelData.active ? "Połączono" : modelData.connecting ? "Łączenie…" : "Rozłączono")
+                description: modelData.type + "  ·  " + (modelData.active ? qsTr("Połączono") : modelData.connecting ? qsTr("Łączenie…") : qsTr("Rozłączono"))
                 selected: modelData.active
                 Button { icon: "edit"; onClicked: connectionDialog.start(modelData.id) }
                 Switch { checked: modelData.active || modelData.connecting; enabled: Network.busy === "" || modelData.connecting; anchors.verticalCenter: parent.verticalCenter
@@ -108,13 +108,13 @@ Page {
             }
         }
         SettingRow {
-            icon: "plus"; title: "Dodaj VPN z pliku"; clickable: true; chevron: true
-            onClicked: { page.status = ""; files.pick("Plik VPN", ["conf", "ovpn"], (p) => { const e = Network.importVpn(p); if (e) { page.statusOk = false; page.status = e } }) }
+            icon: "plus"; title: qsTr("Dodaj VPN z pliku"); clickable: true; chevron: true
+            onClicked: { page.status = ""; files.pick(qsTr("Plik VPN"), ["conf", "ovpn"], (p) => { const e = Network.importVpn(p); if (e) { page.statusOk = false; page.status = e } }) }
         }
     }
 
     Section {
-        title: "Zapisane sieci poza zasięgiem"
+        title: qsTr("Zapisane sieci poza zasięgiem")
         visible: Network.remembered.length > 0
         Repeater {
             model: Network.remembered

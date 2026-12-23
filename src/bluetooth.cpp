@@ -1,4 +1,5 @@
 #include "bluetooth.h"
+#include "translator.h"
 
 #include <QDBusArgument>
 #include <QDBusConnection>
@@ -116,7 +117,7 @@ Bluetooth::State Bluetooth::parse(const BluezObjects &objects)
         const QString icon = type.startsWith(QLatin1String("audio")) ? QStringLiteral("sound") : type == QLatin1String("input-keyboard") ? QStringLiteral("keyboard")
             : type == QLatin1String("input-mouse") ? QStringLiteral("mouse") : type == QLatin1String("phone") ? QStringLiteral("tablet")
             : type == QLatin1String("computer") ? QStringLiteral("display") : QStringLiteral("bluetooth");
-        const QString detail = connected ? (battery >= 0 ? tr("Połączone, bateria %1%").arg(battery) : tr("Połączone")) : paired ? tr("Sparowane") : tr("Dostępne");
+        const QString detail = connected ? (battery >= 0 ? tl("Połączone, bateria %1%").arg(battery) : tl("Połączone")) : paired ? tl("Sparowane") : tl("Dostępne");
         const QString name = str(d, "Alias");
         rows << Row{ connected ? 0 : paired ? 1 : 2, name,
                      { { "id", it.key().path() }, { "name", name }, { "icon", icon }, { "paired", paired }, { "connected", connected },
@@ -132,16 +133,16 @@ Bluetooth::State Bluetooth::parse(const BluezObjects &objects)
 QString Bluetooth::errorText(const QString &name, const QString &message)
 {
     const QString e = name.section(QLatin1Char('.'), -1);
-    if (e == QLatin1String("AuthenticationCanceled")) return tr("Parowanie anulowane.");
-    if (e == QLatin1String("AuthenticationRejected")) return tr("Parowanie odrzucone.");
-    if (e == QLatin1String("AuthenticationFailed")) return tr("Kod się nie zgadza albo parowanie zostało odrzucone.");
-    if (e == QLatin1String("AuthenticationTimeout")) return tr("Urządzenie nie odpowiedziało na czas. Sprawdź, czy jest w trybie parowania.");
+    if (e == QLatin1String("AuthenticationCanceled")) return tl("Parowanie anulowane.");
+    if (e == QLatin1String("AuthenticationRejected")) return tl("Parowanie odrzucone.");
+    if (e == QLatin1String("AuthenticationFailed")) return tl("Kod się nie zgadza albo parowanie zostało odrzucone.");
+    if (e == QLatin1String("AuthenticationTimeout")) return tl("Urządzenie nie odpowiedziało na czas. Sprawdź, czy jest w trybie parowania.");
     if (e == QLatin1String("ConnectionAttemptFailed") || message.contains(QLatin1String("page-timeout")) || message.contains(QLatin1String("Host is down")))
-        return tr("Urządzenie nie odpowiada. Sprawdź, czy jest włączone i w pobliżu.");
-    if (e == QLatin1String("InProgress")) return tr("Poprzednia operacja jeszcze trwa.");
-    if (e == QLatin1String("NotReady")) return tr("Bluetooth jest wyłączony.");
+        return tl("Urządzenie nie odpowiada. Sprawdź, czy jest włączone i w pobliżu.");
+    if (e == QLatin1String("InProgress")) return tl("Poprzednia operacja jeszcze trwa.");
+    if (e == QLatin1String("NotReady")) return tl("Bluetooth jest wyłączony.");
     if (message.contains(QLatin1String("profile-unavailable")) || e == QLatin1String("NotAvailable"))
-        return tr("Urządzenie nie udostępnia usługi, z której ten komputer umie skorzystać.");
+        return tl("Urządzenie nie udostępnia usługi, z której ten komputer umie skorzystać.");
     return message;
 }
 
@@ -152,7 +153,7 @@ void Bluetooth::setPowered(bool on)
     const auto apply = [this, adapter, on] {
         setProperty(adapter, kAdapter, QStringLiteral("Powered"), on, [this](const QDBusMessage &r) {
             if (r.type() == QDBusMessage::ErrorMessage)
-                emit finished(false, m_state.blocked ? tr("Bluetooth jest zablokowany: tryb samolotowy albo przełącznik w komputerze.") : errorText(r.errorName(), r.errorMessage()));
+                emit finished(false, m_state.blocked ? tl("Bluetooth jest zablokowany: tryb samolotowy albo przełącznik w komputerze.") : errorText(r.errorName(), r.errorMessage()));
             refresh();
         });
     };
@@ -235,7 +236,7 @@ void Bluetooth::pair(const QString &device)
             m_busy = false;
             refresh();
             // sparowane, ale bez usługi do połączenia (np. telefon) – to też sukces
-            emit finished(true, c.type() == QDBusMessage::ErrorMessage ? tr("Sparowano z „%1”.").arg(name) : tr("Sparowano i połączono z „%1”.").arg(name));
+            emit finished(true, c.type() == QDBusMessage::ErrorMessage ? tl("Sparowano z „%1”.").arg(name) : tl("Sparowano i połączono z „%1”.").arg(name));
         });
     });
 }
@@ -260,9 +261,9 @@ void Bluetooth::operation(const QString &device, const QString &method, const QS
     });
 }
 
-void Bluetooth::connectDevice(const QString &device) { stopScan(); operation(device, QStringLiteral("Connect"), tr("Połączono z „%1”.").arg(deviceName(device))); }
-void Bluetooth::disconnectDevice(const QString &device) { operation(device, QStringLiteral("Disconnect"), tr("Rozłączono „%1”.").arg(deviceName(device))); }
-void Bluetooth::remove(const QString &device) { operation(device, QStringLiteral("RemoveDevice"), tr("Usunięto „%1”.").arg(deviceName(device))); }
+void Bluetooth::connectDevice(const QString &device) { stopScan(); operation(device, QStringLiteral("Connect"), tl("Połączono z „%1”.").arg(deviceName(device))); }
+void Bluetooth::disconnectDevice(const QString &device) { operation(device, QStringLiteral("Disconnect"), tl("Rozłączono „%1”.").arg(deviceName(device))); }
+void Bluetooth::remove(const QString &device) { operation(device, QStringLiteral("RemoveDevice"), tl("Usunięto „%1”.").arg(deviceName(device))); }
 
 // ---------- agent sesji ----------
 

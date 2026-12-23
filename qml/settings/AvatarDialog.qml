@@ -8,11 +8,11 @@ Modal {
     property var user: null
     property var picker
     property var images: []
-    title: user ? (user.me ? "Obraz konta" : "Obraz konta: " + user.title) : ""
+    title: user ? (user.me ? qsTr("Obraz konta") : qsTr("Obraz konta: ") + user.title) : ""
     okText: ""
     dialogWidth: 596
-    extraButtons: [{ id: "file", label: "Wybierz plik…" }].concat(user && user.icon ? [{ id: "none", label: "Usuń obraz" }] : [])
-    onExtra: (id) => id === "none" ? choose("") : picker.pick("Obraz konta", ["png", "jpg", "jpeg", "webp", "bmp", "gif"], (p) => choose(p))
+    extraButtons: [{ id: "file", label: qsTr("Wybierz plik…") }].concat(user && user.icon ? [{ id: "none", label: qsTr("Usuń obraz") }] : [])
+    onExtra: (id) => id === "none" ? choose("") : picker.pick(qsTr("Obraz konta"), ["png", "jpg", "jpeg", "webp", "bmp", "gif"], (p) => choose(p))
     function start(u) { user = u; images = SysInfo.images(); open() }
     function choose(path) { Accounts.setIcon(user.uid, path); close() }
 
@@ -47,6 +47,6 @@ Modal {
             }
         }
         ScrollBar { flickable: grid; parent: grid }
-        Label { anchors.centerIn: parent; visible: dlg.images.length === 0; secondary: true; text: "W folderze Obrazy nic nie ma. Wybierz plik." }
+        Label { anchors.centerIn: parent; visible: dlg.images.length === 0; secondary: true; text: qsTr("W folderze Obrazy nic nie ma. Wybierz plik.") }
     }
 }

@@ -16,8 +16,8 @@ Item {
     readonly property bool isLive: tileData.id.indexOf("live:") === 0
     readonly property string liveKind: isLive ? tileData.id.substring(5) : ""
     readonly property var app: isLive ? ({}) : Apps.get(tileData.id)
-    readonly property string label: isLive ? ({ clock: "Zegar", calendar: "Kalendarz", system: "Ten komputer", desktop: "Pulpit",
-                                                media: Media.available ? Media.player || "Multimedia" : "Multimedia", photos: "Zdjęcia" })[liveKind] || ""
+    readonly property string label: isLive ? ({ clock: qsTr("Zegar"), calendar: qsTr("Kalendarz"), system: qsTr("Ten komputer"), desktop: qsTr("Pulpit"),
+                                                media: Media.available ? Media.player || qsTr("Multimedia") : qsTr("Multimedia"), photos: qsTr("Zdjęcia") })[liveKind] || ""
                                            : (app.name || tileData.id)
     readonly property var dims: L.SIZES[tileData.size] || L.SIZES.medium
     readonly property color tileColor: (!isLive && Apps.iconColor(app.icon || "")) || KTheme.tileColor(tileData.id)
@@ -41,8 +41,7 @@ Item {
         onRunningChanged: if (!running) tile.page = 0
     }
     function windowsLabel(n) {
-        var last = n % 10, teen = n % 100 >= 12 && n % 100 <= 14
-        return n + (n === 1 ? " okno" : (last >= 2 && last <= 4 && !teen) ? " okna" : " okien")
+        return qsTr("%n okno", "", n)
     }
 
     // miejsce w siatce grupy (z podglądem przeciągania); kafelek płynnie do niego dojeżdża

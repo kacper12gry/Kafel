@@ -21,6 +21,7 @@
 #include "../sounds.h"
 #include "iconprovider.h"      // Kafel-Ui
 #include "icontheme.h"
+#include "translator.h"
 
 #include <QCommandLineParser>
 #include <QGuiApplication>
@@ -40,22 +41,23 @@ Q_IMPORT_QML_PLUGIN(Kafel_UiPlugin)
 int main(int argc, char *argv[])
 {
     QGuiApplication app(argc, argv);
+    Translator::install(&app);              // przed pierwszym napisem
     QGuiApplication::setApplicationName(QStringLiteral("kafel-settings"));
     QGuiApplication::setDesktopFileName(QStringLiteral("kafel-settings"));
-    QGuiApplication::setApplicationDisplayName(QStringLiteral("Ustawienia"));
+    QGuiApplication::setApplicationDisplayName(tl("Ustawienia"));
     if (const QString pd = SystemConfig::kafelQtPluginDir(); !pd.isEmpty()) QCoreApplication::addLibraryPath(pd);   // własny wygląd, niezależny od stylu KDE
     IconTheme::setupPaths();
     if (const QString ic = IconTheme::initial(SystemConfig().iconTheme()); !ic.isEmpty()) QIcon::setThemeName(ic);
 
     QCommandLineParser parser;
     parser.addHelpOption();
-    QCommandLineOption page(QStringLiteral("page"), QStringLiteral("Strona do otwarcia (keyboard, appearance, language, sound, network, about)"), QStringLiteral("nazwa"));
+    QCommandLineOption page(QStringLiteral("page"), tl("Strona do otwarcia (keyboard, appearance, language, sound, network, about)"), tl("nazwa"));
     parser.addOption(page);
-    QCommandLineOption setGtk(QStringLiteral("set-gtk-theme"), QStringLiteral("Ustaw motyw GTK i zakończ"), QStringLiteral("nazwa"));
+    QCommandLineOption setGtk(QStringLiteral("set-gtk-theme"), tl("Ustaw motyw GTK i zakończ"), tl("nazwa"));
     parser.addOption(setGtk);
-    QCommandLineOption writeSchemes(QStringLiteral("write-color-schemes"), QStringLiteral("Zapisz schematy kolorów KDE „Kafel” do katalogu i zakończ"), QStringLiteral("katalog"));
+    QCommandLineOption writeSchemes(QStringLiteral("write-color-schemes"), tl("Zapisz schematy kolorów KDE „Kafel” do katalogu i zakończ"), tl("katalog"));
     parser.addOption(writeSchemes);
-    QCommandLineOption setScheme(QStringLiteral("set-scheme"), QStringLiteral("Ustaw motyw (light lub dark) i zakończ"), QStringLiteral("motyw"));
+    QCommandLineOption setScheme(QStringLiteral("set-scheme"), tl("Ustaw motyw (light lub dark) i zakończ"), tl("motyw"));
     parser.addOption(setScheme);
     parser.process(app);
 

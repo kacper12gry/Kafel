@@ -127,7 +127,7 @@ private:
         if (!complete || width <= 0 || height <= 0 || !supported) {
             qWarning("kafel-dmabuf: odrzucono bufor %dx%d format 0x%x modyfikator 0x%llx płaszczyzn %d (%s)",
                      width, height, format, (unsigned long long)m_attrs.modifier, m_attrs.planes,
-                     !complete ? "niekompletny" : !supported ? "nieobsługiwany format" : "zły rozmiar");
+                     !complete ? "niekompletny" : !supported ? "nieobsługiwany format" : "zły rozmiar");    // bez tłumaczenia
             if (bufferId == 0)
                 send_failed(resource->handle);
             else
@@ -740,7 +740,7 @@ protected:
             return;
         if (!supported(coefficients, range)) {
             wl_resource_post_error(resource->handle, error_coefficients,
-                                   "nieobsługiwane współczynniki %u / zakres %u", coefficients, range);
+                                   "nieobsługiwane współczynniki %u / zakres %u", coefficients, range);    // bez tłumaczenia
             return;
         }
         m_state->pending = (m_state->pending & 0xff0000) | colorKey(coefficients, range, 0);

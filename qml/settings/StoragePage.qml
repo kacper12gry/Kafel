@@ -5,7 +5,7 @@ import KafelSettings.Core
 
 Page {
     id: page
-    title: "Miejsce na dysku"
+    title: qsTr("Miejsce na dysku")
     property string status: ""
     property bool statusOk: true
     property bool confirming: false
@@ -18,7 +18,7 @@ Page {
     Component.onDestruction: StorageUsage.stop()
     Connections {
         target: StorageUsage
-        function onTrashEmptied(ok) { page.statusOk = ok; page.status = ok ? "Kosz jest pusty." : "Części plików w koszu nie udało się usunąć." }
+        function onTrashEmptied(ok) { page.statusOk = ok; page.status = ok ? qsTr("Kosz jest pusty.") : qsTr("Części plików w koszu nie udało się usunąć.") }
     }
     FolderDialog { id: details; onClosed: StorageUsage.refresh() }
 
@@ -39,7 +39,7 @@ Page {
                 required property var modelData
                 readonly property double used: 1 - modelData.free / modelData.total
                 icon: "storage"; title: modelData.name
-                description: "Wolne " + StorageUsage.sizeText(modelData.free) + " z " + StorageUsage.sizeText(modelData.total) + " · " + modelData.detail
+                description: qsTr("Wolne %1 z %2").arg(StorageUsage.sizeText(modelData.free)).arg(StorageUsage.sizeText(modelData.total)) + " · " + modelData.detail
                 iconColor: used > 0.9 ? Style.warning : Style.accentInk
                 Bar { width: 220; anchors.verticalCenter: parent.verticalCenter; part: vol.used; fill: vol.used > 0.9 ? Style.dangerFill : Style.accent }
             }
@@ -47,8 +47,9 @@ Page {
     }
 
     Section {
-        title: "Katalog domowy"
-        description: StorageUsage.scanning ? "Liczę…" : "Razem " + StorageUsage.sizeText(page.measured) + (page.others > 1e9 ? ". System, programy i pozostałe osoby na tym dysku: około " + StorageUsage.sizeText(page.others) + "." : ".")
+        title: qsTr("Katalog domowy")
+        description: StorageUsage.scanning ? qsTr("Liczę…") : page.others > 1e9 ? qsTr("Razem %1. System, programy i pozostałe osoby na tym dysku: około %2.").arg(StorageUsage.sizeText(page.measured)).arg(StorageUsage.sizeText(page.others))
+                         : qsTr("Razem %1.").arg(StorageUsage.sizeText(page.measured))
         Repeater {
             model: StorageUsage.categories
             SettingRow {
@@ -64,7 +65,7 @@ Page {
                     spacing: Style.s3
                     Button {
                         visible: row.trash; anchors.verticalCenter: parent.verticalCenter
-                        text: StorageUsage.emptying ? "Usuwanie…" : page.confirming ? "Usuń na zawsze" : "Opróżnij"
+                        text: StorageUsage.emptying ? qsTr("Usuwanie…") : page.confirming ? qsTr("Usuń na zawsze") : qsTr("Opróżnij")
                         kind: page.confirming ? "danger" : "standard"
                         enabled: !StorageUsage.emptying && !StorageUsage.scanning
                         onClicked: { page.status = ""; if (page.confirming) StorageUsage.emptyTrash(); page.confirming = !page.confirming }

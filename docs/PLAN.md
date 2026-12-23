@@ -111,7 +111,7 @@ Portale:
 - [ ] **Czytnik ekranu** (D) – w QML nie ma ani jednego opisu `Accessible`.
 - [ ] **Lupa, wysoki kontrast, mniej animacji** (Ś).
 - [ ] **Klawisze trwałe i mysz z klawiatury** (Ś).
-- [ ] **Tłumaczenia** (D) – brak `qsTr`, napisy po polsku na stałe. Im później, tym więcej poprawek.
+- [x] **Tłumaczenia** (D) – polski i angielski, własny mechanizm (`Translator` w Kafel-Ui, `i18n/*.json`), wybór języka w Ustawieniach, test pilnuje braków. Kafel-Pliki jeszcze tylko po polsku.
 
 ## 7. Własne programy
 
@@ -125,7 +125,7 @@ Do tego czasu wystarczą programy KDE lub GNOME.
 
 - [x] Podział `qml/ShellWindow.qml` (z 2383 do 1367 wierszy, 17 nowych plików) przed większymi zmianami (Ś, 2026-12-23).
 - [x] Dwa niestabilne scenariusze w `scripts/test-windows.sh` (M) – test chwytał okno w trakcie otwierania (2026-12-23).
-- [ ] Automatyczne budowanie i testy (CI) (Ś).
+- [ ] Automatyczne budowanie i testy (CI) (Ś) – odłożone (2026-12-23).
 - [ ] Paczka COPR, potem AUR (Ś).
 - [ ] Przywracanie okien po zalogowaniu (Ś).
 - [ ] Przetrwanie awarii (D) – kompozytor i powłoka to jeden proces, jego awaria kończy sesję.

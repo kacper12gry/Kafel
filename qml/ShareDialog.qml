@@ -23,9 +23,10 @@ Dialog {
         if (ok) ScreenCastPortal.choose(selected)
         else ScreenCastPortal.cancel()
     }
-    title: "Udostępnianie ekranu"
-    text: (app ? "„" + Apps.nameForAppId(app) + "”" : "Program") + " chce nagrywać lub transmitować obraz. Wybierz, co zobaczy odbiorca."
-    buttons: [{ id: "share", label: "Udostępnij", kind: "accent", enabled: selected !== undefined }, { id: "cancel", label: "Anuluj" }]
+    title: qsTr("Udostępnianie ekranu")
+    text: app ? qsTr("„%1” chce nagrywać lub transmitować obraz. Wybierz, co zobaczy odbiorca.").arg(Apps.nameForAppId(app))
+              : qsTr("Program chce nagrywać lub transmitować obraz. Wybierz, co zobaczy odbiorca.")
+    buttons: [{ id: "share", label: qsTr("Udostępnij"), kind: "accent", enabled: selected !== undefined }, { id: "cancel", label: qsTr("Anuluj") }]
     onClicked: (id) => finish(id === "share")
     onRejected: finish(false)
 
@@ -56,13 +57,13 @@ Dialog {
             delegate: Choice {
                 required property var modelData
                 target: modelData; vector: "display"
-                label: shell.hosts.length < 2 ? "Cały ekran"
-                       : (modelData.isPrimary ? "Ekran główny" : "Ekran") + " " + modelData.screenName + "  ·  "
+                label: shell.hosts.length < 2 ? qsTr("Cały ekran")
+                       : (modelData.isPrimary ? qsTr("Ekran główny") : qsTr("Ekran")) + " " + modelData.screenName + "  ·  "
                          + Math.round(modelData.width * modelData.pixelRatio) + " × " + Math.round(modelData.height * modelData.pixelRatio)
             }
         }
     }
-    Label { visible: shareDialog.allowWindows && shareDialog.candidates.length > 0; text: "Jedno okno"; secondary: true; topPadding: Style.s1 }
+    Label { visible: shareDialog.allowWindows && shareDialog.candidates.length > 0; text: qsTr("Jedno okno"); secondary: true; topPadding: Style.s1 }
     Column {
         visible: shareDialog.allowWindows
         width: parent.width; spacing: Style.s1
@@ -77,9 +78,9 @@ Dialog {
         visible: shareDialog.selected !== undefined
         kind: shareDialog.wholeScreen ? "warning" : "info"
         text: shareDialog.wholeScreen
-              ? (shell.hosts.length < 2 ? "Odbiorca zobaczy wszystko, co jest na ekranie – także powiadomienia i inne okna."
-                                         : "Odbiorca zobaczy wszystko, co jest na ekranie " + shareDialog.selected.screenName + ", ale nie na pozostałych.")
-              : "Odbiorca zobaczy tylko wybrane okno, nawet gdy zasłonią je inne."
+              ? (shell.hosts.length < 2 ? qsTr("Odbiorca zobaczy wszystko, co jest na ekranie – także powiadomienia i inne okna.")
+                                         : qsTr("Odbiorca zobaczy wszystko, co jest na ekranie %1, ale nie na pozostałych.").arg(shareDialog.selected.screenName))
+              : qsTr("Odbiorca zobaczy tylko wybrane okno, nawet gdy zasłonią je inne.")
     }
 
     Connections {
@@ -108,7 +109,7 @@ Dialog {
         }
         function onChooseCancelled() { shareDialog.open = false }
         function onCapturingChanged() { shell.pushPointer() }
-        function onScreenLost(name) { shell.toast("Udostępnianie zakończone", "Monitor " + name + " został odłączony.") }
+        function onScreenLost(name) { shell.toast(qsTr("Udostępnianie zakończone"), qsTr("Monitor %1 został odłączony.").arg(name)) }
     }
 
 }

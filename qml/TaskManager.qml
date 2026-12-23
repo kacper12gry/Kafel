@@ -34,7 +34,7 @@ Rectangle {
 
     Item {
         x: Style.s4; y: Style.s3 + 4; width: parent.width - 2 * Style.s4; height: Style.controlHeight
-        Label { anchors.verticalCenter: parent.verticalCenter; text: "Menedżer zadań"; level: "title" }
+        Label { anchors.verticalCenter: parent.verticalCenter; text: qsTr("Menedżer zadań"); level: "title" }
         Button { anchors.right: parent.right; icon: "close"; kind: "subtle"; onClicked: tm.close() }
     }
 
@@ -59,21 +59,21 @@ Rectangle {
                         color: row.modelData.unresponsive ? Style.danger : Style.text }
                 Label { width: parent.width; elide: Text.ElideRight; wrapMode: Text.NoWrap; level: "caption"; secondary: true
                        text: "PID " + row.modelData.pid + "  ·  " + tm.memText(row.modelData.pid, tm.tick)
-                             + "  ·  pulpit " + (row.modelData.workspace + 1)
-                             + (row.modelData.unresponsive ? "  ·  nie odpowiada" : "")
+                             + "  ·  " + qsTr("pulpit %1").arg(row.modelData.workspace + 1)
+                             + (row.modelData.unresponsive ? "  ·  " + qsTr("nie odpowiada") : "")
                      }
             }
             Row {
                 anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter; spacing: 6
-                Button { text: "Przełącz"; onClicked: { tm.close(); tm.shell.activate(row.modelData) } }
-                Button { text: "Zamknij"; onClicked: row.modelData.close() }
-                Button { text: "Zakończ"; kind: "danger"; onClicked: Launcher.killPid(row.modelData.pid) }
+                Button { text: qsTr("Przełącz"); onClicked: { tm.close(); tm.shell.activate(row.modelData) } }
+                Button { text: qsTr("Zamknij"); onClicked: row.modelData.close() }
+                Button { text: qsTr("Zakończ"); kind: "danger"; onClicked: Launcher.killPid(row.modelData.pid) }
             }
         }
     }
     Label {
         visible: tm.shell.windows.length === 0
         anchors.centerIn: parent
-        text: "Brak otwartych okien"; secondary: true
+        text: qsTr("Brak otwartych okien"); secondary: true
     }
 }

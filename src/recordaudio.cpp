@@ -1,4 +1,5 @@
 #include "recordaudio.h"
+#include "translator.h"
 
 #include <QtEndian>
 
@@ -65,12 +66,13 @@ struct RecordAudio::Private {
             e.process = &Private::process;
             return e;
         }();
+        const QByteArray name = tl("Nagrywanie ekranu").toUtf8();
         pw_properties *props = pw_properties_new(PW_KEY_MEDIA_TYPE, "Audio", PW_KEY_MEDIA_CATEGORY, "Capture", PW_KEY_MEDIA_ROLE, "Production",
                                                  PW_KEY_APP_NAME, "Kafel", PW_KEY_NODE_NAME, monitor ? "kafel-nagranie-komputer" : "kafel-nagranie-mikrofon",
-                                                 PW_KEY_NODE_DESCRIPTION, "Nagrywanie ekranu", "state.restore-props", "false", nullptr);
+                                                 PW_KEY_NODE_DESCRIPTION, name.constData(), "state.restore-props", "false", nullptr);
         if (monitor) pw_properties_set(props, PW_KEY_STREAM_CAPTURE_SINK, "true");
         s.d = this;
-        s.stream = pw_stream_new_simple(pw_thread_loop_get_loop(loop), "Nagrywanie ekranu", props, &events, &s);
+        s.stream = pw_stream_new_simple(pw_thread_loop_get_loop(loop), name.constData(), props, &events, &s);
         if (!s.stream) return false;
         uint8_t buffer[1024];
         spa_pod_builder b;

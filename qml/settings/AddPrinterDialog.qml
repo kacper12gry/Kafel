@@ -14,8 +14,8 @@ Modal {
     readonly property bool needsDriver: device ? !device.driverless : /^(socket|lpd|smb|usb|hp|hpfax):/.test(uri)
     readonly property bool choosing: ownDriver || needsDriver
     readonly property bool waiting: Printers.busy === "add"
-    title: "Dodaj drukarkę"
-    okText: waiting ? "Dodawanie…" : "Dodaj"
+    title: qsTr("Dodaj drukarkę")
+    okText: waiting ? qsTr("Dodawanie…") : qsTr("Dodaj")
     okEnabled: Printers.busy === "" && uri !== "" && title_.text.trim() !== "" && (!choosing || driver !== "")
     dialogWidth: 600
 
@@ -38,25 +38,25 @@ Modal {
         width: parent.width; height: 170
         enabled: !dlg.waiting
         model: Printers.devices; current: dlg.picked
-        emptyText: Printers.search === "running" ? "Szukanie drukarek…" : Printers.search === "denied" ? "Szukanie wymaga hasła administratora" : "Nie znaleziono drukarek"
+        emptyText: Printers.search === "running" ? qsTr("Szukanie drukarek…") : Printers.search === "denied" ? qsTr("Szukanie wymaga hasła administratora") : qsTr("Nie znaleziono drukarek")
         onSelected: (id) => { dlg.picked = id; address.text = ""; dlg.driver = ""; if (!dlg.named) title_.text = dlg.device.label }
     }
     Button {
-        visible: Printers.search !== "running"; text: Printers.search === "denied" ? "Szukaj jako administrator" : "Szukaj ponownie"; icon: "search"
+        visible: Printers.search !== "running"; text: Printers.search === "denied" ? qsTr("Szukaj jako administrator") : qsTr("Szukaj ponownie"); icon: "search"
         enabled: !dlg.waiting; onClicked: { dlg.picked = ""; Printers.findDevices(Printers.search === "denied") }
     }
     FormRow {
-        label: "Albo adres"
-        TextField { id: address; width: parent.width; enabled: !dlg.waiting; placeholder: "np. 192.168.1.50 albo drukarka.local"; onAccepted: dlg.accepted()
+        label: qsTr("Albo adres")
+        TextField { id: address; width: parent.width; enabled: !dlg.waiting; placeholder: qsTr("np. 192.168.1.50 albo drukarka.local"); onAccepted: dlg.accepted()
                     onTextChanged: if (text !== "") { dlg.picked = ""; if (!dlg.named) title_.text = text.replace(/^[a-z]+:\/\//, "").replace(/[:\/].*$/, "") } }
     }
-    FormRow { label: "Nazwa"; TextField { id: title_; width: parent.width; enabled: !dlg.waiting; placeholder: "np. Drukarka w biurze"; onKeyPressed: dlg.named = true; onAccepted: dlg.accepted() } }
+    FormRow { label: qsTr("Nazwa"); TextField { id: title_; width: parent.width; enabled: !dlg.waiting; placeholder: qsTr("np. Drukarka w biurze"); onKeyPressed: dlg.named = true; onAccepted: dlg.accepted() } }
     FormRow {
-        label: "Sterownik"
+        label: qsTr("Sterownik")
         Dropdown { width: parent.width; enabled: !dlg.waiting && !dlg.needsDriver; current: dlg.choosing ? "list" : "auto"
-                   model: [{ id: "auto", label: "Niepotrzebny (większość nowych drukarek)" }, { id: "list", label: "Z listy" }]; onSelected: (v) => dlg.ownDriver = v === "list" }
+                   model: [{ id: "auto", label: qsTr("Niepotrzebny (większość nowych drukarek)") }, { id: "list", label: qsTr("Z listy") }]; onSelected: (v) => dlg.ownDriver = v === "list" }
     }
-    TextField { id: filter; visible: dlg.choosing; width: parent.width; enabled: !dlg.waiting; placeholder: "Szukaj modelu, np. LaserJet 1020" }
+    TextField { id: filter; visible: dlg.choosing; width: parent.width; enabled: !dlg.waiting; placeholder: qsTr("Szukaj modelu, np. LaserJet 1020") }
     SelectList {
         visible: dlg.choosing; width: parent.width; height: 150
         enabled: !dlg.waiting
@@ -71,7 +71,7 @@ Modal {
             }
             return out
         }
-        emptyText: Printers.drivers.length ? "Nic nie pasuje – wpisz krótszą nazwę modelu" : "Wczytywanie listy…"
+        emptyText: Printers.drivers.length ? qsTr("Nic nie pasuje – wpisz krótszą nazwę modelu") : qsTr("Wczytywanie listy…")
         onSelected: (id) => dlg.driver = id
     }
 }

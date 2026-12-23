@@ -6,8 +6,8 @@ import KafelSettings.Core
 
 Page {
     id: page
-    title: "Wyświetlacz"
-    description: "Ekrany, rozdzielczość, skala interfejsu i światło nocne."
+    title: qsTr("Wyświetlacz")
+    description: qsTr("Ekrany, rozdzielczość, skala interfejsu i światło nocne.")
     function scaleOf(name) { var own = SystemConfig.displayScales[name]; return own ? own : SystemConfig.displayScale }
     readonly property double screenScale: scaleOf(head ? head.name : "")
     readonly property double sessionScale: scaleOf(Screen.name)       // ekran, na którym stoi to okno
@@ -139,17 +139,17 @@ Page {
     InfoBar {
         visible: page.confirming
         kind: "warning"
-        title: page.confirmingLayout ? "Zachować ten układ ekranów?" : "Zachować tę rozdzielczość?"
-        text: "Jeśli nic nie zrobisz, za " + page.countdown + " s wróci " + (page.confirmingLayout ? "poprzedni." : "poprzednia.")
-        Button { text: "Zachowaj"; kind: "accent"; onClicked: { confirmTimer.stop(); page.confirming = false; Backend.outputConfirm(); page.refreshOutputs() } }
-        Button { text: "Przywróć"; onClicked: { confirmTimer.stop(); page.confirming = false; Backend.outputRevert(); page.refreshOutputs() } }
+        title: page.confirmingLayout ? qsTr("Zachować ten układ ekranów?") : qsTr("Zachować tę rozdzielczość?")
+        text: (page.confirmingLayout ? qsTr("Jeśli nic nie zrobisz, za %1 s wróci poprzedni układ.") : qsTr("Jeśli nic nie zrobisz, za %1 s wróci poprzednia rozdzielczość.")).arg(page.countdown)
+        Button { text: qsTr("Zachowaj"); kind: "accent"; onClicked: { confirmTimer.stop(); page.confirming = false; Backend.outputConfirm(); page.refreshOutputs() } }
+        Button { text: qsTr("Przywróć"); onClicked: { confirmTimer.stop(); page.confirming = false; Backend.outputRevert(); page.refreshOutputs() } }
     }
 
     // --- kilka ekranów: schemat, kolejność, ekran główny ---
     Section {
         visible: page.multi
-        title: "Ekrany"
-        description: "Ekrany stoją obok siebie od lewej do prawej. Na ekranie głównym są ekran Start i pasek zadań; okno przeniesiesz na inny ekran, przeciągając je albo klawiszami Super+Shift+← / →. Kliknij ekran, żeby go wybrać."
+        title: qsTr("Ekrany")
+        description: qsTr("Ekrany stoją obok siebie od lewej do prawej. Na ekranie głównym są ekran Start i pasek zadań; okno przeniesiesz na inny ekran, przeciągając je albo klawiszami Super+Shift+← / →. Kliknij ekran, żeby go wybrać.")
         CardBlock {
             Item {
                 id: arrangement
@@ -184,7 +184,7 @@ Page {
                                 Label { anchors.horizontalCenter: parent.horizontalCenter; text: String(scr.index + 1); level: "title"; color: parent.ink }
                                 Label { anchors.horizontalCenter: parent.horizontalCenter; text: scr.modelData; level: "caption"; color: parent.ink; wrapMode: Text.NoWrap }
                                 Label { anchors.horizontalCenter: parent.horizontalCenter; level: "caption"; color: parent.ink; wrapMode: Text.NoWrap
-                                        visible: text !== ""; text: scr.off ? "wyłączony" : scr.copy ? "kopia" : (page.primaryName === scr.modelData ? "główny" : "") }
+                                        visible: text !== ""; text: scr.off ? qsTr("wyłączony") : scr.copy ? qsTr("kopia") : (page.primaryName === scr.modelData ? qsTr("główny") : "") }
                             }
                             MouseArea { id: scrMa; anchors.fill: parent; hoverEnabled: true; onClicked: page.selectOutput(page.outs.findIndex(o => o.name === scr.modelData)) }
                         }
@@ -195,7 +195,7 @@ Page {
         SettingRow {
             visible: !!page.head
             icon: "display"
-            title: page.head ? "Ekran " + (page.order.indexOf(page.head.name) + 1) + " – " + page.head.name : ""
+            title: page.head ? qsTr("Ekran %1").arg(page.order.indexOf(page.head.name) + 1) + " – " + page.head.name : ""
             description: page.head ? page.head.description : ""
             Button { icon: "arrow-left"; enabled: !!page.head && page.order.indexOf(page.head.name) > 0; onClicked: page.moveSelected(-1) }
             Button { icon: "arrow-right"; enabled: !!page.head && page.order.indexOf(page.head.name) < page.order.length - 1; onClicked: page.moveSelected(1) }
@@ -203,8 +203,8 @@ Page {
         SettingRow {
             visible: !!page.head
             icon: "monitors"
-            title: "Ekran główny"
-            description: "Ekran Start, pasek zadań i paski boczne."
+            title: qsTr("Ekran główny")
+            description: qsTr("Ekran Start, pasek zadań i paski boczne.")
             Switch { showState: false; checked: !!page.head && page.primaryName === page.head.name
                      enabled: !!page.head && page.primaryName !== page.head.name && page.offList.indexOf(page.head.name) < 0 && page.mirrorList.indexOf(page.head.name) < 0
                      onToggled: (v) => { if (v) { page.primaryName = page.head.name; page.layoutSaved = false } } }
@@ -212,8 +212,8 @@ Page {
         SettingRow {
             visible: !!page.head
             icon: "copy"
-            title: "Powielaj ekran główny"
-            description: "Ten sam obraz co na głównym, np. na rzutniku podczas prezentacji."
+            title: qsTr("Powielaj ekran główny")
+            description: qsTr("Ten sam obraz co na głównym, np. na rzutniku podczas prezentacji.")
             Switch { checked: !!page.head && page.mirrorList.indexOf(page.head.name) >= 0
                      enabled: !!page.head && page.primaryName !== page.head.name && page.offList.indexOf(page.head.name) < 0
                      onToggled: page.toggleMirror() }
@@ -221,8 +221,8 @@ Page {
         SettingRow {
             visible: !!page.head
             icon: "power"
-            title: "Ekran włączony"
-            description: "Wyłączonego ekranu Kafel nie używa. Ekranu głównego nie da się wyłączyć."
+            title: qsTr("Ekran włączony")
+            description: qsTr("Wyłączonego ekranu Kafel nie używa. Ekranu głównego nie da się wyłączyć.")
             Switch { checked: !!page.head && page.offList.indexOf(page.head.name) < 0
                      enabled: !!page.head && page.primaryName !== page.head.name
                      onToggled: page.toggleSelected() }
@@ -230,28 +230,28 @@ Page {
         CardBlock {
             Row {
                 spacing: Style.s3
-                Button { text: "Zastosuj układ"; kind: "accent"; enabled: !page.applying && !page.confirming; onClicked: page.saveLayout() }
-                Label { anchors.verticalCenter: parent.verticalCenter; secondary: true; text: "Zmienia się od razu. Bez potwierdzenia wróci poprzedni." }
+                Button { text: qsTr("Zastosuj układ"); kind: "accent"; enabled: !page.applying && !page.confirming; onClicked: page.saveLayout() }
+                Label { anchors.verticalCenter: parent.verticalCenter; secondary: true; text: qsTr("Zmienia się od razu. Bez potwierdzenia wróci poprzedni.") }
             }
         }
     }
-    InfoBar { visible: page.layoutSaved; kind: "success"; text: "Zapisano układ ekranów. Zacznie obowiązywać po ponownym zalogowaniu." }
+    InfoBar { visible: page.layoutSaved; kind: "success"; text: qsTr("Zapisano układ ekranów. Zacznie obowiązywać po ponownym zalogowaniu.") }
 
     // --- rozdzielczość ---
     Section {
         visible: !page.confirming
-        title: page.multi && page.head ? "Rozdzielczość – ekran " + (page.order.indexOf(page.head.name) + 1) : "Rozdzielczość"
+        title: page.multi && page.head ? qsTr("Rozdzielczość – ekran %1").arg(page.order.indexOf(page.head.name) + 1) : qsTr("Rozdzielczość")
         SettingRow {
             visible: !page.head
             icon: "info"; iconColor: Style.subtext
-            title: "Zmiana rozdzielczości niedostępna"
-            description: "Host sesji nie udostępnia zarządzania wyjściami albo Kafel działa w oknie."
+            title: qsTr("Zmiana rozdzielczości niedostępna")
+            description: qsTr("Host sesji nie udostępnia zarządzania wyjściami albo Kafel działa w oknie.")
         }
         SettingRow {
             visible: !!page.head && !page.confirming
             icon: "display"
-            title: "Rozdzielczość"
-            description: page.head && !page.multi ? page.head.name + " – " + page.head.description : "★ – zalecana przez monitor"
+            title: qsTr("Rozdzielczość")
+            description: page.head && !page.multi ? page.head.name + " – " + page.head.description : qsTr("★ – zalecana przez monitor")
             Dropdown {
                 model: page.resolutions().map(r => ({ id: r.w + "x" + r.h, label: r.w + " × " + r.h + (r.preferred ? "  ★" : "") }))
                 current: page.selW + "x" + page.selH
@@ -264,7 +264,7 @@ Page {
         SettingRow {
             visible: !!page.head && !page.confirming && page.rates().length > 1
             icon: "refresh"
-            title: "Częstotliwość odświeżania"
+            title: qsTr("Częstotliwość odświeżania")
             Dropdown {
                 model: page.rates().map(hz => ({ id: hz, label: hz.toFixed(hz % 1 < 0.05 ? 0 : 2) + " Hz" }))
                 current: page.rates().find(hz => Math.abs(hz - page.selHz) < 0.5)
@@ -275,29 +275,30 @@ Page {
             visible: !!page.head && !page.confirming
             Row {
                 spacing: Style.s2
-                Button { text: page.applying ? "Stosowanie…" : "Zastosuj"; kind: "accent"; enabled: !page.applying && !page.sameAsCurrent()
+                Button { text: page.applying ? qsTr("Stosowanie…") : qsTr("Zastosuj"); kind: "accent"; enabled: !page.applying && !page.sameAsCurrent()
                          onClicked: { page.applying = true; page.refused = false; page.savedForLogin = ""; Backend.outputSetMode(page.head.name, page.selW, page.selH, page.selHz) } }
-                Button { icon: "refresh"; text: "Odśwież"; onClicked: page.refreshOutputs() }
+                Button { icon: "refresh"; text: qsTr("Odśwież"); onClicked: page.refreshOutputs() }
             }
         }
     }
     InfoBar {
         visible: page.savedForLogin !== ""
         kind: "info"
-        text: "Zapisano rozdzielczość " + page.savedForLogin + (page.head && !page.head.enabled ? ". Zacznie obowiązywać, gdy włączysz ekran." : ". Zacznie obowiązywać po ponownym zalogowaniu.")
+        text: (page.head && !page.head.enabled ? qsTr("Zapisano rozdzielczość %1. Zacznie obowiązywać, gdy włączysz ekran.")
+                                                 : qsTr("Zapisano rozdzielczość %1. Zacznie obowiązywać po ponownym zalogowaniu.")).arg(page.savedForLogin)
     }
-    InfoBar { visible: page.refused; kind: "error"; text: "Nie udało się ustawić tej rozdzielczości. Została poprzednia." }
+    InfoBar { visible: page.refused; kind: "error"; text: qsTr("Nie udało się ustawić tej rozdzielczości. Została poprzednia.") }
 
     // --- obrót ---
     Section {
         visible: !!page.head && page.head.rotation !== undefined
-        title: page.multi && page.head ? "Obrót – ekran " + (page.order.indexOf(page.head.name) + 1) : "Obrót"
+        title: page.multi && page.head ? qsTr("Obrót – ekran %1").arg(page.order.indexOf(page.head.name) + 1) : qsTr("Obrót")
         SettingRow {
             icon: "refresh"
-            title: "Obrót obrazu"
-            description: "Dla monitora ustawionego pionowo albo do góry nogami. Od razu."
+            title: qsTr("Obrót obrazu")
+            description: qsTr("Dla monitora ustawionego pionowo albo do góry nogami. Od razu.")
             Dropdown {
-                model: [{ id: 0, label: "Bez obrotu" }, { id: 90, label: "90° w prawo" }, { id: 180, label: "180°" }, { id: 270, label: "90° w lewo" }]
+                model: [{ id: 0, label: qsTr("Bez obrotu") }, { id: 90, label: qsTr("90° w prawo") }, { id: 180, label: "180°" }, { id: 270, label: qsTr("90° w lewo") }]
                 current: page.head ? (SystemConfig.displayRotations[page.head.name] || 0) : 0
                 onSelected: (id) => SystemConfig.setScreenRotation(page.head.name, id)
             }
@@ -305,10 +306,10 @@ Page {
         SettingRow {
             visible: !!page.head && !!page.head.sensor
             icon: "tablet"
-            title: "Obracaj razem z urządzeniem"
-            description: "Według czujnika położenia. Blokadę obrotu włączysz w zasobniku."
+            title: qsTr("Obracaj razem z urządzeniem")
+            description: qsTr("Według czujnika położenia. Blokadę obrotu włączysz w zasobniku.")
             Segmented {
-                model: [{ id: "tablet", label: "W trybie tabletu" }, { id: "always", label: "Zawsze" }, { id: "off", label: "Nigdy" }]
+                model: [{ id: "tablet", label: qsTr("W trybie tabletu") }, { id: "always", label: qsTr("Zawsze") }, { id: "off", label: qsTr("Nigdy") }]
                 current: SystemConfig.autoRotate
                 onSelected: (id) => SystemConfig.setAutoRotate(id)
             }
@@ -318,23 +319,23 @@ Page {
     // --- gry ---
     Section {
         visible: page.outs.some(o => o.tearing)
-        title: "Gry"
+        title: qsTr("Gry")
         SettingRow {
             icon: "refresh"
-            title: "Obraz bez czekania na odświeżenie"
-            description: "Mniejsze opóźnienie na pełnym ekranie w grach z wyłączoną synchronizacją pionową. Przy szybkim ruchu obraz może się rozrywać."
+            title: qsTr("Obraz bez czekania na odświeżenie")
+            description: qsTr("Mniejsze opóźnienie na pełnym ekranie w grach z wyłączoną synchronizacją pionową. Przy szybkim ruchu obraz może się rozrywać.")
             Switch { checked: SystemConfig.tearing; onToggled: (v) => SystemConfig.setTearing(v) }
         }
     }
 
     // --- skala ---
     Section {
-        title: "Skala"
+        title: qsTr("Skala")
         SettingRow {
             icon: "display"
-            title: page.multi && page.head ? "Skala ekranu " + (page.order.indexOf(page.head.name) + 1) + " – " + page.head.name : "Skala interfejsu"
-            description: (page.multi ? "Każdy ekran ma własną skalę; inny wybierzesz u góry strony. " : "Pasek zadań, okna, panele i programy. ")
-                         + "Od razu; starsze programy (X11) po ponownym uruchomieniu."
+            title: page.multi && page.head ? qsTr("Skala ekranu %1").arg(page.order.indexOf(page.head.name) + 1) + " – " + page.head.name : qsTr("Skala interfejsu")
+            description: (page.multi ? qsTr("Każdy ekran ma własną skalę; inny wybierzesz u góry strony.") : qsTr("Pasek zadań, okna, panele i programy."))
+                         + " " + qsTr("Od razu; starsze programy (X11) po ponownym uruchomieniu.")
             Dropdown {
                 model: [1.0, 1.25, 1.5, 1.75, 2.0].map(v => ({ id: v, label: Math.round(v * 100) + "%" }))
                 current: [1.0, 1.25, 1.5, 1.75, 2.0].find(v => Math.abs(page.screenScale - v) < 0.01)
@@ -343,18 +344,18 @@ Page {
         }
         SettingRow {
             icon: "themes"
-            title: "Skala ekranu Start"
-            description: "Kafelki, lista aplikacji i wyszukiwanie – niezależnie od reszty. Mniejsza mieści więcej kafelków, większa ułatwia dotyk. Od razu."
+            title: qsTr("Skala ekranu Start")
+            description: qsTr("Kafelki, lista aplikacji i wyszukiwanie – niezależnie od reszty. Mniejsza mieści więcej kafelków, większa ułatwia dotyk. Od razu.")
             Dropdown {
-                model: [0, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0].map(v => ({ id: v, label: v === 0 ? "Jak reszta" : Math.round(v * 100) + "%" }))
+                model: [0, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0].map(v => ({ id: v, label: v === 0 ? qsTr("Jak reszta") : Math.round(v * 100) + "%" }))
                 current: SystemConfig.startScale === 0 ? 0 : [0.75, 1.0, 1.25, 1.5, 1.75, 2.0].find(v => Math.abs(SystemConfig.startScale - v) < 0.01)
                 onSelected: (id) => SystemConfig.setStartScale(id)
             }
         }
         SettingRow {
             icon: "info"; iconColor: Style.subtext
-            title: "Bieżąca sesja"
-            description: "Ekran " + Screen.width + " × " + Screen.height + " (rozmiar logiczny), skala " + Math.round(page.sessionScale * 100) + "%"
+            title: qsTr("Bieżąca sesja")
+            description: qsTr("Ekran %1 × %2 (rozmiar logiczny), skala %3%").arg(Screen.width).arg(Screen.height).arg(Math.round(page.sessionScale * 100))
         }
     }
 
@@ -381,19 +382,19 @@ Page {
     Timer { id: nightSave; interval: 150; onTriggered: page.saveNight() }
 
     Section {
-        title: "Światło nocne"
-        description: "Cieplejsze barwy wieczorem – mniej niebieskiego światła. Szybki przełącznik jest też w zasobniku (ikona jasności). Działa w sesji Kafla na karcie graficznej; zmiany widać od razu."
+        title: qsTr("Światło nocne")
+        description: qsTr("Cieplejsze barwy wieczorem – mniej niebieskiego światła. Szybki przełącznik jest też w zasobniku (ikona jasności). Działa w sesji Kafla na karcie graficznej; zmiany widać od razu.")
         SettingRow {
             icon: "moon"
-            title: "Światło nocne"
+            title: qsTr("Światło nocne")
             Segmented {
-                model: [{ id: "off", label: "Wyłączone" }, { id: "schedule", label: "Harmonogram" }, { id: "always", label: "Zawsze" }]
+                model: [{ id: "off", label: qsTr("Wyłączone") }, { id: "schedule", label: qsTr("Harmonogram") }, { id: "always", label: qsTr("Zawsze") }]
                 current: SystemConfig.nightMode
                 onSelected: (id) => page.saveNight(id)
             }
         }
         Repeater {
-            model: SystemConfig.nightMode === "schedule" ? [{ key: "from", label: "Od godziny" }, { key: "to", label: "Do godziny" }] : []
+            model: SystemConfig.nightMode === "schedule" ? [{ key: "from", label: qsTr("Od godziny") }, { key: "to", label: qsTr("Do godziny") }] : []
             SettingRow {
                 id: timeRow
                 required property var modelData
@@ -415,8 +416,8 @@ Page {
         }
         SettingRow {
             icon: "appearance"
-            title: "Barwa"
-            description: page.nightTemp + " K – w prawo cieplej"
+            title: qsTr("Barwa")
+            description: qsTr("%1 K – w prawo cieplej").arg(page.nightTemp)
             enabled: SystemConfig.nightMode !== "off"
             Slider {
                 id: tempSlider

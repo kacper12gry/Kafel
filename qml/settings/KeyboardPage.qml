@@ -5,8 +5,8 @@ import KafelSettings.Core
 
 Page {
     id: page
-    title: "Klawiatura"
-    description: "Układy zmieniają się od razu we wszystkich aplikacjach. Pierwszy na liście jest domyślny."
+    title: qsTr("Klawiatura")
+    description: qsTr("Układy zmieniają się od razu we wszystkich aplikacjach. Pierwszy na liście jest domyślny.")
 
     property var layouts: SystemConfig.layouts()
     property string toggle: SystemConfig.layoutToggle
@@ -36,7 +36,7 @@ Page {
     }
 
     Section {
-        title: "Aktywne układy"
+        title: qsTr("Aktywne układy")
         Repeater {
             model: page.layouts
             SettingRow {
@@ -45,7 +45,7 @@ Page {
                 required property int index
                 icon: "keyboard"
                 title: Backend.layoutName(modelData.layout, modelData.variant || "")
-                description: index === 0 ? "Domyślny" : ""
+                description: index === 0 ? qsTr("Domyślny") : ""
                 Badge { text: row.modelData.layout.toUpperCase(); anchors.verticalCenter: parent.verticalCenter }
                 Button { icon: "arrow-up"; kind: "subtle"; enabled: row.index > 0; onClicked: page.move(row.index, -1) }
                 Button { icon: "arrow-down"; kind: "subtle"; enabled: row.index < page.layouts.length - 1; onClicked: page.move(row.index, 1) }
@@ -54,7 +54,7 @@ Page {
         }
         SettingRow {
             icon: page.adding ? "close" : "plus"
-            title: page.adding ? "Anuluj dodawanie" : "Dodaj układ"
+            title: page.adding ? qsTr("Anuluj dodawanie") : qsTr("Dodaj układ")
             clickable: true
             onClicked: { page.adding = !page.adding; page.pickLayout = ""; page.pickVariant = "" }
         }
@@ -63,7 +63,7 @@ Page {
             TextField {
                 id: search
                 width: parent.width
-                placeholder: "Szukaj układu (np. polski, niemiecki, us)"
+                placeholder: qsTr("Szukaj układu (np. polski, niemiecki, us)")
             }
             Row {
                 width: parent.width; spacing: Style.s3
@@ -78,32 +78,32 @@ Page {
                         }
                         return out
                     }
-                    emptyText: "Nic nie pasuje"
+                    emptyText: qsTr("Nic nie pasuje")
                     onSelected: (id) => { page.pickLayout = id; page.pickVariant = "" }
                 }
                 SelectList {
                     width: (parent.width - Style.s3) / 2; height: 280
                     current: page.pickVariant
-                    model: page.pickLayout ? [{ id: "", label: "Podstawowa" }].concat(Backend.variantsFor(page.pickLayout).map(v => ({ id: v.code, label: v.name }))) : []
-                    emptyText: "Najpierw wybierz układ"
+                    model: page.pickLayout ? [{ id: "", label: qsTr("Podstawowa") }].concat(Backend.variantsFor(page.pickLayout).map(v => ({ id: v.code, label: v.name }))) : []
+                    emptyText: qsTr("Najpierw wybierz układ")
                     onSelected: (id) => page.pickVariant = id
                     onActivated: page.addPicked()
                 }
             }
-            Button { text: "Dodaj układ"; kind: "accent"; enabled: page.pickLayout !== ""; onClicked: page.addPicked() }
+            Button { text: qsTr("Dodaj układ"); kind: "accent"; enabled: page.pickLayout !== ""; onClicked: page.addPicked() }
         }
     }
 
     Section {
-        title: "Przełączanie między układami"
+        title: qsTr("Przełączanie między układami")
         visible: page.layouts.length > 1
         SettingRow {
             icon: "keyboard"
-            title: "Skrót klawiszowy"
-            description: "Zmienia układ na następny z listy."
+            title: qsTr("Skrót klawiszowy")
+            description: qsTr("Zmienia układ na następny z listy.")
             Dropdown {
-                model: [{ id: "alt_shift", label: "Alt + Shift" }, { id: "ctrl_shift", label: "Ctrl + Shift" },
-                        { id: "win_space", label: "Super + Spacja" }, { id: "caps", label: "Caps Lock" }, { id: "none", label: "Brak" }]
+                model: [{ id: "alt_shift", label: qsTr("Alt + Shift") }, { id: "ctrl_shift", label: qsTr("Ctrl + Shift") },
+                        { id: "win_space", label: qsTr("Super + Spacja") }, { id: "caps", label: "Caps Lock" }, { id: "none", label: qsTr("Brak") }]
                 current: page.toggle
                 onSelected: (id) => page.apply(page.layouts, id)
             }
@@ -111,25 +111,25 @@ Page {
     }
 
     Section {
-        title: "Przytrzymany klawisz"
+        title: qsTr("Przytrzymany klawisz")
         SettingRow {
             icon: "keyboard"
-            title: "Powtarzaj znak"
-            description: "Przytrzymany klawisz wpisuje kolejne znaki."
+            title: qsTr("Powtarzaj znak")
+            description: qsTr("Przytrzymany klawisz wpisuje kolejne znaki.")
             Switch { checked: SystemConfig.repeatRate > 0; onToggled: (v) => SystemConfig.setKeyRepeat(SystemConfig.repeatDelay, v ? 40 : 0) }
         }
         SliderRow {
             visible: SystemConfig.repeatRate > 0
-            title: "Opóźnienie"
-            description: value + " ms do pierwszego powtórzenia"
+            title: qsTr("Opóźnienie")
+            description: qsTr("%1 ms do pierwszego powtórzenia").arg(value)
             from: 150; to: 1000; stepSize: 50
             saved: SystemConfig.repeatDelay
             onCommitted: (v) => SystemConfig.setKeyRepeat(v, SystemConfig.repeatRate)
         }
         SliderRow {
             visible: SystemConfig.repeatRate > 0
-            title: "Tempo"
-            description: value + " znaków na sekundę"
+            title: qsTr("Tempo")
+            description: qsTr("%1 znaków na sekundę").arg(value)
             from: 5; to: 60; stepSize: 1
             saved: Math.max(5, SystemConfig.repeatRate)
             onCommitted: (v) => SystemConfig.setKeyRepeat(SystemConfig.repeatDelay, v)
@@ -137,35 +137,35 @@ Page {
     }
 
     Section {
-        title: "Klawisze specjalne"
+        title: qsTr("Klawisze specjalne")
         SettingRow {
             readonly property bool taken: page.layouts.length > 1 && page.toggle === "caps"
             icon: "keyboard"
-            title: "Caps Lock działa jako"
-            description: taken ? "Caps Lock przełącza teraz układy – wybierz wyżej inny skrót, żeby zmienić jego rolę." : ""
+            title: qsTr("Caps Lock działa jako")
+            description: taken ? qsTr("Caps Lock przełącza teraz układy – wybierz wyżej inny skrót, żeby zmienić jego rolę.") : ""
             Dropdown {
                 enabled: !(page.layouts.length > 1 && page.toggle === "caps")
-                model: [{ id: "default", label: "Caps Lock" }, { id: "ctrl", label: "Dodatkowy Ctrl" }, { id: "escape", label: "Escape" },
-                        { id: "backspace", label: "Backspace" }, { id: "off", label: "Nic (wyłączony)" }]
+                model: [{ id: "default", label: "Caps Lock" }, { id: "ctrl", label: qsTr("Dodatkowy Ctrl") }, { id: "escape", label: qsTr("Escape") },
+                        { id: "backspace", label: "Backspace" }, { id: "off", label: qsTr("Nic (wyłączony)") }]
                 current: SystemConfig.capsLock
                 onSelected: (id) => SystemConfig.setCapsLock(id)
             }
         }
         SettingRow {
             icon: "keyboard"
-            title: "Num Lock po zalogowaniu"
-            description: "Klawiatura numeryczna od razu pisze cyfry."
+            title: qsTr("Num Lock po zalogowaniu")
+            description: qsTr("Klawiatura numeryczna od razu pisze cyfry.")
             Switch { checked: SystemConfig.numLock; onToggled: (v) => SystemConfig.setNumLock(v) }
         }
         SettingRow {
             icon: "keyboard"
-            title: "Klawisz Compose"
-            description: SystemConfig.compose === "off" ? "Składa znaki z kilku klawiszy, np. Compose, potem „o” i „c” → ©."
-                       : SystemConfig.compose === "ralt" ? "Prawy Alt przestaje pisać polskie znaki. Ą złożysz tak: Compose, potem przecinek i „A”."
-                       : "Naciśnij go, a potem kolejno klawisze znaku, np. „o” i „c” → ©, „=” i „e” → €."
+            title: qsTr("Klawisz Compose")
+            description: SystemConfig.compose === "off" ? qsTr("Składa znaki z kilku klawiszy, np. Compose, potem „o” i „c” → ©.")
+                       : SystemConfig.compose === "ralt" ? qsTr("Prawy Alt przestaje pisać polskie znaki. Ą złożysz tak: Compose, potem przecinek i „A”.")
+                       : qsTr("Naciśnij go, a potem kolejno klawisze znaku, np. „o” i „c” → ©, „=” i „e” → €.")
             Dropdown {
-                model: [{ id: "off", label: "Brak" }, { id: "menu", label: "Menu" }, { id: "rctrl", label: "Prawy Ctrl" },
-                        { id: "rwin", label: "Prawy Super" }, { id: "ralt", label: "Prawy Alt" }]
+                model: [{ id: "off", label: qsTr("Brak") }, { id: "menu", label: "Menu" }, { id: "rctrl", label: qsTr("Prawy Ctrl") },
+                        { id: "rwin", label: qsTr("Prawy Super") }, { id: "ralt", label: qsTr("Prawy Alt") }]
                 current: SystemConfig.compose
                 onSelected: (id) => SystemConfig.setCompose(id)
             }
@@ -173,9 +173,9 @@ Page {
     }
 
     Section {
-        title: "Test pisania"
+        title: qsTr("Test pisania")
         CardBlock {
-            TextField { width: parent.width; placeholder: "Wpisz tutaj, np. zażółć gęślą jaźń (AltGr + litera)" }
+            TextField { width: parent.width; placeholder: qsTr("Wpisz tutaj, np. zażółć gęślą jaźń (AltGr + litera)") }
         }
     }
 }

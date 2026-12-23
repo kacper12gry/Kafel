@@ -1,4 +1,5 @@
 #include "notifications.h"
+#include "translator.h"
 #include "notedata.h"
 #include "xdgactivation.h"
 
@@ -79,7 +80,7 @@ uint NotificationServer::Notify(const QString &appName, uint replacesId, const Q
         const QString &key = actions.at(i), &label = actions.at(i + 1);
         live.keys << key;
         if (key == QLatin1String("default")) hasDefault = true;
-        else if (key == QLatin1String("inline-reply")) { live.reply = true; replyLabel = label.isEmpty() ? QStringLiteral("Odpowiedz") : label; }
+        else if (key == QLatin1String("inline-reply")) { live.reply = true; replyLabel = label.isEmpty() ? tl("Odpowiedz") : label; }
         else if (!label.isEmpty() && buttons.size() < 3) buttons << QVariantMap{ { "key", key }, { "label", label } };
     }
     if (live.reply) {

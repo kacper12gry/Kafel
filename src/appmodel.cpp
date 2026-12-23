@@ -33,7 +33,7 @@ bool parseDesktopFile(const QString &path, const QString &id, AppEntry &out)
     if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
         return false;
 
-    const QString lang = QLocale::system().name();          // pl_PL
+    const QString lang = QLocale().name();                    // pl_PL – język Kafla (Translator)
     const QString shortLang = lang.section('_', 0, 0);      // pl
     QHash<QString, QString> kv;
     bool inEntry = false;

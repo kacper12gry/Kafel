@@ -9,8 +9,8 @@ Modal {
     property bool waiting: false
     property bool typed: false          // nazwa konta wpisana ręcznie – nie podpowiadaj z imienia
     property string step
-    title: !user ? "Nowe konto" : user.me ? "Wyświetlana nazwa" : user.title
-    okText: waiting ? "Zapisywanie…" : user ? "Zapisz" : "Utwórz konto"
+    title: !user ? qsTr("Nowe konto") : user.me ? qsTr("Wyświetlana nazwa") : user.title
+    okText: waiting ? qsTr("Zapisywanie…") : user ? qsTr("Zapisz") : qsTr("Utwórz konto")
     okEnabled: !waiting && (!!user || (account.text !== "" && pass.text !== ""))
 
     function start(u) {
@@ -49,24 +49,24 @@ Modal {
         }
     }
     FormRow {
-        label: "Wyświetlana nazwa"
-        TextField { id: full; width: parent.width; placeholder: "np. Anna Nowak"; enabled: !dlg.waiting; onAccepted: dlg.accepted()
+        label: qsTr("Wyświetlana nazwa")
+        TextField { id: full; width: parent.width; placeholder: qsTr("np. Anna Nowak"); enabled: !dlg.waiting; onAccepted: dlg.accepted()
                     onTextChanged: if (!dlg.user && !dlg.typed) account.text = Accounts.suggestName(text) }
     }
     FormRow {
-        visible: !dlg.user; label: "Nazwa konta"
-        TextField { id: account; width: parent.width; placeholder: "np. anna"; enabled: !dlg.waiting; onAccepted: dlg.accepted(); onKeyPressed: dlg.typed = true }
+        visible: !dlg.user; label: qsTr("Nazwa konta")
+        TextField { id: account; width: parent.width; placeholder: qsTr("np. anna"); enabled: !dlg.waiting; onAccepted: dlg.accepted(); onKeyPressed: dlg.typed = true }
     }
-    FormRow { visible: !dlg.user; label: "Hasło"; TextField { id: pass; width: parent.width; password: true; enabled: !dlg.waiting; onAccepted: again.input.forceActiveFocus() } }
-    FormRow { visible: !dlg.user; label: "Powtórz hasło"; TextField { id: again; width: parent.width; password: true; enabled: !dlg.waiting; onAccepted: dlg.accepted() } }
+    FormRow { visible: !dlg.user; label: qsTr("Hasło"); TextField { id: pass; width: parent.width; password: true; enabled: !dlg.waiting; onAccepted: again.input.forceActiveFocus() } }
+    FormRow { visible: !dlg.user; label: qsTr("Powtórz hasło"); TextField { id: again; width: parent.width; password: true; enabled: !dlg.waiting; onAccepted: dlg.accepted() } }
     FormRow {
-        visible: !dlg.user || !dlg.user.me; label: "Typ konta"
+        visible: !dlg.user || !dlg.user.me; label: qsTr("Typ konta")
         Dropdown { id: type; width: parent.width; enabled: !dlg.waiting; current: "standard"; onSelected: (v) => current = v
-                   model: [{ id: "standard", label: "Zwykłe" }, { id: "admin", label: "Administrator" }] }
+                   model: [{ id: "standard", label: qsTr("Zwykłe") }, { id: "admin", label: qsTr("Administrator") }] }
     }
     Label {
         visible: !dlg.user || !dlg.user.me
         width: parent.width; level: "caption"; secondary: true
-        text: "Administrator może instalować programy, zmieniać ustawienia całego komputera i zarządzać kontami."
+        text: qsTr("Administrator może instalować programy, zmieniać ustawienia całego komputera i zarządzać kontami.")
     }
 }

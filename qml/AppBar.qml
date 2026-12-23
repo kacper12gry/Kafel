@@ -21,20 +21,20 @@ Rectangle {
         visible: !bar.tile
         RoundButton { ink: KTheme.text; inkInverse: KTheme.surface;
             icon: bar.start.customizing ? "open" : "resize"
-            label: bar.start.customizing ? "Gotowe" : "Dostosuj"
+            label: bar.start.customizing ? qsTr("Gotowe") : qsTr("Dostosuj")
             checked: bar.start.customizing
             onClicked: { bar.start.customizing = !bar.start.customizing; bar.start.startBar = bar.start.customizing }
         }
         RoundButton { ink: KTheme.text; inkInverse: KTheme.surface;
             id: addTileButton
             icon: "pin"
-            label: "Dodaj kafelek"
+            label: qsTr("Dodaj kafelek")
             checked: liveMenu.visible
             onClicked: liveMenu.visible = !liveMenu.visible
         }
         RoundButton { ink: KTheme.text; inkInverse: KTheme.surface;
             icon: "settings"
-            label: "Personalizuj"
+            label: qsTr("Personalizuj")
             onClicked: { bar.start.startBar = false; bar.start.customizing = false; bar.start.personalizing = true }
         }
     }
@@ -47,31 +47,31 @@ Rectangle {
 
         RoundButton { ink: KTheme.text; inkInverse: KTheme.surface;
             icon: "unpin"
-            label: "Odepnij od ekranu Start"
+            label: qsTr("Odepnij od ekranu Start")
             onClicked: bar.start.unpinSelected()
         }
         RoundButton { ink: KTheme.text; inkInverse: KTheme.surface;
             readonly property bool taskPinned: bar.tile && bar.start.shell.isTaskPinned(bar.tile.id)
             icon: "pin"
-            label: taskPinned ? "Odepnij od paska zadań" : "Przypnij do paska zadań"
+            label: taskPinned ? qsTr("Odepnij od paska zadań") : qsTr("Przypnij do paska zadań")
             enabled: bar.tile && bar.tile.id.indexOf("live:") !== 0
             onClicked: taskPinned ? bar.start.shell.unpinFromTaskbar(bar.tile.id) : bar.start.shell.pinToTaskbar(bar.tile.id)
         }
         RoundButton { ink: KTheme.text; inkInverse: KTheme.surface;
             id: resizeButton
             icon: "resize"
-            label: "Zmień rozmiar"
+            label: qsTr("Zmień rozmiar")
             checked: sizeMenu.visible
             onClicked: sizeMenu.visible = !sizeMenu.visible
         }
         RoundButton { ink: KTheme.text; inkInverse: KTheme.surface;
             icon: "group"
-            label: "Przenieś do nowej grupy"
+            label: qsTr("Przenieś do nowej grupy")
             onClicked: bar.start.moveSelectedToNewGroup()
         }
         RoundButton { ink: KTheme.text; inkInverse: KTheme.surface;
             icon: "open"
-            label: "Otwórz"
+            label: qsTr("Otwórz")
             enabled: bar.tile && bar.tile.id.indexOf("live:") !== 0
             onClicked: {
                 var s = bar.start.selection, t = bar.tile

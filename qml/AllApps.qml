@@ -13,15 +13,15 @@ Rectangle {
     // główne kategorie freedesktop -> nazwy grup
     function categoryOf(app) {
         var map = [
-            ["AudioVideo", "Multimedia"], ["Audio", "Multimedia"], ["Video", "Multimedia"],
-            ["Development", "Programowanie"], ["Education", "Edukacja"], ["Game", "Gry"],
-            ["Graphics", "Grafika"], ["Network", "Internet"], ["Office", "Biuro"],
-            ["Science", "Nauka"], ["Settings", "Ustawienia"], ["System", "System"], ["Utility", "Akcesoria"]
+            ["AudioVideo", qsTr("Multimedia")], ["Audio", qsTr("Multimedia")], ["Video", qsTr("Multimedia")],
+            ["Development", qsTr("Programowanie")], ["Education", qsTr("Edukacja")], ["Game", qsTr("Gry")],
+            ["Graphics", qsTr("Grafika")], ["Network", "Internet"], ["Office", qsTr("Biuro")],
+            ["Science", qsTr("Nauka")], ["Settings", qsTr("Ustawienia")], ["System", "System"], ["Utility", qsTr("Akcesoria")]
         ]
         for (var i = 0; i < map.length; ++i)
             if (app.categories.indexOf(map[i][0]) >= 0)
                 return map[i][1]
-        return "Inne"
+        return qsTr("Inne")
     }
 
     color: Qt.darker(KTheme.accent, 1.18)
@@ -54,7 +54,7 @@ Rectangle {
         case "calc":
             Clipboard.addText(e.value)
             if (Clipboard.entries.length) Clipboard.activate(Clipboard.entries[0].id)
-            sh.toast("Skopiowano wynik", e.value)
+            sh.toast(qsTr("Skopiowano wynik"), e.value)
             break
         }
     }
@@ -78,25 +78,25 @@ Rectangle {
         if (query !== "") {
             var c = Search.calculate(query)
             if (c.ok) {
-                out.push({ header: true, letter: "Wynik" })
-                out.push({ header: false, kind: "calc", title: "= " + c.text, detail: "Enter – kopiuj do schowka", value: c.text, vector: "calculator" })
+                out.push({ header: true, letter: qsTr("Wynik") })
+                out.push({ header: false, kind: "calc", title: "= " + c.text, detail: qsTr("Enter – kopiuj do schowka"), value: c.text, vector: "calculator" })
             }
-            if (apps.length) out.push({ header: true, letter: "Aplikacje" })
+            if (apps.length) out.push({ header: true, letter: qsTr("Aplikacje") })
             for (var k = 0; k < apps.length; ++k)
                 out.push({ header: false, kind: "app", app: apps[k] })
             var st = Search.settings(query)
-            if (st.length) out.push({ header: true, letter: "Ustawienia" })
+            if (st.length) out.push({ header: true, letter: qsTr("Ustawienia") })
             for (var s2 = 0; s2 < st.length; ++s2)
-                out.push({ header: false, kind: "setting", title: st[s2].title, detail: "Ustawienia → " + st[s2].detail, page: st[s2].page, vector: st[s2].icon })
+                out.push({ header: false, kind: "setting", title: st[s2].title, detail: qsTr("Ustawienia → ") + st[s2].detail, page: st[s2].page, vector: st[s2].icon })
             var dep = Search.fileCount        // wyniki odświeżają się, gdy indeks plików się zbuduje
             var fl = Search.files(query, 8)
-            if (fl.length) out.push({ header: true, letter: "Pliki" })
+            if (fl.length) out.push({ header: true, letter: qsTr("Pliki") })
             for (var f2 = 0; f2 < fl.length; ++f2)
                 out.push({ header: false, kind: "file", title: fl[f2].name, detail: fl[f2].dir, path: fl[f2].path, icon: fl[f2].icon, fallbackIcon: fl[f2].fallbackIcon })
             var cmd = Search.command(query)
             if (cmd) {
-                out.push({ header: true, letter: "Polecenie" })
-                out.push({ header: false, kind: "command", title: query.trim(), detail: "Uruchom polecenie", command: query.trim(), vector: "autostart" })
+                out.push({ header: true, letter: qsTr("Polecenie") })
+                out.push({ header: false, kind: "command", title: query.trim(), detail: qsTr("Uruchom polecenie"), command: query.trim(), vector: "autostart" })
             }
             return out
         }
@@ -107,7 +107,7 @@ Rectangle {
                 if (!groups[c]) groups[c] = []
                 groups[c].push(apps[i])
             }
-            var names = Object.keys(groups).sort((a, b) => a === "Inne" ? 1 : b === "Inne" ? -1 : a.localeCompare(b))
+            var names = Object.keys(groups).sort((a, b) => a === qsTr("Inne") ? 1 : b === qsTr("Inne") ? -1 : a.localeCompare(b))
             for (var n = 0; n < names.length; ++n) {
                 out.push({ header: true, letter: names[n] })
                 for (var j = 0; j < groups[names[n]].length; ++j)
@@ -120,7 +120,7 @@ Rectangle {
         var frequent = Object.keys(usage).filter(id => Apps.contains(id))
                                          .sort((a, b) => usage[b] - usage[a]).slice(0, 5)
         if (frequent.length) {
-            out.push({ header: true, letter: "Najczęściej używane" })
+            out.push({ header: true, letter: qsTr("Najczęściej używane") })
             for (var f = 0; f < frequent.length; ++f)
                 out.push({ header: false, kind: "app", app: Apps.get(frequent[f]) })
         }
@@ -140,7 +140,7 @@ Rectangle {
 
     Text {
         x: 120; y: 44
-        text: view.query ? "Wyniki" : "Aplikacje"
+        text: view.query ? qsTr("Wyniki") : qsTr("Aplikacje")
         color: "white"; font.family: KTheme.font; font.weight: Font.Light; font.pixelSize: 42
     }
     // wybór sortowania
@@ -155,7 +155,7 @@ Rectangle {
             id: sortText
             x: 4
             anchors.verticalCenter: parent.verticalCenter
-            text: (view.sortMode === "name" ? "według nazwy" : "według kategorii") + "  ▾"
+            text: (view.sortMode === "name" ? qsTr("według nazwy") : qsTr("według kategorii")) + "  ▾"
             color: Qt.rgba(1, 1, 1, 0.85); font.family: KTheme.font; font.pixelSize: 16
         }
         MouseArea { id: sortArea; anchors.fill: parent; hoverEnabled: true; onClicked: sortMenu.visible = !sortMenu.visible }
@@ -175,7 +175,7 @@ Rectangle {
             y: 4
             width: parent.width
             Repeater {
-                model: [["name", "według nazwy"], ["category", "według kategorii"]]
+                model: [["name", qsTr("według nazwy")], ["category", qsTr("według kategorii")]]
                 Rectangle {
                     required property var modelData
                     width: sortCol.width; height: 32
@@ -237,7 +237,7 @@ Rectangle {
             anchors.left: parent.left; anchors.leftMargin: 10
             anchors.verticalCenter: parent.verticalCenter
             visible: !searchInput.text
-            text: "Wyszukaj"
+            text: qsTr("Wyszukaj")
             color: "#888"; font.family: KTheme.font; font.pixelSize: 15
         }
         CharmIcon {
@@ -386,12 +386,12 @@ Rectangle {
         spacing: 6
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: "Brak wyników dla „" + view.query + "”"
+            text: qsTr("Brak wyników dla „%1”").arg(view.query)
             color: "white"; font.family: KTheme.font; font.pixelSize: 18
         }
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: "Szukam w programach, ustawieniach i plikach w katalogu domowym" + (Search.indexing ? " (indeksowanie plików…)" : "")
+            text: qsTr("Szukam w programach, ustawieniach i plikach w katalogu domowym") + (Search.indexing ? " " + qsTr("(indeksowanie plików…)") : "")
             color: Qt.rgba(1, 1, 1, 0.65); font.family: KTheme.font; font.pixelSize: 13
         }
     }
@@ -401,7 +401,7 @@ Rectangle {
         anchors.bottomMargin: 33
         anchors.left: parent.left; anchors.leftMargin: 176
         visible: view.query !== "" && view.firstAppIndex >= 0
-        text: "Enter – pierwszy wynik   ·   ↓ – wybierz z listy   ·   Esc – wyczyść   ·   działania: 2+2*3, sqrt(2), 15%"
+        text: qsTr("Enter – pierwszy wynik   ·   ↓ – wybierz z listy   ·   Esc – wyczyść   ·   działania: 2+2*3, sqrt(2), 15%")
         color: Qt.rgba(1, 1, 1, 0.6); font.family: KTheme.font; font.pixelSize: 12
     }
 
@@ -427,8 +427,8 @@ Rectangle {
         Column {
             anchors.fill: parent
             Repeater {
-                model: [ { label: "Przypnij do ekranu Start", task: false },
-                         { label: view.start.shell.isTaskPinned(pinMenu.appId) ? "Odepnij od paska zadań" : "Przypnij do paska zadań", task: true } ]
+                model: [ { label: qsTr("Przypnij do ekranu Start"), task: false },
+                         { label: view.start.shell.isTaskPinned(pinMenu.appId) ? qsTr("Odepnij od paska zadań") : qsTr("Przypnij do paska zadań"), task: true } ]
                 delegate: Rectangle {
                     required property var modelData
                     width: pinMenu.width; height: 38

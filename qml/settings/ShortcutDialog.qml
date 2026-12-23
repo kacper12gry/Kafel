@@ -25,7 +25,7 @@ Modal {
     }
     function editCustom(c) {
         own = true; programEntry = null; actionId = ""; entryId = c ? c.id : ""
-        title = c ? "Zmień własny skrót" : "Nowy skrót"
+        title = c ? qsTr("Zmień własny skrót") : qsTr("Nowy skrót")
         kind = c ? c.kind : "app"
         nameField.text = c ? c.name : ""
         program = c && c.kind === "app" ? c.target : ""
@@ -44,22 +44,22 @@ Modal {
     okEnabled: !own || (first.combo !== "" && (kind === "app" ? program !== "" : command.text.trim() !== ""))
     onAccepted: save()
 
-    Segmented { visible: dlg.own; model: [{ id: "app", label: "Program" }, { id: "command", label: "Polecenie" }]; current: dlg.kind; onSelected: (id) => { dlg.kind = id; (id === "app" ? filter : command).forceActiveFocus() } }
-    TextField { id: filter; visible: dlg.own && dlg.kind === "app"; width: parent.width; placeholder: "Szukaj programu"
+    Segmented { visible: dlg.own; model: [{ id: "app", label: qsTr("Program") }, { id: "command", label: qsTr("Polecenie") }]; current: dlg.kind; onSelected: (id) => { dlg.kind = id; (id === "app" ? filter : command).forceActiveFocus() } }
+    TextField { id: filter; visible: dlg.own && dlg.kind === "app"; width: parent.width; placeholder: qsTr("Szukaj programu")
                 onAccepted: { const found = Apps.list(text); if (found.length) { dlg.program = found[0].id; first.record() } } }
     SelectList {
         visible: dlg.own && dlg.kind === "app"
         width: parent.width; height: 180
         model: visible ? Apps.list(filter.text).map(a => ({ id: a.id, label: a.name })) : []
         current: dlg.program
-        emptyText: "Nic nie pasuje"
+        emptyText: qsTr("Nic nie pasuje")
         onSelected: (id) => dlg.program = id
         onActivated: first.record()
     }
-    TextField { id: command; visible: dlg.own && dlg.kind === "command"; width: parent.width; placeholder: "Np. foot -e htop"; onAccepted: first.record() }
-    TextField { id: nameField; visible: dlg.own; width: parent.width; placeholder: "Nazwa (niekoniecznie)"; onAccepted: first.record() }
-    Label { text: "Skrót"; level: "caption"; secondary: true }
+    TextField { id: command; visible: dlg.own && dlg.kind === "command"; width: parent.width; placeholder: qsTr("Np. foot -e htop"); onAccepted: first.record() }
+    TextField { id: nameField; visible: dlg.own; width: parent.width; placeholder: qsTr("Nazwa (niekoniecznie)"); onAccepted: first.record() }
+    Label { text: qsTr("Skrót"); level: "caption"; secondary: true }
     ShortcutField { id: first; except: dlg.own ? "custom:" + dlg.entryId : dlg.actionId; onAccepted: dlg.save() }
-    Label { visible: !dlg.own && !dlg.programEntry; text: "Drugi skrót"; level: "caption"; secondary: true }
+    Label { visible: !dlg.own && !dlg.programEntry; text: qsTr("Drugi skrót"); level: "caption"; secondary: true }
     ShortcutField { id: second; visible: !dlg.own && !dlg.programEntry; except: dlg.actionId; onAccepted: dlg.save() }
 }

@@ -32,8 +32,8 @@ Rectangle {
     }
     function age(t) {
         const s = Math.max(0, (Date.now() - t.getTime()) / 1000)
-        if (s < 60) return "przed chwilą"
-        if (s < 3600) return Math.floor(s / 60) + " min temu"
+        if (s < 60) return qsTr("przed chwilą")
+        if (s < 3600) return qsTr("%1 min temu").arg(Math.floor(s / 60))
         return Qt.formatTime(t, SystemConfig.timeFormat)
     }
 
@@ -66,12 +66,12 @@ Rectangle {
         spacing: 10
         Item {
             width: parent.width; height: 24
-            Text { anchors.verticalCenter: parent.verticalCenter; text: "Schowek"
+            Text { anchors.verticalCenter: parent.verticalCenter; text: qsTr("Schowek")
                    color: KTheme.text; font.family: KTheme.font; font.pixelSize: 15; font.bold: true }
             Text {
                 visible: panel.entries.length > 0
                 anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                text: "Wyczyść wszystko"
+                text: qsTr("Wyczyść wszystko")
                 color: clr.containsMouse ? KTheme.text : KTheme.accentInk
                 font.family: KTheme.font; font.pixelSize: 13
                 MouseArea { id: clr; anchors.fill: parent; anchors.margins: -4; hoverEnabled: true; onClicked: Clipboard.clear() }
@@ -80,8 +80,7 @@ Rectangle {
         Text {
             visible: panel.entries.length === 0
             width: parent.width; wrapMode: Text.WordWrap
-            text: "Tu pojawi się to, co skopiujesz (Ctrl+C) – tekst i obrazy. Historia jest tylko w pamięci "
-                  + "i znika po wylogowaniu; hasła z menedżerów haseł nie są zapamiętywane."
+            text: qsTr("Tu pojawi się to, co skopiujesz (Ctrl+C) – tekst i obrazy. Historia jest tylko w pamięci i znika po wylogowaniu; hasła z menedżerów haseł nie są zapamiętywane.")
             color: KTheme.subtext; font.family: KTheme.font; font.pixelSize: 13
         }
         ListView {
@@ -135,7 +134,7 @@ Rectangle {
                 }
                 Text {
                     x: 12; anchors.bottom: parent.bottom; anchors.bottomMargin: 6
-                    text: (card.modelData.kind === "image" ? "Obraz " + card.modelData.size + " · " : "") + panel.age(card.modelData.time)
+                    text: (card.modelData.kind === "image" ? qsTr("Obraz ") + card.modelData.size + " · " : "") + panel.age(card.modelData.time)
                     color: KTheme.subtext; font.family: KTheme.font; font.pixelSize: 11
                 }
                 // usuń wpis
@@ -151,7 +150,7 @@ Rectangle {
         }
         Text {
             visible: panel.entries.length > 0
-            text: "Enter – wklej · ↑↓ – wybierz · Delete – usuń · Esc – zamknij"
+            text: qsTr("Enter – wklej · ↑↓ – wybierz · Delete – usuń · Esc – zamknij")
             color: KTheme.faint; font.family: KTheme.font; font.pixelSize: 11
         }
     }

@@ -1,4 +1,5 @@
 #include "polkitagent.h"
+#include "translator.h"
 #include "distro.h"
 
 #include <QDBusArgument>
@@ -206,9 +207,7 @@ void PolkitAgent::registerAgent()
             if (!owner.isEmpty()) registerAgent();
         });
     }
-    QString locale;
-    for (const char *v : { "LC_ALL", "LC_MESSAGES", "LANG" }) if (locale.isEmpty()) locale = qEnvironmentVariable(v);
-    if (locale.isEmpty()) locale = QStringLiteral("pl_PL.UTF-8");
+    const QString locale = QLocale().name() + QStringLiteral(".UTF-8");      // pytania polkita w języku Kafla
     QDBusMessage m = QDBusMessage::createMethodCall(kService, kAuthorityPath, kAuthority, QStringLiteral("RegisterAuthenticationAgent"));
     m << QVariant::fromValue(PolkitIdentity { QStringLiteral("unix-session"), { { QStringLiteral("session-id"), session } } }) << locale << kAgentPath;
     m_registering = true;
@@ -300,8 +299,8 @@ void PolkitAgent::startHelper()
     m_helper = new PolkitHelper(this);
     connect(m_helper, &PolkitHelper::prompt, this, [this](const QString &text, bool echo) {
         // pomocnik działa bez polskiego języka; zwykłe pytanie o hasło podpisujemy po swojemu
-        static const QRegularExpression plain(QStringLiteral("^(password|hasło)( for .+)?:?$"), QRegularExpression::CaseInsensitiveOption);
-        m_prompt = text.isEmpty() || plain.match(text).hasMatch() ? QStringLiteral("Hasło") : text;
+        static const QRegularExpression plain(QStringLiteral("^(password|hasło)( for .+)?:?$"), QRegularExpression::CaseInsensitiveOption);    // bez tłumaczenia
+        m_prompt = text.isEmpty() || plain.match(text).hasMatch() ? tl("Hasło") : text;
         m_echo = echo;
         m_busy = false;
         emit changed();
@@ -314,7 +313,7 @@ void PolkitAgent::startHelper()
     if (!m_helper->start(name, m_queue.first().cookie)) {
         qWarning("kafel: nie udało się uruchomić pomocnika polkit");
         stopHelper();
-        m_error = QStringLiteral("Nie udało się uruchomić sprawdzania hasła.");
+        m_error = tl("Nie udało się uruchomić sprawdzania hasła.");
         m_canRetry = true;
     }
 }
@@ -328,7 +327,7 @@ void PolkitAgent::helperFinished(bool ok)
     const QString said = m_error;
     if (answered) startHelper();                    // nowe pytanie o hasło
     else { stopHelper(); m_canRetry = true; }       // np. konto zablokowane: bez pętli, ponawia użytkownik
-    m_error = !said.isEmpty() ? said : answered ? QStringLiteral("Nieprawidłowe hasło") : QStringLiteral("Nie udało się potwierdzić tożsamości.");
+    m_error = !said.isEmpty() ? said : answered ? tl("Nieprawidłowe hasło") : tl("Nie udało się potwierdzić tożsamości.");
     emit changed();
     emit rejected();
 }
@@ -402,7 +401,7 @@ void PolkitAgentObject::BeginAuthentication(const QString &action_id, const QStr
     const QDBusMessage call = message();
     QDBusConnection bus = connection();
     m_agent->begin(action_id, msg, details, cookie, identities, [call, bus](bool cancelled) mutable {
-        bus.send(cancelled ? call.createErrorReply(QStringLiteral("org.freedesktop.PolicyKit1.Error.Cancelled"), QStringLiteral("Anulowano"))
+        bus.send(cancelled ? call.createErrorReply(QStringLiteral("org.freedesktop.PolicyKit1.Error.Cancelled"), tl("Anulowano"))
                            : call.createReply());
     });
 }

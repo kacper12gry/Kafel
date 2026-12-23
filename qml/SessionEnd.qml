@@ -61,13 +61,13 @@ Dialog {
     width: Math.min(440, parent.width - 24)
     x: parent.width - width - 12
     y: Math.min(shell.oskTop, parent.height - KTheme.taskbarHeight) - height - 12
-    title: action === "logout" ? "Wylogowanie" : action === "reboot" ? "Ponowne uruchomienie" : "Zamykanie komputera"
-    text: "Te programy są jeszcze otwarte – mogą mieć niezapisane zmiany. Gdy się zamkną, "
-          + (action === "logout" ? "wylogowanie nastąpi samo." : action === "reboot" ? "komputer uruchomi się ponownie sam."
-                                                               : "komputer wyłączy się sam.")
-    buttons: [{ id: "force", label: action === "logout" ? "Wyloguj mimo to" : action === "reboot" ? "Uruchom mimo to" : "Wyłącz mimo to",
+    title: action === "logout" ? qsTr("Wylogowanie") : action === "reboot" ? qsTr("Ponowne uruchomienie") : qsTr("Zamykanie komputera")
+    text: action === "logout" ? qsTr("Te programy są jeszcze otwarte – mogą mieć niezapisane zmiany. Gdy się zamkną, wylogowanie nastąpi samo.")
+          : action === "reboot" ? qsTr("Te programy są jeszcze otwarte – mogą mieć niezapisane zmiany. Gdy się zamkną, komputer uruchomi się ponownie sam.")
+          : qsTr("Te programy są jeszcze otwarte – mogą mieć niezapisane zmiany. Gdy się zamkną, komputer wyłączy się sam.")
+    buttons: [{ id: "force", label: action === "logout" ? qsTr("Wyloguj mimo to") : action === "reboot" ? qsTr("Uruchom mimo to") : qsTr("Wyłącz mimo to"),
                 kind: "danger" },
-              { id: "cancel", label: "Anuluj" }]
+              { id: "cancel", label: qsTr("Anuluj") }]
     onClicked: (id) => { if (id === "force") finish(); else cancel() }
 
     Repeater {
@@ -84,12 +84,12 @@ Dialog {
                 x: 34; width: parent.width - x - show.width - 8
                 anchors.verticalCenter: parent.verticalCenter
                 elide: Text.ElideRight; wrapMode: Text.NoWrap
-                text: !row.modelData ? "" : row.modelData.title + (row.modelData.unresponsive ? " – nie odpowiada" : "")
+                text: !row.modelData ? "" : row.modelData.title + (row.modelData.unresponsive ? " – " + qsTr("nie odpowiada") : "")
             }
             Button {
                 id: show
                 anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                text: "Pokaż"
+                text: qsTr("Pokaż")
                 onClicked: end.shell.activate(row.modelData)
             }
         }
@@ -97,6 +97,6 @@ Dialog {
     Label {
         visible: end.remaining.length > 5
         secondary: true
-        text: "…i jeszcze " + (end.remaining.length - 5)
+        text: qsTr("…i jeszcze %1").arg(end.remaining.length - 5)
     }
 }

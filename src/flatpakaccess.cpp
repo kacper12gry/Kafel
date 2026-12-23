@@ -1,4 +1,5 @@
 #include "flatpakaccess.h"
+#include "translator.h"
 #include "appmodel.h"
 
 #include <QDBusArgument>
@@ -23,19 +24,19 @@ const QString kContext = QStringLiteral("Context");
 
 struct Access { const char *id, *key, *token, *label, *detail; };
 const Access kAccess[] = {
-    { "network", "shared", "network", "Sieć", "Internet i urządzenia w sieci lokalnej" },
-    { "sound", "sockets", "pulseaudio", "Dźwięk i mikrofon", "Odtwarzanie i nagrywanie – bez pytania" },
-    { "devices", "devices", "all", "Kamera i inne urządzenia", "Bez pytania. Wyłączone: o kamerę program musi zapytać, pady mogą nie działać" },
-    { "files", "filesystems", "host", "Wszystkie pliki", "Katalog domowy, dyski i pliki systemu" },
-    { "home", "filesystems", "home", "Katalog domowy", "Wszystkie Twoje dokumenty, zdjęcia i ustawienia programów" },
+    { "network", "shared", "network", tlMark("Sieć"), tlMark("Internet i urządzenia w sieci lokalnej") },
+    { "sound", "sockets", "pulseaudio", tlMark("Dźwięk i mikrofon"), tlMark("Odtwarzanie i nagrywanie – bez pytania") },
+    { "devices", "devices", "all", tlMark("Kamera i inne urządzenia"), tlMark("Bez pytania. Wyłączone: o kamerę program musi zapytać, pady mogą nie działać") },
+    { "files", "filesystems", "host", tlMark("Wszystkie pliki"), tlMark("Katalog domowy, dyski i pliki systemu") },
+    { "home", "filesystems", "home", tlMark("Katalog domowy"), tlMark("Wszystkie Twoje dokumenty, zdjęcia i ustawienia programów") },
 };
 
 struct Consent { const char *key, *table, *id, *label; };
 const Consent kConsents[] = {
-    { "camera", "devices", "camera", "Kamera" },
-    { "location", "location", "location", "Położenie" },
-    { "screenshot", "screenshot", "screenshot", "Zrzuty ekranu" },
-    { "background", "background", "background", "Działanie w tle" },
+    { "camera", "devices", "camera", tlMark("Kamera") },
+    { "location", "location", "location", tlMark("Położenie") },
+    { "screenshot", "screenshot", "screenshot", tlMark("Zrzuty ekranu") },
+    { "background", "background", "background", tlMark("Działanie w tle") },
 };
 
 const Access *access(const QString &id) { for (const Access &a : kAccess) if (id == QLatin1String(a.id)) return &a; return nullptr; }
@@ -141,12 +142,12 @@ void FlatpakAccess::refresh()
         const QVariantList list = permissions(id);
         for (const QVariant &v : list) {
             const QVariantMap p = v.toMap();
-            if (p.value(QStringLiteral("on")).toBool() && !(p.value(QStringLiteral("key")) == QLatin1String("home") && can.contains(access(QStringLiteral("files"))->label)))
+            if (p.value(QStringLiteral("on")).toBool() && !(p.value(QStringLiteral("key")) == QLatin1String("home") && can.contains(tl(access(QStringLiteral("files"))->label))))
                 can << p.value(QStringLiteral("label")).toString();
         }
         const AppEntry *e = m_names ? m_names->find(id) : nullptr;
         for (qsizetype i = 1; i < can.size(); ++i) can[i] = can.at(i).at(0).toLower() + can.at(i).mid(1);
-        out << QVariantMap{ { "id", id }, { "name", e ? e->name : id }, { "icon", e && !e->icon.isEmpty() ? e->icon : id }, { "summary", can.isEmpty() ? tr("Bez stałych uprawnień") : can.join(QStringLiteral(", ")) } };
+        out << QVariantMap{ { "id", id }, { "name", e ? e->name : id }, { "icon", e && !e->icon.isEmpty() ? e->icon : id }, { "summary", can.isEmpty() ? tl("Bez stałych uprawnień") : can.join(QStringLiteral(", ")) } };
     }
     std::sort(out.begin(), out.end(), [](const QVariant &a, const QVariant &b) {
         return QString::localeAwareCompare(a.toMap().value(QStringLiteral("name")).toString(), b.toMap().value(QStringLiteral("name")).toString()) < 0; });
@@ -177,7 +178,7 @@ QVariantList FlatpakAccess::permissions(const QString &id) const
     for (const Access &a : kAccess) {
         const QString key = QLatin1String(a.key), token = QLatin1String(a.token);
         const bool on = granted(all, key, token);
-        out << QVariantMap{ { "key", QLatin1String(a.id) }, { "label", tr(a.label) }, { "detail", tr(a.detail) }, { "on", on }, { "changed", on != granted(base, key, token) } };
+        out << QVariantMap{ { "key", QLatin1String(a.id) }, { "label", tl(a.label) }, { "detail", tl(a.detail) }, { "on", on }, { "changed", on != granted(base, key, token) } };
     }
     return out;
 }
@@ -203,7 +204,7 @@ bool FlatpakAccess::write(const QString &id, const KeyFile &file)
         QSaveFile f(path);
         ok = QDir().mkpath(QFileInfo(path).absolutePath()) && f.open(QIODevice::WriteOnly) && f.write(text.toUtf8()) >= 0 && f.commit();
     }
-    if (!ok) emit failed(tr("Nie udało się zapisać uprawnień (%1).").arg(path));
+    if (!ok) emit failed(tl("Nie udało się zapisać uprawnień (%1).").arg(path));
     refresh();
     return ok;
 }
@@ -268,7 +269,7 @@ QVariantList FlatpakAccess::consents(const QString &id) const
     QVariantList out;
     for (const Consent &c : kConsents) {
         const QString key = QLatin1String(c.key);
-        out << QVariantMap{ { "key", key }, { "label", tr(c.label) }, { "state", consentState(key, m_consents.value(key).value(id)) } };
+        out << QVariantMap{ { "key", key }, { "label", tl(c.label) }, { "state", consentState(key, m_consents.value(key).value(id)) } };
     }
     return out;
 }
@@ -286,7 +287,7 @@ void FlatpakAccess::setConsent(const QString &id, const QString &key, const QStr
     connect(w, &QDBusPendingCallWatcher::finished, this, [this, w] {
         w->deleteLater();
         const QDBusMessage r = w->reply();
-        if (r.type() == QDBusMessage::ErrorMessage && !r.errorName().endsWith(QLatin1String(".NotFound"))) emit failed(tr("Nie udało się zapisać zgody: %1").arg(r.errorMessage()));
+        if (r.type() == QDBusMessage::ErrorMessage && !r.errorName().endsWith(QLatin1String(".NotFound"))) emit failed(tl("Nie udało się zapisać zgody: %1").arg(r.errorMessage()));
         loadConsents();
     });
 }

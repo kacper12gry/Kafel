@@ -1,4 +1,5 @@
 #include "launcher.h"
+#include "translator.h"
 #include "cursortheme.h"
 #include "wallet.h"
 #include "xdgactivation.h"
@@ -145,7 +146,7 @@ void Launcher::startSession()
         qInfo("kafel: prywatna magistrala D-Bus (obok innej sesji graficznej) – własne portale Kafla");
     else if (!shareEnv)
         qInfo("kafel: działa inna sesja graficzna tego użytkownika – nie zmieniam wspólnego środowiska systemd/D-Bus "
-              "(okna plików i programy aktywowane przez D-Bus mogą otwierać się tam)");
+              "(okna plików i programy aktywowane przez D-Bus mogą otwierać się tam)");    // bez tłumaczenia
     const QStringList vars = {
         QStringLiteral("WAYLAND_DISPLAY=") + m_socketName,
         QStringLiteral("XDG_CURRENT_DESKTOP=Kafel"),
@@ -494,9 +495,9 @@ QString Launcher::screenshotPath() const
 {
     QString base = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
     if (base.isEmpty()) base = QDir::homePath();
-    const QString dir = base + QStringLiteral("/Zrzuty ekranu");
+    const QString dir = base + QLatin1Char('/') + tl("Zrzuty ekranu");
     QDir().mkpath(dir);
-    return dir + QStringLiteral("/Zrzut ekranu ") + QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd HH-mm-ss")) + QStringLiteral(".png");
+    return dir + QLatin1Char('/') + tl("Zrzut ekranu ") + QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd HH-mm-ss")) + QStringLiteral(".png");
 }
 
 void Launcher::power(const QString &action, bool interactive)

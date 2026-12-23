@@ -98,9 +98,9 @@ Window {
     function toggleTabletMode() { SystemConfig.setTabletMode(tabletMode ? "off" : "on") }
     onTabletModeChanged: {
         windowListOpen = false
-        toast(tabletMode ? "Tryb tabletu" : "Tryb pulpitu",
-              tabletMode ? "Programy na całym ekranie, jeden na raz. Lista okien: przeciągnij od lewej krawędzi."
-                         : "Okna wracają na pulpit.")
+        toast(tabletMode ? qsTr("Tryb tabletu") : qsTr("Tryb pulpitu"),
+              tabletMode ? qsTr("Programy na całym ekranie, jeden na raz. Lista okien: przeciągnij od lewej krawędzi.")
+                         : qsTr("Okna wracają na pulpit."))
     }
     // Brak widocznego okna w trybie tabletu: ekran Start (jak „ekran główny” telefonu)
     function tabletHomeIfEmpty() {
@@ -178,7 +178,7 @@ Window {
     Connections {
         target: Accounts
         function onIconChanged() { if (shell.settings.avatar) shell.setSetting("avatar", "") }
-        function onFinished(op, ok, message) { if (!ok) shell.toast(op === "switch" ? "Nie udało się przełączyć użytkownika" : "Obraz konta", message) }
+        function onFinished(op, ok, message) { if (!ok) shell.toast(op === "switch" ? qsTr("Nie udało się przełączyć użytkownika") : qsTr("Obraz konta"), message) }
     }
     property var groups: []
 
@@ -666,7 +666,7 @@ Window {
     function lock() {
         if (locked) return
         if (!Authenticator.available) {
-            toast("Blokada ekranu niedostępna", "Brak PAM – nie można zweryfikować hasła, więc ekran nie zostanie zablokowany.")
+            toast(qsTr("Blokada ekranu niedostępna"), qsTr("Brak PAM – nie można zweryfikować hasła, więc ekran nie zostanie zablokowany."))
             return
         }
         startOpen = false
@@ -783,7 +783,7 @@ Window {
             if (names.indexOf(n) < 0) names.push(n)
         }
         ScreenSaver.apps.forEach(n => { if (names.indexOf(n) < 0) names.push(n) })
-        if (Recorder.state !== "") names.push("Nagrywanie ekranu")
+        if (Recorder.state !== "") names.push(qsTr("Nagrywanie ekranu"))
         return names
     }
 
@@ -798,7 +798,7 @@ Window {
     function closeToast(nid) { notes.closeToast(nid) }
     Connections {       // VPN włączany w panelu sieci
         target: Network
-        function onFinished(ok, message) { shell.toast(ok ? "Sieć" : "Błąd sieci", message, !ok) }
+        function onFinished(ok, message) { shell.toast(ok ? qsTr("Sieć") : qsTr("Błąd sieci"), message, !ok) }
         function onPasswordNeeded() { shell.openSettings("network") }
     }
 
@@ -810,8 +810,8 @@ Window {
         target: shell.screencast
         function onConsentRequested(exe) { shell.consentExe = exe || "portal"; consentDialog.open = true }
         function onCaptureDenied(exe) {
-            shell.toast("Zablokowano przechwytywanie ekranu",
-                        "Program „" + exe + "” próbował nagrać ekran. Zezwól w Ustawieniach → Udostępnianie ekranu.")
+            shell.toast(qsTr("Zablokowano przechwytywanie ekranu"),
+                        qsTr("Program „%1” próbował nagrać ekran. Zezwól w Ustawieniach → Udostępnianie ekranu.").arg(exe))
         }
     }
     readonly property bool screenSharing: (screencast ? screencast.capturing : false) || ScreenCastPortal.capturing
@@ -902,8 +902,8 @@ Window {
     Connections {
         target: Screenshots
         function onSaved(path, ok) {
-            if (ok) toast("Zapisano zrzut ekranu", path + " – także w schowku")
-            else toast("Nie udało się zrobić zrzutu ekranu", path)
+            if (ok) toast(qsTr("Zapisano zrzut ekranu"), qsTr("%1 – także w schowku").arg(path))
+            else toast(qsTr("Nie udało się zrobić zrzutu ekranu"), path)
         }
         function onPickRequested(id, mode, source) { screenPicker.start(id, mode, source) }
     }
@@ -1004,7 +1004,7 @@ Window {
     Connections {
         target: PowerProfiles
         function onSwitched(profile) { if (shell.trayPanel !== "battery") shell.showOsd("profile") }
-        function onFailed(message) { shell.toast("Tryb zasilania", message) }
+        function onFailed(message) { shell.toast(qsTr("Tryb zasilania"), message) }
     }
     function showOsd(kind) {
         if (kind === "brightness" && !SysStatus.hasBrightness) return
@@ -1116,9 +1116,9 @@ Window {
                 visible: open && !shell.locked
                 x: (parent.width - width) / 2
                 y: parent.height * 0.28
-                title: "Udostępnianie ekranu"
-                text: "Program zażądał nagrywania lub udostępniania całego ekranu (np. OBS, przeglądarka, komunikator). Cokolwiek jest widoczne na ekranie – także powiadomienia i hasła – zobaczy odbiorca. Zezwolić?"
-                buttons: [{ id: "allow", label: "Zezwól", kind: "accent" }, { id: "deny", label: "Odmów" }]
+                title: qsTr("Udostępnianie ekranu")
+                text: qsTr("Program zażądał nagrywania lub udostępniania całego ekranu (np. OBS, przeglądarka, komunikator). Cokolwiek jest widoczne na ekranie – także powiadomienia i hasła – zobaczy odbiorca. Zezwolić?")
+                buttons: [{ id: "allow", label: qsTr("Zezwól"), kind: "accent" }, { id: "deny", label: qsTr("Odmów") }]
                 onClicked: (id) => { consentDialog.open = false; shell.screencast.consent(id === "allow") }
                 onRejected: { consentDialog.open = false; shell.screencast.consent(false) }
             }
@@ -1137,9 +1137,9 @@ Window {
                 x: (parent.width - width) / 2
                 y: parent.height * 0.3
                 danger: true
-                title: "Program nie odpowiada"
-                text: w ? "„" + w.title + "” przestał reagować. Możesz poczekać albo zakończyć program (niezapisane dane zostaną utracone)." : ""
-                buttons: [{ id: "kill", label: "Zakończ program", kind: "danger" }, { id: "wait", label: "Czekaj" }]
+                title: qsTr("Program nie odpowiada")
+                text: w ? qsTr("„%1” przestał reagować. Możesz poczekać albo zakończyć program (niezapisane dane zostaną utracone).").arg(w.title) : ""
+                buttons: [{ id: "kill", label: qsTr("Zakończ program"), kind: "danger" }, { id: "wait", label: qsTr("Czekaj") }]
                 onClicked: (id) => { var w = hungDialog.w; if (!w) return
                                      if (id === "kill") Launcher.killPid(w.pid); else w.hungDismissed = true }
             }

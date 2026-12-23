@@ -13,7 +13,6 @@ Rectangle {
     property int failures: 0
     property bool raised: false            // kurtyna podniesiona (widać logowanie)
     property string confirmPower: ""       // reboot | poweroff przy otwartych programach: czeka na potwierdzenie
-    readonly property var pl: Qt.locale("pl_PL")
 
     color: "black"
     visible: shell.locked
@@ -41,7 +40,7 @@ Rectangle {
         function onRejected() {
             lock.fingerTries++
             lock.raise()
-            lock.message = lock.fingerTries < 5 ? "Nie rozpoznano palca" : "Nie rozpoznano palca. Wpisz hasło."
+            lock.message = lock.fingerTries < 5 ? qsTr("Nie rozpoznano palca") : qsTr("Nie rozpoznano palca. Wpisz hasło.")
             if (lock.fingerTries >= 5) Fingerprint.stop()
         }
     }
@@ -138,7 +137,7 @@ Rectangle {
                 color: "white"; font.family: KTheme.font; font.pixelSize: Math.min(120, lock.height * 0.16); font.weight: Font.Light
             }
             Text {
-                text: lock.pl.toString(clock.now, "dddd, d MMMM")
+                text: Qt.locale().toString(clock.now, qsTr("dddd, d MMMM"))
                 color: Qt.rgba(1, 1, 1, 0.9); font.family: KTheme.font; font.pixelSize: 30; font.weight: Font.Light
             }
             // stan – bez treści powiadomień (ekran może widzieć ktoś obcy)
@@ -147,20 +146,18 @@ Rectangle {
                 spacing: 22
                 Text {
                     visible: SysStatus.hasBattery
-                    text: "Bateria " + SysStatus.batteryPercent + "%" + (SysStatus.charging ? " · ładowanie" : "")
+                    text: qsTr("Bateria %1%").arg(SysStatus.batteryPercent) + (SysStatus.charging ? " · " + qsTr("ładowanie") : "")
                     color: SysStatus.batteryPercent <= 15 && !SysStatus.charging ? "#ffb3ad" : Qt.rgba(1, 1, 1, 0.85)
                     font.family: KTheme.font; font.pixelSize: 15
                 }
                 Text {
                     visible: SysStatus.networkKind !== "none"
-                    text: SysStatus.networkKind === "wifi" ? "Wi-Fi: " + SysStatus.networkName : "Sieć przewodowa"
+                    text: SysStatus.networkKind === "wifi" ? "Wi-Fi: " + SysStatus.networkName : qsTr("Sieć przewodowa")
                     color: Qt.rgba(1, 1, 1, 0.85); font.family: KTheme.font; font.pixelSize: 15
                 }
                 Text {
                     visible: lock.shell.unread > 0
-                    text: lock.shell.unread === 1 ? "1 nowe powiadomienie"
-                          : lock.shell.unread + (lock.shell.unread % 10 >= 2 && lock.shell.unread % 10 <= 4 && (lock.shell.unread % 100 < 10 || lock.shell.unread % 100 >= 20)
-                                                 ? " nowe powiadomienia" : " nowych powiadomień")
+                    text: qsTr("%n nowe powiadomienie", "", lock.shell.unread)
                     color: Qt.rgba(1, 1, 1, 0.85); font.family: KTheme.font; font.pixelSize: 15
                 }
             }
@@ -169,7 +166,7 @@ Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 28
-            text: "Kliknij, przesuń w górę albo zacznij pisać, aby odblokować"
+            text: qsTr("Kliknij, przesuń w górę albo zacznij pisać, aby odblokować")
             color: Qt.rgba(1, 1, 1, 0.6); font.family: KTheme.font; font.pixelSize: 13
         }
     }
@@ -216,7 +213,7 @@ Rectangle {
             }
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: "Zablokowano"
+                text: qsTr("Zablokowano")
                 color: Qt.rgba(1, 1, 1, 0.7); font.family: KTheme.font; font.pixelSize: 14
             }
             Item { width: 1; height: 4 }
@@ -246,7 +243,7 @@ Rectangle {
                     Text {
                         visible: pass.text === "" && !pass.preeditText
                         anchors.verticalCenter: parent.verticalCenter
-                        text: "Hasło"; color: "#777"; font: pass.font
+                        text: qsTr("Hasło"); color: "#777"; font: pass.font
                     }
                 }
                 // układ klawiatury (hasło wpisane w złym układzie to częsta pułapka)
@@ -276,15 +273,15 @@ Rectangle {
                 width: parent.width
                 visible: ShellKeys.capsLock
                 horizontalAlignment: Text.AlignHCenter
-                text: "Caps Lock jest włączony"
+                text: qsTr("Caps Lock jest włączony")
                 color: "#ffd27a"; font.family: KTheme.font; font.pixelSize: 14
             }
             Text {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
-                text: !Authenticator.available ? "Uwierzytelnianie niedostępne (brak PAM)"
-                      : Authenticator.busy ? "Sprawdzanie…" : lock.message || (Fingerprint.verifying ? "albo przyłóż palec do czytnika" : "")
+                text: !Authenticator.available ? qsTr("Uwierzytelnianie niedostępne (brak PAM)")
+                      : Authenticator.busy ? qsTr("Sprawdzanie…") : lock.message || (Fingerprint.verifying ? qsTr("albo przyłóż palec do czytnika") : "")
                 color: Authenticator.busy || (lock.message === "" && Authenticator.available) ? Qt.rgba(1, 1, 1, 0.8) : "#ffb3ad"
                 font.family: KTheme.font; font.pixelSize: 15
                 height: Math.max(20, implicitHeight)
@@ -298,8 +295,8 @@ Rectangle {
             anchors.margins: 28
             spacing: 8
             Repeater {
-                model: lock.confirmPower === "" ? (Accounts.canGreet && Launcher.session ? [["switch", "Zmień użytkownika"]] : []).concat([["suspend", "Uśpij"]], PowerControl.canHibernate ? [["hibernate", "Hibernuj"]] : [], [["reboot", "Uruchom ponownie"], ["poweroff", "Zamknij"]])
-                     : [[lock.confirmPower, lock.confirmPower === "reboot" ? "Uruchom ponownie mimo to" : "Zamknij mimo to"], ["", "Anuluj"]]
+                model: lock.confirmPower === "" ? (Accounts.canGreet && Launcher.session ? [["switch", qsTr("Zmień użytkownika")]] : []).concat([["suspend", qsTr("Uśpij")]], PowerControl.canHibernate ? [["hibernate", qsTr("Hibernuj")]] : [], [["reboot", qsTr("Uruchom ponownie")], ["poweroff", qsTr("Zamknij", "zasilanie")]])
+                     : [[lock.confirmPower, lock.confirmPower === "reboot" ? qsTr("Uruchom ponownie mimo to") : qsTr("Zamknij mimo to")], ["", qsTr("Anuluj")]]
                 Rectangle {
                     required property var modelData
                     width: pt.implicitWidth + 28; height: 34
@@ -316,7 +313,7 @@ Rectangle {
         visible: lock.raised && lock.confirmPower !== ""
         anchors.right: parent.right; anchors.rightMargin: 28
         anchors.bottom: parent.bottom; anchors.bottomMargin: 74
-        text: "Są otwarte programy – niezapisane zmiany przepadną."
+        text: qsTr("Są otwarte programy – niezapisane zmiany przepadną.")
         color: "white"; font.family: KTheme.font; font.pixelSize: 15
     }
 
@@ -331,8 +328,9 @@ Rectangle {
             if (!lock.visible) return
             if (ok) { pass.text = ""; lock.failures = 0; lock.shell.unlock(); return }
             lock.failures++
-            lock.message = "Nieprawidłowe hasło"
-                + (lock.failures >= 2 ? ". Sprawdź Caps Lock" + (SystemConfig.layoutCodes.length > 1 ? " i układ klawiatury (" + lock.shell.layoutCode + ")" : "") + "." : "")
+            lock.message = lock.failures < 2 ? qsTr("Nieprawidłowe hasło")
+                : SystemConfig.layoutCodes.length > 1 ? qsTr("Nieprawidłowe hasło. Sprawdź Caps Lock i układ klawiatury (%1).").arg(lock.shell.layoutCode)
+                : qsTr("Nieprawidłowe hasło. Sprawdź Caps Lock.")
             pass.text = ""
             shake.restart()
             pass.forceActiveFocus()

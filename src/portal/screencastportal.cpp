@@ -1,4 +1,5 @@
 #include "screencastportal.h"
+#include "translator.h"
 #include "framegrabber.h"
 #include "pipewirestream.h"
 
@@ -176,10 +177,10 @@ void ScreenCastPortal::start(const QDBusObjectPath &session, const QString &appI
 {
     PortalSession *s = m_sessions.value(session.path());
     const char *refusal = !s ? "nieznana sesja portalu"
-                        : s->waiting ? "wybór już trwa"
-                        : s->stream ? "sesja już udostępnia"
+                        : s->waiting ? "wybór już trwa"    // bez tłumaczenia
+                        : s->stream ? "sesja już udostępnia"    // bez tłumaczenia
                         : m_blocked ? "ekran zablokowany"
-                        : !PipeWireStream::available() ? "PipeWire niedostępny" : nullptr;
+                        : !PipeWireStream::available() ? "PipeWire niedostępny" : nullptr;    // bez tłumaczenia
     const QString who = !appId.isEmpty() ? appId : (s && !s->appId.isEmpty() ? s->appId : QStringLiteral("program"));
     if (refusal) {
         qWarning("kafel: udostępnianie ekranu dla %s odrzucone: %s", qPrintable(who), refusal);
@@ -234,7 +235,7 @@ void ScreenCastPortal::choose(QObject *target)
     s->grabber->setMaxFps(kMaxFps);
     if (chrome)
         s->grabber->setCropSource(chrome);
-    const QString title = chrome ? chrome->property("title").toString() : QStringLiteral("Ekran %1").arg(s->screen);
+    const QString title = chrome ? chrome->property("title").toString() : tl("Ekran %1").arg(s->screen);
     s->stream = new PipeWireStream(QStringLiteral("Kafel: %1").arg(title), s->grabber->currentSize(), kMaxFps, this);
     if (!s->stream->isValid()) {
         stopSession(s);

@@ -7,9 +7,9 @@ Item {
     id: modal
     property bool opened: false
     property string title
-    property string okText: "Zapisz"
+    property string okText: qsTr("Zapisz")
     property bool okEnabled: true
-    property string cancelText: "Anuluj"
+    property string cancelText: qsTr("Anuluj")
     property string error
     property int dialogWidth: 520
     property var extraButtons: []

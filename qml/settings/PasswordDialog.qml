@@ -8,8 +8,8 @@ Modal {
     property var user: null
     readonly property bool mine: !!user && user.me
     property bool waiting: false
-    title: !user ? "" : mine ? "Zmień hasło" : "Nowe hasło: " + user.title
-    okText: waiting ? "Zmienianie…" : "Zmień hasło"
+    title: !user ? "" : mine ? qsTr("Zmień hasło") : qsTr("Nowe hasło: ") + user.title
+    okText: waiting ? qsTr("Zmienianie…") : qsTr("Zmień hasło")
     okEnabled: !waiting && next.text !== "" && again.text !== "" && (!mine || current.text !== "")
 
     function start(u) { user = u; clear(); open(); (mine ? current : next).input.forceActiveFocus() }
@@ -30,22 +30,22 @@ Modal {
             dlg.waiting = false
             if (ok) { dlg.close(); return }
             dlg.error = message
-            const field = dlg.mine && message.startsWith("Obecne") ? current : next
+            const field = dlg.mine && message === qsTr("Obecne hasło jest nieprawidłowe.") ? current : next
             if (field === current) current.text = ""; else next.text = again.text = ""
             field.input.forceActiveFocus()
         }
     }
-    FormRow { visible: dlg.mine; label: "Obecne hasło"; TextField { id: current; width: parent.width; password: true; enabled: !dlg.waiting; onAccepted: next.input.forceActiveFocus() } }
-    FormRow { label: "Nowe hasło"; TextField { id: next; width: parent.width; password: true; enabled: !dlg.waiting; onAccepted: again.input.forceActiveFocus() } }
-    FormRow { label: "Powtórz hasło"; TextField { id: again; width: parent.width; password: true; enabled: !dlg.waiting; onAccepted: dlg.accepted() } }
+    FormRow { visible: dlg.mine; label: qsTr("Obecne hasło"); TextField { id: current; width: parent.width; password: true; enabled: !dlg.waiting; onAccepted: next.input.forceActiveFocus() } }
+    FormRow { label: qsTr("Nowe hasło"); TextField { id: next; width: parent.width; password: true; enabled: !dlg.waiting; onAccepted: again.input.forceActiveFocus() } }
+    FormRow { label: qsTr("Powtórz hasło"); TextField { id: again; width: parent.width; password: true; enabled: !dlg.waiting; onAccepted: dlg.accepted() } }
     Label {
         visible: dlg.mine && Accounts.hasWallet
         width: parent.width; level: "caption"; secondary: true
-        text: "Portfel haseł KDE zachowa stare hasło i przestanie otwierać się sam. Hasło portfela zmienisz w programie KWalletManager."
+        text: qsTr("Portfel haseł KDE zachowa stare hasło i przestanie otwierać się sam. Hasło portfela zmienisz w programie KWalletManager.")
     }
     Label {
         visible: !dlg.mine
         width: parent.width; level: "caption"; secondary: true
-        text: "Zapisane hasła tego konta (pęk kluczy, portfel) nadal będzie otwierać stare hasło."
+        text: qsTr("Zapisane hasła tego konta (pęk kluczy, portfel) nadal będzie otwierać stare hasło.")
     }
 }

@@ -5,21 +5,21 @@ import KafelSettings.Core
 
 Page {
     id: page
-    title: "Wygląd"
-    description: "Jasny lub ciemny motyw i kolor akcentu obowiązują w całym Kaflu: na pulpicie, w Ustawieniach i w programach Qt oraz GTK."
+    title: qsTr("Wygląd")
+    description: qsTr("Jasny lub ciemny motyw i kolor akcentu obowiązują w całym Kaflu: na pulpicie, w Ustawieniach i w programach Qt oraz GTK.")
 
     // Zmiana zapisuje się od razu; wspólne ustawienia programów (GTK, KDE) stosowane są w tle
     function choose(fn) { fn(); SystemConfig.applyAppearance() }
     function cap(s) { return s === "kde" ? "KDE" : s ? s.charAt(0).toUpperCase() + s.slice(1) : "–" }
 
     Section {
-        title: "Tryb"
+        title: qsTr("Tryb")
         bare: true
         Row {
             spacing: Style.s4
             Repeater {
-                model: [ { id: "light", label: "Jasny", bg: "#f2f2f5", bar: "#ffffff", fg: "#1b1b1f", line: "#e1e1e8" },
-                         { id: "dark",  label: "Ciemny", bg: "#1b1b1f", bar: "#26262c", fg: "#f2f2f4", line: "#37373f" } ]
+                model: [ { id: "light", label: qsTr("Jasny"), bg: "#f2f2f5", bar: "#ffffff", fg: "#1b1b1f", line: "#e1e1e8" },
+                         { id: "dark",  label: qsTr("Ciemny"), bg: "#1b1b1f", bar: "#26262c", fg: "#f2f2f4", line: "#37373f" } ]
                 Item {
                     id: card
                     required property var modelData
@@ -52,8 +52,8 @@ Page {
     }
 
     Section {
-        title: "Kolor akcentu"
-        description: "Tło ekranu Start, tapetę i awatar zmienisz na ekranie Start: prawy przycisk myszy na pustym miejscu → Personalizuj."
+        title: qsTr("Kolor akcentu")
+        description: qsTr("Tło ekranu Start, tapetę i awatar zmienisz na ekranie Start: prawy przycisk myszy na pustym miejscu → Personalizuj.")
         CardBlock {
             Flow {
                 width: parent.width; spacing: Style.s2
@@ -77,14 +77,14 @@ Page {
     }
 
     Section {
-        title: "Programy i pulpit"
+        title: qsTr("Programy i pulpit")
         SettingRow {
             id: progs
             icon: "themes"
-            title: "Motywy programów i ikony"
+            title: qsTr("Motywy programów i ikony")
             // odśwież po zmianie (funkcje Backend nie mają powiadomień)
             property string dep: SystemConfig.qtStyle + SystemConfig.gtkTheme + SystemConfig.iconTheme
-            function summary() { return "Styl Qt: " + page.cap(Backend.effectiveQtStyle()) + "  ·  GTK: " + Backend.effectiveGtkTheme() + "  ·  Ikony: " + Backend.effectiveIconTheme() }
+            function summary() { return qsTr("Styl Qt: ") + page.cap(Backend.effectiveQtStyle()) + "  ·  GTK: " + Backend.effectiveGtkTheme() + "  ·  " + qsTr("Ikony: ") + Backend.effectiveIconTheme() }
             description: summary()
             onDepChanged: description = summary()
             clickable: true; chevron: true
@@ -92,10 +92,10 @@ Page {
         }
         SettingRow {
             icon: "monitors"
-            title: "Pulpity wirtualne"
-            description: "Przełączanie: Ctrl+Alt+← / →, gest trzema palcami w bok."
+            title: qsTr("Pulpity wirtualne")
+            description: qsTr("Przełączanie: Ctrl+Alt+← / →, gest trzema palcami w bok.")
             Dropdown {
-                model: [1, 2, 3, 4, 5, 6, 8].map(n => ({ id: n, label: n + (n === 1 ? " pulpit" : n < 5 ? " pulpity" : " pulpitów") }))
+                model: [1, 2, 3, 4, 5, 6, 8].map(n => ({ id: n, label: qsTr("%n pulpit", "", n) }))
                 current: SystemConfig.workspaces
                 onSelected: (id) => SystemConfig.setWorkspaces(id)
             }

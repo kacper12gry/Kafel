@@ -14,7 +14,7 @@ Window {
     readonly property bool isPrimary: false
     readonly property real pixelRatio: Displays.scales[screenName] || Displays.pixelRatio      // skala tego ekranu
     color: "black"
-    title: "Kafel – " + screenName
+    title: qsTr("Kafel – ") + screenName
     // Pokazuje je dopiero Displays.place – na właściwym ekranie. eglfs (tryb KMS) ma jedno okno OpenGL na ekran:
     // okno pokazane choć na chwilę na ekranie głównym (obok okna powłoki) kończy program.
     visible: false
@@ -127,7 +127,7 @@ Window {
                     color: "white"; font.family: KTheme.font; font.pixelSize: 96; font.weight: Font.Light
                 }
                 Text {
-                    text: clock.now.toLocaleDateString(Qt.locale("pl_PL"), "dddd, d MMMM")
+                    text: Qt.locale().toString(clock.now, qsTr("dddd, d MMMM"))
                     color: "white"; font.family: KTheme.font; font.pixelSize: 28; font.weight: Font.Light
                 }
             }

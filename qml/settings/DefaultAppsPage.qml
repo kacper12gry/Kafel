@@ -5,8 +5,8 @@ import KafelSettings.Core
 
 Page {
     id: page
-    title: "Domyślne aplikacje"
-    description: "Czym otwierać strony internetowe, pliki i inne typy danych."
+    title: qsTr("Domyślne aplikacje")
+    description: qsTr("Czym otwierać strony internetowe, pliki i inne typy danych.")
     property var categories: []
     Component.onCompleted: categories = Backend.defaultApps()
     Connections { target: Backend; function onDefaultAppsChanged() { page.categories = Backend.defaultApps() } }
@@ -18,12 +18,12 @@ Page {
                 id: cat
                 required property var modelData
                 title: modelData.label
-                description: modelData.candidates.length === 0 ? "Brak zainstalowanych aplikacji dla tego typu" : ""
+                description: modelData.candidates.length === 0 ? qsTr("Brak zainstalowanych aplikacji dla tego typu") : ""
                 Dropdown {
                     visible: cat.modelData.candidates.length > 0
                     model: cat.modelData.candidates.map(c => ({ id: c.id, label: c.name }))
                     current: cat.modelData.current
-                    placeholder: "Nie ustawiono"
+                    placeholder: qsTr("Nie ustawiono")
                     onSelected: (id) => {
                         var c = cat.modelData.candidates.find(x => x.id === id)
                         Backend.setDefaultApp(cat.modelData.id, id)
@@ -36,10 +36,10 @@ Page {
     }
 
     Section {
-        title: "Nośniki wymienne"
+        title: qsTr("Nośniki wymienne")
         SettingRow {
-            title: "Montuj podłączone nośniki od razu"
-            description: "Pendrive'y, karty i płyty są gotowe zaraz po włożeniu. Przy zablokowanym ekranie czekają na odblokowanie."
+            title: qsTr("Montuj podłączone nośniki od razu")
+            description: qsTr("Pendrive'y, karty i płyty są gotowe zaraz po włożeniu. Przy zablokowanym ekranie czekają na odblokowanie.")
             Switch { checked: SystemConfig.autoMount; onToggled: (v) => SystemConfig.setAutoMount(v) }
         }
     }

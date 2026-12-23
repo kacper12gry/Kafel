@@ -1,4 +1,5 @@
 #include "printers.h"
+#include "translator.h"
 #include "distro.h"
 
 #include <QBuffer>
@@ -114,15 +115,15 @@ void Printers::refresh()
 QString Printers::reasonText(const QString &reason)
 {
     static const QHash<QString, QString> known {
-        { "media-empty", "Brak papieru" }, { "media-needed", "Brak papieru" }, { "media-low", "Mało papieru" }, { "media-jam", "Zacięty papier" },
-        { "toner-low", "Mało tonera" }, { "toner-empty", "Brak tonera" }, { "marker-supply-low", "Mało tuszu" }, { "marker-supply-empty", "Brak tuszu" },
-        { "marker-waste-almost-full", "Pojemnik na zużyty tusz prawie pełny" }, { "marker-waste-full", "Pojemnik na zużyty tusz pełny" },
-        { "cover-open", "Otwarta pokrywa" }, { "door-open", "Otwarta pokrywa" }, { "interlock-open", "Otwarta pokrywa" },
-        { "input-tray-missing", "Brak podajnika" }, { "output-tray-missing", "Brak tacy odbiorczej" }, { "output-area-full", "Pełna taca odbiorcza" },
-        { "offline", "Drukarka nie odpowiada" }, { "shutdown", "Drukarka wyłączona" }, { "timed-out", "Drukarka nie odpowiada" },
-        { "connecting-to-device", "Łączenie z drukarką" }, { "paused", "Wstrzymana" }, { "moving-to-paused", "Wstrzymywanie" },
-        { "cups-missing-filter", "Brak części sterownika" }, { "cups-insecure-filter", "Sterownik ma złe uprawnienia plików" },
-        { "cups-ipp-missing-get-printer-attributes", "Drukarka nie odpowiada poprawnie" },
+        { "media-empty", tl("Brak papieru") }, { "media-needed", tl("Brak papieru") }, { "media-low", tl("Mało papieru") }, { "media-jam", tl("Zacięty papier") },
+        { "toner-low", tl("Mało tonera") }, { "toner-empty", tl("Brak tonera") }, { "marker-supply-low", tl("Mało tuszu") }, { "marker-supply-empty", tl("Brak tuszu") },
+        { "marker-waste-almost-full", tl("Pojemnik na zużyty tusz prawie pełny") }, { "marker-waste-full", tl("Pojemnik na zużyty tusz pełny") },
+        { "cover-open", tl("Otwarta pokrywa") }, { "door-open", tl("Otwarta pokrywa") }, { "interlock-open", tl("Otwarta pokrywa") },
+        { "input-tray-missing", tl("Brak podajnika") }, { "output-tray-missing", tl("Brak tacy odbiorczej") }, { "output-area-full", tl("Pełna taca odbiorcza") },
+        { "offline", tl("Drukarka nie odpowiada") }, { "shutdown", tl("Drukarka wyłączona") }, { "timed-out", tl("Drukarka nie odpowiada") },
+        { "connecting-to-device", tl("Łączenie z drukarką") }, { "paused", tl("Wstrzymana") }, { "moving-to-paused", tl("Wstrzymywanie") },
+        { "cups-missing-filter", tl("Brak części sterownika") }, { "cups-insecure-filter", tl("Sterownik ma złe uprawnienia plików") },
+        { "cups-ipp-missing-get-printer-attributes", tl("Drukarka nie odpowiada poprawnie") },
     };
     static const QRegularExpression level(QStringLiteral("-(error|warning|report)$"));
     return known.value(QString(reason).remove(level));
@@ -141,10 +142,10 @@ QVariantList Printers::parsePrinters(const Reply &r, const QString &defaultName)
         }
         const int s = number(a, "printer-state", 3);
         const bool accepting = number(a, "printer-is-accepting-jobs", 1);
-        QStringList detail { s == 5 ? QStringLiteral("Wstrzymana") : s == 4 ? QStringLiteral("Drukuje") : QStringLiteral("Gotowa") };
+        QStringList detail { s == 5 ? tl("Wstrzymana") : s == 4 ? tl("Drukuje") : tl("Gotowa") };
         if (s == 3 && !problems.isEmpty()) detail.clear();              // „Gotowa, brak papieru” byłoby sprzeczne
         for (const QString &p : std::as_const(problems)) if (!detail.contains(p)) detail << p;
-        if (!accepting) detail << QStringLiteral("nie przyjmuje nowych wydruków");
+        if (!accepting) detail << tl("nie przyjmuje nowych wydruków");
         QVariantList supplies;
         const QVariantList names = a.value(QStringLiteral("marker-names")), levels = a.value(QStringLiteral("marker-levels")), colors = a.value(QStringLiteral("marker-colors"));
         for (qsizetype i = 0; i < names.size() && i < levels.size(); ++i)
@@ -169,12 +170,12 @@ QVariantList Printers::parseJobs(const Reply &r, const QString &user)
         const int id = number(a, "job-id"), s = number(a, "job-state", 3), sheets = number(a, "job-media-sheets-completed");
         if (!id) continue;
         const QString owner = text(a, "job-originating-user-name"), title = text(a, "job-name");
-        QStringList detail { s == 5 ? (sheets > 0 ? QStringLiteral("Drukowanie, gotowe strony: %1").arg(sheets) : QStringLiteral("Drukowanie"))
-                             : s == 4 ? QStringLiteral("Wstrzymany") : s == 6 ? QStringLiteral("Zatrzymany") : QStringLiteral("Czeka") };
+        QStringList detail { s == 5 ? (sheets > 0 ? tl("Drukowanie, gotowe strony: %1").arg(sheets) : tl("Drukowanie"))
+                             : s == 4 ? tl("Wstrzymany") : s == 6 ? tl("Zatrzymany") : tl("Czeka") };
         if (const int kb = number(a, "job-k-octets"); kb > 0) detail << QLocale().formattedDataSize(qint64(kb) * 1024, 1, QLocale::DataSizeTraditionalFormat);
         if (const int t = number(a, "time-at-creation"); t > 0) detail << QLocale().toString(QDateTime::fromSecsSinceEpoch(t), QStringLiteral("d MMM, HH:mm"));
         if (!owner.isEmpty() && owner != user) detail << owner;
-        out << QVariantMap { { "id", id }, { "title", title.isEmpty() || title == QLatin1String("Withheld") ? QStringLiteral("Wydruk %1").arg(id) : title },
+        out << QVariantMap { { "id", id }, { "title", title.isEmpty() || title == QLatin1String("Withheld") ? tl("Wydruk %1").arg(id) : title },
                              { "detail", detail.join(QStringLiteral(" · ")) }, { "mine", owner == user },
                              { "printer", QUrl::fromPercentEncoding(text(a, "job-printer-uri").section(QLatin1Char('/'), -1).toUtf8()) } };
     }
@@ -206,10 +207,10 @@ QVariantList Printers::parseDevices(const QString &lpinfo)
         const QString instance = QUrl::fromPercentEncoding(dnssd.match(uri).captured(1).toUtf8());
         if (!instance.isEmpty()) title = instance;
         if (title.isEmpty() || title == QLatin1String("Unknown")) title = model.isEmpty() ? uri : model;
-        QStringList detail { usb ? QStringLiteral("USB") : QStringLiteral("Sieć") };
+        QStringList detail { usb ? QStringLiteral("USB") : tl("Sieć") };
         if (!model.isEmpty() && model != title) detail << model;
         if (const QString at = d.value(QStringLiteral("location")); !at.isEmpty()) detail << at;
-        if (!driverless) detail << QStringLiteral("wymaga sterownika");
+        if (!driverless) detail << tl("wymaga sterownika");
         const QVariantMap entry { { "id", uri }, { "label", title }, { "detail", detail.join(QStringLiteral(" · ")) }, { "driverless", driverless }, { "model", model } };
         const QString key = instance.isEmpty() ? uri : instance;
         if (const auto it = seen.constFind(key); it != seen.cend()) {
@@ -244,7 +245,7 @@ QString Printers::queueName(const QString &title, const QStringList &used)
     }
     base.truncate(60);
     while (base.endsWith(QLatin1Char('_'))) base.chop(1);
-    if (base.isEmpty()) base = QStringLiteral("Drukarka");
+    if (base.isEmpty()) base = tl("Drukarka");
     QString name = base;
     for (int i = 2; used.contains(name, Qt::CaseInsensitive); ++i) name = base + QLatin1Char('_') + QString::number(i);
     return name;
@@ -278,12 +279,12 @@ QString Printers::errorText(const QString &output)
     static const QRegularExpression gone(QStringLiteral("unable to (connect|query|locate|create ppd|resolve)|no route|unreachable|refused|timed out|name or service|not respond"),
                                          QRegularExpression::CaseInsensitiveOption);
     if (gone.match(output).hasMatch())
-        return QStringLiteral("Drukarka nie odpowiada pod tym adresem albo nie umie drukować bez sterownika. Sprawdź, czy jest włączona, lub wybierz sterownik z listy.");
+        return tl("Drukarka nie odpowiada pod tym adresem albo nie umie drukować bez sterownika. Sprawdź, czy jest włączona, lub wybierz sterownik z listy.");
     for (const QString &l : output.split(QLatin1Char('\n'))) {
         const QString t = l.section(QStringLiteral(": "), 1).trimmed();
         if (!t.isEmpty() && !t.contains(QLatin1String("deprecated"))) return QStringLiteral("CUPS: ") + t;
     }
-    return QStringLiteral("CUPS odrzucił zmianę.");
+    return tl("CUPS odrzucił zmianę.");
 }
 
 void Printers::run(const QString &program, const QStringList &args, bool admin, Done done)
@@ -333,8 +334,8 @@ void Printers::change(const QString &op, const QString &program, const QStringLi
         if (code == 0 && !becomesDefault.isEmpty())                     // pierwsza drukarka: od razu domyślna
             run(QStringLiteral("lpoptions"), { QStringLiteral("-d"), becomesDefault }, false, [this, op, success](int, const QString &, const QString &) { finish(op, true, success); });
         else if (code == 0) finish(op, true, success);
-        else if (admin && (code == 126 || code == 127)) finish(op, false, QStringLiteral("Bez hasła administratora nie można tego zmienić."));
-        else if (code == -2) finish(op, false, admin ? QStringLiteral("Brak programu pkexec – nie ma jak zapytać o hasło administratora.") : QStringLiteral("Brak narzędzi CUPS. Instalacja: ") + command());
+        else if (admin && (code == 126 || code == 127)) finish(op, false, tl("Bez hasła administratora nie można tego zmienić."));
+        else if (code == -2) finish(op, false, admin ? tl("Brak programu pkexec – nie ma jak zapytać o hasło administratora.") : tl("Brak narzędzi CUPS. Instalacja: ") + command());
         else finish(op, false, errorText(err));
     };
     run(program, args, false, [=, this](int code, const QString &, const QString &err) {
@@ -348,7 +349,7 @@ void Printers::startService()
     if (!m_busy.isEmpty()) return;
     setBusy(QStringLiteral("service"));
     run(QStringLiteral("systemctl"), { QStringLiteral("enable"), QStringLiteral("--now"), QStringLiteral("cups.service") }, true, [this](int code, const QString &, const QString &) {
-        finish(QStringLiteral("service"), code == 0, code == 0 ? QStringLiteral("Usługa druku działa.") : QStringLiteral("Nie udało się uruchomić usługi druku (cups.service)."));
+        finish(QStringLiteral("service"), code == 0, code == 0 ? tl("Usługa druku działa.") : tl("Nie udało się uruchomić usługi druku (cups.service)."));
     });
 }
 
@@ -380,19 +381,19 @@ void Printers::add(const QString &uri, const QString &title, const QString &driv
     change(QStringLiteral("add"), QStringLiteral("lpadmin"),
            { QStringLiteral("-p"), name, QStringLiteral("-v"), uri, QStringLiteral("-m"), driver.isEmpty() ? QStringLiteral("everywhere") : driver,
              QStringLiteral("-D"), shown, QStringLiteral("-o"), QStringLiteral("printer-is-shared=false"), QStringLiteral("-E") },
-           QStringLiteral("Dodano drukarkę „%1”.").arg(shown));
+           tl("Dodano drukarkę „%1”.").arg(shown));
 }
 
 void Printers::remove(const QString &name)
 {
-    change(QStringLiteral("remove"), QStringLiteral("lpadmin"), { QStringLiteral("-x"), name }, QStringLiteral("Drukarka usunięta."));
+    change(QStringLiteral("remove"), QStringLiteral("lpadmin"), { QStringLiteral("-x"), name }, tl("Drukarka usunięta."));
 }
 
 void Printers::setPaused(const QString &name, bool paused)
 {
-    if (paused) { change(QStringLiteral("pause"), QStringLiteral("cupsdisable"), { name }, QStringLiteral("Drukarka wstrzymana. Wydruki czekają w kolejce.")); return; }
+    if (paused) { change(QStringLiteral("pause"), QStringLiteral("cupsdisable"), { name }, tl("Drukarka wstrzymana. Wydruki czekają w kolejce.")); return; }
     // jedno polecenie (jedno pytanie o hasło): włącza drukarkę i przyjmowanie wydruków
-    change(QStringLiteral("resume"), QStringLiteral("lpadmin"), { QStringLiteral("-p"), name, QStringLiteral("-E") }, QStringLiteral("Drukarka wznowiona."));
+    change(QStringLiteral("resume"), QStringLiteral("lpadmin"), { QStringLiteral("-p"), name, QStringLiteral("-E") }, tl("Drukarka wznowiona."));
 }
 
 void Printers::setDefault(const QString &name)
@@ -415,7 +416,7 @@ QByteArray Printers::testPage(const QString &printer)
     QPdfWriter pdf(&buffer);
     pdf.setPageSize(QPageSize(QLocale().measurementSystem() == QLocale::ImperialUSSystem ? QPageSize::Letter : QPageSize::A4));
     pdf.setPageMargins(QMarginsF(15, 15, 15, 15), QPageLayout::Millimeter);
-    pdf.setTitle(QStringLiteral("Strona testowa Kafla"));
+    pdf.setTitle(tl("Strona testowa Kafla"));
     pdf.setResolution(300);
     QPainter p(&pdf);
     const double mm = 300 / 25.4, w = pdf.width();
@@ -423,14 +424,14 @@ QByteArray Printers::testPage(const QString &printer)
     p.drawRect(QRectF(0, 0, w, pdf.height()));                          // ramka przy marginesie: czy nic nie jest ucięte
     QFont f = p.font();
     f.setPointSize(26); p.setFont(f);
-    p.drawText(QRectF(10 * mm, 10 * mm, w - 20 * mm, 14 * mm), Qt::AlignLeft | Qt::AlignVCenter, QStringLiteral("Strona testowa"));
+    p.drawText(QRectF(10 * mm, 10 * mm, w - 20 * mm, 14 * mm), Qt::AlignLeft | Qt::AlignVCenter, tl("Strona testowa"));
     f.setPointSize(11); p.setFont(f);
     p.drawText(QRectF(10 * mm, 27 * mm, w - 20 * mm, 20 * mm), Qt::AlignLeft, printer + QLatin1Char('\n') + QLocale().toString(QDateTime::currentDateTime(), QLocale::LongFormat));
-    const struct { const char *name; QColor color; } inks[] = { { "Czarny", Qt::black }, { "Niebieskozielony", QColor(0, 174, 239) }, { "Purpurowy", QColor(236, 0, 140) },
-        { "Żółty", QColor(255, 242, 0) }, { "Czerwony", QColor(220, 30, 30) }, { "Zielony", QColor(30, 150, 60) }, { "Niebieski", QColor(30, 60, 200) } };
+    const struct { const char *name; QColor color; } inks[] = { { tlMark("Czarny"), Qt::black }, { tlMark("Niebieskozielony"), QColor(0, 174, 239) }, { tlMark("Purpurowy"), QColor(236, 0, 140) },
+        { tlMark("Żółty"), QColor(255, 242, 0) }, { tlMark("Czerwony"), QColor(220, 30, 30) }, { tlMark("Zielony"), QColor(30, 150, 60) }, { tlMark("Niebieski"), QColor(30, 60, 200) } };
     double y = 52 * mm;
     for (const auto &ink : inks) {
-        p.drawText(QRectF(10 * mm, y, 42 * mm, 9 * mm), Qt::AlignLeft | Qt::AlignVCenter, QString::fromUtf8(ink.name));
+        p.drawText(QRectF(10 * mm, y, 42 * mm, 9 * mm), Qt::AlignLeft | Qt::AlignVCenter, tl(ink.name));
         const double cell = (w - 65 * mm) / 10;
         for (int i = 0; i < 10; ++i) {
             QColor c = ink.color;
@@ -442,7 +443,7 @@ QByteArray Printers::testPage(const QString &printer)
     y += 4 * mm;
     for (const int size : { 6, 8, 10, 14, 20 }) {
         f.setPointSize(size); p.setFont(f);
-        p.drawText(QRectF(10 * mm, y, w - 20 * mm, size * 0.6 * mm), Qt::AlignLeft | Qt::AlignVCenter, QStringLiteral("%1 pt – Zażółć gęślą jaźń").arg(size));
+        p.drawText(QRectF(10 * mm, y, w - 20 * mm, size * 0.6 * mm), Qt::AlignLeft | Qt::AlignVCenter, QStringLiteral("%1 pt – Zażółć gęślą jaźń").arg(size));    // bez tłumaczenia
         y += (size * 0.6 + 2) * mm;
     }
     for (int i = 0; i < 12; ++i) {                                      // linie coraz grubsze
@@ -463,11 +464,11 @@ void Printers::printTestPage(const QString &name)
     const QString path = resource(name);
     background([page, path] {
         return Ipp::send(path, Request(Ipp::PrintJob).add(Ipp::Uri, "printer-uri", QStringLiteral("ipp://localhost") + path).add(Ipp::Name, "requesting-user-name", me())
-                                   .add(Ipp::Name, "job-name", QStringLiteral("Strona testowa")).add(Ipp::Mime, "document-format", QStringLiteral("application/pdf")), page);
+                                   .add(Ipp::Name, "job-name", tl("Strona testowa")).add(Ipp::Mime, "document-format", QStringLiteral("application/pdf")), page);
     }, [this](const Reply &r) {
-        finish(QStringLiteral("test"), r.ok(), r.ok() ? QStringLiteral("Strona testowa jest w kolejce.")
-               : r.status == 0x506 ? QStringLiteral("Drukarka nie przyjmuje teraz wydruków.") : r.forbidden() ? QStringLiteral("CUPS nie pozwala Ci drukować na tej drukarce.")
-               : QStringLiteral("CUPS nie przyjął wydruku."));
+        finish(QStringLiteral("test"), r.ok(), r.ok() ? tl("Strona testowa jest w kolejce.")
+               : r.status == 0x506 ? tl("Drukarka nie przyjmuje teraz wydruków.") : r.forbidden() ? tl("CUPS nie pozwala Ci drukować na tej drukarce.")
+               : tl("CUPS nie przyjął wydruku."));
     });
 }
 
@@ -478,6 +479,6 @@ void Printers::cancelJob(int id)
     }, [this](const Reply &r) {
         // 0x404: zdążył się wydrukować
         const bool ok = r.ok() || r.status == 0x404 || r.status == 0x406;
-        finish(QStringLiteral("cancel"), ok, ok ? QString() : r.forbidden() ? QStringLiteral("To wydruk innej osoby – anuluje go ona albo administrator.") : QStringLiteral("Nie udało się anulować wydruku."));
+        finish(QStringLiteral("cancel"), ok, ok ? QString() : r.forbidden() ? tl("To wydruk innej osoby – anuluje go ona albo administrator.") : tl("Nie udało się anulować wydruku."));
     });
 }

@@ -1,4 +1,5 @@
 #include "backend.h"
+#include "translator.h"
 #include "../cursortheme.h"
 #include <QBuffer>
 #include <QFontDatabase>
@@ -105,7 +106,7 @@ void SettingsBackend::async(const QString &what, const QString &program, const Q
         p->deleteLater();
     });
     connect(p, &QProcess::errorOccurred, this, [this, p, what](QProcess::ProcessError e) {
-        if (e == QProcess::FailedToStart) { emit operationFinished(what, false, tr("Nie można uruchomić polecenia")); p->deleteLater(); }
+        if (e == QProcess::FailedToStart) { emit operationFinished(what, false, tl("Nie można uruchomić polecenia")); p->deleteLater(); }
     });
     p->start(program, args);
 }
@@ -250,15 +251,15 @@ struct MimeCategory { const char *id; const char *label; QStringList mimes; };
 const QList<MimeCategory> &mimeCategories()
 {
     static const QList<MimeCategory> c {
-        { "browser", "Przeglądarka internetowa", { "x-scheme-handler/http", "x-scheme-handler/https", "text/html" } },
-        { "mail", "Poczta e-mail", { "x-scheme-handler/mailto" } },
-        { "files", "Menedżer plików", { "inode/directory" } },
-        { "text", "Edytor tekstu", { "text/plain" } },
-        { "image", "Przeglądarka obrazów", { "image/png", "image/jpeg", "image/gif", "image/webp" } },
-        { "video", "Odtwarzacz wideo", { "video/mp4", "video/x-matroska", "video/webm" } },
-        { "audio", "Odtwarzacz muzyki", { "audio/mpeg", "audio/flac", "audio/x-wav" } },
-        { "pdf", "Przeglądarka PDF", { "application/pdf" } },
-        { "archive", "Archiwa", { "application/zip", "application/x-compressed-tar" } },
+        { "browser", tlMark("Przeglądarka internetowa"), { "x-scheme-handler/http", "x-scheme-handler/https", "text/html" } },
+        { "mail", tlMark("Poczta e-mail"), { "x-scheme-handler/mailto" } },
+        { "files", tlMark("Menedżer plików"), { "inode/directory" } },
+        { "text", tlMark("Edytor tekstu"), { "text/plain" } },
+        { "image", tlMark("Przeglądarka obrazów"), { "image/png", "image/jpeg", "image/gif", "image/webp" } },
+        { "video", tlMark("Odtwarzacz wideo"), { "video/mp4", "video/x-matroska", "video/webm" } },
+        { "audio", tlMark("Odtwarzacz muzyki"), { "audio/mpeg", "audio/flac", "audio/x-wav" } },
+        { "pdf", tlMark("Przeglądarka PDF"), { "application/pdf" } },
+        { "archive", tlMark("Archiwa"), { "application/zip", "application/x-compressed-tar" } },
     };
     return c;
 }
@@ -316,7 +317,7 @@ QVariantList SettingsBackend::defaultApps() const
         }
         std::sort(cands.begin(), cands.end(), [](const QVariant &x, const QVariant &y) {
             return x.toMap().value(QStringLiteral("name")).toString().toLower() < y.toMap().value(QStringLiteral("name")).toString().toLower(); });
-        out << QVariantMap{ { "id", QLatin1String(c.id) }, { "label", QString::fromUtf8(c.label) }, { "current", cur },
+        out << QVariantMap{ { "id", QLatin1String(c.id) }, { "label", tl(c.label) }, { "current", cur },
                             { "currentName", curName.isEmpty() ? cur : curName }, { "candidates", cands } };
     }
     return out;
@@ -438,18 +439,18 @@ QVariantList SettingsBackend::qtStyles() const
     QVariantList out;
     if (SystemConfig::kafelStyleAvailable())
         out << QVariantMap{ { "id", "kafel" }, { "label", "Kafel" },
-                            { "desc", "Płaski, kwadratowy, z akcentem Kafla i jasnym/ciemnym motywem z ustawień – jak aplikacja Ustawienia. Zalecany." } };
+                            { "desc", tl("Płaski, kwadratowy, z akcentem Kafla i jasnym/ciemnym motywem z ustawień – jak aplikacja Ustawienia. Zalecany.") } };
     if (QFile::exists(QLibraryInfo::path(QLibraryInfo::PluginsPath) + QStringLiteral("/platformthemes/KDEPlasmaPlatformTheme6.so")))
-        out << QVariantMap{ { "id", "kde" }, { "label", "KDE (Breeze, kolory z kdeglobals)" },
-                            { "desc", "Wygląd Plasmy: styl i kolory jak w KDE (zmieniaj kolory w Wygląd lub w ustawieniach KDE)." } };
+        out << QVariantMap{ { "id", "kde" }, { "label", tl("KDE (Breeze, kolory z kdeglobals)") },
+                            { "desc", tl("Wygląd Plasmy: styl i kolory jak w KDE (zmieniaj kolory w Wygląd lub w ustawieniach KDE).") } };
     if (!SystemConfig::kafelStyleInstalled() && !SystemConfig::kafelQtPluginDir().isEmpty())
         QCoreApplication::addLibraryPath(SystemConfig::kafelQtPluginDir());
     for (const QString &k : QStyleFactory::keys()) {
         if (k.compare(QLatin1String("kafel"), Qt::CaseInsensitive) == 0) continue;
         out << QVariantMap{ { "id", k }, { "label", k },
-                            { "desc", k.compare(QLatin1String("Fusion"), Qt::CaseInsensitive) == 0 ? QStringLiteral("Standardowy styl Qt z domyślnymi, jasnymi kolorami.")
-                                       : k.compare(QLatin1String("Windows"), Qt::CaseInsensitive) == 0 ? QStringLiteral("Klasyczny, płaski styl Windows.")
-                                       : QStringLiteral("Styl Qt zainstalowany w systemie.") } };
+                            { "desc", k.compare(QLatin1String("Fusion"), Qt::CaseInsensitive) == 0 ? tl("Standardowy styl Qt z domyślnymi, jasnymi kolorami.")
+                                       : k.compare(QLatin1String("Windows"), Qt::CaseInsensitive) == 0 ? tl("Klasyczny, płaski styl Windows.")
+                                       : tl("Styl Qt zainstalowany w systemie.") } };
     }
     return out;
 }
@@ -469,7 +470,7 @@ QVariantList SettingsBackend::gtkThemes() const
     QVariantList out;
     if (SystemConfig::gtkAvailable())
         out << QVariantMap{ { "id", "Kafel" }, { "label", "Kafel" },
-                            { "desc", "Płaski, kwadratowy motyw z akcentem Kafla (jasny/ciemny wg ustawień). Dotyczy GTK 3 oraz – przez nakładkę – programów libadwaita (GTK 4). Zalecany." } };
+                            { "desc", tl("Płaski, kwadratowy motyw z akcentem Kafla (jasny/ciemny wg ustawień). Dotyczy GTK 3 oraz – przez nakładkę – programów libadwaita (GTK 4). Zalecany.") } };
     QStringList seen { QStringLiteral("Kafel") };
     const QStringList roots { QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/themes"),
                               QDir::homePath() + QStringLiteral("/.themes"), QStringLiteral("/usr/local/share/themes"), QStringLiteral("/usr/share/themes") };
@@ -479,7 +480,7 @@ QVariantList SettingsBackend::gtkThemes() const
             const QDir d(root + QLatin1Char('/') + name);
             if (!d.exists(QStringLiteral("gtk-3.0/gtk.css")) && !d.exists(QStringLiteral("gtk-4.0/gtk.css"))) continue;
             seen << name;
-            out << QVariantMap{ { "id", name }, { "label", name }, { "desc", QStringLiteral("Motyw zainstalowany w systemie.") } };
+            out << QVariantMap{ { "id", name }, { "label", name }, { "desc", tl("Motyw zainstalowany w systemie.") } };
         }
     return out;
 }
@@ -494,7 +495,7 @@ QVariantList SettingsBackend::iconThemes() const
             const QString nm = QSettings(f, QSettings::IniFormat).value(QStringLiteral("Icon Theme/Name")).toString();
             if (!nm.isEmpty()) name = nm;
         }
-        out << QVariantMap{ { "id", n }, { "label", name }, { "desc", QStringLiteral("Motyw ikon zainstalowany w systemie.") } };
+        out << QVariantMap{ { "id", n }, { "label", name }, { "desc", tl("Motyw ikon zainstalowany w systemie.") } };
     }
     return out;
 }

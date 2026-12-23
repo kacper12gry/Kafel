@@ -5,8 +5,8 @@ import KafelSettings.Core
 
 Page {
     id: page
-    title: "Autostart"
-    description: "Programy uruchamiane razem z Kaflem. Wyłączenie dotyczy tylko Kafla – inne pulpity (np. Plasma) uruchamiają je dalej. Zmiany obowiązują od następnego logowania."
+    title: qsTr("Autostart")
+    description: qsTr("Programy uruchamiane razem z Kaflem. Wyłączenie dotyczy tylko Kafla – inne pulpity (np. Plasma) uruchamiają je dalej. Zmiany obowiązują od następnego logowania.")
     property var entries: []
     property string error: ""
     readonly property int enabledCount: entries.filter(e => e.enabled).length
@@ -16,7 +16,7 @@ Page {
     InfoBar { visible: page.error !== ""; kind: "error"; text: page.error }
 
     Section {
-        title: page.entries.length ? "Uruchamiane w Kaflu: " + page.enabledCount + " z " + page.entries.length : ""
+        title: page.entries.length ? qsTr("Uruchamiane w Kaflu: %1 z %2").arg(page.enabledCount).arg(page.entries.length) : ""
         Repeater {
             model: page.entries
             SettingRow {
@@ -25,7 +25,7 @@ Page {
                 image: "image://icon/" + (modelData.icon || "application-x-executable")
                 dimmed: !modelData.enabled
                 title: modelData.name
-                description: modelData.hiddenEverywhere ? "Wyłączony we wszystkich pulpitach" : (modelData.comment || modelData.exec)
+                description: modelData.hiddenEverywhere ? qsTr("Wyłączony we wszystkich pulpitach") : (modelData.comment || modelData.exec)
                 clickable: true
                 onClicked: sw.toggled(!sw.checked)
                 Switch {
@@ -34,12 +34,12 @@ Page {
                     checked: row.modelData.enabled
                     onToggled: value => {
                         page.error = Backend.setAutostartEnabled(row.modelData.file, value) ? ""
-                                   : "Nie udało się zapisać zmiany dla „" + row.modelData.name + "” (katalog ~/.config/autostart)."
+                                   : qsTr("Nie udało się zapisać zmiany dla „%1” (katalog ~/.config/autostart).").arg(row.modelData.name)
                         page.refresh()
                     }
                 }
             }
         }
-        SettingRow { visible: page.entries.length === 0; title: "Żaden program nie uruchamia się razem z Kaflem." }
+        SettingRow { visible: page.entries.length === 0; title: qsTr("Żaden program nie uruchamia się razem z Kaflem.") }
     }
 }

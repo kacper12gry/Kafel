@@ -101,7 +101,7 @@ FocusScope {
         selection = null
         editGroups(g => {
             var t = g[s.g].tiles.splice(s.t, 1)[0]
-            g.push({ name: "Nowa grupa", tiles: [t] })
+            g.push({ name: qsTr("Nowa grupa"), tiles: [t] })
         })
     }
     function pin(appId) {
@@ -110,18 +110,18 @@ FocusScope {
                 if (shell.groups[i].tiles[j].id === appId)
                     return
         editGroups(g => {
-            if (!g.length) g.push({ name: "Przypięte", tiles: [] })
+            if (!g.length) g.push({ name: qsTr("Przypięte"), tiles: [] })
             g[g.length - 1].tiles.push({ id: appId, size: "medium" })
         })
     }
     // żywe kafelki, które można dodać (na pasku ekranu Start: „Dodaj kafelek”)
     readonly property var liveKinds: [
-        { id: "live:clock", label: "Zegar", icon: "about", size: "wide" },
-        { id: "live:calendar", label: "Kalendarz", icon: "about", size: "medium" },
-        { id: "live:media", label: "Multimedia", icon: "music", size: "wide" },
-        { id: "live:photos", label: "Zdjęcia", icon: "photo", size: "wide" },
-        { id: "live:system", label: "Ten komputer", icon: "display", size: "wide" },
-        { id: "live:desktop", label: "Pulpit", icon: "monitors", size: "wide" }
+        { id: "live:clock", label: qsTr("Zegar"), icon: "about", size: "wide" },
+        { id: "live:calendar", label: qsTr("Kalendarz"), icon: "about", size: "medium" },
+        { id: "live:media", label: qsTr("Multimedia"), icon: "music", size: "wide" },
+        { id: "live:photos", label: qsTr("Zdjęcia"), icon: "photo", size: "wide" },
+        { id: "live:system", label: qsTr("Ten komputer"), icon: "display", size: "wide" },
+        { id: "live:desktop", label: qsTr("Pulpit"), icon: "monitors", size: "wide" }
     ]
     function hasTile(id) {
         for (var i = 0; i < shell.groups.length; ++i)
@@ -133,7 +133,7 @@ FocusScope {
         var k = liveKinds.find(x => x.id === id)
         if (!k || hasTile(id)) return
         editGroups(g => {
-            if (!g.length) g.push({ name: "Przypięte", tiles: [] })
+            if (!g.length) g.push({ name: qsTr("Przypięte"), tiles: [] })
             g[g.length - 1].tiles.push({ id: id, size: k.size })
         })
     }
@@ -202,7 +202,7 @@ FocusScope {
                 return
             var t = g[d.g].tiles.splice(d.t, 1)[0]
             if (d.toG === -1)
-                g.push({ name: "Nowa grupa", tiles: [t] })
+                g.push({ name: qsTr("Nowa grupa"), tiles: [t] })
             else
                 g[d.toG].tiles.splice(d.toT, 0, t)
         })
@@ -384,7 +384,7 @@ FocusScope {
     // --- nagłówek ---
     Text {
         x: 120; y: 44
-        text: "Start"
+        text: qsTr("Start")
         color: "white"
         font.family: KTheme.font
         font.weight: Font.Light
@@ -464,8 +464,8 @@ FocusScope {
             y: 4
             width: parent.width
             Repeater {
-                model: [["lock", "Zablokuj", "lock"], ["suspend", "Uśpij", "sleep"]].concat(PowerControl.canHibernate ? [["hibernate", "Hibernuj", "sleep"]] : [], [["poweroff", "Zamknij", "power"],
-                        ["reboot", "Uruchom ponownie", "restart"], ["logout", "Wyloguj", "logout"]], Accounts.canGreet && Launcher.session ? [["switch", "Zmień użytkownika", "user"]] : [])
+                model: [["lock", qsTr("Zablokuj"), "lock"], ["suspend", qsTr("Uśpij"), "sleep"]].concat(PowerControl.canHibernate ? [["hibernate", qsTr("Hibernuj"), "sleep"]] : [], [["poweroff", qsTr("Zamknij", "zasilanie"), "power"],
+                        ["reboot", qsTr("Uruchom ponownie"), "restart"], ["logout", qsTr("Wyloguj"), "logout"]], Accounts.canGreet && Launcher.session ? [["switch", qsTr("Zmień użytkownika"), "user"]] : [])
                 Rectangle {
                     required property var modelData
                     width: powerCol.width; height: 36
@@ -560,7 +560,7 @@ FocusScope {
                         }
                         Text {
                             visible: !parent.text && !parent.activeFocus
-                            text: "Nazwij grupę"
+                            text: qsTr("Nazwij grupę")
                             color: Qt.rgba(1, 1, 1, 0.5); font: parent.font
                         }
                     }

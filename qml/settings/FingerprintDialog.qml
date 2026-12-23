@@ -7,8 +7,8 @@ Modal {
     id: dlg
     property bool complete: false
     readonly property bool running: Fingerprint.enrolling
-    title: "Dodaj odcisk palca"
-    okText: complete ? "Gotowe" : running ? "" : "Dalej"
+    title: qsTr("Dodaj odcisk palca")
+    okText: complete ? qsTr("Gotowe") : running ? "" : qsTr("Dalej")
     onAccepted: { if (complete) close(); else { error = ""; Fingerprint.enroll(finger.current) } }
     onClosed: Fingerprint.stop()
     function start() {
@@ -23,12 +23,12 @@ Modal {
         function onEnrollFinished(ok, message) { if (ok) dlg.complete = true; else dlg.error = message }
     }
     FormRow {
-        visible: !dlg.running && !dlg.complete; label: "Palec"
+        visible: !dlg.running && !dlg.complete; label: qsTr("Palec")
         Dropdown { id: finger; width: parent.width; onSelected: (v) => current = v
-                   model: Fingerprint.fingers().map(f => ({ id: f, label: Fingerprint.label(f) + (Fingerprint.enrolled.indexOf(f) >= 0 ? " (dodany)" : "") })) }
+                   model: Fingerprint.fingers().map(f => ({ id: f, label: Fingerprint.label(f) + (Fingerprint.enrolled.indexOf(f) >= 0 ? " (" + qsTr("dodany") + ")" : "") })) }
     }
     Label { visible: dlg.running || dlg.complete; width: parent.width
-            text: dlg.complete ? "Odcisk dodany: " + Fingerprint.label(finger.current) + "." : Fingerprint.hint || "Przygotowywanie czytnika…" }
+            text: dlg.complete ? qsTr("Odcisk dodany: ") + Fingerprint.label(finger.current) + "." : Fingerprint.hint || qsTr("Przygotowywanie czytnika…") }
     Rectangle {
         visible: dlg.running || dlg.complete
         width: parent.width; height: 6

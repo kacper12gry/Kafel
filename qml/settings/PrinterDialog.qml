@@ -12,9 +12,9 @@ Modal {
     readonly property bool idle: Printers.busy === ""
     property string note
     title: printer ? printer.title : ""
-    okText: ""; cancelText: "Zamknij"
+    okText: ""; cancelText: qsTr("Zamknij")
     dialogWidth: 600
-    extraButtons: printer && !printer.automatic ? [{ id: "remove", label: confirming ? "Na pewno usuń" : "Usuń drukarkę", kind: confirming ? "danger" : "standard", enabled: idle }] : []
+    extraButtons: printer && !printer.automatic ? [{ id: "remove", label: confirming ? qsTr("Na pewno usuń") : qsTr("Usuń drukarkę"), kind: confirming ? "danger" : "standard", enabled: idle }] : []
 
     function show(id) { name = id; note = ""; confirming = false; open() }
     onPrinterChanged: if (!printer && opened) close()                   // usunięta
@@ -44,14 +44,14 @@ Modal {
     }
     Row {
         spacing: Style.s2
-        Button { text: "Drukuj stronę testową"; enabled: dlg.idle; onClicked: { dlg.error = ""; Printers.printTestPage(dlg.name) } }
-        Button { text: dlg.printer && dlg.printer.paused ? "Wznów" : "Wstrzymaj"; kind: dlg.printer && dlg.printer.paused ? "accent" : "standard"; enabled: dlg.idle
+        Button { text: qsTr("Drukuj stronę testową"); enabled: dlg.idle; onClicked: { dlg.error = ""; Printers.printTestPage(dlg.name) } }
+        Button { text: dlg.printer && dlg.printer.paused ? qsTr("Wznów") : qsTr("Wstrzymaj"); kind: dlg.printer && dlg.printer.paused ? "accent" : "standard"; enabled: dlg.idle
                  onClicked: { dlg.error = ""; Printers.setPaused(dlg.name, !dlg.printer.paused) } }
-        Button { visible: !!dlg.printer && !dlg.printer.isDefault; text: "Ustaw jako domyślną"; enabled: dlg.idle; onClicked: { dlg.error = ""; Printers.setDefault(dlg.name) } }
+        Button { visible: !!dlg.printer && !dlg.printer.isDefault; text: qsTr("Ustaw jako domyślną"); enabled: dlg.idle; onClicked: { dlg.error = ""; Printers.setDefault(dlg.name) } }
     }
     InfoBar { visible: dlg.note !== ""; kind: "success"; text: dlg.note }
-    Label { text: "Kolejka"; level: "subtitle"; topPadding: Style.s2 }
-    Label { visible: dlg.queue.length === 0; text: "Nic nie czeka na wydruk."; secondary: true }
+    Label { text: qsTr("Kolejka"); level: "subtitle"; topPadding: Style.s2 }
+    Label { visible: dlg.queue.length === 0; text: qsTr("Nic nie czeka na wydruk."); secondary: true }
     Column {
         width: parent.width
         Repeater {
@@ -60,7 +60,7 @@ Modal {
                 id: job
                 required property var modelData
                 title: modelData.title; description: modelData.detail
-                Button { text: "Anuluj"; onClicked: { dlg.error = ""; Printers.cancelJob(job.modelData.id) } }
+                Button { text: qsTr("Anuluj"); onClicked: { dlg.error = ""; Printers.cancelJob(job.modelData.id) } }
             }
         }
     }

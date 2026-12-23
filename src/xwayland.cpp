@@ -191,7 +191,7 @@ void XWayland::spawn()
     });
     connect(m_process, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
         qInfo("kafel: XWayland: xwayland-satellite zakończony (%s %d)",
-              status == QProcess::CrashExit ? "awaria, sygnał" : "kod", code);
+              status == QProcess::CrashExit ? "awaria, sygnał" : "kod", code);    // bez tłumaczenia
         if (QDateTime::currentMSecsSinceEpoch() - m_startedAt < 5000)
             ++m_quickFailures;
         else

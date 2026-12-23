@@ -1,10 +1,14 @@
 [Desktop Entry]
 Type=Application
-Name=Ustawienia
-GenericName=Ustawienia systemu
-Comment=Klawiatura, wygląd, język, dźwięk i sieć
+Name=Settings
+Name[pl]=Ustawienia
+GenericName=System settings
+GenericName[pl]=Ustawienia systemu
+Comment=Keyboard, appearance, language, sound and network
+Comment[pl]=Klawiatura, wygląd, język, dźwięk i sieć
 Exec=@CMAKE_INSTALL_FULL_BINDIR@/kafel-settings
 Icon=preferences-system
 Categories=Settings;
-Keywords=ustawienia;klawiatura;motyw;język;dźwięk;sieć;
+Keywords=settings;keyboard;theme;language;sound;network;
+Keywords[pl]=ustawienia;klawiatura;motyw;język;dźwięk;sieć;
 StartupWMClass=kafel-settings

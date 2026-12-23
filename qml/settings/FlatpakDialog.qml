@@ -12,15 +12,15 @@ Modal {
     readonly property var consents: FlatpakAccess.revision >= 0 && appId !== "" ? FlatpakAccess.consents(appId) : []
     readonly property bool allFiles: access.some((a) => a.key === "files" && a.on)
     property bool touched: false
-    okText: ""; cancelText: "Zamknij"
+    okText: ""; cancelText: qsTr("Zamknij")
     dialogWidth: 620
-    extraButtons: access.some((a) => a.changed) ? [{ id: "reset", label: "Przywróć domyślne" }] : []
+    extraButtons: access.some((a) => a.changed) ? [{ id: "reset", label: qsTr("Przywróć domyślne") }] : []
 
     function show(app) { appId = app.id; title = app.name; touched = false; ++revision; open() }
     onExtra: { error = ""; touched = FlatpakAccess.reset(appId) || touched; ++revision }
     Connections { target: FlatpakAccess; enabled: dlg.opened; function onFailed(message) { dlg.error = message } }
 
-    Label { text: "Ma zawsze"; level: "subtitle" }
+    Label { text: qsTr("Ma zawsze"); level: "subtitle" }
     Column {
         width: parent.width
         Repeater {
@@ -29,8 +29,8 @@ Modal {
                 id: row
                 required property var modelData
                 readonly property bool implied: modelData.key === "home" && dlg.allFiles
-                title: modelData.label + (modelData.changed ? " (zmienione)" : "")
-                description: implied ? "Zawiera się we „Wszystkie pliki”" : modelData.detail
+                title: modelData.label + (modelData.changed ? " (" + qsTr("zmienione") + ")" : "")
+                description: implied ? qsTr("Zawiera się we „Wszystkie pliki”") : modelData.detail
                 dimmed: implied
                 Switch {
                     enabled: !row.implied
@@ -40,10 +40,10 @@ Modal {
             }
         }
     }
-    Label { width: parent.width; visible: dlg.folders.length > 0; level: "caption"; secondary: true; textFormat: Text.PlainText; text: "Dostęp do katalogów: " + dlg.folders.join(", ") }
-    InfoBar { visible: dlg.touched; kind: "info"; text: "Zmiana zadziała po ponownym uruchomieniu programu." }
+    Label { width: parent.width; visible: dlg.folders.length > 0; level: "caption"; secondary: true; textFormat: Text.PlainText; text: qsTr("Dostęp do katalogów: ") + dlg.folders.join(", ") }
+    InfoBar { visible: dlg.touched; kind: "info"; text: qsTr("Zmiana zadziała po ponownym uruchomieniu programu.") }
 
-    Label { visible: FlatpakAccess.storeReady; text: "O to pyta"; level: "subtitle"; topPadding: Style.s2 }
+    Label { visible: FlatpakAccess.storeReady; text: qsTr("O to pyta"); level: "subtitle"; topPadding: Style.s2 }
     Column {
         width: parent.width
         visible: FlatpakAccess.storeReady
@@ -54,7 +54,7 @@ Modal {
                 required property var modelData
                 title: modelData.label
                 Segmented {
-                    model: [{ id: "ask", label: "Pytaj" }, { id: "allow", label: "Zezwól" }, { id: "deny", label: "Odmów" }]
+                    model: [{ id: "ask", label: qsTr("Pytaj") }, { id: "allow", label: qsTr("Zezwól") }, { id: "deny", label: qsTr("Odmów") }]
                     current: consent.modelData.state
                     onSelected: (id) => { dlg.error = ""; FlatpakAccess.setConsent(dlg.appId, consent.modelData.key, id) }
                 }

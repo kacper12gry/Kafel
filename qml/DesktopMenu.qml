@@ -11,15 +11,15 @@ MenuList {
     z: 100002
     visible: shell.desktopMenuOpen
     readonly property var entries: [
-        { id: "start", icon: "themes", label: "Ekran Start" },
-        { id: "run", icon: "autostart", label: "Uruchom…" },
+        { id: "start", icon: "themes", label: qsTr("Ekran Start") },
+        { id: "run", icon: "autostart", label: qsTr("Uruchom…") },
         { id: "sep1", separator: true },
-        { id: "personalize", icon: "appearance", label: "Personalizuj" },
-        { id: "settings", icon: "about", label: "Ustawienia" },
-        { id: "shot", icon: "display", label: "Zrzut ekranu" },
-        { id: "record", icon: "screenshare", label: Recorder.state === "" ? "Nagraj ekran…" : "Zakończ nagrywanie" },
+        { id: "personalize", icon: "appearance", label: qsTr("Personalizuj") },
+        { id: "settings", icon: "about", label: qsTr("Ustawienia") },
+        { id: "shot", icon: "display", label: qsTr("Zrzut ekranu") },
+        { id: "record", icon: "screenshare", label: Recorder.state === "" ? qsTr("Nagraj ekran…") : qsTr("Zakończ nagrywanie") },
         { id: "sep2", separator: true },
-        { id: "lock", icon: "lock", label: "Zablokuj ekran" }
+        { id: "lock", icon: "lock", label: qsTr("Zablokuj ekran") }
     ]
     function run(id) {
         shell.hideDesktopMenu()

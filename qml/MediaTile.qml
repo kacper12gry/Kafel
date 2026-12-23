@@ -49,7 +49,7 @@ Item {
         visible: !mt.compact && !Media.available
         x: 12; anchors.bottom: parent.bottom; anchors.bottomMargin: 30
         width: parent.width - 24; wrapMode: Text.WordWrap
-        text: "Nic nie gra"
+        text: qsTr("Nic nie gra")
         color: Qt.rgba(1, 1, 1, 0.8); font.family: KTheme.font; font.pixelSize: 12
     }
 }

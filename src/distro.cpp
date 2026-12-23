@@ -1,4 +1,5 @@
 #include "distro.h"
+#include "translator.h"
 
 #include <QDir>
 #include <QFile>
@@ -127,13 +128,13 @@ QString installCommand(const QStringList &packages)
         else if (fam == QLatin1String("debian")) cmd = QStringLiteral("sudo apt install ") + list;
         else if (fam == QLatin1String("arch")) cmd = QStringLiteral("sudo pacman -S ") + list;
         else if (fam == QLatin1String("suse")) cmd = QStringLiteral("sudo zypper install ") + list;
-        else cmd = QStringLiteral("zainstaluj pakiet: ") + list;
+        else cmd = tl("zainstaluj pakiet: ") + list;
     }
     for (const QString &m : missing) {
         if (!cmd.isEmpty()) cmd += QStringLiteral("; ");
         cmd += m == QLatin1String("xwayland-satellite")
-            ? QStringLiteral("xwayland-satellite ze źródeł: cargo install --git https://github.com/Supreeeme/xwayland-satellite")
-            : QStringLiteral("%1 (brak pakietu w tej dystrybucji)").arg(m);
+            ? tl("xwayland-satellite ze źródeł: cargo install --git https://github.com/Supreeeme/xwayland-satellite")
+            : tl("%1 (brak pakietu w tej dystrybucji)").arg(m);
     }
     return cmd;
 }

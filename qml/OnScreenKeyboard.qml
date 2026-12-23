@@ -16,7 +16,7 @@ Item {
     property double lastShiftTap: 0
     signal hideRequested()
 
-    readonly property var variants: ({ a: "ą", c: "ć", e: "ę", l: "ł", n: "ń", o: "ó", s: "ś", z: "ż", x: "ź" })
+    readonly property var variants: ({ a: "ą", c: "ć", e: "ę", l: "ł", n: "ń", o: "ó", s: "ś", z: "ż", x: "ź" })     // bez tłumaczenia
     readonly property real units: 11.5
     readonly property real gap: Math.max(4, Math.round(width / 260))
     readonly property real unit: (width - 2 * gap - (units - 1) * gap) / units
@@ -38,7 +38,7 @@ Item {
         ],
         sym2: [
             ["[", "]", "{", "}", "<", ">", "~", "`", "^", "|", { k: "bksp", w: 1.5 }],
-            ["\\", "€", "£", "§", "°", "«", "»", "„", "”", "–", { k: "enter", w: 1.5 }],
+            ["\\", "€", "£", "§", "°", "«", "»", "„", "”", "–", { k: "enter", w: 1.5 }],     // bez tłumaczenia
             [{ k: "sym", w: 1.25, label: "2/2" }, "…", "·", "×", "÷", "±", "²", "³", "µ", "©", { k: "tab", w: 1.25, label: "Tab" }],
             [{ k: "abc", w: 1.5, label: "abc" }, { k: "ctrl", w: 1.25, label: "Ctrl" }, { k: "space", w: 5.25 },
              { k: "left" }, { k: "right" }, { k: "hide", w: 1.5 }]

@@ -45,7 +45,7 @@ Item {
     }
     Connections {
         target: BluetoothAgent
-        function onPaired(name) { pairing.shell.toast("Sparowano „" + name + "”", "Urządzenie połączy się samo, gdy będzie w pobliżu.") }
+        function onPaired(name) { pairing.shell.toast(qsTr("Sparowano „%1”").arg(name), qsTr("Urządzenie połączy się samo, gdy będzie w pobliżu.")) }
     }
 
     Rectangle { anchors.fill: parent; color: "black"; opacity: 0.5 }
@@ -58,24 +58,24 @@ Item {
         width: Math.min(460, pairing.width - 24)
         x: (pairing.width - width) / 2
         y: Math.max(12, (Math.min(pairing.shell.oskTop, pairing.height) - height) / 2)
-        title: pairing.kind === "service" ? "Połączenie Bluetooth" : "Parowanie Bluetooth"
-        buttons: pairing.kind === "confirm" ? [{ id: "ok", label: "Kody są takie same", kind: "accent" }, { id: "no", label: "Różnią się" }]
-               : pairing.kind === "authorize" || pairing.kind === "service" ? [{ id: "ok", label: "Zezwól", kind: "accent" }, { id: "no", label: "Odmów" }]
-               : pairing.typing ? [{ id: "ok", label: "Sparuj", kind: "accent", enabled: BluetoothAgent.validCode(pairing.kind, field.text) }, { id: "no", label: "Anuluj" }]
-               : [{ id: "no", label: "Anuluj" }]
+        title: pairing.kind === "service" ? qsTr("Połączenie Bluetooth") : qsTr("Parowanie Bluetooth")
+        buttons: pairing.kind === "confirm" ? [{ id: "ok", label: qsTr("Kody są takie same"), kind: "accent" }, { id: "no", label: qsTr("Różnią się") }]
+               : pairing.kind === "authorize" || pairing.kind === "service" ? [{ id: "ok", label: qsTr("Zezwól"), kind: "accent" }, { id: "no", label: qsTr("Odmów") }]
+               : pairing.typing ? [{ id: "ok", label: qsTr("Sparuj"), kind: "accent", enabled: BluetoothAgent.validCode(pairing.kind, field.text) }, { id: "no", label: qsTr("Anuluj") }]
+               : [{ id: "no", label: qsTr("Anuluj") }]
         onClicked: (id) => id === "ok" ? pairing.accept() : BluetoothAgent.reject()
         onRejected: BluetoothAgent.reject()
 
         // PlainText: nazwę wybiera sobie drugie urządzenie
         Label {
             width: parent.width; textFormat: Text.PlainText; maximumLineCount: 5; elide: Text.ElideRight
-            readonly property string name: "„" + BluetoothAgent.device + "”"
-            text: pairing.kind === "confirm" ? "Czy urządzenie " + name + " pokazuje ten sam kod?"
-                : pairing.kind === "authorize" ? "Urządzenie " + name + " chce się sparować z tym komputerem."
-                : pairing.kind === "service" ? "Urządzenie " + name + " chce się połączyć z tym komputerem."
-                : pairing.kind === "pin" ? "Wpisz kod PIN urządzenia " + name + ". Jest na jego ekranie albo w instrukcji, często 0000 lub 1234."
-                : pairing.kind === "passkey" ? "Wpisz kod, który pokazuje urządzenie " + name + "."
-                : "Wpisz ten kod na urządzeniu " + name + " i naciśnij na nim Enter."
+            readonly property string name: BluetoothAgent.device
+            text: pairing.kind === "confirm" ? qsTr("Czy urządzenie „%1” pokazuje ten sam kod?").arg(name)
+                : pairing.kind === "authorize" ? qsTr("Urządzenie „%1” chce się sparować z tym komputerem.").arg(name)
+                : pairing.kind === "service" ? qsTr("Urządzenie „%1” chce się połączyć z tym komputerem.").arg(name)
+                : pairing.kind === "pin" ? qsTr("Wpisz kod PIN urządzenia „%1”. Jest na jego ekranie albo w instrukcji, często 0000 lub 1234.").arg(name)
+                : pairing.kind === "passkey" ? qsTr("Wpisz kod, który pokazuje urządzenie „%1”.").arg(name)
+                : qsTr("Wpisz ten kod na urządzeniu „%1” i naciśnij na nim Enter.").arg(name)
         }
         Row {
             visible: BluetoothAgent.code !== ""
@@ -97,11 +97,11 @@ Item {
             id: field
             width: parent.width
             visible: pairing.typing
-            placeholder: pairing.kind === "passkey" ? "Kod (do 6 cyfr)" : "Kod PIN"
+            placeholder: pairing.kind === "passkey" ? qsTr("Kod (do 6 cyfr)") : qsTr("Kod PIN")
             onAccepted: pairing.accept()
             onKeyPressed: (e) => { if (e.key === Qt.Key_Escape) { BluetoothAgent.reject(); e.accepted = true } }
         }
         Label { width: parent.width; visible: pairing.kind === "authorize" || pairing.kind === "service"; level: "caption"; secondary: true
-                text: "Zezwól tylko wtedy, gdy znasz to urządzenie." }
+                text: qsTr("Zezwól tylko wtedy, gdy znasz to urządzenie.") }
     }
 }

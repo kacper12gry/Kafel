@@ -17,7 +17,7 @@ Rectangle {
     Rectangle { anchors.centerIn: parent; width: 56; height: 4; color: Qt.rgba(1, 1, 1, handleArea.containsMouse || handleArea.pressed ? 0.8 : 0.45) }
     Text {
         anchors.left: parent.left; anchors.leftMargin: 14; anchors.verticalCenter: parent.verticalCenter
-        text: control.oskPan > 0 ? "Przeciągnij w dół, aby zobaczyć górę ekranu" : "Przeciągnij w górę, aby zobaczyć dół ekranu"
+        text: control.oskPan > 0 ? qsTr("Przeciągnij w dół, aby zobaczyć górę ekranu") : qsTr("Przeciągnij w górę, aby zobaczyć dół ekranu")
         color: Qt.rgba(1, 1, 1, 0.6); font.family: KTheme.font; font.pixelSize: 12
     }
     MouseArea {

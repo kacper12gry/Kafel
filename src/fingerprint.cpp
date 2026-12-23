@@ -1,4 +1,5 @@
 #include "fingerprint.h"
+#include "translator.h"
 
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -24,25 +25,25 @@ QStringList Fingerprint::fingers()
 
 QString Fingerprint::label(const QString &finger)
 {
-    const QString hand = finger.startsWith(QLatin1String("left")) ? QStringLiteral("lewy") : QStringLiteral("prawy");
-    static const std::pair<const char *, const char *> names[] = { { "thumb", "kciuk" }, { "index", "palec wskazujący" }, { "middle", "palec środkowy" },
-                                                                    { "ring", "palec serdeczny" }, { "little", "mały palec" } };
+    const QString hand = finger.startsWith(QLatin1String("left")) ? tl("lewy") : tl("prawy");
+    static const std::pair<const char *, const char *> names[] = { { "thumb", tlMark("kciuk") }, { "index", tlMark("palec wskazujący") }, { "middle", tlMark("palec środkowy") },
+                                                                    { "ring", tlMark("palec serdeczny") }, { "little", tlMark("mały palec") } };
     for (const auto &[id, pl] : names)
-        if (finger.contains(QLatin1String(id))) return hand + QLatin1Char(' ') + QString::fromUtf8(pl);
+        if (finger.contains(QLatin1String(id))) return hand + QLatin1Char(' ') + tl(pl);
     return finger;
 }
 
 QString Fingerprint::statusHint(const QString &s)
 {
-    if (s.endsWith(QLatin1String("stage-passed"))) return QStringLiteral("Dobrze. Unieś palec i przyłóż go jeszcze raz.");
-    if (s.endsWith(QLatin1String("swipe-too-short"))) return QStringLiteral("Za krótko. Przesuń palec wolniej, przez cały czytnik.");
-    if (s.endsWith(QLatin1String("finger-not-centered"))) return QStringLiteral("Przyłóż środek opuszki palca.");
-    if (s.endsWith(QLatin1String("remove-and-retry"))) return QStringLiteral("Unieś palec i spróbuj jeszcze raz.");
-    if (s.endsWith(QLatin1String("retry-scan"))) return QStringLiteral("Nie udało się odczytać palca. Spróbuj jeszcze raz.");
-    if (s.endsWith(QLatin1String("data-full"))) return QStringLiteral("Pamięć czytnika jest pełna. Usuń dodane odciski i spróbuj ponownie.");
-    if (s.endsWith(QLatin1String("duplicate"))) return QStringLiteral("Ten palec jest już dodany.");
-    if (s.endsWith(QLatin1String("disconnected"))) return QStringLiteral("Czytnik został odłączony.");
-    return QStringLiteral("Czytnik zgłosił błąd. Spróbuj ponownie.");
+    if (s.endsWith(QLatin1String("stage-passed"))) return tl("Dobrze. Unieś palec i przyłóż go jeszcze raz.");
+    if (s.endsWith(QLatin1String("swipe-too-short"))) return tl("Za krótko. Przesuń palec wolniej, przez cały czytnik.");
+    if (s.endsWith(QLatin1String("finger-not-centered"))) return tl("Przyłóż środek opuszki palca.");
+    if (s.endsWith(QLatin1String("remove-and-retry"))) return tl("Unieś palec i spróbuj jeszcze raz.");
+    if (s.endsWith(QLatin1String("retry-scan"))) return tl("Nie udało się odczytać palca. Spróbuj jeszcze raz.");
+    if (s.endsWith(QLatin1String("data-full"))) return tl("Pamięć czytnika jest pełna. Usuń dodane odciski i spróbuj ponownie.");
+    if (s.endsWith(QLatin1String("duplicate"))) return tl("Ten palec jest już dodany.");
+    if (s.endsWith(QLatin1String("disconnected"))) return tl("Czytnik został odłączony.");
+    return tl("Czytnik zgłosił błąd. Spróbuj ponownie.");
 }
 
 void Fingerprint::call(const QString &method, const QVariantList &args, const std::function<void(const QDBusMessage &)> &ok,
@@ -115,8 +116,8 @@ void Fingerprint::claim(Mode mode, const std::function<void()> &then)
         then();
     }, [this, turn](const QString &name, const QString &message) {
         if (turn != m_turn) return;
-        failed(name.endsWith(QLatin1String("AlreadyInUse")) ? QStringLiteral("Czytnika używa teraz inny program.")
-               : name.endsWith(QLatin1String("PermissionDenied")) ? QStringLiteral("Brak zgody na użycie czytnika.") : message);
+        failed(name.endsWith(QLatin1String("AlreadyInUse")) ? tl("Czytnika używa teraz inny program.")
+               : name.endsWith(QLatin1String("PermissionDenied")) ? tl("Brak zgody na użycie czytnika.") : message);
     });
 }
 
@@ -172,7 +173,7 @@ void Fingerprint::enroll(const QString &finger)
         call(QStringLiteral("EnrollStart"), { finger }, [this, turn](const QDBusMessage &) {
             if (turn != m_turn) return;
             m_started = true;
-            setHint(QStringLiteral("Przyłóż palec do czytnika."));
+            setHint(tl("Przyłóż palec do czytnika."));
         }, [this, turn](const QString &, const QString &e) { if (turn == m_turn) failed(e); });
     });
     emit progressChanged();
@@ -189,7 +190,7 @@ void Fingerprint::onEnrollStatus(const QString &status, bool done)
         emit enrollFinished(true, {});
         return;
     }
-    if (done) { failed(status == QLatin1String("enroll-failed") ? QStringLiteral("Nie udało się dodać odcisku. Spróbuj ponownie.") : statusHint(status)); return; }
+    if (done) { failed(status == QLatin1String("enroll-failed") ? tl("Nie udało się dodać odcisku. Spróbuj ponownie.") : statusHint(status)); return; }
     if (status == QLatin1String("enroll-stage-passed")) m_stage = qMin(m_stage + 1, m_stages);
     setHint(statusHint(status));
 }

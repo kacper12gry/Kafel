@@ -217,7 +217,7 @@ bool PointerConstraints::checkFree(Resource *resource, wl_resource *surface)
     for (PointerConstraint *c : std::as_const(m_constraints)) {
         if (c->surface() && c->surface()->resource() == surface) {
             wl_resource_post_error(resource->handle, error_already_constrained,
-                                   "na tej powierzchni jest już ograniczenie wskaźnika");
+                                   "na tej powierzchni jest już ograniczenie wskaźnika");    // bez tłumaczenia
             return false;
         }
     }

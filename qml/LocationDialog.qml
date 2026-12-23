@@ -36,12 +36,12 @@ Item {
         width: Math.min(460, ask.width - 24)
         x: (ask.width - width) / 2
         y: Math.max(12, (Math.min(ask.shell.oskTop, ask.height) - height) / 2)
-        title: "Dostęp do położenia"
-        buttons: [{ id: "ok", label: "Zezwól", kind: "accent" }, { id: "no", label: "Odmów" }]
+        title: qsTr("Dostęp do położenia")
+        buttons: [{ id: "ok", label: qsTr("Zezwól"), kind: "accent" }, { id: "no", label: qsTr("Odmów") }]
         onClicked: (id) => LocationAgent.answer(id === "ok")
         onRejected: LocationAgent.answer(false)
         Label { width: parent.width; textFormat: Text.PlainText; maximumLineCount: 4; elide: Text.ElideRight
-                text: "Program „" + (Apps.nameForAppId(LocationAgent.app) || LocationAgent.app) + "” chce znać położenie tego komputera." }
-        Label { width: parent.width; level: "caption"; secondary: true; text: "Odpowiedź zostanie zapamiętana. Zmienisz ją w Ustawieniach, na stronie Prywatność." }
+                text: qsTr("Program „%1” chce znać położenie tego komputera.").arg(Apps.nameForAppId(LocationAgent.app) || LocationAgent.app) }
+        Label { width: parent.width; level: "caption"; secondary: true; text: qsTr("Odpowiedź zostanie zapamiętana. Zmienisz ją w Ustawieniach, na stronie Prywatność.") }
     }
 }

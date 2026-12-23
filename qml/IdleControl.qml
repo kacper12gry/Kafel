@@ -112,7 +112,7 @@ Item {
     }
     Connections {
         target: Launcher
-        function onPowerFailed(message) { shell.toast("Nie udało się wykonać polecenia zasilania", message) }
+        function onPowerFailed(message) { shell.toast(qsTr("Nie udało się wykonać polecenia zasilania"), message) }
     }
     Connections {
         target: ScreenSaver

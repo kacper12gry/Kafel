@@ -9,7 +9,7 @@ Window {
     property var shell
     property string screenName
     color: "black"
-    title: "Kafel – kopia " + screenName
+    title: qsTr("Kafel – kopia ") + screenName
     visible: false                                // pokazuje je Displays.place, jak ExtraScreen
     Component.onCompleted: Displays.place(host, screenName)
     ScreenMirror { anchors.fill: parent; source: host.shell }

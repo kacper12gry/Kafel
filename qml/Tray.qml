@@ -92,8 +92,8 @@ Row {
             hoverEnabled: true
             onClicked: {
                 ScreenRotation.locked = !ScreenRotation.locked
-                tray.shell.toast(ScreenRotation.locked ? "Obrót ekranu zablokowany" : "Obrót ekranu odblokowany",
-                                 ScreenRotation.locked ? "Obraz zostaje w tym położeniu." : "Obraz obraca się razem z urządzeniem.")
+                tray.shell.toast(ScreenRotation.locked ? qsTr("Obrót ekranu zablokowany") : qsTr("Obrót ekranu odblokowany"),
+                                 ScreenRotation.locked ? qsTr("Obraz zostaje w tym położeniu.") : qsTr("Obraz obraca się razem z urządzeniem."))
             }
         }
     }
@@ -224,7 +224,7 @@ Row {
             spacing: 7
             Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 10; height: 10; radius: recMa.containsMouse ? 0 : 5; color: "white" }
             Text { anchors.verticalCenter: parent.verticalCenter; color: "white"; font.family: KTheme.font; font.pixelSize: 13
-                   text: rec.saving ? "Zapis…" : Math.floor(Recorder.seconds / 60) + ":" + String(Recorder.seconds % 60).padStart(2, "0") }
+                   text: rec.saving ? qsTr("Zapis…") : Math.floor(Recorder.seconds / 60) + ":" + String(Recorder.seconds % 60).padStart(2, "0") }
         }
         MouseArea { id: recMa; anchors.fill: parent; hoverEnabled: true; onClicked: Recorder.stop() }
     }
@@ -234,9 +234,9 @@ Row {
     readonly property var cameraUsers: Audio.cameras.map((id) => (Audio.items[id] || {}).name).concat(CameraWatch.users.map(appName)).filter((n, i, all) => n && all.indexOf(n) === i)
     function appName(id) { return Apps.nameForAppId(id) || id }
     readonly property string privacyText: [
-        micUsers.length ? "Mikrofon: " + micUsers.filter((n, i) => micUsers.indexOf(n) === i).join(", ") : "",
-        cameraUsers.length ? "Kamera: " + cameraUsers.join(", ") : "",
-        LocationAgent.inUse ? "Położenie" + (LocationAgent.lastApp && LocationAgent.lastApp !== "xdg-desktop-portal" ? ": " + appName(LocationAgent.lastApp) : "") : ""].filter((s) => s).join("\n")
+        micUsers.length ? qsTr("Mikrofon: ") + micUsers.filter((n, i) => micUsers.indexOf(n) === i).join(", ") : "",
+        cameraUsers.length ? qsTr("Kamera: ") + cameraUsers.join(", ") : "",
+        LocationAgent.inUse ? qsTr("Położenie") + (LocationAgent.lastApp && LocationAgent.lastApp !== "xdg-desktop-portal" ? ": " + appName(LocationAgent.lastApp) : "") : ""].filter((s) => s).join("\n")
     Rectangle {
         readonly property string panel: "privacy"
         visible: tray.privacyText !== ""
@@ -284,8 +284,8 @@ Row {
             width: rt.implicitWidth + 16; height: rt.implicitHeight + 10
             color: KTheme.surface; border.color: KTheme.outline
             Text { id: rt; anchors.centerIn: parent
-                   text: "Ekran jest udostępniany" + (tray.shell.screenSharingBy ? " (" + tray.shell.screenSharingBy + ")" : "")
-                         + (ScreenCastPortal.capturing ? " – kliknij, aby zakończyć" : "")
+                   text: qsTr("Ekran jest udostępniany") + (tray.shell.screenSharingBy ? " (" + tray.shell.screenSharingBy + ")" : "")
+                         + (ScreenCastPortal.capturing ? " – " + qsTr("kliknij, aby zakończyć") : "")
                    font.family: KTheme.font; font.pixelSize: 12; color: KTheme.text }
         }
     }

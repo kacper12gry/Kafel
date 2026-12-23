@@ -1,4 +1,5 @@
 #include "powercontrol.h"
+#include "translator.h"
 
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -79,9 +80,9 @@ bool PowerControl::internalOutput(const QString &name)
 QString PowerControl::explain(const QByteArray &lockdown, const QByteArray &powerState, const QByteArray &swaps, qint64 ram)
 {
     if (lockdown.contains("[integrity]") || lockdown.contains("[confidentiality]"))
-        return QStringLiteral("Jądro systemu blokuje hibernację, gdy włączony jest Secure Boot.");
+        return tl("Jądro systemu blokuje hibernację, gdy włączony jest Secure Boot.");
     if (!powerState.split(' ').contains("disk"))
-        return QStringLiteral("Jądro systemu nie obsługuje hibernacji na tym komputerze.");
+        return tl("Jądro systemu nie obsługuje hibernacji na tym komputerze.");
     qint64 disk = 0;
     const auto lines = swaps.split('\n');
     for (qsizetype i = 1; i < lines.size(); ++i) {             // pierwszy wiersz to nagłówek
@@ -89,11 +90,11 @@ QString PowerControl::explain(const QByteArray &lockdown, const QByteArray &powe
         if (cols.size() >= 3 && !cols[0].startsWith("/dev/zram")) disk += cols[2].toLongLong();
     }
     if (disk == 0)
-        return QStringLiteral("Hibernacja zapisuje pamięć na dysku, a ten system nie ma tam przestrzeni wymiany (swap).");
+        return tl("Hibernacja zapisuje pamięć na dysku, a ten system nie ma tam przestrzeni wymiany (swap).");
     if (disk < ram)
-        return QStringLiteral("Przestrzeń wymiany (swap) na dysku ma %1 GB – to mniej niż pamięć komputera (%2 GB).")
+        return tl("Przestrzeń wymiany (swap) na dysku ma %1 GB – to mniej niż pamięć komputera (%2 GB).")
             .arg(double(disk) / 1048576, 0, 'f', 1).arg(double(ram) / 1048576, 0, 'f', 1);
-    return QStringLiteral("System nie ma skonfigurowanego wznawiania z hibernacji.");
+    return tl("System nie ma skonfigurowanego wznawiania z hibernacji.");
 }
 
 void PowerControl::ask(const QString &method, bool PowerControl::*field)
@@ -126,7 +127,7 @@ void PowerControl::takeButtons(bool lid)
     if (!QDBusConnection::systemBus().isConnected()) return;
     auto msg = logind(QStringLiteral("Inhibit"));
     msg << QStringLiteral("handle-power-key:handle-suspend-key:handle-hibernate-key") + (lid ? QStringLiteral(":handle-lid-switch") : QString())
-        << QStringLiteral("Kafel") << QStringLiteral("Przyciski zasilania i pokrywę obsługuje Kafel") << QStringLiteral("block");
+        << QStringLiteral("Kafel") << tl("Przyciski zasilania i pokrywę obsługuje Kafel") << QStringLiteral("block");
     auto *w = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(msg), this);
     connect(w, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w) {
         w->deleteLater();

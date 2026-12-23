@@ -5,8 +5,8 @@ import KafelSettings.Core
 
 Page {
     id: page
-    title: "Prywatność"
-    description: "Kto może korzystać z mikrofonu, kamery, położenia i plików. Gdy program używa mikrofonu, kamery albo położenia, na pasku zadań widać ikonę."
+    title: qsTr("Prywatność")
+    description: qsTr("Kto może korzystać z mikrofonu, kamery, położenia i plików. Gdy program używa mikrofonu, kamery albo położenia, na pasku zadań widać ikonę.")
     property string error: ""
 
     readonly property var micUsers: names(Audio.recorders)
@@ -23,26 +23,26 @@ Page {
     InfoBar { visible: page.error !== ""; kind: "error"; text: page.error }
 
     Section {
-        title: "Urządzenia"
+        title: qsTr("Urządzenia")
         SettingRow {
-            icon: "microphone"; title: "Mikrofon"
-            description: !Audio.sources.length ? "Nie ma żadnego mikrofonu." : page.micUsers.length ? "Teraz używa: " + page.micUsers.join(", ") : "Nikt teraz nie nagrywa. Wyłączenie wycisza podłączone mikrofony."
+            icon: "microphone"; title: qsTr("Mikrofon")
+            description: !Audio.sources.length ? qsTr("Nie ma żadnego mikrofonu.") : page.micUsers.length ? qsTr("Teraz używa: ") + page.micUsers.join(", ") : qsTr("Nikt teraz nie nagrywa. Wyłączenie wycisza podłączone mikrofony.")
             iconColor: page.micUsers.length ? Style.warning : Style.accentInk
             Switch { visible: Audio.sources.length > 0; checked: !page.micsMuted; onToggled: (on) => { for (const id of Audio.sources) Audio.setMuted(id, !on) } }
         }
         SettingRow {
-            icon: "camera"; title: "Kamera"
-            description: page.cameraUsers.length ? "Teraz używa: " + page.cameraUsers.join(", ")
-                       : CameraWatch.present ? "Nikt teraz nie używa. Zwykłe programy mają do niej dostęp zawsze, ograniczyć można tylko te z Flatpaka." : "Nie ma żadnej kamery."
+            icon: "camera"; title: qsTr("Kamera")
+            description: page.cameraUsers.length ? qsTr("Teraz używa: ") + page.cameraUsers.join(", ")
+                       : CameraWatch.present ? qsTr("Nikt teraz nie używa. Zwykłe programy mają do niej dostęp zawsze, ograniczyć można tylko te z Flatpaka.") : qsTr("Nie ma żadnej kamery.")
             iconColor: page.cameraUsers.length ? Style.warning : Style.accentInk
         }
     }
 
     Section {
-        title: "Położenie"
+        title: qsTr("Położenie")
         SettingRow {
-            icon: "location"; title: "Udostępniaj położenie programom"
-            description: "Komputer ustala je z sieci Wi-Fi w pobliżu i adresu internetowego, przez usługę w internecie. Programy z Flatpaka najpierw zapytają, zwykłe dostają je od razu."
+            icon: "location"; title: qsTr("Udostępniaj położenie programom")
+            description: qsTr("Komputer ustala je z sieci Wi-Fi w pobliżu i adresu internetowego, przez usługę w internecie. Programy z Flatpaka najpierw zapytają, zwykłe dostają je od razu.")
             Switch { checked: SystemConfig.locationEnabled; onToggled: (on) => SystemConfig.setLocationEnabled(on) }
         }
         Repeater {
@@ -56,15 +56,15 @@ Page {
                 Row {
                     spacing: Style.s2
                     Switch { anchors.verticalCenter: parent.verticalCenter; checked: SystemConfig.locationApps[loc.modelData] === true; onToggled: (on) => SystemConfig.setLocationApp(loc.modelData, on) }
-                    Button { text: "Zapomnij"; onClicked: SystemConfig.forgetLocationApp(loc.modelData) }
+                    Button { text: qsTr("Zapomnij"); onClicked: SystemConfig.forgetLocationApp(loc.modelData) }
                 }
             }
         }
     }
 
     Section {
-        title: "Programy z Flatpaka"
-        description: "Tylko te programy system trzyma w zamknięciu. Pozostałe widzą wszystko, co Ty."
+        title: qsTr("Programy z Flatpaka")
+        description: qsTr("Tylko te programy system trzyma w zamknięciu. Pozostałe widzą wszystko, co Ty.")
         Repeater {
             model: FlatpakAccess.apps
             SettingRow {
@@ -75,6 +75,6 @@ Page {
                 onClicked: { page.error = ""; details.show(modelData) }
             }
         }
-        SettingRow { visible: FlatpakAccess.apps.length === 0; title: "Nie ma żadnego programu z Flatpaka." }
+        SettingRow { visible: FlatpakAccess.apps.length === 0; title: qsTr("Nie ma żadnego programu z Flatpaka.") }
     }
 }

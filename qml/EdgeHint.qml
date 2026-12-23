@@ -16,10 +16,10 @@ Rectangle {
         edge = e
         size = Math.min(inward, e === "top" ? shell.height * 0.5 : 140)
         closing = e === "top" && inward >= longThr
-        label = e === "right" ? "Pasek boczny"
-              : e === "left" ? "Poprzednia aplikacja"
-              : e === "bottom" ? (shell.startOpen ? "Pasek poleceń" : "Start")
-              : closing ? "Puść, aby zamknąć okno" : "Menu okna  (niżej: zamknięcie)"
+        label = e === "right" ? qsTr("Pasek boczny")
+              : e === "left" ? qsTr("Poprzednia aplikacja")
+              : e === "bottom" ? (shell.startOpen ? qsTr("Pasek poleceń") : qsTr("Start"))
+              : closing ? qsTr("Puść, aby zamknąć okno") : qsTr("Menu okna  (niżej: zamknięcie)")
         visible = true
         fadeOut.stop(); opacity = Math.min(1, inward / thr)
     }

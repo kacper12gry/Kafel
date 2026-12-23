@@ -17,19 +17,19 @@ MenuList {
             it.push({ kind: "window", label: ws[i].title, win: ws[i] })
         if (ws.length) it.push({ kind: "sep" })
         if (entry.desktopId) {
-            it.push({ kind: "new", label: ws.length ? "Uruchom nową instancję" : "Uruchom" })
-            it.push({ kind: "pin", label: entry.pinned ? "Odepnij od paska zadań" : "Przypnij do paska zadań" })
+            it.push({ kind: "new", label: ws.length ? qsTr("Uruchom nową instancję") : qsTr("Uruchom") })
+            it.push({ kind: "pin", label: entry.pinned ? qsTr("Odepnij od paska zadań") : qsTr("Przypnij do paska zadań") })
         }
         var ti = shell.taskItems.map(x => x.key).indexOf(entry.key)
-        if (ti > 0) it.push({ kind: "left", label: "Przesuń w lewo" })
-        if (ti >= 0 && ti < shell.taskItems.length - 1) it.push({ kind: "right", label: "Przesuń w prawo" })
+        if (ti > 0) it.push({ kind: "left", label: qsTr("Przesuń w lewo") })
+        if (ti >= 0 && ti < shell.taskItems.length - 1) it.push({ kind: "right", label: qsTr("Przesuń w prawo") })
         if (ws.length === 1) {
-            it.push({ kind: "min", label: ws[0].minimized ? "Przywróć" : "Minimalizuj" })
-            it.push({ kind: "max", label: ws[0].maximized ? "Przywróć rozmiar" : "Maksymalizuj" })
+            it.push({ kind: "min", label: ws[0].minimized ? qsTr("Przywróć") : qsTr("Minimalizuj") })
+            it.push({ kind: "max", label: ws[0].maximized ? qsTr("Przywróć rozmiar") : qsTr("Maksymalizuj") })
         }
         if (ws.length) {
             if (it[it.length - 1].kind !== "sep") it.push({ kind: "sep" })
-            it.push({ kind: "close", label: ws.length > 1 ? "Zamknij wszystkie okna (" + ws.length + ")" : "Zamknij okno" })
+            it.push({ kind: "close", label: ws.length > 1 ? qsTr("Zamknij wszystkie okna (%1)").arg(ws.length) : qsTr("Zamknij okno") })
         }
         return it
     }

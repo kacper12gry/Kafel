@@ -1,4 +1,5 @@
 #include "shortcuts.h"
+#include "translator.h"
 #include "sysconfig.h"
 
 #include <QKeySequence>
@@ -12,37 +13,37 @@ struct Action { const char *id, *group, *label; QStringList combos; };
 const QList<Action> &catalog()
 {
     static const QList<Action> list {
-        { "start", "System", "Ekran Start", {} },
-        { "search", "System", "Wyszukiwanie", { "Super+S", "Super+Q" } },
-        { "run", "System", "Okno Uruchom", { "Super+R", "Alt+F2" } },
-        { "charms", "System", "Pasek boczny", { "Super+C" } },
-        { "settings", "System", "Ustawienia na pasku bocznym", { "Super+I" } },
-        { "clipboard", "System", "Historia schowka", { "Super+V" } },
-        { "notifications", "System", "Lista powiadomień", {} },
-        { "dnd", "System", "„Nie przeszkadzaj”", {} },
-        { "taskManager", "System", "Menedżer zadań", { "Ctrl+Shift+Esc" } },
-        { "lock", "System", "Zablokuj ekran", { "Super+L" } },
-        { "close", "Okna", "Zamknij okno", { "Alt+F4" } },
-        { "previous", "Okna", "Poprzednia aplikacja", { "Super+Tab" } },
-        { "desktop", "Okna", "Pokaż pulpit", { "Super+D" } },
-        { "snapLeft", "Okna", "Okno do lewej", { "Super+Left" } },
-        { "snapRight", "Okna", "Okno do prawej", { "Super+Right" } },
-        { "snapUp", "Okna", "Powiększ okno", { "Super+Up" } },
-        { "snapDown", "Okna", "Zmniejsz okno", { "Super+Down" } },
-        { "screenLeft", "Okna", "Okno na ekran po lewej", { "Super+Shift+Left" } },
-        { "screenRight", "Okna", "Okno na ekran po prawej", { "Super+Shift+Right" } },
-        { "workspacePrevious", "Pulpity wirtualne", "Poprzedni pulpit", { "Ctrl+Alt+Left", "Super+Ctrl+Left" } },
-        { "workspaceNext", "Pulpity wirtualne", "Następny pulpit", { "Ctrl+Alt+Right", "Super+Ctrl+Right" } },
-        { "movePrevious", "Pulpity wirtualne", "Okno na poprzedni pulpit", { "Super+Ctrl+Shift+Left" } },
-        { "moveNext", "Pulpity wirtualne", "Okno na następny pulpit", { "Super+Ctrl+Shift+Right" } },
-        { "workspace1", "Pulpity wirtualne", "Pulpit 1", { "Ctrl+Alt+1" } },
-        { "workspace2", "Pulpity wirtualne", "Pulpit 2", { "Ctrl+Alt+2" } },
-        { "workspace3", "Pulpity wirtualne", "Pulpit 3", { "Ctrl+Alt+3" } },
-        { "workspace4", "Pulpity wirtualne", "Pulpit 4", { "Ctrl+Alt+4" } },
-        { "shotScreen", "Zrzuty ekranu", "Cały ekran", { "Print" } },
-        { "shotWindow", "Zrzuty ekranu", "Aktywne okno", { "Alt+Print" } },
-        { "shotRegion", "Zrzuty ekranu", "Wybrany obszar", { "Shift+Print" } },
-        { "record", "Zrzuty ekranu", "Nagrywanie (początek i koniec)", { "Super+Shift+R" } },
+        { "start", tlMark("System"), tlMark("Ekran Start"), {} },
+        { "search", tlMark("System"), tlMark("Wyszukiwanie"), { "Super+S", "Super+Q" } },
+        { "run", tlMark("System"), tlMark("Okno Uruchom"), { "Super+R", "Alt+F2" } },
+        { "charms", tlMark("System"), tlMark("Pasek boczny"), { "Super+C" } },
+        { "settings", tlMark("System"), tlMark("Ustawienia na pasku bocznym"), { "Super+I" } },
+        { "clipboard", tlMark("System"), tlMark("Historia schowka"), { "Super+V" } },
+        { "notifications", tlMark("System"), tlMark("Lista powiadomień"), {} },
+        { "dnd", tlMark("System"), tlMark("„Nie przeszkadzaj”"), {} },
+        { "taskManager", tlMark("System"), tlMark("Menedżer zadań"), { "Ctrl+Shift+Esc" } },
+        { "lock", tlMark("System"), tlMark("Zablokuj ekran"), { "Super+L" } },
+        { "close", tlMark("Okna"), tlMark("Zamknij okno"), { "Alt+F4" } },
+        { "previous", tlMark("Okna"), tlMark("Poprzednia aplikacja"), { "Super+Tab" } },
+        { "desktop", tlMark("Okna"), tlMark("Pokaż pulpit"), { "Super+D" } },
+        { "snapLeft", tlMark("Okna"), tlMark("Okno do lewej"), { "Super+Left" } },
+        { "snapRight", tlMark("Okna"), tlMark("Okno do prawej"), { "Super+Right" } },
+        { "snapUp", tlMark("Okna"), tlMark("Powiększ okno"), { "Super+Up" } },
+        { "snapDown", tlMark("Okna"), tlMark("Zmniejsz okno"), { "Super+Down" } },
+        { "screenLeft", tlMark("Okna"), tlMark("Okno na ekran po lewej"), { "Super+Shift+Left" } },
+        { "screenRight", tlMark("Okna"), tlMark("Okno na ekran po prawej"), { "Super+Shift+Right" } },
+        { "workspacePrevious", tlMark("Pulpity wirtualne"), tlMark("Poprzedni pulpit"), { "Ctrl+Alt+Left", "Super+Ctrl+Left" } },
+        { "workspaceNext", tlMark("Pulpity wirtualne"), tlMark("Następny pulpit"), { "Ctrl+Alt+Right", "Super+Ctrl+Right" } },
+        { "movePrevious", tlMark("Pulpity wirtualne"), tlMark("Okno na poprzedni pulpit"), { "Super+Ctrl+Shift+Left" } },
+        { "moveNext", tlMark("Pulpity wirtualne"), tlMark("Okno na następny pulpit"), { "Super+Ctrl+Shift+Right" } },
+        { "workspace1", tlMark("Pulpity wirtualne"), tlMark("Pulpit 1"), { "Ctrl+Alt+1" } },
+        { "workspace2", tlMark("Pulpity wirtualne"), tlMark("Pulpit 2"), { "Ctrl+Alt+2" } },
+        { "workspace3", tlMark("Pulpity wirtualne"), tlMark("Pulpit 3"), { "Ctrl+Alt+3" } },
+        { "workspace4", tlMark("Pulpity wirtualne"), tlMark("Pulpit 4"), { "Ctrl+Alt+4" } },
+        { "shotScreen", tlMark("Zrzuty ekranu"), tlMark("Cały ekran"), { "Print" } },
+        { "shotWindow", tlMark("Zrzuty ekranu"), tlMark("Aktywne okno"), { "Alt+Print" } },
+        { "shotRegion", tlMark("Zrzuty ekranu"), tlMark("Wybrany obszar"), { "Shift+Print" } },
+        { "record", tlMark("Zrzuty ekranu"), tlMark("Nagrywanie (początek i koniec)"), { "Super+Shift+R" } },
     };
     return list;
 }
@@ -93,7 +94,7 @@ QString Shortcuts::combo(int key, int modifiers, quint32 scan)
 QStringList Shortcuts::keys(const QString &combo)
 {
     static const QHash<QString, QString> names {
-        { "Left", "←" }, { "Right", "→" }, { "Up", "↑" }, { "Down", "↓" }, { "Space", "Spacja" }, { "Return", "Enter" }, { "Plus", "+" },
+        { "Left", "←" }, { "Right", "→" }, { "Up", "↑" }, { "Down", "↓" }, { "Space", tl("Spacja") }, { "Return", "Enter" }, { "Plus", "+" },
         { "Del", "Delete" }, { "Ins", "Insert" }, { "PgUp", "Page Up" }, { "PgDown", "Page Down" }, { "Print", "Print Screen" } };
     QStringList out = combo.split(QLatin1Char('+'), Qt::SkipEmptyParts);
     if (!out.isEmpty()) out.last() = names.value(out.last(), out.last());
@@ -106,22 +107,22 @@ QString Shortcuts::syntaxProblem(const QString &combo)
     const auto m = form.match(combo);
     const QString key = m.captured(5);
     const int code = key == QLatin1String("Plus") ? int(Qt::Key_Plus) : QKeySequence::fromString(key, QKeySequence::PortableText)[0].toCombined();
-    if (!m.hasMatch() || code == 0 || code == Qt::Key_unknown) return QStringLiteral("Kafel nie rozpoznaje tego klawisza.");
+    if (!m.hasMatch() || code == 0 || code == Qt::Key_unknown) return tl("Kafel nie rozpoznaje tego klawisza.");
     static const QStringList reserved { "Super+Esc", "Ctrl+Alt+Backspace", "Alt+Tab", "Alt+Shift+Tab" };
     static const QRegularExpression console(QStringLiteral("^Ctrl\\+Alt\\+F([1-9]|1[0-2])$"));
-    if (reserved.contains(combo) || console.match(combo).hasMatch()) return QStringLiteral("Ten skrót ma stałe działanie i nie można go zmienić.");
+    if (reserved.contains(combo) || console.match(combo).hasMatch()) return tl("Ten skrót ma stałe działanie i nie można go zmienić.");
     if (key.startsWith(QLatin1String("Volume")) || key.startsWith(QLatin1String("Media")) || key.startsWith(QLatin1String("Monitor Brightness")) || code == Qt::Key_MicMute)
-        return QStringLiteral("Klawisze głośności, jasności i odtwarzania mają stałe działanie.");
+        return tl("Klawisze głośności, jasności i odtwarzania mają stałe działanie.");
     const bool bare = m.captured(1).isEmpty() && m.captured(2).isEmpty() && m.captured(3).isEmpty();
     const bool harmless = (code >= Qt::Key_F1 && code <= Qt::Key_F35) || code == Qt::Key_Print || code == Qt::Key_Pause || code == Qt::Key_ScrollLock || code >= Qt::Key_Back;
-    if (bare && !harmless) return QStringLiteral("Dodaj Super, Ctrl lub Alt. Sam ten klawisz przestałby działać w programach.");
+    if (bare && !harmless) return tl("Dodaj Super, Ctrl lub Alt. Sam ten klawisz przestałby działać w programach.");
     return {};
 }
 
 QString Shortcuts::problem(const QString &combo) const
 {
     if (combo == QLatin1String("Super+Space") && m_config->layoutToggle() == QLatin1String("win_space"))
-        return QStringLiteral("Super + Spacja przełącza układ klawiatury (strona Klawiatura).");
+        return tl("Super + Spacja przełącza układ klawiatury (strona Klawiatura).");
     return syntaxProblem(combo);
 }
 
@@ -129,7 +130,7 @@ QString Shortcuts::warning(const QString &combo)
 {
     const bool used = !combo.startsWith(QLatin1String("Super+")) && !(combo.contains(QLatin1String("Ctrl+")) && combo.contains(QLatin1String("Alt+")))
                       && !combo.endsWith(QLatin1String("Print"));
-    return used && !combo.isEmpty() ? QStringLiteral("Programy też używają takich skrótów. Ten przestanie w nich działać.") : QString();
+    return used && !combo.isEmpty() ? tl("Programy też używają takich skrótów. Ten przestanie w nich działać.") : QString();
 }
 
 Shortcuts::Shortcuts(SystemConfig *config, QObject *parent) : QObject(parent), m_config(config)
@@ -174,7 +175,7 @@ void Shortcuts::load()
         const QString id = QLatin1String(a.id);
         const bool changed = combos.contains(id);
         if (!changed) combos.insert(id, take(a.combos, id));
-        m_actions << QVariantMap{ { "id", id }, { "label", QString::fromUtf8(a.label) }, { "group", QString::fromUtf8(a.group) }, { "combos", combos.value(id) },
+        m_actions << QVariantMap{ { "id", id }, { "label", tl(a.label) }, { "group", tl(a.group) }, { "combos", combos.value(id) },
                                   { "changed", combos.value(id) != a.combos } };
     }
 }

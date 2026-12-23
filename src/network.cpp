@@ -1,4 +1,5 @@
 #include "network.h"
+#include "translator.h"
 #include "distro.h"
 
 #include <QDBusArgument>
@@ -92,7 +93,7 @@ void Network::start()
 void Network::onOwnerChanged(const QString &, const QString &, const QString &newOwner)
 {
     m_objects.clear(); m_connections.clear(); m_reading.clear(); m_stale.clear();
-    if (!m_busy.isEmpty()) end(false, tr("Usługa sieci została zatrzymana."));
+    if (!m_busy.isEmpty()) end(false, tl("Usługa sieci została zatrzymana."));
     if (newOwner.isEmpty()) { m_state = {}; emit changed(); }
     else m_timer.start();
 }
@@ -265,7 +266,7 @@ void Network::setWifiEnabled(bool on)
     m_state.wifiEnabled = on;               // przełącznik reaguje od razu
     emit changed();
     call(kPath, kProperties, QStringLiteral("Set"), { kNm, QStringLiteral("WirelessEnabled"), QVariant::fromValue(QDBusVariant(on)) }, [this](const QDBusMessage &r) {
-        if (r.type() == QDBusMessage::ErrorMessage) emit finished(false, tr("Nie udało się przełączyć Wi-Fi: %1").arg(r.errorMessage()));
+        if (r.type() == QDBusMessage::ErrorMessage) emit finished(false, tl("Nie udało się przełączyć Wi-Fi: %1").arg(r.errorMessage()));
         m_timer.start();
     });
 }
@@ -293,7 +294,7 @@ void Network::end(bool ok, const QString &message)
 void Network::track(const QDBusMessage &r, int pathIndex)
 {
     if (m_busy.isEmpty()) return;
-    if (r.type() == QDBusMessage::ErrorMessage) { end(false, tr("Nie udało się połączyć z „%1”: %2").arg(m_busyName, r.errorMessage())); return; }
+    if (r.type() == QDBusMessage::ErrorMessage) { end(false, tl("Nie udało się połączyć z „%1”: %2").arg(m_busyName, r.errorMessage())); return; }
     m_active = r.arguments().value(pathIndex).value<QDBusObjectPath>().path();
     check();
 }
@@ -317,7 +318,7 @@ void Network::check()
 {
     if (m_active.isEmpty() || m_ending || !m_activeStates.contains(m_active)) return;
     const auto [state, reason] = m_activeStates.value(m_active);
-    if (state == 2) { end(true, tr("Połączono z „%1”.").arg(m_busyName)); return; }
+    if (state == 2) { end(true, tl("Połączono z „%1”.").arg(m_busyName)); return; }
     if (state != 4) return;
     m_ending = true;
     QTimer::singleShot(200, this, [this, reason = reason] {         // powód z karty sieciowej może przyjść chwilę po rozłączeniu
@@ -325,7 +326,7 @@ void Network::check()
         m_ending = false;
         bool secret = false;
         const QString text = failureText(reason, m_deviceReason, m_enterprise, &secret), busy = m_busy;
-        end(false, tr("Nie udało się połączyć z „%1”. %2").arg(m_busyName, text));
+        end(false, tl("Nie udało się połączyć z „%1”. %2").arg(m_busyName, text));
         if (secret) emit passwordNeeded(busy);
     });
 }
@@ -334,13 +335,13 @@ QString Network::failureText(uint active, uint device, bool enterprise, bool *ne
 {
     *needsSecret = active == 9 || active == 10 || device == 7 || (enterprise && device >= 8 && device <= 11);
     if (*needsSecret)
-        return enterprise ? tr("Serwer odrzucił dane logowania albo nie zgadza się jego certyfikat.") : tr("Hasło jest błędne albo go brakuje.");
-    if (device == 53) return tr("Sieci nie ma w zasięgu.");
-    if (device == 5 || (device >= 15 && device <= 17) || active == 5) return tr("Sieć nie przydzieliła adresu IP.");
-    if (device >= 8 && device <= 11) return tr("Punkt dostępu odrzucił połączenie albo nie odpowiada.");
-    if (active == 6 || active == 7) return tr("Serwer nie odpowiada.");
-    if (active == 8 || active == 4) return tr("Usługa VPN zakończyła się błędem.");
-    if (active == 2) return tr("Przerwano.");
+        return enterprise ? tl("Serwer odrzucił dane logowania albo nie zgadza się jego certyfikat.") : tl("Hasło jest błędne albo go brakuje.");
+    if (device == 53) return tl("Sieci nie ma w zasięgu.");
+    if (device == 5 || (device >= 15 && device <= 17) || active == 5) return tl("Sieć nie przydzieliła adresu IP.");
+    if (device >= 8 && device <= 11) return tl("Punkt dostępu odrzucił połączenie albo nie odpowiada.");
+    if (active == 6 || active == 7) return tl("Serwer nie odpowiada.");
+    if (active == 8 || active == 4) return tl("Usługa VPN zakończyła się błędem.");
+    if (active == 2) return tl("Przerwano.");
     return {};
 }
 
@@ -348,7 +349,7 @@ void Network::cancel()
 {
     if (m_busy.isEmpty()) return;
     if (!m_active.isEmpty()) call(kPath, kNm, QStringLiteral("DeactivateConnection"), { QVariant::fromValue(QDBusObjectPath(m_active)) });
-    end(false, m_limit.isActive() ? tr("Przerwano łączenie z „%1”.").arg(m_busyName) : tr("„%1” nie odpowiada.").arg(m_busyName));
+    end(false, m_limit.isActive() ? tl("Przerwano łączenie z „%1”.").arg(m_busyName) : tl("„%1” nie odpowiada.").arg(m_busyName));
 }
 
 QString Network::deviceFor(const QString &id) const
@@ -394,7 +395,7 @@ void Network::deactivate(const QString &id)
     if (active.isEmpty()) return;
     call(viaDevice ? device : kPath, viaDevice ? kDevice : kNm, viaDevice ? QStringLiteral("Disconnect") : QStringLiteral("DeactivateConnection"),
          viaDevice ? QVariantList() : QVariantList{ QVariant::fromValue(QDBusObjectPath(active)) }, [this](const QDBusMessage &r) {
-        if (r.type() == QDBusMessage::ErrorMessage) emit finished(false, tr("Nie udało się rozłączyć: %1").arg(r.errorMessage()));
+        if (r.type() == QDBusMessage::ErrorMessage) emit finished(false, tl("Nie udało się rozłączyć: %1").arg(r.errorMessage()));
     });
 }
 
@@ -403,7 +404,7 @@ void Network::forget(const QString &id)
     const QString name = str(m_connections.value(id).value(kConn), "id");
     call(id, kConnection, QStringLiteral("Delete"), {}, [this, name](const QDBusMessage &r) {
         const bool ok = r.type() != QDBusMessage::ErrorMessage;
-        emit finished(ok, ok ? tr("Usunięto „%1”.").arg(name) : tr("Nie udało się usunąć „%1”: %2").arg(name, r.errorMessage()));
+        emit finished(ok, ok ? tl("Usunięto „%1”.").arg(name) : tl("Nie udało się usunąć „%1”: %2").arg(name, r.errorMessage()));
     });
 }
 
@@ -416,13 +417,13 @@ void Network::own(NmSettings *s) const
 
 QString Network::connectWifi(const QVariantMap &form)
 {
-    if (!m_busy.isEmpty()) return tr("Trwa łączenie z inną siecią.");
-    if (!wifiAvailable()) return tr("Brak karty Wi-Fi.");
+    if (!m_busy.isEmpty()) return tl("Trwa łączenie z inną siecią.");
+    if (!wifiAvailable()) return tl("Brak karty Wi-Fi.");
     QVariantMap f = form, net;
     const QString key = str(form, "key");
     for (const QVariant &n : m_state.networks) if (!key.isEmpty() && str(n.toMap(), "key") == key) net = n.toMap();
     if (!key.isEmpty()) {
-        if (net.isEmpty()) return tr("Sieci nie ma już w zasięgu.");
+        if (net.isEmpty()) return tl("Sieci nie ma już w zasięgu.");
         f.insert(QStringLiteral("rawSsid"), QByteArray::fromHex(key.section(QLatin1Char(':'), 0, 0).toLatin1()));
         f.insert(QStringLiteral("ssid"), net.value(QStringLiteral("ssid")));
         f.insert(QStringLiteral("security"), net.value(QStringLiteral("security")));
@@ -464,17 +465,17 @@ QByteArray Network::derCertificate(const QByteArray &file, QString *error)
     auto it = pem.globalMatch(QString::fromLatin1(file));
     if (it.hasNext()) {
         const QByteArray der = QByteArray::fromBase64(it.next().captured(1).toLatin1());
-        if (it.hasNext()) { *error = tr("Plik zawiera kilka certyfikatów. Wskaż plik z jednym – głównym certyfikatem urzędu (CA)."); return {}; }
+        if (it.hasNext()) { *error = tl("Plik zawiera kilka certyfikatów. Wskaż plik z jednym – głównym certyfikatem urzędu (CA)."); return {}; }
         if (der.startsWith('\x30')) return der;
     } else if (file.startsWith('\x30')) return file;
-    *error = tr("To nie jest plik certyfikatu.");
+    *error = tl("To nie jest plik certyfikatu.");
     return {};
 }
 
 static QByteArray readFile(const QString &name, QString *error)
 {
     QFile f(name);
-    if (!f.open(QIODevice::ReadOnly)) { *error = Network::tr("Nie można odczytać pliku: %1").arg(f.errorString()); return {}; }
+    if (!f.open(QIODevice::ReadOnly)) { *error = tl("Nie można odczytać pliku: %1").arg(f.errorString()); return {}; }
     return f.read(1 << 20);
 }
 
@@ -482,8 +483,8 @@ QString Network::wifiSettings(const QVariantMap &form, NmSettings *out)
 {
     const QString ssid = str(form, "ssid"), sec = str(form, "security"), password = str(form, "password");
     const QByteArray raw = form.contains(QStringLiteral("rawSsid")) ? form.value(QStringLiteral("rawSsid")).toByteArray() : ssid.toUtf8();
-    if (raw.isEmpty()) return tr("Wpisz nazwę sieci.");
-    if (raw.size() > 32) return tr("Nazwa sieci jest za długa.");
+    if (raw.isEmpty()) return tl("Wpisz nazwę sieci.");
+    if (raw.size() > 32) return tl("Nazwa sieci jest za długa.");
     NmSettings s;
     s[kConn] = { { "id", ssid }, { "type", kWifi }, { "uuid", QUuid::createUuid().toString(QUuid::WithoutBraces) } };
     s[kWifi] = { { "ssid", raw }, { "mode", QStringLiteral("infrastructure") } };
@@ -493,32 +494,32 @@ QString Network::wifiSettings(const QVariantMap &form, NmSettings *out)
     if (sec == QLatin1String("psk")) {
         static const QRegularExpression hex(QStringLiteral("^[0-9A-Fa-f]{64}$"));
         const qsizetype n = password.toUtf8().size();
-        if ((n < 8 || n > 63) && !hex.match(password).hasMatch()) return tr("Hasło ma od 8 do 63 znaków.");
+        if ((n < 8 || n > 63) && !hex.match(password).hasMatch()) return tl("Hasło ma od 8 do 63 znaków.");
         s[kWifiSec] = { { "key-mgmt", QStringLiteral("wpa-psk") }, { "psk", password } };
     } else if (sec == QLatin1String("sae")) {
-        if (password.isEmpty()) return tr("Wpisz hasło.");
+        if (password.isEmpty()) return tl("Wpisz hasło.");
         s[kWifiSec] = { { "key-mgmt", QStringLiteral("sae") }, { "psk", password } };
     } else if (sec == QLatin1String("owe")) {
         s[kWifiSec] = { { "key-mgmt", QStringLiteral("owe") } };
     } else if (sec == QLatin1String("wep")) {
-        if (password.isEmpty()) return tr("Wpisz hasło.");
+        if (password.isEmpty()) return tl("Wpisz hasło.");
         s[kWifiSec] = { { "key-mgmt", QStringLiteral("none") }, { "wep-key0", password } };
     } else if (sec == QLatin1String("eap")) {
         const QVariantMap e = form.value(QStringLiteral("eap")).toMap();
         const QString method = str(e, "method"), identity = str(e, "identity").trimmed(), check = str(e, "check");
         QVariantMap x { { "eap", QStringList{ method } }, { "identity", identity } };
-        if (identity.isEmpty()) return tr("Wpisz nazwę użytkownika.");
+        if (identity.isEmpty()) return tl("Wpisz nazwę użytkownika.");
         QString error;
         if (method == QLatin1String("tls")) {
-            if (str(e, "cert").isEmpty()) return tr("Wskaż plik swojego certyfikatu (.p12).");
+            if (str(e, "cert").isEmpty()) return tl("Wskaż plik swojego certyfikatu (.p12).");
             const QByteArray p12 = readFile(str(e, "cert"), &error);
             if (!error.isEmpty()) return error;
-            if (!p12.startsWith('\x30')) return tr("Certyfikat użytkownika musi być plikiem PKCS#12 (.p12 albo .pfx).");
+            if (!p12.startsWith('\x30')) return tl("Certyfikat użytkownika musi być plikiem PKCS#12 (.p12 albo .pfx).");
             x.insert(QStringLiteral("client-cert"), p12);       // PKCS#12: certyfikat i klucz to ten sam plik
             x.insert(QStringLiteral("private-key"), p12);
             x.insert(QStringLiteral("private-key-password"), password);
         } else {
-            if (password.isEmpty()) return tr("Wpisz hasło.");
+            if (password.isEmpty()) return tl("Wpisz hasło.");
             x.insert(QStringLiteral("password"), password);
             x.insert(QStringLiteral("phase2-auth"), method == QLatin1String("ttls") ? str(e, "inner") : QStringLiteral("mschapv2"));
             if (const QString a = str(e, "anonymous").trimmed(); !a.isEmpty()) x.insert(QStringLiteral("anonymous-identity"), a);
@@ -526,10 +527,10 @@ QString Network::wifiSettings(const QVariantMap &form, NmSettings *out)
         const QString domain = str(e, "domain").trimmed();
         if (check == QLatin1String("system")) {
             // sam urząd nie wystarcza: publiczny certyfikat może mieć każdy, także fałszywy punkt dostępu
-            if (domain.isEmpty()) return tr("Wpisz domenę serwera logowania – podaje ją administrator sieci.");
+            if (domain.isEmpty()) return tl("Wpisz domenę serwera logowania – podaje ją administrator sieci.");
             x.insert(QStringLiteral("system-ca-certs"), true);
         } else if (check == QLatin1String("file")) {
-            if (str(e, "ca").isEmpty()) return tr("Wskaż plik certyfikatu urzędu (CA).");
+            if (str(e, "ca").isEmpty()) return tl("Wskaż plik certyfikatu urzędu (CA).");
             const QByteArray file = readFile(str(e, "ca"), &error);
             const QByteArray der = error.isEmpty() ? derCertificate(file, &error) : QByteArray();
             if (!error.isEmpty()) return error;
@@ -619,14 +620,14 @@ static QString applyIp(const QVariantMap &form, QVariantMap *ip, bool v6)
         MapList list;
         for (const QString &t : split(str(form, "addresses"))) {
             QHostAddress a; uint prefix = 0;
-            if (!parseCidr(t, v6, &a, &prefix)) return Network::tr("%1: „%2” to nie adres z długością maski, np. %3.").arg(name, t, v6 ? QStringLiteral("fd00::5/64") : QStringLiteral("192.168.1.5/24"));
+            if (!parseCidr(t, v6, &a, &prefix)) return tl("%1: „%2” to nie adres z długością maski, np. %3.").arg(name, t, v6 ? QStringLiteral("fd00::5/64") : QStringLiteral("192.168.1.5/24"));
             list << QVariantMap{ { "address", canonical(a) }, { "prefix", prefix } };
         }
-        if (list.isEmpty()) return Network::tr("%1: wpisz adres.").arg(name);
+        if (list.isEmpty()) return tl("%1: wpisz adres.").arg(name);
         n.insert(QStringLiteral("address-data"), QVariant::fromValue(list));
         if (const QString g = str(form, "gateway").trimmed(); !g.isEmpty()) {
             QHostAddress a;
-            if (!parseAddress(g, v6, &a)) return Network::tr("%1: „%2” to nie adres bramy.").arg(name, g);
+            if (!parseAddress(g, v6, &a)) return tl("%1: „%2” to nie adres bramy.").arg(name, g);
             n.insert(QStringLiteral("gateway"), canonical(a));
         }
     }
@@ -634,7 +635,7 @@ static QString applyIp(const QVariantMap &form, QVariantMap *ip, bool v6)
         QList<QHostAddress> servers;
         for (const QString &t : split(str(form, "dns"))) {
             QHostAddress a;
-            if (!parseAddress(t, v6, &a)) return Network::tr("%1: „%2” to nie adres serwera DNS.").arg(name, t);
+            if (!parseAddress(t, v6, &a)) return tl("%1: „%2” to nie adres serwera DNS.").arg(name, t);
             servers << a;
         }
         setDns(&n, servers, v6);
@@ -715,19 +716,19 @@ QVariantMap Network::details(const QString &id) const
 
 QString Network::save(const QString &id, const QVariantMap &form)
 {
-    if (!m_connections.contains(id)) return tr("Tego połączenia już nie ma.");
+    if (!m_connections.contains(id)) return tl("Tego połączenia już nie ma.");
     NmSettings s = m_connections.value(id);
     if (const QString error = applyForm(form, &s); !error.isEmpty()) return error;
     const QString name = str(s.value(kConn), "id"), active = activeFor(id);
     const bool plugin = s.contains(kVpn), connect = flag(form, "connect");
     const auto devices = cast<QList<QDBusObjectPath>>(m_objects.value(QDBusObjectPath(active)).value(kActive).value(QStringLiteral("Devices")));
     call(id, kConnection, QStringLiteral("Update"), { QVariant::fromValue(s) }, [this, name, id, plugin, connect, devices](const QDBusMessage &r) {
-        if (r.type() == QDBusMessage::ErrorMessage) { emit finished(false, tr("Nie udało się zapisać „%1”: %2").arg(name, r.errorMessage())); return; }
+        if (r.type() == QDBusMessage::ErrorMessage) { emit finished(false, tl("Nie udało się zapisać „%1”: %2").arg(name, r.errorMessage())); return; }
         if (connect && devices.isEmpty() && m_busy.isEmpty()) { activate(id); return; }
-        if (devices.isEmpty() || plugin) { emit finished(true, tr("Zapisano „%1”.").arg(name)); return; }
+        if (devices.isEmpty() || plugin) { emit finished(true, tl("Zapisano „%1”.").arg(name)); return; }
         // działające połączenie dostaje nowe adresy bez rozłączania; gdy się nie da – łączy się od nowa
         call(devices.first().path(), kDevice, QStringLiteral("Reapply"), { QVariant::fromValue(NmSettings()), QVariant::fromValue(qulonglong(0)), uint(0) }, [this, name, id](const QDBusMessage &r) {
-            if (r.type() != QDBusMessage::ErrorMessage) emit finished(true, tr("Zapisano „%1”.").arg(name));
+            if (r.type() != QDBusMessage::ErrorMessage) emit finished(true, tl("Zapisano „%1”.").arg(name));
             else if (m_busy.isEmpty()) activate(id);
         });
     });
@@ -749,7 +750,7 @@ QString Network::wireguard(const QString &text, const QString &name, NmSettings 
     QString section;
     const auto flush = [&]() -> QString {
         if (section != QLatin1String("peer")) return {};
-        if (!peer.contains(QStringLiteral("public-key"))) return tr("Sekcja [Peer] bez klucza PublicKey.");
+        if (!peer.contains(QStringLiteral("public-key"))) return tl("Sekcja [Peer] bez klucza PublicKey.");
         peers << peer; peer.clear();
         return {};
     };
@@ -764,7 +765,7 @@ QString Network::wireguard(const QString &text, const QString &name, NmSettings 
             continue;
         }
         const QString k = l.section(QLatin1Char('='), 0, 0).trimmed().toLower(), v = l.section(QLatin1Char('='), 1).trimmed();
-        const QString bad = tr("Błąd w wierszu %1: %2").arg(line).arg(l.section(QLatin1Char('='), 0, 0).trimmed());
+        const QString bad = tl("Błąd w wierszu %1: %2").arg(line).arg(l.section(QLatin1Char('='), 0, 0).trimmed());
         uint n = 0;
         if (section == QLatin1String("interface")) {
             if (k == QLatin1String("privatekey")) { if (!key(v)) return bad; wg.insert(QStringLiteral("private-key"), v); }
@@ -802,11 +803,11 @@ QString Network::wireguard(const QString &text, const QString &name, NmSettings 
                 }
                 peer.insert(QStringLiteral("allowed-ips"), list);
             } else *ignored << l.section(QLatin1Char('='), 0, 0).trimmed();
-        } else return tr("To nie jest plik WireGuard.");
+        } else return tl("To nie jest plik WireGuard.");
     }
     if (const QString e = flush(); !e.isEmpty()) return e;
-    if (!wg.contains(QStringLiteral("private-key"))) return section.isEmpty() ? tr("To nie jest plik WireGuard.") : tr("Brak klucza PrivateKey.");
-    if (peers.isEmpty()) return tr("Brak sekcji [Peer] z serwerem.");
+    if (!wg.contains(QStringLiteral("private-key"))) return section.isEmpty() ? tl("To nie jest plik WireGuard.") : tl("Brak klucza PrivateKey.");
+    if (peers.isEmpty()) return tl("Brak sekcji [Peer] z serwerem.");
     wg.insert(QStringLiteral("peers"), QVariant::fromValue(peers));
     for (int v6 : { 0, 1 }) {
         ip[v6].insert(QStringLiteral("method"), addresses[v6].isEmpty() ? QStringLiteral("disabled") : QStringLiteral("manual"));
@@ -834,7 +835,7 @@ void Network::add(NmSettings s, const QString &success)
     own(&s);
     call(kSettingsPath, kSettings, QStringLiteral("AddConnection"), { QVariant::fromValue(s) }, [this, success](const QDBusMessage &r) {
         const bool ok = r.type() != QDBusMessage::ErrorMessage;
-        emit finished(ok, ok ? success : tr("Nie udało się dodać VPN: %1").arg(r.errorMessage()));
+        emit finished(ok, ok ? success : tl("Nie udało się dodać VPN: %1").arg(r.errorMessage()));
     });
 }
 
@@ -843,19 +844,19 @@ QString Network::importVpn(const QString &file)
     const QFileInfo info(file);
     const QString name = info.completeBaseName();
     for (const QVariant &v : m_state.vpns)
-        if (str(v.toMap(), "name") == name) return tr("VPN „%1” już jest. Usuń go albo zmień nazwę pliku.").arg(name);
+        if (str(v.toMap(), "name") == name) return tl("VPN „%1” już jest. Usuń go albo zmień nazwę pliku.").arg(name);
     if (info.suffix().toLower() == QLatin1String("ovpn")) {
         if (!QFile::exists(QStringLiteral("/usr/lib/NetworkManager/VPN/nm-openvpn-service.name")) && !QFile::exists(QStringLiteral("/etc/NetworkManager/VPN/nm-openvpn-service.name")))
-            return tr("Brak obsługi OpenVPN w systemie. Instalacja: %1").arg(Distro::installCommand({ QStringLiteral("nm-openvpn") }));
+            return tl("Brak obsługi OpenVPN w systemie. Instalacja: %1").arg(Distro::installCommand({ QStringLiteral("nm-openvpn") }));
         // plik .ovpn umie przetłumaczyć tylko wtyczka NetworkManagera, a dostęp do niej daje nmcli
         auto *p = new QProcess(this);
         p->setProcessChannelMode(QProcess::MergedChannels);
         connect(p, &QProcess::errorOccurred, this, [this, p](QProcess::ProcessError e) {
-            if (e == QProcess::FailedToStart) { p->deleteLater(); emit finished(false, tr("Do dodania OpenVPN potrzebny jest program nmcli.")); } });
+            if (e == QProcess::FailedToStart) { p->deleteLater(); emit finished(false, tl("Do dodania OpenVPN potrzebny jest program nmcli.")); } });
         connect(p, &QProcess::finished, this, [this, p, name](int code) {
             const QString out = QString::fromUtf8(p->readAll()).trimmed();
             p->deleteLater();
-            emit finished(code == 0, code == 0 ? tr("Dodano VPN „%1”.").arg(name) : tr("Nie udało się dodać VPN: %1").arg(out.section(QLatin1Char('\n'), -1)));
+            emit finished(code == 0, code == 0 ? tl("Dodano VPN „%1”.").arg(name) : tl("Nie udało się dodać VPN: %1").arg(out.section(QLatin1Char('\n'), -1)));
             m_timer.start();
         });
         p->start(QStringLiteral("nmcli"), { QStringLiteral("connection"), QStringLiteral("import"), QStringLiteral("type"), QStringLiteral("openvpn"), QStringLiteral("file"), file });
@@ -866,6 +867,6 @@ QString Network::importVpn(const QString &file)
     if (!error.isEmpty()) return error;
     NmSettings s; QStringList ignored;
     if (error = wireguard(QString::fromUtf8(data), name, &s, &ignored); !error.isEmpty()) return error;
-    add(s, ignored.isEmpty() ? tr("Dodano VPN „%1”.").arg(name) : tr("Dodano VPN „%1”. Pominięte ustawienia z pliku: %2.").arg(name, ignored.join(QLatin1String(", "))));
+    add(s, ignored.isEmpty() ? tl("Dodano VPN „%1”.").arg(name) : tl("Dodano VPN „%1”. Pominięte ustawienia z pliku: %2.").arg(name, ignored.join(QLatin1String(", "))));
     return {};
 }
