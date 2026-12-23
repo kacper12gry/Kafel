@@ -50,6 +50,11 @@ static double normalizeStartScale(double s)
     return s <= 0 ? 0.0 : qBound(0.75, s, 2.0);
 }
 
+static QString normalizeAutoRotate(const QString &mode)
+{
+    return mode == QLatin1String("always") || mode == QLatin1String("off") ? mode : QStringLiteral("tablet");
+}
+
 SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
 {
     load();
@@ -67,7 +72,7 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
         const QVariantMap oldNotes = m_notifications, oldKeys = m_shortcuts;
         const int oldWs = m_workspaces; const bool oldSc = m_scAny; const double oldStart = m_startScale;
         const QString oldTablet = m_tablet;
-        const double oldScale = m_scale, oldSavedScale = m_savedScale; const QVariantMap oldHeads = m_heads, oldScales = m_scales;
+        const double oldScale = m_scale, oldSavedScale = m_savedScale; const QVariantMap oldHeads = m_heads, oldScales = m_scales, oldRotations = m_rotations; const QString oldAuto = m_autoRotate;
         const QStringList oldOrder = m_order, oldOff = m_off; const QString oldPrimary = m_primary;
         const bool oldLocation = m_location; const QVariantMap oldLocationApps = m_locationApps;
         const QStringList oldNight { m_nightMode, QString::number(m_nightTemp), m_nightFrom, m_nightTo };
@@ -88,6 +93,7 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
         if (oldWs != m_workspaces) emit workspacesChanged();
         if (oldTablet != m_tablet) emit tabletModeChanged();
         if (!qFuzzyCompare(oldScale, m_scale) || !qFuzzyCompare(oldSavedScale, m_savedScale) || oldHeads != m_heads || oldScales != m_scales
+            || oldRotations != m_rotations || oldAuto != m_autoRotate
             || oldOrder != m_order || oldOff != m_off || oldPrimary != m_primary) emit displayChanged();
         if (!qFuzzyCompare(oldStart + 1, m_startScale + 1)) emit startScaleChanged();
         if (oldNight != QStringList { m_nightMode, QString::number(m_nightTemp), m_nightFrom, m_nightTo }) emit nightLightChanged();
@@ -365,6 +371,11 @@ void SystemConfig::load()
     if (m_heads.isEmpty() && !m_mode.value(QStringLiteral("head")).toString().isEmpty())
         m_heads.insert(m_mode.value(QStringLiteral("head")).toString(),
                        QVariantMap { { "w", m_mode.value("w") }, { "h", m_mode.value("h") }, { "hz", m_mode.value("hz") } });
+    m_rotations.clear();
+    const QVariantMap turned = dp.value(QStringLiteral("rotations")).toMap();
+    for (auto it = turned.cbegin(); it != turned.cend(); ++it)
+        if (const int v = it.value().toInt(); v == 90 || v == 180 || v == 270) m_rotations.insert(it.key(), v);
+    m_autoRotate = normalizeAutoRotate(dp.value(QStringLiteral("autoRotate")).toString());
     m_order = dp.value(QStringLiteral("order")).toStringList();
     m_primary = dp.value(QStringLiteral("primary")).toString();
     m_off = dp.value(QStringLiteral("off")).toStringList();
@@ -414,6 +425,7 @@ void SystemConfig::save() const
                       { "workspaces", m_workspaces }, { "tablet", QJsonObject{ { "mode", m_tablet } } }, { "screencast", QJsonObject{ { "allowAny", m_scAny } } }, { "appearance", appearance },
                       { "display", QJsonObject{ { "scale", m_savedScale }, { "scales", QJsonObject::fromVariantMap(m_scales) }, { "startScale", m_startScale }, { "mode", QJsonObject::fromVariantMap(m_mode) },
                                                 { "heads", QJsonObject::fromVariantMap(m_heads) }, { "order", QJsonArray::fromStringList(m_order) },
+                                                { "rotations", QJsonObject::fromVariantMap(m_rotations) }, { "autoRotate", m_autoRotate },
                                                 { "primary", m_primary }, { "off", QJsonArray::fromStringList(m_off) } } },
                       { "nightLight", QJsonObject{ { "mode", m_nightMode }, { "temperature", m_nightTemp }, { "from", m_nightFrom }, { "to", m_nightTo } } },
                       { "gestures", QJsonObject{ { "touch", m_gTouch }, { "touchpad", m_gTouchpad }, { "sensitivity", m_gSens }, { "invertWorkspace", m_gInvert } } },
@@ -533,6 +545,23 @@ void SystemConfig::setDisplayLayout(const QStringList &order, const QString &pri
     m_primary = primary;
     m_off = off;
     m_off.removeAll(primary);           // ekran główny zawsze włączony
+    save();
+    emit displayChanged();
+}
+
+void SystemConfig::setScreenRotation(const QString &screen, int degrees)
+{
+    if (screen.isEmpty() || degrees == m_rotations.value(screen).toInt()) return;
+    if (degrees == 90 || degrees == 180 || degrees == 270) m_rotations.insert(screen, degrees);
+    else m_rotations.remove(screen);
+    save();
+    emit displayChanged();
+}
+
+void SystemConfig::setAutoRotate(const QString &mode)
+{
+    if (normalizeAutoRotate(mode) == m_autoRotate) return;
+    m_autoRotate = normalizeAutoRotate(mode);
     save();
     emit displayChanged();
 }

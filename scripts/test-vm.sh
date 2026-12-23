@@ -12,6 +12,7 @@
 #   scripts/test-vm.sh power        przycisk zasilania (ACPI) i pokrywa (uinput) z prawdziwym logind; na końcu uśpienie (VM zatrzymana)
 #   scripts/test-vm.sh poweroff     „Zamknij” na ekranie blokady naprawdę wyłącza maszynę (logind)
 #   scripts/test-vm.sh night [software]  światło nocne: krzywe gamma przez DRM, ponownie po zmianie konsoli
+#   scripts/test-vm.sh rotate       obracanie ekranu: z Ustawień i z czujnika położenia
 #   scripts/test-vm.sh share-screen udostępnianie wybranego monitora na dwóch wyjściach (vkms)
 #   scripts/test-vm.sh screencast   udostępnianie ekranu jak OBS: portal -> Kafel (wybór w oknie) -> klatka z PipeWire
 #   scripts/test-vm.sh screenshot   zrzuty w sesji KMS: Print (cały ekran w natywnej rozdzielczości), Shift+Print (obszar)
@@ -1659,6 +1660,113 @@ SH
     echo "klatki i dziennik: $out/"; return $fail
 }
 
+# Obracanie ekranu (KMS, GPU): z Ustawień i z czujnika (atrapa net.hadess.SensorProxy na magistrali systemowej; ekran
+# maszyny udaje panel laptopa – KAFEL_TEST_PANEL). Zrzut QEMU to „szkło”: po odwróceniu ma być taki jak zrzut Kafla.
+rotate() {
+    setup; start; push
+    local out="$V/rotate" fail=0 L='~/.local/state/kafel/session.log' J='~/.config/kafel/system.json'; mkdir -p "$out"; rm -f "$out"/*
+    ok() { echo "OK    $1"; }
+    bad() { echo "BŁĄD  $1"; fail=1; }
+    is() { local i; for i in $(seq "${3:-20}"); do vssh "$2" >/dev/null 2>&1 && { ok "$1"; return; }; sleep 0.3; done; bad "$1"; }
+    vssh "rpm -q python3-gobject >/dev/null || sudo dnf -y -q install python3-gobject >/dev/null"
+    vssh "sudo tee /etc/dbus-1/system.d/atrapa-czujnika.conf >/dev/null; sudo systemctl reload dbus-broker 2>/dev/null || sudo systemctl reload dbus" <<'X'
+<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-BUS Bus Configuration 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig><policy user="root"><allow own="net.hadess.SensorProxy"/></policy>
+<policy context="default"><allow send_destination="net.hadess.SensorProxy"/></policy></busconfig>
+X
+    vssh "cat > /tmp/czujnik.py" <<'PY'
+# położenie z pliku /tmp/polozenie
+from gi.repository import Gio, GLib
+X = """<node><interface name="net.hadess.SensorProxy"><method name="ClaimAccelerometer"/><method name="ReleaseAccelerometer"/>
+<property name="HasAccelerometer" type="b" access="read"/><property name="AccelerometerOrientation" type="s" access="read"/></interface></node>"""
+now = "normal"
+def call(c, snd, path, iface, m, args, inv): open("/tmp/czujnik.log", "a").write(m + "\n"); inv.return_value(None)
+def get(c, snd, path, iface, n): return GLib.Variant("b", True) if n == "HasAccelerometer" else GLib.Variant("s", now)
+bus = Gio.bus_get_sync(Gio.BusType.SYSTEM)
+bus.register_object("/net/hadess/SensorProxy", Gio.DBusNodeInfo.new_for_xml(X).interfaces[0], call, get, None)
+Gio.bus_own_name_on_connection(bus, "net.hadess.SensorProxy", 0, None, None)
+def tick():
+    global now
+    try: v = open("/tmp/polozenie").read().strip()
+    except OSError: v = now
+    if v and v != now:
+        now = v
+        bus.emit_signal(None, "/net/hadess/SensorProxy", "org.freedesktop.DBus.Properties", "PropertiesChanged",
+                        GLib.Variant("(sa{sv}as)", ("net.hadess.SensorProxy", {"AccelerometerOrientation": GLib.Variant("s", v)}, [])))
+    return True
+GLib.timeout_add(100, tick); GLib.MainLoop().run()
+PY
+    vssh "sudo pkill -f [c]zujnik.py; true"
+    vssh "sudo rm -f /tmp/czujnik.log /tmp/polozenie; echo normal > /tmp/polozenie; sudo setsid nohup python3 /tmp/czujnik.py > /tmp/czujnik.err 2>&1 < /dev/null &"
+    vssh "printf 'export KAFEL_TEST_PANEL=Virtual1 KAFEL_WM_STATE=/tmp/kafel-wm.json\n' | sudo tee /etc/profile.d/00-kafel-test.sh >/dev/null; rm -rf ~/Obrazy/Zrzuty* ~/Pictures/Zrzuty*"
+    session; local pid; pid="$(vssh 'pgrep -x kafel')"
+    is "czujnik znaleziony" "grep -q 'czujnik położenia – ekran Virtual1' $L"
+    area() { echo "python3 -c \"import json; s=json.load(open('/tmp/kafel-wm.json')); assert (s['screen']['w'],s['screen']['h'])==($1,$2)\""; }
+    turn() { vssh "python3 -c \"import json,os; p=os.path.expanduser('$J'); d=json.load(open(p)); d.setdefault('display',{}).update($1); json.dump(d,open(p+'.n','w')); os.replace(p+'.n',p)\""; }
+    # szkło odwrócone z powrotem = zrzut Kafla (Print); $1 plik, $2 obrót
+    glass() {
+        vssh "rm -f ~/*/Zrzuty*/*.png"; sleep 0.5; shot "$out/$1-szklo.png"; key print; sleep 1.5
+        vssh "cat ~/*/Zrzuty*/*.png" > "$out/$1-kafel.png" 2>/dev/null
+        local e; e=$(magick "$out/$1-szklo.png" -rotate -$2 +repage "$out/$1-prosto.png" && compare -metric RMSE "$out/$1-prosto.png" "$out/$1-kafel.png" null: 2>&1 | grep -o '(.*)' | tr -d '()')
+        awk "BEGIN{ exit !(\"$e\" != \"\" && ${e:-1} < 0.12) }" && ok "$1: obraz na ekranie obrócony o $2° (różnica $e)" || bad "$1: obraz na ekranie: różnica „$e”"
+    }
+    # kliknięcie w miejsce obrazu (px,py od lewej góry obrazu) – mysz maszyny wskazuje miejsce na szkle
+    tap() { case $1 in 90) click $((1279 - $3)) $2 ;; 180) click $((1279 - $2)) $((799 - $3)) ;; 270) click $3 $((799 - $2)) ;; *) click $2 $3 ;; esac; }
+    started() { echo "python3 -c \"import json; assert json.load(open('/tmp/kafel-wm.json'))['start'] is $1\""; }
+    key esc; sleep 0.5; key meta_l-r; sleep 1; typetext "/opt/kafel/kafel-settings --page display"; key ret; sleep 4
+    local r w h
+    for r in 90 180 270 0; do
+        w=1280 h=800; [ $((r % 180)) = 0 ] || { w=800 h=1280; }
+        turn "{'rotations':{'Virtual1':$r}}"
+        is "$r°: powłoka ${w}x$h" "$(area $w $h)"; sleep 1
+        glass "obrot-$r" $r
+        is "$r°: okno mieści się na ekranie" "python3 -c \"import json; f=[w['frame'] for w in json.load(open('/tmp/kafel-wm.json'))['windows'] if w['title']=='Ustawienia'][0]; assert f['x']>=0 and f['x']+f['w']<=$w and (f['w']>1000)==($w>1000)\""
+        tap $r 20 $((h - 18)); is "$r°: kliknięcie w Start trafia" "$(started True)"; tap $r 20 $((h - 18)); is "$r°: …i zamyka" "$(started False)"
+    done
+    # kursor sprzętowy (nie ma go na zrzucie): przesunięcie obrazu względem punktu na szkle, ze stanu karty.
+    # Nad pulpitem zestaw motywu (pole 64×64), nad Ustawieniami własny obraz programu; punkt aktywny obraca się z obrazem.
+    spot() { # $1 obrót, $2 $3 punkt obrazu → „dx dy”
+        local x=$2 y=$3; case $1 in 90) x=$((1279 - $3)) y=$2 ;; 180) x=$((1279 - $2)) y=$((799 - $3)) ;; 270) x=$3 y=$((799 - $2)) ;; esac
+        tap "$1" "$2" "$3"; sleep 0.4
+        vssh "sudo cat /sys/kernel/debug/dri/0/state" | sed -nE "s/.*crtc-pos=64x64([+-][0-9]+)([+-][0-9]+).*/\1 \2/p" | head -1 | { read -r a b; echo "$((x - a)) $((y - b))"; }
+    }
+    local desk0 app0 desk app
+    for r in 0 90 180 270; do
+        turn "{'rotations':{'Virtual1':$r}}"; sleep 1.2
+        app="$(spot $r 300 500)"; if [ $((r % 180)) = 0 ]; then desk="$(spot $r 40 400)"; else desk="$(spot $r 300 1100)"; fi
+        [ $r = 0 ] && desk0="$desk" app0="$app"
+        python3 -I -c "
+r=$r; hx,hy=map(int,'$desk0'.split()); x,y=map(int,'$desk'.split()); ax,ay=map(int,'$app0'.split()); bx,by=map(int,'$app'.split())
+near=lambda a,b: abs(a-b)<=2
+want={0:(hx,hy),90:(63-hy,hx),180:(63-hx,63-hy),270:(hy,63-hx)}[r]
+print('      pulpit',(x,y),'oczekiwane',want,'program',(bx,by))
+ok=near(x,want[0]) and near(y,want[1]) and max(hx,hy,ax,ay)<16
+ok=ok and {0:True,90:near(by,ax) and bx>ay+8,180:bx>ax+8 and by>ay+8,270:near(bx,ay) and by>ax+8}[r]
+raise SystemExit(not ok)" && ok "$r°: kursor sprzętowy obrócony i na miejscu" || bad "$r°: kursor sprzętowy"
+    done
+    turn "{'rotations':{'Virtual1':0}}"; sleep 1
+    # czujnik: laptop otwarty – nie działa; „tryb tabletu” – działa
+    vssh "echo left-up > /tmp/polozenie"; sleep 1; is "otwarty laptop: czujnik nie obraca" "$(area 1280 800)" 1
+    vssh "python3 -c \"import json,os; p=os.path.expanduser('$J'); d=json.load(open(p)); d['tablet']={'mode':'on'}; json.dump(d,open(p+'.n','w')); os.replace(p+'.n',p)\""
+    is "tryb tabletu: obrót według czujnika" "$(area 800 1280)"; sleep 1; glass tablet-lewa 270
+    vssh "echo normal > /tmp/polozenie"; is "powrót do poziomu" "$(area 1280 800)"
+    vssh "echo right-up > /tmp/polozenie"; is "druga strona" "$(area 800 1280)"; sleep 1; glass tablet-prawa 90
+    # zmiana konsoli i wygaszenie przy obróconym ekranie, potem dziesięć obrotów z rzędu
+    key ctrl-alt-f2; sleep 2; key ctrl-alt-f1; sleep 2.5; glass po-konsoli 90
+    vssh 'for i in 1 2 3 4 5; do echo normal > /tmp/polozenie; sleep 0.6; echo right-up > /tmp/polozenie; sleep 0.6; done'; sleep 1; is "seria obrotów" "$(area 800 1280)"; glass po-serii 90
+    vssh "python3 -c \"import json,os; p=os.path.expanduser('$J'); d=json.load(open(p)); d['tablet']={'mode':'auto'}; d['display']['rotations']={'Virtual1':270}; json.dump(d,open(p+'.n','w')); os.replace(p+'.n',p)\""; sleep 2
+    vssh "grep -q ReleaseAccelerometer /tmp/czujnik.log" && ok "poza trybem tabletu czujnik zwolniony" || bad "czujnik dalej zajęty"
+    [ "$(vssh 'pgrep -x kafel')" = "$pid" ] && ok "ta sama sesja przez cały czas" || bad "Kafel uruchomił się ponownie"
+    vssh "cat $L" > "$out/session.log"
+    # po ponownym zalogowaniu obrót z ustawień od pierwszej klatki
+    vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel; sleep 2; rm -f /tmp/kafel-stop $L; sudo systemctl restart getty@tty1"
+    is "po zalogowaniu dalej obrócony" "grep -q 'gniazdo Wayland' $L && $(area 800 1280)" 60; sleep 2; key esc; sleep 1; glass po-zalogowaniu 270
+    vssh "cat $L" >> "$out/session.log"
+    grep -aE 'ReferenceError|TypeError|Unable to assign|nie przyjęła bufora' "$out/session.log" && bad "błędy w dzienniku" || ok "dziennik bez błędów"
+    vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel; sleep 2; sudo rm -f /etc/profile.d/00-kafel-test.sh /etc/dbus-1/system.d/atrapa-czujnika.conf; sudo pkill -f [c]zujnik.py"
+    echo "zrzuty: $out/"; return $fail
+}
+
 two_screens() {   # sesja testowa na karcie vkms (dwa wyjścia) i /tmp/ekrany.py do sprawdzania układu
     local card
     card="$(vkms_card)"; [ -n "$card" ] || { bad "nie udało się utworzyć karty vkms"; return 1; }
@@ -1816,7 +1924,7 @@ PY
     W=2048 H=768
     is "drugi ekran 150%, pierwszy 100%" "$S set $b=1.5 && sleep 0.7 && $S is $a=1 $b=1.5" 3
     key esc; sleep 0.5; click 500 400; sleep 0.3; key esc
-    vssh "export XDG_RUNTIME_DIR=/run/user/\$(id -u) WAYLAND_DISPLAY=\$(ls /run/user/\$(id -u) | grep -m1 '^kafel.*[^k]\$\|^wayland-[0-9]*\$') WAYLAND_DEBUG=1 QT_QPA_PLATFORM=wayland DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/\$(id -u)/bus; setsid nohup /opt/kafel/kafel-settings --page display >/tmp/klient.log 2>&1 </dev/null &"; sleep 3
+    vssh "export XDG_RUNTIME_DIR=/run/user/\$(id -u) WAYLAND_DISPLAY=\$(sed -n 's/.*gniazdo Wayland \([^, ]*\).*/\1/p' ~/.local/state/kafel/session.log | tail -1) WAYLAND_DEBUG=1 QT_QPA_PLATFORM=wayland DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/\$(id -u)/bus; setsid nohup /opt/kafel/kafel-settings --page display >/tmp/klient.log 2>&1 </dev/null &"; sleep 3
     key meta_l-up; is "okno na pierwszym w 100%" "$S win $a 1 && $S pref 1"
     key meta_l-shift-right; is "na drugim ekranie: rozmiar i skala programu 150%" "$S win $b 1.5 && $S pref 1.5"
     click 1700 500; sleep 0.3; is "kursor sprzętowy w skali 150%" "$S cur 150"
@@ -1841,7 +1949,7 @@ PY
 case "${1:-}" in
     setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;  sleep) sleep_lock ;;  poweroff) poweroff_lock ;;  power) power_buttons ;;  users) users ;;  wallet) wallet ;;  keys) keys ;;  printers) printers ;;  privacy) privacy ;;  system) system_pages ;;  resolution) resolution ;;  record) record ;;
     stop) "$ENGINE" rm -f kafel-vm >/dev/null ;;
-    screencast) screencast ;;  share-screen) share_screen ;;  pointer) pointer ;;  input) input ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  bluetooth) bluetooth ;;  audio) audio ;;  notes) notes ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  layout) screens_layout ;;  screen-scale) screen_scale ;;  scale) live_scale ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
+    screencast) screencast ;;  rotate) rotate ;;  share-screen) share_screen ;;  pointer) pointer ;;  input) input ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  bluetooth) bluetooth ;;  audio) audio ;;  notes) notes ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  layout) screens_layout ;;  screen-scale) screen_scale ;;  scale) live_scale ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
     wheel) for _ in $(seq "${4:-1}"); do click "$2" "$3" wheel-down; done ;;
     shot) shot "$2" ;;  key) key "$2" ;;  type) typetext "$2" ;;  click) click "$2" "$3" ;;  rclick) click "$2" "$3" right ;;
     ssh) shift; vssh "$@" ;;  log) vssh "cat ~/.local/state/kafel/session.log" ;;

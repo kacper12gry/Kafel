@@ -146,7 +146,7 @@ Page {
             Item {
                 id: arrangement
                 width: parent.width
-                readonly property real total: page.order.reduce((s, n) => s + (((page.outNamed(n) || {}).current || {}).w || 1920), 0)
+                readonly property real total: page.order.reduce((s, n) => { const o = page.outNamed(n) || {}, c = o.current || {}; return s + ((o.rotation % 180 ? c.h : c.w) || 1920) }, 0)
                 readonly property real k: Math.min(0.12, (width - 10 * page.order.length) / Math.max(1, total))
                 height: 160
                 Row {
@@ -160,10 +160,11 @@ Page {
                             required property int index
                             readonly property var o: page.outNamed(modelData) || {}
                             readonly property var mode: (o.current && o.current.w) ? o.current : ((o.modes || [])[0] || { w: 1920, h: 1080 })
+                            readonly property bool upright: !!o.rotation && o.rotation % 180 !== 0
                             readonly property bool off: page.offList.indexOf(modelData) >= 0
                             readonly property bool chosen: !!page.head && page.head.name === modelData
                             anchors.verticalCenter: parent.verticalCenter
-                            width: Math.max(96, mode.w * arrangement.k); height: Math.max(64, mode.h * arrangement.k)
+                            width: Math.max(96, (upright ? mode.h : mode.w) * arrangement.k); height: Math.min(arrangement.height, Math.max(64, (upright ? mode.w : mode.h) * arrangement.k))
                             color: off ? Style.bg : chosen ? Style.accent : scrMa.containsMouse ? Style.controlHover : Style.control
                             border.width: chosen ? 2 : 1
                             border.color: chosen ? Style.accent : Style.lineStrong
@@ -268,6 +269,33 @@ Page {
         text: "Zapisano rozdzielczość " + page.savedForLogin + (page.head && !page.head.enabled ? ". Zacznie obowiązywać, gdy włączysz ekran." : ". Zacznie obowiązywać po ponownym zalogowaniu.")
     }
     InfoBar { visible: page.refused; kind: "error"; text: "Nie udało się ustawić tej rozdzielczości. Została poprzednia." }
+
+    // --- obrót ---
+    Section {
+        visible: !!page.head && page.head.rotation !== undefined
+        title: page.multi && page.head ? "Obrót – ekran " + (page.order.indexOf(page.head.name) + 1) : "Obrót"
+        SettingRow {
+            icon: "refresh"
+            title: "Obrót obrazu"
+            description: "Dla monitora ustawionego pionowo albo do góry nogami. Od razu."
+            Dropdown {
+                model: [{ id: 0, label: "Bez obrotu" }, { id: 90, label: "90° w prawo" }, { id: 180, label: "180°" }, { id: 270, label: "90° w lewo" }]
+                current: page.head ? (SystemConfig.displayRotations[page.head.name] || 0) : 0
+                onSelected: (id) => SystemConfig.setScreenRotation(page.head.name, id)
+            }
+        }
+        SettingRow {
+            visible: !!page.head && !!page.head.sensor
+            icon: "tablet"
+            title: "Obracaj razem z urządzeniem"
+            description: "Według czujnika położenia. Blokadę obrotu włączysz w zasobniku."
+            Segmented {
+                model: [{ id: "tablet", label: "W trybie tabletu" }, { id: "always", label: "Zawsze" }, { id: "off", label: "Nigdy" }]
+                current: SystemConfig.autoRotate
+                onSelected: (id) => SystemConfig.setAutoRotate(id)
+            }
+        }
+    }
 
     // --- skala ---
     Section {

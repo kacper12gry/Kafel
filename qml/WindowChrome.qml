@@ -260,9 +260,34 @@ Item {
     }
     function fitArea() {
         if (!placed || !host) return
-        if (mode === "normal") keepNormalOnScreen()
-        else configure()
+        if (mode === "normal") {
+            fitNormalSize()
+            keepNormalOnScreen()
+        } else configure()
         relayout()
+    }
+    // Ekran obrócony albo mniejsza rozdzielczość: okno większe od ekranu maleje do niego, a gdy miejsce wraca,
+    // odzyskuje poprzedni rozmiar (i położenie, jeśli nikt go nie przesunął). Własna zmiana rozmiaru to kasuje.
+    property rect roomy: Qt.rect(0, 0, 0, 0)             // sprzed zmniejszenia; width 0 = nie zmniejszone
+    property point shrunkAt: Qt.point(0, 0)
+    function fitNormalSize() {
+        if (!isResizable || drag || !toplevel || normalGeometry.width <= 0 || area.width <= 0 || area.height <= 0) return
+        var g = normalGeometry, base = roomy.width > 0 ? roomy : g
+        var w = Math.min(base.width, area.width - 2 * borderFor("normal"))
+        var h = Math.min(base.height, area.height - titleFor("normal") - borderFor("normal"))
+        if (w === g.width && h === g.height) return
+        var unmoved = roomy.width > 0 && g.x === shrunkAt.x && g.y === shrunkAt.y
+        var at = unmoved ? roomy : g
+        var q = WindowGeometry.keepOnScreen(Qt.point(at.x, at.y), Qt.size(w, h), area, grabHeight)
+        // zmniejszone okno w całości na ekranie
+        var x = Math.round(Math.max(0, Math.min(q.x, area.width - w - 2 * borderFor("normal"))))
+        var y = Math.round(Math.max(0, Math.min(q.y, area.height - h - titleFor("normal") - borderFor("normal"))))
+        var full = w === base.width && h === base.height
+        if (full && unmoved) { x = roomy.x; y = roomy.y }
+        roomy = full ? Qt.rect(0, 0, 0, 0) : Qt.rect(unmoved || roomy.width <= 0 ? base.x : x, unmoved || roomy.width <= 0 ? base.y : y, base.width, base.height)
+        shrunkAt = Qt.point(x, y)
+        normalGeometry = Qt.rect(x, y, w, h)
+        configure()
     }
     function keepNormalOnScreen() {
         var fw = normalGeometry.width + 2 * borderFor("normal"), fh = normalGeometry.height + titleFor("normal") + borderFor("normal")
@@ -504,6 +529,7 @@ Item {
         if (!d || d.kind !== "resize") return
         resizeThrottle.stop()
         sendPendingResize()
+        roomy = Qt.rect(0, 0, 0, 0)
         // koniec stanu „resizing”: ostatni rozmiar jako zwykła konfiguracja; kotwica działa do jego zatwierdzenia
         normalGeometry = Qt.rect(x, y, lastResize.width, lastResize.height)
         toplevel.sendUnmaximized(lastResize)

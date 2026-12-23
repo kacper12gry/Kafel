@@ -57,6 +57,7 @@ Q_IMPORT_PLUGIN(KafelPixelPlugin)
 #include "accounts.h"
 #include "fingerprint.h"
 #include "displays.h"
+#include "screenrotation.h"
 #include "search.h"
 #include "media.h"
 #include <QtQml/qqmlextensionplugin.h>
@@ -406,6 +407,21 @@ int main(int argc, char *argv[])
         displays.setScales(sysconfig.displayScale(), sysconfig.displayScales());
 #endif
     });
+    static ScreenRotation rotation;           // obrót ekranów: z Ustawień i z czujnika położenia
+    qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "ScreenRotation", &rotation);
+#ifdef KAFEL_HAVE_KMS
+    if (Kms::requested() && !Kms::software()) {
+        const auto tablet = [&] { rotation.setTablet(sysconfig.tabletMode() == QLatin1String("on") || Osk::instance()->tabletMode()); };
+        const auto saved = [&] { rotation.setSaved(sysconfig.displayRotations(), sysconfig.autoRotate()); };
+        saved();
+        tablet();
+        QObject::connect(&sysconfig, &SystemConfig::displayChanged, &rotation, saved);
+        QObject::connect(&sysconfig, &SystemConfig::tabletModeChanged, &rotation, tablet);
+        QObject::connect(Osk::instance(), &Osk::tabletModeChanged, &rotation, tablet);
+        QObject::connect(&rotation, &ScreenRotation::changed, &app, [&] { Kms::setSensorAvailable(rotation.available()); });
+        rotation.start(Kms::panelName(), [](const QMap<QString, int> &degrees) { Kms::setRotations(degrees); });
+    }
+#endif
     static WindowGeometry windowGeometry;     // obliczenia geometrii okien (testy: tests/tst_windowgeometry.cpp)
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "WindowGeometry", &windowGeometry);
     qmlRegisterType<PopupGrab>("Kafel.Core", 1, 0, "PopupGrab");

@@ -49,6 +49,9 @@ class SystemConfig : public QObject
     Q_PROPERTY(int workspaces READ workspaces NOTIFY workspacesChanged)           // liczba pulpitów wirtualnych 1..8
     // Tryb tabletu (jedno okno na raz, lista okien z boku): auto = gdy laptop 2 w 1 jest złożony | on | off
     Q_PROPERTY(QString tabletMode READ tabletMode NOTIFY tabletModeChanged)
+    // Obrót ekranów (stopnie zgodnie z ruchem wskazówek, nazwa → 90/180/270) i z czujnika: tablet | always | off
+    Q_PROPERTY(QVariantMap displayRotations READ displayRotations NOTIFY displayChanged)
+    Q_PROPERTY(QString autoRotate READ autoRotate NOTIFY displayChanged)
     Q_PROPERTY(QVariantMap displayMode READ displayMode NOTIFY displayChanged)     // zapisany tryb wyjścia {head,w,h,hz}
     // Kilka ekranów: tryby wszystkich wyjść {nazwa: {w,h,hz}}, kolejność od lewej, ekran główny, wyjścia wyłączone
     Q_PROPERTY(QVariantMap displayHeads READ displayHeads NOTIFY displayChanged)
@@ -155,6 +158,10 @@ public:
     QStringList displayOff() const { return m_off; }
     Q_INVOKABLE void setDisplayLayout(const QStringList &order, const QString &primary, const QStringList &off);
     double displayScale() const { return m_scale; }
+    QVariantMap displayRotations() const { return m_rotations; }
+    QString autoRotate() const { return m_autoRotate; }
+    Q_INVOKABLE void setScreenRotation(const QString &screen, int degrees);
+    Q_INVOKABLE void setAutoRotate(const QString &mode);
     QVariantMap displayScales() const { return m_scales; }
     double scaleOf(const QString &screen) const { return m_scales.value(screen, m_scale).toDouble(); }
     // Skala jednego ekranu. only – ekran jest jedyny: to też skala domyślna dla ekranów bez własnej
@@ -272,6 +279,8 @@ private:
     QVariantMap m_scales;
     QVariantMap m_mode;
     QVariantMap m_heads;
+    QVariantMap m_rotations;
+    QString m_autoRotate = QStringLiteral("tablet");
     QStringList m_order;
     QString m_primary;
     QStringList m_off;

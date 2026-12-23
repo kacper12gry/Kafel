@@ -42,6 +42,7 @@ public:
     void resume();
     Kms::PointerAt pointerAt() const;
     void holdPointer();                          // zapamiętaj ekran i miejsce wskaźnika (w pikselach)
+    void turnHeld(QScreen *screen, int from, int to);      // ekran się obraca: to samo miejsce na szkle
     void screensChanged();                       // inny układ ekranów: wskaźnik wraca w to miejsce albo na główny ekran
     void setKeymap(const QString &layout, const QString &variant, const QString &options);
     void turnNumLockOn();                        // po zalogowaniu, gdy powłoka jest już na ekranie

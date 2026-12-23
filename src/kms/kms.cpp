@@ -49,7 +49,8 @@ bool prepare()
     if (!qEnvironmentVariableIsSet("QT_QPA_EGLFS_CURSOR"))
         writeCursorAtlas(qEnvironmentVariable("KAFEL_SCALE").toDouble());
     qunsetenv("QT_QPA_EGLFS_HIDECURSOR");
-    qputenv("QT_QPA_PLATFORM", "eglfs");
+    // eglfs z Qt z własnym kontekstem OpenGL – obracanie ekranu (kmsplugin.cpp)
+    qputenv("QT_QPA_PLATFORM", "eglfs_kafel");
     // eglfs_kms z Qt rozszerzona o zgłaszanie page flip (kmsplugin.cpp) – czas wyświetlenia klatek dla programów
     qputenv("QT_QPA_EGLFS_INTEGRATION", "kafel_kms");
     qputenv("QT_QPA_EGLFS_DISABLE_INPUT", "1");        // wejście: KmsInput (libinput przez libseat)
@@ -116,6 +117,42 @@ bool setMode(QScreen *screen, int mode)
     if (ok) QTimer::singleShot(300, qApp, [] { if (g_back && !(g_hideReasons & Paused)) g_back(); });
     return ok;
 }
+
+namespace { QMap<QString, int> g_rotations; }
+void loadRotations(const QMap<QString, int> &degrees) { g_rotations = degrees; }
+int rotationFor(const QString &name) { return g_rotations.value(name, 0); }
+
+void setRotations(const QMap<QString, int> &degrees)
+{
+    g_rotations = degrees;                               // także dla ekranów podłączonych później
+    if (software()) return;
+    QList<QScreen *> turn;
+    for (QScreen *s : QGuiApplication::screens())
+        if (rotationOf(s) != rotationFor(s->name())) turn << s;
+    if (turn.isEmpty()) return;
+    holdPointer();
+    setHidden(ModeSet, true);
+    for (QScreen *s : std::as_const(turn)) {
+        qInfo("kafel: KMS: ekran %s obrócony o %d°", qPrintable(s->name()), rotationFor(s->name()));
+        if (g_input) g_input->turnHeld(s, rotationOf(s), rotationFor(s->name()));
+        swapRotation(s, rotationFor(s->name()));
+    }
+    arrange({});
+    setHidden(ModeSet, false);
+    Displays::refreshWindows();
+    scaleChanged();
+}
+
+QPointF toContent(const QPointF &p, int degrees)
+{
+    switch (degrees) {
+    case 90: return { p.y(), 1 - p.x() };
+    case 180: return { 1 - p.x(), 1 - p.y() };
+    case 270: return { 1 - p.y(), p.x() };
+    }
+    return p;
+}
+QPointF toPanel(const QPointF &c, int degrees) { return toContent(c, (360 - degrees) % 360); }
 
 void holdPointer() { if (g_input) g_input->holdPointer(); }
 PointerAt pointerAt() { return g_input ? g_input->pointerAt() : PointerAt(); }

@@ -108,6 +108,13 @@ QString writeEglfsConfig(const QString &card)
         QFile sys(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/kafel/system.json"));
         if (sys.open(QIODevice::ReadOnly)) dp = QJsonDocument::fromJson(sys.readAll()).object().value(QStringLiteral("display")).toObject();
     }
+    {
+        QMap<QString, int> turned;
+        const QJsonObject saved = dp.value(QStringLiteral("rotations")).toObject();
+        for (auto it = saved.begin(); it != saved.end(); ++it)
+            if (const int v = it.value().toInt(); v == 90 || v == 180 || v == 270) turned.insert(it.key(), v);
+        loadRotations(turned);
+    }
     QJsonObject heads = dp.value(QStringLiteral("heads")).toObject();
     {   // dawny zapis: jeden tryb
         const QJsonObject m = dp.value(QStringLiteral("mode")).toObject();
@@ -187,6 +194,9 @@ static QJsonArray modeList(const QList<drmModeModeInfo> &list, int preferred)
     return modes;
 }
 
+static bool g_sensor = false;
+void setSensorAvailable(bool on) { g_sensor = on; }
+
 // Wyjścia dla Ustawień → Wyświetlacz: włączone ekrany (z położeniem w układzie) i podłączone, ale wyłączone złącza
 QJsonArray describeOutputs()
 {
@@ -206,7 +216,8 @@ QJsonArray describeOutputs()
                                  { QStringLiteral("enabled"), !ActiveScreens::isOff(s) }, { QStringLiteral("current"), cur }, { QStringLiteral("modes"), modeList(o.modes, o.preferred_mode) },
                                  { QStringLiteral("x"), s->geometry().x() }, { QStringLiteral("y"), s->geometry().y() },
                                  { QStringLiteral("primary"), s == QGuiApplication::primaryScreen() },
-                                 { QStringLiteral("internal"), internalName(o.name) }, { QStringLiteral("applyOnLogin"), false } });
+                                 { QStringLiteral("internal"), internalName(o.name) }, { QStringLiteral("applyOnLogin"), false },
+                                 { QStringLiteral("rotation"), rotationOf(s) }, { QStringLiteral("sensor"), g_sensor && s->name() == panelName() } });
     }
     // złącza z monitorem, które Kafel ma wyłączone (Ustawienia) – żeby dało się je z powrotem włączyć
     const int fd = int(reinterpret_cast<qintptr>(QGuiApplication::platformNativeInterface()->nativeResourceForIntegration("dri_fd")));
@@ -257,6 +268,14 @@ int findMode(QScreen *screen, int width, int height, double hz)
         if (modes.at(i).hdisplay == width && modes.at(i).vdisplay == height)
             if (const double d = qAbs(modeHz(modes.at(i)) - hz); d < diff) { diff = d; best = i; }
     return best;
+}
+
+QString panelName()
+{
+    for (QScreen *s : QGuiApplication::screens())
+        if (auto *ks = dynamic_cast<QEglFSKmsScreen *>(s->handle()); ks && internalName(ks->output().name)) return ks->output().name;
+    // testy w maszynie: wirtualny ekran udaje panel laptopa
+    return qEnvironmentVariable("KAFEL_TEST_PANEL");
 }
 
 QScreen *touchScreen()
@@ -316,7 +335,7 @@ QRectF panelImageArea()
     return area;
 }
 
-QString writeCursorAtlas(double scale)
+QString writeCursorAtlas(double scale, int degrees)
 {
     const QString theme = CursorTheme::name();
     if (theme.isEmpty()) return {};
@@ -325,10 +344,20 @@ QString writeCursorAtlas(double scale)
     size = qMin(size, 64);
     QString dir = qEnvironmentVariable("XDG_RUNTIME_DIR");
     if (dir.isEmpty()) dir = QDir::tempPath();
-    const QString png = dir + QStringLiteral("/kafel-cursors-%1.png").arg(size), json = dir + QStringLiteral("/kafel-cursors-%1.json").arg(size);
+    const QString png = dir + QStringLiteral("/kafel-cursors-%1-%2.png").arg(size).arg(degrees);
+    // Qt zapamiętuje nazwę tego pliku na zawsze – ta sama dla każdej skali i obrotu, zmienia się treść
+    const QString json = dir + QStringLiteral("/kafel-cursors.json");
+    const auto use = [&json](const QByteArray &text) {
+        QFile f(json);
+        if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate) || f.write(text) != text.size()) return QString();
+        qputenv("QT_QPA_EGLFS_CURSOR", json.toUtf8());
+        return json;
+    };
+    const int key = size * 1000 + degrees;
     // rozmiar już zapisany z tego motywu: przejście kursora między ekranami o różnej skali nie wczytuje go od nowa
-    static QHash<int, QString> written;
-    if (written.value(size) == theme && QFile::exists(json)) { qputenv("QT_QPA_EGLFS_CURSOR", json.toUtf8()); return json; }
+    struct Written { QString theme; QByteArray json; };
+    static QHash<int, Written> written;
+    if (const Written w = written.value(key); w.theme == theme && !w.json.isEmpty() && QFile::exists(png)) return use(w.json);
 
     const int perRow = 8, cell = 64;
     QImage atlas(perRow * cell, ((Qt::LastCursor + perRow) / perRow) * cell, QImage::Format_ARGB32_Premultiplied);
@@ -339,6 +368,16 @@ QString writeCursorAtlas(double scale)
     for (int i = 0; i <= Qt::LastCursor; ++i) {
         QImage img; QPoint hot;
         if (CursorTheme::load(i, size, &img, &hot)) {
+            // karta nakłada kursor na obraz już obrócony – razem z polem, żeby punkt aktywny dało się przeliczyć
+            if (degrees) {
+                QImage field(cell, cell, QImage::Format_ARGB32_Premultiplied);
+                field.fill(Qt::transparent);
+                QPainter(&field).drawImage(0, 0, img);
+                img = field.transformed(QTransform().rotate(degrees));
+                const int last = cell - 1;
+                hot = degrees == 90 ? QPoint(last - hot.y(), hot.x()) : degrees == 180 ? QPoint(last - hot.x(), last - hot.y())
+                                                                                      : QPoint(hot.y(), last - hot.x());
+            }
             painter.drawImage((i % perRow) * cell, (i / perRow) * cell, img);
             ++found;
         }
@@ -347,15 +386,11 @@ QString writeCursorAtlas(double scale)
     painter.end();
     if (!found) return {};
     if (!atlas.save(png, "PNG")) return {};
-    QFile jf(json);
-    if (!jf.open(QIODevice::WriteOnly | QIODevice::Truncate)) return {};
-    jf.write(QJsonDocument(QJsonObject { { QStringLiteral("image"), png }, { QStringLiteral("cursorsPerRow"), perRow },
-                                         { QStringLiteral("hotSpots"), hotSpots } }).toJson());
-    jf.close();
-    written.insert(size, theme);
-    qputenv("QT_QPA_EGLFS_CURSOR", json.toUtf8());
+    const QByteArray text = QJsonDocument(QJsonObject { { QStringLiteral("image"), png }, { QStringLiteral("cursorsPerRow"), perRow },
+                                         { QStringLiteral("hotSpots"), hotSpots } }).toJson();
+    written.insert(key, { theme, text });
     qInfo("kafel: KMS: kursory z motywu %s (%d px, %d kształtów)", qPrintable(theme), size, found);
-    return json;
+    return use(text);
 }
 
 bool setHardwareGamma(double r, double g, double b)

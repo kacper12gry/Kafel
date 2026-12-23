@@ -9,6 +9,7 @@
 #include "../keyfilter.h"
 
 #include <QGuiApplication>
+#include <cmath>
 #include <QPointingDevice>
 #include <QScreen>
 #include <QSocketNotifier>
@@ -360,9 +361,8 @@ QPointF KmsInput::panelToScreen(double nx, double ny) const
     const QScreen *ts = Kms::touchScreen();
     const QRectF g = ts ? QRectF(ts->geometry()) : screenGeometry();
     const QRectF a = Kms::panelImageArea();
-    const double x = qBound(0.0, (nx - a.x()) / a.width(), 1.0);
-    const double y = qBound(0.0, (ny - a.y()) / a.height(), 1.0);
-    return QPointF(g.left() + x * (g.width() - 1), g.top() + y * (g.height() - 1));
+    const QPointF at = Kms::toContent({ qBound(0.0, (nx - a.x()) / a.width(), 1.0), qBound(0.0, (ny - a.y()) / a.height(), 1.0) }, Kms::rotationOf(ts));
+    return QPointF(g.left() + at.x() * (g.width() - 1), g.top() + at.y() * (g.height() - 1));
 }
 
 QRectF KmsInput::screenGeometry() const
@@ -485,6 +485,15 @@ void KmsInput::holdPointer()
         }
 }
 
+void KmsInput::turnHeld(QScreen *screen, int from, int to)
+{
+    if (screen != m_heldScreen) return;
+    const QSizeF before = screen->handle()->geometry().size();
+    const QSizeF after = (from + to) % 180 ? before.transposed() : before;
+    const QPointF at = Kms::toContent(Kms::toPanel({ m_heldPixels.x() / before.width(), m_heldPixels.y() / before.height() }, from), to);
+    m_heldPixels = QPointF(at.x() * after.width(), at.y() * after.height());
+}
+
 void KmsInput::screensChanged()
 {
     if (QScreen *s = m_heldScreen; s && !ActiveScreens::isOff(s)) m_pos = QPointF(s->geometry().topLeft()) + m_heldPixels / s->devicePixelRatio();
@@ -540,8 +549,10 @@ void KmsInput::handlePointerAbsolute(libinput_event *ev)
     QRect all;
     for (const QScreen *s : ActiveScreens::list()) all |= s->handle()->geometry();
     const QRectF g = all.isEmpty() ? QRectF(0, 0, 1024, 768) : QRectF(all);
-    m_pos = QPointF(g.left() + libinput_event_pointer_get_absolute_x_transformed(p, uint32_t(g.width())),
-                    g.top() + libinput_event_pointer_get_absolute_y_transformed(p, uint32_t(g.height())));
+    QPointF at(libinput_event_pointer_get_absolute_x_transformed(p, 1000000) / 1000000.0, libinput_event_pointer_get_absolute_y_transformed(p, 1000000) / 1000000.0);
+    // mysz bezwzględna (maszyna wirtualna) wskazuje miejsce na szkle – jak dotyk
+    if (const auto screens = ActiveScreens::list(); screens.size() == 1) at = Kms::toContent(at, Kms::rotationOf(screens.first()));
+    m_pos = QPointF(g.left() + at.x() * g.width(), g.top() + at.y() * g.height());
     m_pos = fromPixels(m_pos);
     sendMouse(Qt::NoButton, QEvent::MouseMove);
 }
@@ -757,6 +768,12 @@ void KmsInput::handleTablet(libinput_event *ev)
     e.tiltX = libinput_event_tablet_tool_get_tilt_x(t);
     e.tiltY = libinput_event_tablet_tool_get_tilt_y(t);
     e.rotation = libinput_event_tablet_tool_get_rotation(t);
+    if (const int turned = Kms::rotationOf(Kms::touchScreen())) {        // pochylenie i obrót rysika względem obrazu
+        const double tx = e.tiltX, ty = e.tiltY;
+        e.tiltX = turned == 90 ? ty : turned == 180 ? -tx : -ty;
+        e.tiltY = turned == 90 ? -tx : turned == 180 ? -ty : tx;
+        if (e.tool.rotation) e.rotation = std::fmod(e.rotation - turned + 360, 360);
+    }
     e.slider = libinput_event_tablet_tool_get_slider_position(t);
     e.wheelDegrees = libinput_event_tablet_tool_get_wheel_delta(t);
     e.wheelClicks = libinput_event_tablet_tool_get_wheel_delta_discrete(t);

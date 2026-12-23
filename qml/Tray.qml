@@ -79,6 +79,25 @@ Row {
         }
     }
 
+    // blokada obrotu: tylko gdy obraz obraca czujnik (złożony laptop 2 w 1)
+    Rectangle {
+        visible: ScreenRotation.automatic
+        width: visible ? 32 : 0
+        height: tray.height
+        color: rotMa.containsMouse || ScreenRotation.locked ? Qt.rgba(1, 1, 1, 0.15) : "transparent"
+        Icon { anchors.centerIn: parent; name: ScreenRotation.locked ? "lock" : "refresh"; size: 16; color: "white" }
+        MouseArea {
+            id: rotMa
+            anchors.fill: parent
+            hoverEnabled: true
+            onClicked: {
+                ScreenRotation.locked = !ScreenRotation.locked
+                tray.shell.toast(ScreenRotation.locked ? "Obrót ekranu zablokowany" : "Obrót ekranu odblokowany",
+                                 ScreenRotation.locked ? "Obraz zostaje w tym położeniu." : "Obraz obraca się razem z urządzeniem.")
+            }
+        }
+    }
+
     // pulpity wirtualne
     Slot {
         panel: "workspaces"

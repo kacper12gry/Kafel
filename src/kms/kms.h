@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QJsonArray>
+#include <QMap>
 #include <QRectF>
 #include <QString>
 #include <functional>
@@ -50,6 +51,17 @@ bool swapMode(QScreen *screen, int mode);        // część w kmsplugin.cpp –
 bool modeOnScreen(QScreen *screen);
 int findMode(QScreen *screen, int width, int height, double hz);     // -1 = nie ma takiego
 int currentMode(QScreen *screen);
+// Obrót ekranów w stopniach zgodnie z ruchem wskazówek (tylko eglfs). Karta dostaje obraz już obrócony
+// (rotatedtarget.h); geometry() ekranu jest po obrocie, rawGeometry() – panelu. Od razu, tryb zostaje ten sam.
+void setRotations(const QMap<QString, int> &degrees);
+void loadRotations(const QMap<QString, int> &degrees);     // przed powstaniem ekranów
+int rotationFor(const QString &name);
+void swapRotation(QScreen *screen, int degrees);           // część w kmsplugin.cpp – tylko przy ukrytych oknach
+int rotationOf(const QScreen *screen);
+QString panelName();                             // ekran wbudowany; "" = nie ma
+void setSensorAvailable(bool on);                // czujnik położenia – dla strony Wyświetlacz (describeOutputs)
+QPointF toContent(const QPointF &panel, int degrees);      // miejsce na panelu 0..1 → miejsce w obrazie 0..1
+QPointF toPanel(const QPointF &content, int degrees);
 // Układ ekranów w trakcie sesji (tylko eglfs)
 void arrange(const QStringList &order);          // obok siebie w tej kolejności, wyłączone na końcu
 void makePrimary(QScreen *screen);               // powłoka przechodzi na ten ekran, okna się zamieniają
@@ -73,7 +85,7 @@ QRectF panelImageArea();
 // Ekran, który pokrywa ekran dotykowy i rysik: panel wbudowany (eDP/LVDS/DSI), inaczej główny
 QScreen *touchScreen();
 // Atlas kursorów eglfs z motywu kursorów systemu (np. Breeze) – przed QGuiApplication; ścieżka JSON albo ""
-QString writeCursorAtlas(double scale);         // zestaw kursorów w tej skali; ustawia też QT_QPA_EGLFS_CURSOR
+QString writeCursorAtlas(double scale, int degrees = 0);         // zestaw kursorów w tej skali i obrocie; ustawia też QT_QPA_EGLFS_CURSOR
 // Po zmianie motywu kursora w trakcie sesji: nowy atlas i nowy kursor sprzętowy (tylko eglfs)
 void reloadCursor();
 QString writeEglfsConfig(const QString &card);

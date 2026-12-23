@@ -311,7 +311,7 @@ bool KafelDmabufIntegration::initEgl(wl_display *serverDisplay)
     // Kafel jako klient (np. w cage): ten sam wyświetlacz EGL, którego używa Qt Quick.
     // Tryb KMS (eglfs): wyświetlacz EGL na GBM karty, którym rysuje Qt Quick.
     auto *wl = qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>();
-    if (QGuiApplication::platformName() == QLatin1String("eglfs")) {
+    if (QGuiApplication::platformName().startsWith(QLatin1String("eglfs"))) {
         m_egl = static_cast<EGLDisplay>(QGuiApplication::platformNativeInterface()->nativeResourceForIntegration("egldisplay"));
     } else if (wl && wl->display()) {
         m_egl = eglGetPlatformDisplay(EGL_PLATFORM_WAYLAND_KHR, wl->display(), nullptr);

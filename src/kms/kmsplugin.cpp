@@ -4,15 +4,21 @@
 // biblioteki do instalowania; Qt znajduje ją po kluczu (QT_QPA_EGLFS_INTEGRATION=kafel_kms, kms.cpp).
 
 #include "kms.h"
+#include "rotatedtarget.h"
 #include "../displays.h"
 
 #include <QCursor>
 #include <QGuiApplication>
 #include <QMutex>
+#include <QPixmap>
+#include <QTransform>
 #include <QtPlugin>
 #include <QScreen>
 #include <QTimer>
+#include <QtEglFSDeviceIntegration/private/qeglfscontext_p.h>
 #include <QtEglFSDeviceIntegration/private/qeglfsdeviceintegration_p.h>
+#include <QtEglFSDeviceIntegration/private/qeglfshooks_p.h>
+#include <QtEglFSDeviceIntegration/private/qeglfsintegration_p.h>
 #include <QtEglFsKmsGbmSupport/private/qeglfskmsgbmcursor_p.h>
 #include <QtEglFsKmsGbmSupport/private/qeglfskmsgbmdevice_p.h>
 #include <QtEglFsKmsGbmSupport/private/qeglfskmsgbmintegration_p.h>
@@ -20,11 +26,15 @@
 #include <qpa/qplatformcursor.h>
 #include <QtEglFsKmsGbmSupport/private/qeglfskmsgbmwindow_p.h>
 #include <QtOpenGL/private/qopenglcompositor_p.h>
+#include <qpa/qplatformfontdatabase.h>
+#include <qpa/qplatformintegrationplugin.h>
 #include <qpa/qplatformnativeinterface.h>
+#include <qpa/qplatformservices.h>
 #include <qpa/qwindowsysteminterface.h>
 #include <xf86drmMode.h>
 
 #include <algorithm>
+#include <atomic>
 #include <tuple>
 
 // Destruktor QKmsDevice nie jest eksportowany przez Qt (moduł KmsSupport jest wewnętrzny), a podklasa urządzenia
@@ -33,6 +43,10 @@
 // (kms.cpp), więc nie ma czego zwalniać na karcie; kilka pól klasy zostaje niezwolnionych przy wyjściu z programu.
 extern "C" void kafelKmsDeviceBaseDtor(void *) __asm__("_ZN10QKmsDeviceD2Ev");
 extern "C" void kafelKmsDeviceBaseDtor(void *) {}
+
+// QFbVtHandler (QtFbSupport, wewnętrzny moduł Qt) jest polem QEglFSIntegration – jego klasy tu nie znamy, ale to
+// QObject, więc destruktor wirtualny wystarcza
+template <> void QScopedPointerDeleter<QFbVtHandler>::cleanup(QFbVtHandler *handler) noexcept { delete reinterpret_cast<QObject *>(handler); }
 
 namespace {
 QMutex g_flipLock;
@@ -51,6 +65,7 @@ public:
     void restore();                   // po utworzeniu kursora od nowa: ostatni kształt i miejsce
 private:
     QCursor m_last;
+    QPoint m_pos;
 };
 
 class KafelKmsScreen : public QEglFSKmsGbmScreen
@@ -59,7 +74,25 @@ public:
     ~KafelKmsScreen() override;
     QPlatformCursor *cursor() const override;
     KafelKmsScreen(QEglFSKmsDevice *device, const QKmsOutput &output, bool headless)
-        : QEglFSKmsGbmScreen(device, output, headless) {}
+        : QEglFSKmsGbmScreen(device, output, headless), m_rotation(Kms::rotationFor(output.name)) {}
+
+    // rozmiar po obrocie – tego używa Qt i cały Kafel; powierzchnia dla karty powstaje według rawGeometry()
+    QRect geometry() const override
+    {
+        QRect r = rawGeometry();
+        // Qt szuka ekranu dla kursora po geometry() i liczy w nim miejsce: na czas setPos – panel i tylko ten ekran
+        if (s_cursorOn) return s_cursorOn == this ? r : QRect(-100000, -100000, 1, 1);
+        if (rotation() % 180) r.setSize(r.size().transposed());
+        return r;
+    }
+    QSizeF physicalSize() const override
+    {
+        const QSizeF s = QEglFSKmsGbmScreen::physicalSize();
+        return rotation() % 180 ? s.transposed() : s;
+    }
+    int rotation() const { return m_rotation; }
+    void setRotation(int degrees) { m_rotation = degrees; }
+    static inline thread_local const KafelKmsScreen *s_cursorOn = nullptr;
 
     // wątek czytnika zdarzeń DRM (albo wątek renderowania – bez czytnika); czas: CLOCK_MONOTONIC
     void pageFlipped(unsigned int sequence, unsigned int tv_sec, unsigned int tv_usec) override
@@ -72,6 +105,8 @@ public:
         }
         if (handler) handler(screen(), sequence, tv_sec, tv_usec);
     }
+private:
+    std::atomic<int> m_rotation;         // czyta też wątek rysowania
 };
 
 class KafelKmsDevice;
@@ -97,7 +132,8 @@ public:
         destroyGlobalCursor();
         createGlobalCursor(screen);
     }
-    qreal cursorScale = 0;             // skala, w której są obrazy kursora
+    qreal cursorScale = 0;             // skala i obrót, w których są obrazy kursora
+    int cursorRotation = 0;
     QPlatformScreen *createHeadlessScreen() override
     {
         destroyGlobalCursor();
@@ -115,22 +151,57 @@ QPlatformCursor *KafelKmsScreen::cursor() const { return g_device && g_device->g
 void KafelKmsCursor::pointerEvent(const QMouseEvent &event)
 {
     const Kms::PointerAt at = Kms::pointerAt();
-    if (at.screen && !qFuzzyCompare(at.screen->devicePixelRatio(), g_device->cursorScale)) Kms::reloadCursor();
+    if (at.screen && (!qFuzzyCompare(at.screen->devicePixelRatio(), g_device->cursorScale) || Kms::rotationOf(at.screen) != g_device->cursorRotation)) Kms::reloadCursor();
     else setPos(at.screen ? at.pixels : event.globalPosition().toPoint());
+}
+// Własny kursor programu (obraz) na obróconym ekranie – zestaw motywu obraca writeCursorAtlas
+static QCursor turnedCursor(const QCursor &cursor, int degrees)
+{
+    if (!degrees || cursor.shape() != Qt::BitmapCursor || cursor.pixmap().isNull()) return cursor;
+    const QImage img = cursor.pixmap().toImage();
+    const QPoint hot = cursor.hotSpot();
+    const int right = img.width() - 1, bottom = img.height() - 1;
+    const QPoint at = degrees == 90 ? QPoint(bottom - hot.y(), hot.x())
+                    : degrees == 180 ? QPoint(right - hot.x(), bottom - hot.y()) : QPoint(hot.y(), right - hot.x());
+    return QCursor(QPixmap::fromImage(img.transformed(QTransform().rotate(degrees))), at.x(), at.y());
 }
 void KafelKmsCursor::changeCursor(QCursor *cursor, QWindow *window)
 {
     m_last = cursor ? *cursor : QCursor(Qt::ArrowCursor);
-    if (QPlatformCursor *c = g_device->globalCursor()) c->changeCursor(cursor, window);
+    if (QPlatformCursor *c = g_device->globalCursor()) {
+        QCursor shown = turnedCursor(m_last, g_device->cursorRotation);
+        c->changeCursor(&shown, window);
+    }
 }
-void KafelKmsCursor::setPos(const QPoint &pos) { if (QPlatformCursor *c = g_device->globalCursor()) c->setPos(pos); }
-QPoint KafelKmsCursor::pos() const { const QPlatformCursor *c = g_device->globalCursor(); return c ? c->pos() : QPoint(); }
+void KafelKmsCursor::setPos(const QPoint &pos)
+{
+    m_pos = pos;
+    QPlatformCursor *c = g_device->globalCursor();
+    if (!c) return;
+    for (QScreen *s : QGuiApplication::screens()) {
+        auto *k = dynamic_cast<KafelKmsScreen *>(s->handle());
+        const QRect g = k ? k->geometry() : QRect();
+        if (!g.contains(pos)) continue;
+        const QSize panel = k->rawGeometry().size();
+        const QPoint at = pos - g.topLeft();
+        const QPoint raw = k->rotation() == 90 ? QPoint(panel.width() - 1 - at.y(), at.x())
+                         : k->rotation() == 180 ? QPoint(panel.width() - 1 - at.x(), panel.height() - 1 - at.y())
+                         : k->rotation() == 270 ? QPoint(at.y(), panel.height() - 1 - at.x()) : at;
+        KafelKmsScreen::s_cursorOn = k;
+        c->setPos(k->rawGeometry().topLeft() + raw);
+        KafelKmsScreen::s_cursorOn = nullptr;
+        return;
+    }
+    c->setPos(pos);
+}
+QPoint KafelKmsCursor::pos() const { return m_pos; }
 void KafelKmsCursor::restore()
 {
     QPlatformCursor *c = g_device->globalCursor();
     if (!c) return;
-    c->changeCursor(&m_last, nullptr);
-    if (const Kms::PointerAt at = Kms::pointerAt(); at.screen) c->setPos(at.pixels);
+    QCursor shown = turnedCursor(m_last, g_device->cursorRotation);
+    c->changeCursor(&shown, nullptr);
+    if (const Kms::PointerAt at = Kms::pointerAt(); at.screen) setPos(at.pixels);
 }
 
 // Okno, któremu można wymienić powierzchnię (gbm + EGL) bez niszczenia go. QWindow::destroy() się nie nadaje: przy
@@ -149,6 +220,66 @@ public:
     }
     void releaseSurface() { invalidateSurface(); }      // zdejmuje też znacznik Created i główną powierzchnię ekranu,
     void renewSurface() { create(); }                   // więc create() tworzy je od nowa w rozmiarze ekranu
+};
+
+// Kontekst OpenGL okien: na obróconym ekranie „domyślny bufor” Qt to nasz bufor w rozmiarze po obrocie, więc cała
+// reszta (scena, zrzuty, udostępnianie) nie wie o obrocie; przed oddaniem klatki trafia obrócony na ekran.
+class KafelContext : public QEglFSContext
+{
+public:
+    using QEglFSContext::QEglFSContext;
+    static const KafelKmsScreen *turned(QPlatformSurface *surface)
+    {
+        if (!surface || surface->surface()->surfaceClass() != QSurface::Window) return nullptr;
+        auto *w = dynamic_cast<KafelKmsWindow *>(static_cast<QPlatformWindow *>(surface));
+        if (!w || !w->hasNativeWindow() || !w->QPlatformWindow::screen()) return nullptr;
+        auto *s = static_cast<const KafelKmsScreen *>(w->QEglFSWindow::screen());
+        return s->rotation() ? s : nullptr;
+    }
+    GLuint defaultFramebufferObject(QPlatformSurface *surface) const override
+    {
+        const KafelKmsScreen *s = turned(surface);
+        QOpenGLContext *current = QOpenGLContext::currentContext();
+        if (!s || !current || current->handle() != this) return 0;
+        const QSize panel = s->rawGeometry().size();
+        return m_target.ensure(s->rotation() % 180 ? panel.transposed() : panel);
+    }
+    void swapBuffers(QPlatformSurface *surface) override
+    {
+        if (const KafelKmsScreen *s = turned(surface)) m_target.blit(s->rotation(), s->rawGeometry().size());
+        else if (m_target.isValid()) m_target.release();
+        QEglFSContext::swapBuffers(surface);
+    }
+    void release() { m_target.release(); }
+private:
+    mutable RotatedTarget m_target;
+};
+
+class KafelEglfs : public QEglFSIntegration
+{
+public:
+    // jak w QEglFSIntegration, tylko kontekst nasz
+    QPlatformOpenGLContext *createPlatformOpenGLContext(QOpenGLContext *context) const override
+    {
+        auto *share = static_cast<QEGLPlatformContext *>(context->shareHandle());
+        EGLDisplay dpy = share ? share->eglDisplay() : display();
+        const QSurfaceFormat format = qt_egl_device_integration()->surfaceFormatFor(context->format());
+        EGLConfig config = QEglFSDeviceIntegration::chooseConfig(dpy, format);
+        auto *out = new KafelContext(format, share, dpy, &config);
+        QObject::connect(context, &QOpenGLContext::aboutToBeDestroyed, context, [context, out] {
+            if (QOpenGLContext::currentContext() == context) out->release();
+        }, Qt::DirectConnection);
+        return out;
+    }
+};
+
+class KafelEglfsPlugin : public QPlatformIntegrationPlugin
+{
+    Q_OBJECT
+    Q_PLUGIN_METADATA(IID "org.qt-project.Qt.QPA.QPlatformIntegrationFactoryInterface.5.3" FILE "eglfs_kafel.json")
+public:
+    using QPlatformIntegrationPlugin::create;
+    QPlatformIntegration *create(const QString &, const QStringList &) override { return new KafelEglfs; }
 };
 
 class KafelKmsIntegration : public QEglFSKmsGbmIntegration
@@ -193,7 +324,8 @@ void reloadCursor()
     if (!g_device || !screen) return;
     const PointerAt at = pointerAt();
     g_device->cursorScale = (at.screen ? at.screen : primary)->devicePixelRatio();
-    if (writeCursorAtlas(g_device->cursorScale).isEmpty()) return;
+    g_device->cursorRotation = rotationOf(at.screen ? at.screen : primary);
+    if (writeCursorAtlas(g_device->cursorScale, g_device->cursorRotation).isEmpty()) return;
     g_device->recreateCursor(screen);
     kmsCursor()->restore();
     if (qEnvironmentVariableIsSet("KAFEL_WM_STATE")) qInfo("kafel: KMS: kursor w skali %d%%", qRound(g_device->cursorScale * 100));     // testy
@@ -272,6 +404,20 @@ void abandon(QScreen *screen)
         }
 }
 
+int rotationOf(const QScreen *screen)
+{
+    auto *s = screen ? dynamic_cast<const KafelKmsScreen *>(screen->handle()) : nullptr;
+    return s ? s->rotation() : 0;
+}
+
+void swapRotation(QScreen *screen, int degrees)
+{
+    auto *target = screen ? dynamic_cast<KafelKmsScreen *>(screen->handle()) : nullptr;
+    if (!target) return;
+    target->waitForFlip();
+    target->setRotation(degrees);              // powierzchnia dla karty zostaje; bufor okna powstaje z pierwszą klatką
+}
+
 bool swapMode(QScreen *screen, int mode)
 {
     auto *target = screen ? dynamic_cast<KafelKmsScreen *>(screen->handle()) : nullptr;
@@ -319,3 +465,4 @@ bool hasPageFlipEvents(QScreen *screen)
 
 // rejestracja statycznej wtyczki (Qt szuka integracji eglfs także wśród wtyczek statycznych)
 Q_IMPORT_PLUGIN(KafelKmsIntegrationPlugin)
+Q_IMPORT_PLUGIN(KafelEglfsPlugin)

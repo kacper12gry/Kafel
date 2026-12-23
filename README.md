@@ -65,6 +65,8 @@ Zrzuty (poza ekranem Start) odtwarza `scripts/zrzuty.sh` – Kafel na Xvfb w kon
 - **Schowek** – zaznaczony tekst wkleja się środkowym przyciskiem myszy (jak w X11), narzędzia bez okna
   (wl-clipboard) widzą go i ustawiają; skopiowany tekst czy obraz zostaje po zamknięciu programu; historia pod Super+V (tylko w
   pamięci, bez haseł z menedżerów haseł), wybrany wpis wkleja się do okna, także do terminala.
+- **Obracanie ekranu** – każdy monitor osobno (Ustawienia → Wyświetlacz); laptop 2 w 1 w trybie tabletu obraca obraz sam,
+  według czujnika położenia (`iio-sensor-proxy`), a blokada obrotu jest w zasobniku. Sesja na karcie graficznej.
 - **Światło nocne** – cieplejsze barwy wieczorem według harmonogramu albo na stałe, z płynnym przejściem;
   szybki przełącznik w zasobniku. Kafel ustawia krzywe gamma karty sam, bez dodatkowych programów.
 - **Aplikacja Ustawienia** – klawiatura (układy, powtarzanie, rola Caps Lock, Num Lock, Compose), mysz i gładzik (szybkość, przewijanie,

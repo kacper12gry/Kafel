@@ -40,6 +40,7 @@ qt_add_executable(kafel
     src/portal/framegrabber.h src/portal/framegrabber.cpp
     src/sessionevents.h src/sessionevents.cpp
     src/powercontrol.h src/powercontrol.cpp
+    src/screenrotation.h src/screenrotation.cpp
     src/wallet.h src/wallet.cpp
     src/accounts.h src/accounts.cpp src/passwordchange.h src/passwordchange.cpp
     src/fingerprint.h src/fingerprint.cpp
@@ -268,7 +269,8 @@ if(TARGET Qt6::GuiPrivate AND KAFEL_EGLFS_OK AND QT_EGLFS_LIB AND QT_EGLFSKMS_LI
    AND LIBSEAT_FOUND AND LIBINPUT_FOUND AND LIBUDEV_FOUND AND XKBCOMMON_KMS_FOUND AND GBM_KMS_FOUND AND LIBDRM_FOUND AND EGL_FOUND)
     target_sources(kafel PRIVATE src/kms/seat.h src/kms/seat.cpp src/kms/kmsinput.h src/kms/kmsinput.cpp
                                  src/kms/kms.h src/kms/kms.cpp src/kms/kmsintegration.cpp src/kms/softkms.cpp
-                                 src/kms/kmsoutputs.h src/kms/kmsoutputs.cpp src/kms/kmsplugin.cpp)
+                                 src/kms/kmsoutputs.h src/kms/kmsoutputs.cpp src/kms/kmsplugin.cpp
+                                 src/kms/rotatedtarget.h src/kms/rotatedtarget.cpp)
     set_source_files_properties(src/kms/kmsintegration.cpp PROPERTIES
         INCLUDE_DIRECTORIES "${KAFEL_EGLFS_INCLUDES}"
         COMPILE_DEFINITIONS "EGL_NO_X11;MESA_EGL_NO_X11_HEADERS;QT_EGL_NO_X11")
@@ -661,6 +663,9 @@ if(TARGET Qt6::Test)
         src/sharedconfig.h src/sharedconfig.cpp)
     target_link_libraries(tst_power PRIVATE kafeluibase Qt6::Core Qt6::Gui Qt6::DBus Qt6::Test)
     add_test(NAME power COMMAND tst_power)
+    qt_add_executable(tst_screenrotation tests/tst_screenrotation.cpp src/screenrotation.h src/screenrotation.cpp)
+    target_link_libraries(tst_screenrotation PRIVATE Qt6::Core Qt6::DBus Qt6::Test)
+    add_test(NAME screenrotation COMMAND tst_screenrotation)
     qt_add_executable(tst_search tests/tst_search.cpp src/search.h src/search.cpp src/appmodel.h src/appmodel.cpp)
     target_link_libraries(tst_search PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
     add_test(NAME search COMMAND tst_search)

@@ -77,7 +77,8 @@ Wielkość pracy: **M** mała, **Ś** średnia, **D** duża. Zrobione pozycje za
 - [ ] Pasek zadań na każdym ekranie (Ś).
 - [x] Udostępnianie wybranego monitora (Ś) – wybór w oknie portalu, nazwy na monitorach, strumień zostaje przy swoim
   monitorze po zamianie głównego (`ScreenCastPortal::refreshScreens`, `FrameGrabber::setWindow`, 2026-12-23).
-- [ ] Obracanie ekranu, także automatyczne z czujnika (Ś) – ważne w laptopie 2 w 1.
+- [x] Obracanie ekranu, także automatyczne z czujnika (Ś) – obraca karta graficzna przed oddaniem klatki, czujnik przez
+  iio-sensor-proxy, blokada w zasobniku (`src/kms/rotatedtarget.*`, `src/screenrotation.*`, 2026-12-23).
 - [ ] Klonowanie obrazu (Ś).
 - [ ] VRR (Ś), profile ICC (D), HDR (D) – tryb atomic KMS jest wyłączony, a HDR go wymaga.
 - [ ] Bezpośrednie wyświetlanie pełnego ekranu (D) – mniejsze zużycie baterii przy wideo.
