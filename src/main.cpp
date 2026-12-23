@@ -76,6 +76,7 @@ Q_IMPORT_QML_PLUGIN(Kafel_UiPlugin)
 #include "presentation.h"
 #include "idlenotify.h"
 #include "systembell.h"
+#include "topleveltag.h"
 #include "toplevelicon.h"
 #include "datacontrol.h"
 #include "xdgoutputs.h"
@@ -288,6 +289,7 @@ int main(int argc, char *argv[])
 #else
         powerControl.takeButtons(false);
 #endif
+        QObject::connect(&audio, &Audio::repairWanted, &launcher, [] { Launcher::restartAudioManager(); });
         SharedConfig::begin();
         sysconfig.ensureDefaults();
         std::thread([] { SystemConfig::applySessionAppearance(); }).detach();
@@ -383,6 +385,7 @@ int main(int argc, char *argv[])
     qmlRegisterType<Presentation>("Kafel.Core", 1, 0, "Presentation");
     qmlRegisterType<IdleNotify>("Kafel.Core", 1, 0, "IdleNotify");
     qmlRegisterType<SystemBell>("Kafel.Core", 1, 0, "SystemBell");
+    qmlRegisterType<ToplevelTagManager>("Kafel.Core", 1, 0, "ToplevelTagManager");
     qmlRegisterType<ToplevelIconManager>("Kafel.Core", 1, 0, "ToplevelIconManager");
     qmlRegisterType<DataControl>("Kafel.Core", 1, 0, "DataControl");
     qmlRegisterType<KafelXdgOutput>("Kafel.Core", 1, 0, "KafelXdgOutput");

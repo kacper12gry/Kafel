@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QElapsedTimer>
 #include <QJsonObject>
 #include <QMap>
 #include <QObject>
@@ -79,10 +80,15 @@ public:
     static State describe(const Graph &graph);
     static QVector<float> scaled(const QVector<float> &channels, double v);    // nowa głośność z zachowaniem balansu
     static double level(const QVector<float> &channels);
+    // Pętle „ról” WirePlumbera (pakiet feedbackd) połączone ze sobą, choć jest prawdziwe wyjście. Zostaje tak, gdy karta
+    // zniknie i wróci (ekran logowania, inna konsola, zmiana profilu): rola „alert” wstrzymuje wtedy zwykły dźwięk,
+    // strumienie programów nie ruszają, a z nimi stoi też wideo. Pomaga dopiero restart WirePlumbera.
+    static bool rolesTangled(const Graph &graph);
 
 signals:
     void changed();
     void listsChanged();
+    void repairWanted();                                                // rolesTangled trwa – uruchom WirePlumbera od nowa
 
 private:
     struct Private;
@@ -94,6 +100,7 @@ private:
     std::unique_ptr<Private> d;
     Graph m_graph;
     State m_state;
-    QTimer m_timer, m_retry;
+    QTimer m_timer, m_retry, m_tangled;
+    QElapsedTimer m_repaired;
     bool m_connected = false, m_known = false, m_started = false;
 };

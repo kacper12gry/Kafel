@@ -130,6 +130,16 @@ Audio::State Audio::describe(const Graph &g)
     return s;
 }
 
+bool Audio::rolesTangled(const Graph &g)
+{
+    const auto name = [&](int id) { return g.nodes.value(id).props.value(QStringLiteral("node.name")); };
+    const auto role = [](const QString &n) { return n.contains(QLatin1String("loopback.sink.role.")); };
+    const bool output = std::any_of(g.nodes.begin(), g.nodes.end(), [&](const Node &n) {
+        const QString own = n.props.value(QStringLiteral("node.name"));
+        return n.props.value(QStringLiteral("media.class")) == QLatin1String("Audio/Sink") && !role(own) && own != QLatin1String("auto_null"); });
+    return output && std::any_of(g.links.begin(), g.links.end(), [&](const QPair<int, int> &l) { return role(name(l.first)) && role(name(l.second)); });
+}
+
 // ---------- połączenie z PipeWire ----------
 
 struct Audio::Private {
@@ -431,6 +441,12 @@ Audio::Audio(QObject *parent) : QObject(parent), d(new Private(this))
     m_timer.setSingleShot(true);
     m_timer.setInterval(15);                // seria zdarzeń = jedno odświeżenie
     connect(&m_timer, &QTimer::timeout, this, &Audio::publish);
+    m_tangled.setSingleShot(true);
+    connect(&m_tangled, &QTimer::timeout, this, [this] {
+        m_repaired.start();
+        emit repairWanted();
+        m_tangled.start(60000);             // nie pomogło – ponów, ale nie w kółko
+    });
     m_retry.setSingleShot(true);
     // PipeWire padł albo jeszcze nie wstał: próbujemy co kilka sekund
     connect(&m_retry, &QTimer::timeout, this, [this] {
@@ -454,6 +470,9 @@ void Audio::start()
 void Audio::publish()
 {
     m_timer.stop();
+    // chwilowe splątanie w trakcie przełączania urządzeń WirePlumber rozwiązuje sam; naprawa najwyżej raz na minutę
+    if (!rolesTangled(m_graph)) m_tangled.stop();
+    else if (!m_tangled.isActive()) m_tangled.start(m_repaired.isValid() ? int(std::max<qint64>(2500, 60000 - m_repaired.elapsed())) : 2500);
     State s = describe(m_graph);
     const bool lists = s.sinks != m_state.sinks || s.sources != m_state.sources || s.streams != m_state.streams || s.recorders != m_state.recorders || s.cards != m_state.cards || s.cameras != m_state.cameras;
     m_state = std::move(s);

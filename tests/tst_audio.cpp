@@ -32,6 +32,21 @@ private slots:
         QCOMPARE(s.streams, (QVariantList{ 91, 41 }));
     }
 
+    void tangledRoles()     // karta zniknęła i wróciła: pętla roli podłączona do innej roli zamiast do karty
+    {
+        Audio::Graph g;
+        g.nodes[62] = node("Stream/Output/Audio", "output.loopback.sink.role.multimedia");
+        g.nodes[78] = node("Audio/Sink", "input.loopback.sink.role.alert");
+        g.links[90] = { 62, 78 };
+        QVERIFY(!Audio::rolesTangled(g));                               // bez wyjścia to normalne
+        g.nodes[40] = node("Audio/Sink", "auto_null");
+        QVERIFY(!Audio::rolesTangled(g));
+        g.nodes[49] = node("Audio/Sink", "alsa_out");
+        QVERIFY(Audio::rolesTangled(g));
+        g.links[90] = { 62, 49 };
+        QVERIFY(!Audio::rolesTangled(g));
+    }
+
     void cameras()      // obraz z kamery tak, udostępniany ekran nie
     {
         Audio::Graph g;

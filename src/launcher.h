@@ -69,6 +69,8 @@ public:
     // graphical-session.target na czas sesji (tylko jako jedyna sesja graficzna); stop także po awarii (kafel-session)
     static void startSessionTarget();
     static void stopSessionTarget();
+    // Menedżer dźwięku (WirePlumber) od nowa – Audio::repairWanted; nieuruchomionego nie włącza
+    static void restartAudioManager();
     QList<qint64> childPids() const;   // bezpieczne wątkowo
 
 signals:
@@ -78,6 +80,7 @@ signals:
 
 private:
     void runAutostart();
+    static void startKded();
     // activate: program uruchomiony przez użytkownika – dostaje token xdg-activation (jego okno wyjdzie na wierzch,
     // także okno już działającego programu z jedną instancją)
     bool start(const QString &program, const QStringList &args, bool activate = false);

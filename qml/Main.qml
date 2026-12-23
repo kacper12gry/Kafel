@@ -164,6 +164,7 @@ KafelCompositor {
 
     // dzwonek terminala / GTK 4: widoczny (bez dźwięku)
     SystemBell { onRang: (surface) => shell.bell(surface) }
+    ToplevelTagManager {}
 
     // ikona okna podana przez program (AppImage, gry, Electron bez pliku .desktop)
     ToplevelIconManager {

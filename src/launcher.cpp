@@ -29,6 +29,7 @@
 #include <QDBusConnectionInterface>
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
+#include <QTimer>
 
 Launcher::Launcher(AppModel *apps, QObject *parent)
     : QObject(parent)
@@ -197,6 +198,26 @@ void Launcher::startSession()
     if (qEnvironmentVariableIntValue("KAFEL_SKIP_AGENT") != 1) emit polkitAgentWanted();
 
     runAutostart();
+    if (shareEnv && !privateBus) startKded();
+}
+
+// Demon KDE (kded6): programy KDE włączają go przez D-Bus i czekają, aż wstanie – w Plazmie działa od zalogowania, a tu
+// pierwszy plik otwarty z Dolphina czekał na jego start. Uruchamiamy go w tle chwilę po starcie sesji; bez KDE – nic.
+void Launcher::startKded()
+{
+    QTimer::singleShot(3000, qApp, [] {
+        QDBusMessage msg = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.DBus"), QStringLiteral("/org/freedesktop/DBus"),
+                                                          QStringLiteral("org.freedesktop.DBus"), QStringLiteral("StartServiceByName"));
+        msg << QStringLiteral("org.kde.kded6") << 0u;
+        QDBusConnection::sessionBus().asyncCall(msg);
+    });
+}
+
+void Launcher::restartAudioManager()
+{
+    qInfo("kafel: dźwięk: pętle ról WirePlumbera połączone ze sobą – uruchamiam go od nowa");
+    QProcess::startDetached(QStringLiteral("systemctl"), { QStringLiteral("--user"), QStringLiteral("--no-block"),
+                                                           QStringLiteral("try-restart"), QStringLiteral("wireplumber.service") });
 }
 
 void Launcher::startForeignPolkitAgent(const QString &reason)

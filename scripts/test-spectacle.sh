@@ -43,6 +43,13 @@ dbus-run-session -- bash -c '
     shoot -f full.png;    s=$(size "$OUT/full.png");    [ -n "$s" ] && ok "Spectacle -f (wszystkie ekrany): $s" || bad "Spectacle -f: brak pliku"
     shoot -m monitor.png; s=$(size "$OUT/monitor.png"); [ -n "$s" ] && ok "Spectacle -m (bieżący ekran): $s" || bad "Spectacle -m: brak pliku"
     shoot -a window.png;  s=$(size "$OUT/window.png");  [ "$s" = "320x200" ] && ok "Spectacle -a (aktywne okno 320x200): $s" || bad "Spectacle -a: ${s:-brak pliku}"
+    # z oknem (wybór obszaru, jak po uruchomieniu z menu): okno musi się pokazać, a program działać dalej
+    QT_QPA_PLATFORM=wayland QT_QUICK_BACKEND=software spectacle -n -r > "$OUT/spectacle-gui.log" 2>&1 & gui=$!
+    for _ in $(seq 40); do grep -q "okno zmapowane: org.kde.spectacle" "$OUT/kafel.log" && break; kill -0 $gui 2>/dev/null || break; sleep 0.2; done
+    sleep 1
+    if ! kill -0 $gui 2>/dev/null; then wait $gui; bad "Spectacle -r: program zakończył się (kod $?)"
+    elif grep -q "okno zmapowane: org.kde.spectacle" "$OUT/kafel.log"; then ok "Spectacle -r: okno wyboru obszaru działa"
+    else bad "Spectacle -r: okno się nie pokazało"; fi
     grep -q "zrzuty ekranu dla Spectacle" "$OUT/kafel.log" || bad "Kafel nie zgłosił interfejsu"
     exit $fail
 '

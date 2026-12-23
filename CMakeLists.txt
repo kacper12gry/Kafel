@@ -65,6 +65,7 @@ qt_add_executable(kafel
     src/presentation.h src/presentation.cpp
     src/idlenotify.h src/idlenotify.cpp
     src/systembell.h src/systembell.cpp
+    src/topleveltag.h
     src/toplevelicon.h src/toplevelicon.cpp
     src/datacontrol.h src/datacontrol.cpp
     src/xdgoutputs.h src/globalversion.h
@@ -326,6 +327,7 @@ qt6_generate_wayland_protocol_server_sources(kafel
     FILES "${WAYLAND_PROTOCOLS_DIR}/staging/ext-idle-notify/ext-idle-notify-v1.xml"
           "${WAYLAND_PROTOCOLS_DIR}/staging/xdg-system-bell/xdg-system-bell-v1.xml"
           "${WAYLAND_PROTOCOLS_DIR}/staging/xdg-toplevel-icon/xdg-toplevel-icon-v1.xml"
+          "${CMAKE_CURRENT_SOURCE_DIR}/protocols/xdg-toplevel-tag-v1.xml"
           "${WAYLAND_PROTOCOLS_DIR}/staging/ext-data-control/ext-data-control-v1.xml"
           "${WAYLAND_PROTOCOLS_DIR}/staging/security-context/security-context-v1.xml")
 # xdg-toplevel-icon odwołuje się do xdg_toplevel_interface, którego Qt nie eksportuje – sama definicja interfejsów
