@@ -67,6 +67,9 @@ struct KafelDmabufAttributes {
 
 bool kafelIsYuvFormat(uint32_t format);
 const KafelDmabufAttributes *kafelDmabufAttributes(wl_resource *buffer);      // nullptr: bufor nie z linux-dmabuf
+// Wątek rysowania: true na czas synchronizacji klatki bez rysowania sceny; przed zwykłą klatką – zaległe przeliczenia
+void kafelDmabufSkipConversion(bool skip);
+void kafelDmabufConvertSkipped();
 // Powierzchnia na pełnym ekranie: w feedbacku najpierw formaty, które karta wyświetli wprost (tranche „scanout”)
 void kafelDmabufPreferScanout(QWaylandSurface *surface, dev_t device, const QList<QPair<uint32_t, uint64_t>> &formats);
 
@@ -116,6 +119,10 @@ public:
     void bindTexture(unsigned int target, EGLImageKHR image) const;
     // Tekstury buforów zniszczonych poza wątkiem renderującym – usuwane, gdy kontekst GL jest aktywny.
     void orphanTexture(QOpenGLTexture *texture);
+    // Klatka, w której sceny nikt nie rysuje (kms/directscanout.h): przeliczenie YUV czeka na następną zwykłą
+    void skipped(KafelDmabufBuffer *buffer, QOpenGLContext *ctx);
+    void forget(KafelDmabufBuffer *buffer);
+    void convertSkipped();
     void orphanFramebuffer(unsigned int fbo, QOpenGLContext *ctx);
     void deleteOrphanedTextures();
     void preferScanout(QWaylandSurface *surface, dev_t device, const QList<QPair<uint32_t, uint64_t>> &formats);
@@ -152,6 +159,8 @@ private:
     PFNEGLDESTROYIMAGEKHRPROC m_destroyImage = nullptr;
     void (*m_imageTargetTexture)(unsigned int target, void *image) = nullptr;
 
+    QMutex m_skippedMutex;
+    QHash<KafelDmabufBuffer *, QOpenGLContext *> m_skipped;
     QMutex m_orphansMutex;
     QList<QOpenGLTexture *> m_orphans;
     QList<QPair<QPointer<QOpenGLContext>, unsigned int>> m_orphanFbos;   // FBO usuwamy w kontekście, który je utworzył

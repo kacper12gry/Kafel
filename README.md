@@ -68,7 +68,7 @@ Zrzuty (poza ekranem Start) odtwarza `scripts/zrzuty.sh` – Kafel na Xvfb w kon
 - **Obracanie ekranu** – każdy monitor osobno (Ustawienia → Wyświetlacz); laptop 2 w 1 w trybie tabletu obraca obraz sam,
   według czujnika położenia (`iio-sensor-proxy`), a blokada obrotu jest w zasobniku. Sesja na karcie graficznej.
 - **Pełny ekran bez pośrednika** – obraz odtwarzacza albo gry na pełnym ekranie karta wyświetla wprost z bufora
-  programu, bez ponownego rysowania przez Kafla (mniej pracy GPU). Dymek, menu czy pasek nad oknem – i wraca zwykłe składanie.
+  programu, bez ponownego rysowania przez Kafla (mniej pracy GPU); wideo YUV i skalowanie też, jeśli karta to umie. Dymek, menu czy pasek nad oknem – i wraca zwykłe składanie.
 - **Światło nocne** – cieplejsze barwy wieczorem według harmonogramu albo na stałe, z płynnym przejściem;
   szybki przełącznik w zasobniku. Kafel ustawia krzywe gamma karty sam, bez dodatkowych programów.
 - **Aplikacja Ustawienia** – klawiatura (układy, powtarzanie, rola Caps Lock, Num Lock, Compose), mysz i gładzik (szybkość, przewijanie,

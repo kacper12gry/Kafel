@@ -1837,6 +1837,23 @@ scanout() {
     run Alfa AR24 2060a0; sleep 2; is "AR24 bez niego: składanie, obraz poprawny" "$scene && $C | grep -q 'piksel=2060a0'"; quit
     run Inny XB24 30a050; sleep 2; is "inny układ kolorów: obraz poprawny" "$C | grep -q '50a030\|30a050'"; vssh "$C" | sed 's/^/      /'; quit
     run Pol XR24 a0a020 0 half; sleep 2; is "bufor mniejszy niż ekran: składanie" "$scene"; quit
+    # wideo YUV i inny rozmiar: płaszczyzna karty na czarnym tle
+    # „format miejsce macierz zakres” płaszczyzny z filmem
+    plane() { vssh "sudo cat /sys/kernel/debug/dri/\$(sed -n 's/.*KAFEL_KMS_CARD=[^ ]*card\([0-9]*\).*/\1/p' /etc/profile.d/00-kafel-test.sh)/state" | awk '
+        /^plane/ { f = "" } /format=/ { sub(/.*format=/, ""); f = $1 } /crtc-pos=/ { sub(/.*crtc-pos=/, ""); p = $1 }
+        /color-encoding=/ { sub(/.*color-encoding=/, ""); e = $2 } /color-range=/ { sub(/.*color-range=/, ""); if (f == "NV12") { print f, p, e, $2; exit } }'; }
+    run Film NV12 c01040 0 buf=1024x768; is "NV12 na cały ekran: wprost" "$direct && $C | grep -q 'format=NV12'" 40
+    n="$(plane)"; [ "$n" = "NV12 1024x768+0+0 BT.709 limited" ] && ok "…$n" || bad "…$n"
+    key print; sleep 1; vssh "ls -t ~/*/Zrzuty*/*.png | head -1 | tr '\n' '\0' | xargs -0 cat" > "$out/zrzut-nv12.png"
+    n="$(magick "$out/zrzut-nv12.png" -format '%[fx:int(255*u.p{500,300}.r+.5)] %[fx:int(255*u.p{500,300}.g+.5)] %[fx:int(255*u.p{500,300}.b+.5)]' info: 2>/dev/null)"
+    awk '{ exit !(($1-192)^2 <= 9 && ($2-16)^2 <= 9 && ($3-64)^2 <= 9) }' <<< "$n" && ok "zrzut NV12 ma dobre kolory ($n)" || bad "zrzut NV12: $n"
+    quit
+    run Film NV12 c01040 0 buf=800x448 dst=112,160,800,448; is "film na czarnym tle: wprost" "$direct && $C | grep -q 'format=NV12'" 50
+    n="$(plane)"; [ "$n" = "NV12 800x448+112+160 BT.601 limited" ] && ok "…$n" || bad "…$n"; quit
+    run Film NV12 c01040 0 buf=800x448 dst=112,160,800,448 bg=203040; sleep 2; is "film na kolorowym tle: składanie" "$scene && ! $C | grep -q NV12"
+    is "…z tłem i filmem na ekranie" "$C | grep -q 'piksel=\(c0\|bf\|c1\|be\)'" 3; quit
+    run Gra XR24 30a050 0 buf=512x384 dst=0,0,1024,768; sleep 3; vssh "$C" | sed 's/^/      /'
+    is "skalowanie: obraz widać (karta albo składanie)" "$C | grep -q 'piksel=30a050\|512x384'"; quit
     for n in 1 2 3 4 5; do run Seria XR24 c01040 60; sleep 1.6; done; sleep 1; is "pięć programów po kolei, na końcu pulpit" "$scene"
     is "ekran dalej włączony" "$C | grep -q crtc="
     [ "$(vssh 'pgrep -x kafel')" = "$pid" ] && ok "ta sama sesja przez cały czas" || bad "Kafel uruchomił się ponownie"

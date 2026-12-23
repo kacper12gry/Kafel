@@ -571,7 +571,8 @@ if(WAYLAND_SCANNER_BIN AND EXISTS "${WAYLAND_PROTOCOLS_DIR}/stable/xdg-shell/xdg
             COMMAND wayland-scanner client-header "${WAYLAND_PROTOCOLS_DIR}/stable/linux-dmabuf/linux-dmabuf-v1.xml" "${II_GEN}/linux-dmabuf-v1-client-protocol.h"
             COMMAND wayland-scanner private-code "${WAYLAND_PROTOCOLS_DIR}/stable/linux-dmabuf/linux-dmabuf-v1.xml" "${II_GEN}/linux-dmabuf-v1-client.c")
         add_executable(kafel-scanout-test tools/scanout-test.c "${II_GEN}/xdg-shell-client-protocol.h" "${II_GEN}/xdg-shell-client.c"
-            "${II_GEN}/linux-dmabuf-v1-client-protocol.h" "${II_GEN}/linux-dmabuf-v1-client.c")
+            "${II_GEN}/linux-dmabuf-v1-client-protocol.h" "${II_GEN}/linux-dmabuf-v1-client.c"
+            "${II_GEN}/viewporter-client-protocol.h" "${II_GEN}/viewporter-client.c")
         target_include_directories(kafel-scanout-test PRIVATE "${II_GEN}")
         target_link_libraries(kafel-scanout-test PRIVATE PkgConfig::WAYLAND_CLIENT PkgConfig::LIBDRM_TOOL)
         add_executable(kafel-fb-read tools/fb-read.c)

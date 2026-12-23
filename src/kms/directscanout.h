@@ -5,10 +5,12 @@
 // GPU i pamięci, więc mniejsze zużycie baterii.
 //
 // Podział pracy: tu (wątek GUI) decyzja przed każdą klatką okna, w ekranie KMS (kmsplugin.cpp, wątek rysowania) page
-// flip. Pętla klatek Qt zostaje – scena jest tylko pusta (contentItem przezroczysty), a zamiast niej na ekran idzie
+// flip. Obraz w innym rozmiarze i wideo YUV skaluje i przelicza płaszczyzna karty (na czarnym tle). Pętla klatek Qt zostaje – scena jest tylko pusta (contentItem przezroczysty), a zamiast niej na ekran idzie
 // bufor programu – więc wywołania frame, wp_presentation i kolejki klatek działają bez zmian. Cokolwiek nad oknem
 // (dymek, menu, pasek), przechwytywanie obrazu, obrót ekranu albo odmowa karty = zwykłe składanie.
 // KAFEL_NO_SCANOUT=1 wyłącza, KAFEL_SCANOUT_DEBUG=1 wypisuje, co przeszkadza.
+
+#include "scanout.h"
 
 #include <QHash>
 #include <QList>
@@ -35,7 +37,8 @@ public:
 private:
     enum Mode { Compose, Direct, Repeat };
     QWaylandQuickItem *candidate();                       // powierzchnia, którą można wyświetlić wprost
-    bool fits(QWaylandQuickItem *item, QString *why) const;
+    bool fits(QWaylandQuickItem *item, Kms::ScanoutPlace *place, quint64 *key, QString *why) const;
+    bool black(QQuickItem *item);                         // tło obok filmu naprawdę czarne
     void decide();                                        // wątek GUI, przed klatką
     void latch();                                         // wątek rysowania, GUI czeka: bufor tej klatki
     void show(bool direct);
@@ -53,6 +56,13 @@ private:
     struct Held { quint64 serial; QWaylandBufferRef buffer; };
     QList<Held> m_held;                                   // bufory na ekranie i w drodze – program ich nie dostaje
     QMutex m_lock;
-    QSet<quint64> m_refused;                              // format i modyfikator, których karta nie przyjęła
+    QSet<quint64> m_refused;                              // format, modyfikator i ułożenie, których karta nie przyjęła
+    quint64 m_lastKey = 0;
+    bool m_lastCustom = false;
+    QString m_lastWhat;                                   // do dziennika
+    int m_backoff = 5000;                                 // skalowanie: odmowa bywa chwilowa (kursor na ekranie)
+    QPointer<QWaylandSurface> m_ground;                   // ostatnio sprawdzone tło
+    QMetaObject::Connection m_groundWatch;
+    bool m_groundKnown = false, m_groundDirty = false, m_groundBlack = false;
     QString m_note;
 };

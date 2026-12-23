@@ -178,6 +178,9 @@ private:
 
 } // namespace
 
+static thread_local bool t_skipConversion = false;
+void kafelDmabufSkipConversion(bool skip) { t_skipConversion = skip; }
+
 bool kafelIsYuvFormat(uint32_t format)
 {
     KafelYuvLayout layout;
@@ -196,6 +199,7 @@ KafelDmabufBuffer::KafelDmabufBuffer(KafelDmabufIntegration *integration, wl_res
 
 KafelDmabufBuffer::~KafelDmabufBuffer()
 {
+    m_integration->forget(this);
     if (m_texture)
         m_integration->orphanTexture(m_texture);
     for (QOpenGLTexture *t : m_planeTex)
@@ -273,6 +277,10 @@ QOpenGLTexture *KafelDmabufBuffer::yuvTexture(const KafelYuvLayout &layout)
         m_texture->setWrapMode(QOpenGLTexture::ClampToEdge);
         m_texture->allocateStorage();
     }
+    if (t_skipConversion) {
+        m_integration->skipped(this, QOpenGLContext::currentContext());
+        return m_texture;
+    }
     bool ok = true;
     for (int i = 0; i < layout.count; ++i)
         ok = ok && m_planeImages[i] != EGL_NO_IMAGE_KHR;
@@ -307,6 +315,33 @@ const KafelDmabufAttributes *kafelDmabufAttributes(wl_resource *buffer)
 void kafelDmabufPreferScanout(QWaylandSurface *surface, dev_t device, const QList<QPair<uint32_t, uint64_t>> &formats)
 {
     if (g_integration) g_integration->preferScanout(surface, device, formats);
+}
+
+void kafelDmabufConvertSkipped() { if (g_integration) g_integration->convertSkipped(); }
+
+void KafelDmabufIntegration::skipped(KafelDmabufBuffer *buffer, QOpenGLContext *ctx)
+{
+    QMutexLocker lock(&m_skippedMutex);
+    m_skipped.insert(buffer, ctx);
+}
+
+void KafelDmabufIntegration::forget(KafelDmabufBuffer *buffer)
+{
+    QMutexLocker lock(&m_skippedMutex);
+    m_skipped.remove(buffer);
+}
+
+void KafelDmabufIntegration::convertSkipped()
+{
+    // GUI czeka (synchronizacja), więc bufory nie znikną w trakcie
+    QOpenGLContext *ctx = QOpenGLContext::currentContext();
+    QList<KafelDmabufBuffer *> mine;
+    {
+        QMutexLocker lock(&m_skippedMutex);
+        for (auto it = m_skipped.begin(); it != m_skipped.end();)
+            if (it.value() == ctx) { mine << it.key(); it = m_skipped.erase(it); } else ++it;
+    }
+    for (KafelDmabufBuffer *b : std::as_const(mine)) b->toOpenGlTexture();
 }
 
 KafelDmabufIntegration::KafelDmabufIntegration() { g_integration = this; }

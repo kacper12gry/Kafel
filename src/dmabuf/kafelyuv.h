@@ -31,6 +31,10 @@ struct KafelYuvLayout {
 
 bool kafelYuvLayout(uint32_t format, KafelYuvLayout *layout);
 
+// Barwy wideo: podane przez program (color – jak w convert()) albo zgadnięte jak w odtwarzaczach (HD → BT.709)
+struct KafelYuvColors { int matrix = 1; bool fullRange = false; };        // 0 = BT.601, 1 = BT.709, 2 = BT.2020
+KafelYuvColors kafelYuvColors(uint32_t color, QSize size);
+
 class KafelYuvConverter
 {
 public:

@@ -28,9 +28,12 @@ int main(int argc, char **argv)
 		const char *note = "";
 		if (fb->handles[0] && !drmPrimeHandleToFD(fd, fb->handles[0], O_CLOEXEC | O_RDWR, &prime)) {
 			size_t len = fb->offsets[0] + (size_t)fb->pitches[0] * fb->height;
+			if (x >= (int)fb->width || y >= (int)fb->height) { printf("crtc=%u fb=%u %ux%u format=%.4s\n", crtc->crtc_id, fb->fb_id, fb->width, fb->height, (char *)&fb->pixel_format); continue; }
 			unsigned char *p = mmap(NULL, len, PROT_READ, MAP_SHARED, prime, 0);
 			if (p == MAP_FAILED) note = " (bez odczytu)";
-			else pixel = *(unsigned *)(p + fb->offsets[0] + (size_t)y * fb->pitches[0] + x * 4) & 0xffffff;
+			else pixel = fb->pixel_format == DRM_FORMAT_NV12
+				? p[fb->offsets[0] + (size_t)y * fb->pitches[0] + x]        /* sama jasność */
+				: *(unsigned *)(p + fb->offsets[0] + (size_t)y * fb->pitches[0] + x * 4) & 0xffffff;
 		} else note = " (bez uchwytu)";
 		printf("crtc=%u fb=%u %ux%u format=%.4s piksel=%06x%s\n", crtc->crtc_id, fb->fb_id, fb->width, fb->height,
 		       (char *)&fb->pixel_format, pixel, note);

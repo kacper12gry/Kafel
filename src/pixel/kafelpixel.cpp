@@ -102,6 +102,14 @@ void KafelPixelIntegration::initializeHardware(wl_display *display)
     m_global = wl_global_create(display, &wp_single_pixel_buffer_manager_v1_interface, 1, this, &managerBind);
 }
 
+bool kafelPixelColor(wl_resource *buffer, uchar rgba[4])
+{
+    if (!buffer || !wl_resource_instance_of(buffer, &wl_buffer_interface, &kPixelBufferImpl)) return false;
+    const auto *data = static_cast<PixelData *>(wl_resource_get_user_data(buffer));
+    for (int i = 0; i < 4; ++i) rgba[i] = data->rgba[i];
+    return true;
+}
+
 QtWayland::ClientBuffer *KafelPixelIntegration::createBufferFor(wl_resource *buffer)
 {
     if (!wl_resource_instance_of(buffer, &wl_buffer_interface, &kPixelBufferImpl))

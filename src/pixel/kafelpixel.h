@@ -14,6 +14,10 @@
 #include <QMutex>
 
 struct wl_global;
+struct wl_resource;
+
+// Kolor bufora jednopikselowego (R, G, B, A z premnożoną alfą); false: to nie taki bufor
+bool kafelPixelColor(wl_resource *buffer, uchar rgba[4]);
 
 class QOpenGLTexture;
 class KafelPixelIntegration;

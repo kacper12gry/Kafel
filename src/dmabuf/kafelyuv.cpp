@@ -222,6 +222,16 @@ bool KafelYuvConverter::init()
     return true;
 }
 
+KafelYuvColors kafelYuvColors(uint32_t color, QSize size)
+{
+    const uint32_t coefficients = color & 0xff;
+    KafelYuvColors out;
+    if (coefficients == 4 /* bt601 */ || (coefficients == 0 && size.height() < 720)) out.matrix = 0;
+    else if (coefficients == 6 /* bt2020 */) out.matrix = 2;
+    out.fullRange = ((color >> 8) & 0xff) == 1;
+    return out;
+}
+
 bool KafelYuvConverter::convert(const KafelYuvLayout &layout, const KafelGLuint planeTex[3], uint32_t color,
                                 KafelGLuint dst, KafelGLuint &fbo, QSize size)
 {
@@ -240,16 +250,14 @@ bool KafelYuvConverter::convert(const KafelYuvLayout &layout, const KafelGLuint 
     }
 
     // --- macierz YCbCr → RGB (H.273) ---
-    const uint32_t coefficients = color & 0xff;
-    const uint32_t range = (color >> 8) & 0xff;
+    const KafelYuvColors colors = kafelYuvColors(color, size);
     float kr = 0.2126f, kb = 0.0722f;                       // BT.709
-    const bool hd = size.height() >= 720;
-    if (coefficients == 4 /* bt601 */ || (coefficients == 0 && !hd))
+    if (colors.matrix == 0)
         kr = 0.299f, kb = 0.114f;
-    else if (coefficients == 6 /* bt2020 */)
+    else if (colors.matrix == 2)
         kr = 0.2627f, kb = 0.0593f;
     const float kg = 1.0f - kr - kb;
-    const bool full = range == 1;
+    const bool full = colors.fullRange;
     // zakres ograniczony: Y 16–235, C 16–240 (dla 10 bitów te same ułamki z dokładnością do 1/1023)
     const float ys = full ? 1.0f : 255.0f / 219.0f;
     const float cs = full ? 1.0f : 255.0f / 224.0f;

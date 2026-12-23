@@ -144,9 +144,10 @@ public:
 
     // ---- bufor programu wprost na ekran (scanout.h) ----
     void setEvents(Kms::ScanoutEvents events) { QMutexLocker lock(&m_scanoutLock); m_events = std::move(events); }
-    void setScanout(Kms::ScanoutMode mode, const Kms::ScanoutPtr &buffer, quint64 serial)
+    void setScanout(Kms::ScanoutMode mode, const Kms::ScanoutPtr &buffer, quint64 serial, const Kms::ScanoutPlace &place)
     {
         m_mode = mode;
+        m_wantPlace = place;
         m_want = buffer;
         m_wantSerial = serial;
     }
@@ -191,8 +192,12 @@ public:
         const int fd = cardFd(device());
         int error = 0;
         if (m_mode == Kms::ScanoutMode::Buffer && m_want) {
-            const bool same = m_direct && op.mode_set && m_shown && m_shown->format == m_want->format && m_shown->modifier == m_want->modifier;
-            if (!same) {
+            const bool same = m_direct && op.mode_set && m_shown && m_shown->format == m_want->format && m_shown->modifier == m_want->modifier
+                && m_shownPlace == m_wantPlace;
+            if (!same && m_wantPlace.custom) {
+                error = placePlane(fd);
+                if (!error) m_direct = true;
+            } else if (!same) {
                 // pierwszy bufor: pełne ustawienie sprawdza, czy karta go przyjmie (page flip nie zmienia formatu)
                 if (drmModeSetCrtc(fd, op.crtc_id, m_want->fb, 0, 0, &op.connector_id, 1, &op.modes[op.mode]) == 0) {
                     if (!op.mode_set) setPowerState(PowerStateOn);
@@ -200,6 +205,7 @@ public:
                     m_direct = true;
                 } else error = errno ? errno : EINVAL;
             }
+            if (!error) m_shownPlace = m_wantPlace;
             if (!error) {
                 queued(m_wantSerial);
                 if (drmModePageFlip(fd, op.crtc_id, m_want->fb, DRM_MODE_PAGE_FLIP_EVENT, static_cast<QEglFSKmsScreen *>(this)) == 0) {
@@ -227,7 +233,70 @@ public:
             drmModeFreeCrtc(now);
         }
     }
+    // główna płaszczyzna ekranu
+    struct Primary { uint32_t id = 0, formats = 0, matrix = 0, range = 0; uint64_t matrices[3] = {}, ranges[2] = {}; bool colors = false; };
+    const Primary &primary()
+    {
+        if (m_primary.id) return m_primary;
+        const int fd = cardFd(device());
+        drmSetClientCap(fd, DRM_CLIENT_CAP_UNIVERSAL_PLANES, 1);
+        drmModePlaneResPtr planes = drmModeGetPlaneResources(fd);
+        for (uint32_t i = 0; planes && i < planes->count_planes && !m_primary.id; ++i) {
+            drmModePlanePtr plane = drmModeGetPlane(fd, planes->planes[i]);
+            const bool ours = plane && (plane->possible_crtcs & (1u << output().crtc_index));
+            if (plane) drmModeFreePlane(plane);
+            drmModeObjectPropertiesPtr props = ours ? drmModeObjectGetProperties(fd, planes->planes[i], DRM_MODE_OBJECT_PLANE) : nullptr;
+            Primary found;
+            bool isPrimary = false;
+            int known = 0;
+            for (uint32_t p = 0; props && p < props->count_props; ++p) {
+                drmModePropertyPtr prop = drmModeGetProperty(fd, props->props[p]);
+                if (!prop) continue;
+                const QByteArray name(prop->name);
+                if (name == "type") isPrimary = props->prop_values[p] == DRM_PLANE_TYPE_PRIMARY;
+                else if (name == "IN_FORMATS") found.formats = uint32_t(props->prop_values[p]);
+                else if (name == "COLOR_ENCODING" || name == "COLOR_RANGE") {
+                    static const char *const matrices[] = { "ITU-R BT.601 YCbCr", "ITU-R BT.709 YCbCr", "ITU-R BT.2020 YCbCr" };
+                    static const char *const ranges[] = { "YCbCr limited range", "YCbCr full range" };
+                    const bool matrix = name == "COLOR_ENCODING";
+                    (matrix ? found.matrix : found.range) = prop->prop_id;
+                    for (int e = 0; e < prop->count_enums; ++e)
+                        for (int k = 0; k < (matrix ? 3 : 2); ++k)
+                            if (!strcmp(prop->enums[e].name, matrix ? matrices[k] : ranges[k])) { (matrix ? found.matrices : found.ranges)[k] = prop->enums[e].value; ++known; }
+                }
+                drmModeFreeProperty(prop);
+            }
+            if (props) drmModeFreeObjectProperties(props);
+            if (!isPrimary) continue;
+            found.id = planes->planes[i];
+            found.colors = known == 5;
+            m_primary = found;
+        }
+        if (planes) drmModeFreePlaneResources(planes);
+        return m_primary;
+    }
 private:
+    // bufor w wybranym miejscu ekranu, przeskalowany przez kartę; 0 albo błąd (karta nie umie – zostaje poprzedni obraz)
+    int placePlane(int fd)
+    {
+        const Primary &p = primary();
+        if (!p.id) return EOPNOTSUPP;
+        if (!output().mode_set) return EAGAIN;               // po zmianie konsoli tryb ustawia najpierw zwykła klatka
+        if (m_wantPlace.matrix >= 0) {
+            // bez wyboru macierzy kolory byłyby zgadywane
+            if (!p.colors) return EOPNOTSUPP;
+            if (drmModeObjectSetProperty(fd, p.id, DRM_MODE_OBJECT_PLANE, p.matrix, p.matrices[m_wantPlace.matrix])
+                || drmModeObjectSetProperty(fd, p.id, DRM_MODE_OBJECT_PLANE, p.range, p.ranges[m_wantPlace.fullRange ? 1 : 0])) return errno ? errno : EINVAL;
+        }
+        const QRect &t = m_wantPlace.target;
+        const QRectF &s = m_wantPlace.source;
+        const auto fixed = [](qreal v) { return uint32_t(qRound64(v * 65536)); };
+        return drmModeSetPlane(fd, p.id, output().crtc_id, m_want->fb, 0, t.x(), t.y(), uint32_t(t.width()), uint32_t(t.height()),
+                               fixed(s.x()), fixed(s.y()), fixed(s.width()), fixed(s.height())) == 0 ? 0 : errno ? errno : EINVAL;
+    }
+    Primary m_primary;
+    Kms::ScanoutPlace m_wantPlace, m_shownPlace;
+
     // numery klatek wysłanych na ekran, w kolejności zdarzeń page flip
     void queued(quint64 serial) { QMutexLocker lock(&m_scanoutLock); m_flips.append(serial); }
     void unqueued() { QMutexLocker lock(&m_scanoutLock); if (!m_flips.isEmpty()) m_flips.removeLast(); }
@@ -486,9 +555,9 @@ bool canScanout(const QScreen *screen)
 
 QSize panelSize(const QScreen *screen) { auto *s = kmsScreen(screen); return s ? s->rawGeometry().size() : QSize(); }
 void setScanoutEvents(QScreen *screen, ScanoutEvents events) { if (auto *s = kmsScreen(screen)) s->setEvents(std::move(events)); }
-void setScanout(QScreen *screen, ScanoutMode mode, const ScanoutPtr &buffer, quint64 serial)
+void setScanout(QScreen *screen, ScanoutMode mode, const ScanoutPtr &buffer, quint64 serial, const ScanoutPlace &place)
 {
-    if (auto *s = kmsScreen(screen)) s->setScanout(mode, buffer, serial);
+    if (auto *s = kmsScreen(screen)) s->setScanout(mode, buffer, serial, place);
 }
 
 #ifdef KAFEL_HAVE_DMABUF
@@ -550,29 +619,12 @@ ScanoutFormats scanoutFormats(QScreen *screen)
     const int fd = cardFd(s->device());
     struct stat st {};
     if (fstat(fd, &st) == 0) out.device = st.st_rdev;
-    drmSetClientCap(fd, DRM_CLIENT_CAP_UNIVERSAL_PLANES, 1);
-    drmModePlaneResPtr planes = drmModeGetPlaneResources(fd);
-    for (uint32_t i = 0; planes && i < planes->count_planes && out.formats.isEmpty(); ++i) {
-        drmModePlanePtr plane = drmModeGetPlane(fd, planes->planes[i]);
-        const bool ours = plane && (plane->possible_crtcs & (1u << s->output().crtc_index));
-        if (plane) drmModeFreePlane(plane);
-        drmModeObjectPropertiesPtr props = ours ? drmModeObjectGetProperties(fd, planes->planes[i], DRM_MODE_OBJECT_PLANE) : nullptr;
-        bool primary = false;
-        uint64_t blobId = 0;
-        for (uint32_t p = 0; props && p < props->count_props; ++p)
-            if (drmModePropertyPtr prop = drmModeGetProperty(fd, props->props[p])) {
-                if (!strcmp(prop->name, "type")) primary = props->prop_values[p] == DRM_PLANE_TYPE_PRIMARY;
-                if (!strcmp(prop->name, "IN_FORMATS")) blobId = props->prop_values[p];
-                drmModeFreeProperty(prop);
-            }
-        if (props) drmModeFreeObjectProperties(props);
-        drmModePropertyBlobPtr blob = primary && blobId ? drmModeGetPropertyBlob(fd, uint32_t(blobId)) : nullptr;
-        if (!blob) continue;
-        drmModeFormatModifierIterator it {};
-        while (drmModeFormatModifierBlobIterNext(blob, &it)) out.formats.append({ it.fmt, it.mod });
-        drmModeFreePropertyBlob(blob);
-    }
-    if (planes) drmModeFreePlaneResources(planes);
+    const uint32_t blobId = s->primary().formats;
+    drmModePropertyBlobPtr blob = blobId ? drmModeGetPropertyBlob(fd, blobId) : nullptr;
+    if (!blob) return out;
+    drmModeFormatModifierIterator it {};
+    while (drmModeFormatModifierBlobIterNext(blob, &it)) out.formats.append({ it.fmt, it.mod });
+    drmModeFreePropertyBlob(blob);
     return out;
 }
 
