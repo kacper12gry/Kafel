@@ -46,8 +46,10 @@ if ! "$ENGINE" image inspect "$IMAGE" >/dev/null 2>&1; then
 fi
 
 OUT="build-$DISTRO"; mkdir -p "$OUT"
+# Kafel-Ui obok (jeśli jest) widoczne w kontenerze pod tą samą ścieżką; inaczej CMake pobierze je z GitHuba
+UI=(); UI_DIR="$(readlink -f ../Kafel-Ui || true)"; [ -f "$UI_DIR/CMakeLists.txt" ] && UI=(-v "$UI_DIR:$UI_DIR:ro")
 echo "== budowanie w $IMAGE -> $OUT/"
-"$ENGINE" run --rm --security-opt label=disable -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:$PWD" -w "$PWD" "$IMAGE" bash -c "
+"$ENGINE" run --rm --security-opt label=disable -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:$PWD" "${UI[@]}" -w "$PWD" "$IMAGE" bash -c "
     set -e
     . /etc/os-release; echo \"\$PRETTY_NAME, Qt \$(qtpaths6 --qt-version 2>/dev/null || qmake6 -query QT_VERSION 2>/dev/null || echo ?)\"
     cmake -S . -B '$OUT' -DCMAKE_BUILD_TYPE=RelWithDebInfo -Wno-dev > '$OUT/cmake.log' 2>&1 || { tail -30 '$OUT/cmake.log'; exit 1; }
@@ -59,7 +61,7 @@ echo "== budowanie w $IMAGE -> $OUT/"
 
 echo "== próba uruchomienia (Xvfb, ekran Start)"
 rm -f "$OUT/smoke.png"
-"$ENGINE" run --rm --security-opt label=disable -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:$PWD" -w "$PWD" "$IMAGE" bash -c "
+"$ENGINE" run --rm --security-opt label=disable -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:$PWD" "${UI[@]}" -w "$PWD" "$IMAGE" bash -c "
     export XDG_RUNTIME_DIR=\$(mktemp -d) LIBGL_ALWAYS_SOFTWARE=1 QT_QPA_PLATFORM=xcb DISPLAY=:91 QT_FORCE_STDERR_LOGGING=1 \
            KAFEL_GRAB=$PWD/$OUT/smoke.png:6
     chmod 700 \$XDG_RUNTIME_DIR
@@ -74,7 +76,7 @@ fi
 
 # Tryb programowy (zapasowy tryb sesji): Qt Quick „software” – ten sam renderer co na buforach DRM, tu bez ekranu
 rm -f "$OUT/soft-smoke.png"
-"$ENGINE" run --rm --security-opt label=disable -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:$PWD" -w "$PWD" "$IMAGE" bash -c "
+"$ENGINE" run --rm --security-opt label=disable -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:$PWD" "${UI[@]}" -w "$PWD" "$IMAGE" bash -c "
     export XDG_RUNTIME_DIR=\$(mktemp -d) QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
            QT_FORCE_STDERR_LOGGING=1 KAFEL_SESSION=1 KAFEL_SAFE_POWER=1 KAFEL_GRAB=$PWD/$OUT/soft-smoke.png:6
     chmod 700 \$XDG_RUNTIME_DIR

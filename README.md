@@ -161,6 +161,7 @@ Minimum: Qt 6.5+ z modułem Qt Wayland Compositor, CMake 3.21+.
 ### 2. Budowanie i instalacja
 
 ```bash
+git clone https://github.com/kacper12gry/Kafel-Ui.git      # komponenty wspólne z innymi programami Kafla
 git clone https://github.com/kacper12gry/Kafel.git
 cd Kafel
 scripts/build-host.sh        # budowanie -> build-host/

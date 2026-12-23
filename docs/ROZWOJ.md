@@ -105,7 +105,7 @@ i wejściem (tryb KMS), bez kompozytora pod spodem. Komentarze w kodzie i komuni
 | Plik | Rola |
 |---|---|
 | `src/settings/*`, `qml/settings/*` | aplikacja **Ustawienia** (`kafel-settings`); polecenia systemowe (localectl, xdg-mime) w tle; strony złożone wyłącznie z komponentów Kafel.Ui, wyszukiwanie stron w nawigacji (`keys` w `SettingsMain.qml`) |
-| `qml/ui/*` (moduł **Kafel.Ui**) | własny zestaw komponentów (bez Qt Quick Controls), styl Metro – zasady niżej |
+| `../Kafel-Ui` (moduł **Kafel.Ui**, osobne repozytorium) | własny zestaw komponentów (bez Qt Quick Controls), styl Metro – zasady niżej |
 | `src/sysconfig.*` | `~/.config/kafel/system.json` (+ `session.env`): klawiatura, wygląd, akcent, zasilanie; obserwowany na żywo; wygląd stosowany w tle (`applyAppearance`) |
 | `src/sharedconfig.*` | wygląd tylko na czas sesji: migawka wspólnych ustawień (gsettings, `gtk-3.0/4.0`, kdeglobals) przy starcie, przywrócenie przy wylogowaniu i po awarii |
 | `src/qtstyle/` | styl Qt „Kafel” (nakładka na Fusion), zmiana palety na żywo; podgląd: `kafel-style-demo` |
@@ -113,7 +113,9 @@ i wejściem (tryb KMS), bez kompozytora pod spodem. Komentarze w kodzie i komuni
 
 ## Kafel.Ui – zestaw komponentów
 
-Moduł QML `Kafel.Ui` (`qml/ui/` z własnym `CMakeLists.txt` – dołącza go też osobny projekt Kafel Pliki; biblioteka statyczna `kafelui`, w Kaflu i Ustawieniach `Q_IMPORT_QML_PLUGIN(Kafel_UiPlugin)`).
+Moduł QML `Kafel.Ui` z osobnego repozytorium **Kafel-Ui** (katalog obok Kafla; inny: `-DKAFEL_UI_DIR=…`; gdy go nie ma, CMake pobiera go
+z GitHuba). Korzystają z niego powłoka, Ustawienia i osobne programy (Kafel-Pliki). Są tam też `IconProvider` i `IconTheme` (C++).
+Po zmianie w Kafel-Ui: `../Kafel-Ui/scripts/test-all.sh` – buduje i testuje wszystkie.
 Powłoka ustawia `Style.dark`/`Style.accent` (ShellWindow), a `KTheme` bierze z `Style` kolory paneli – ekran Start, pasek
 zadań i ekran blokady zostają na akcencie/tapecie.
 Styl Metro: ostre narożniki, płasko, akcent; żadnych gotowych kontrolek Qt.

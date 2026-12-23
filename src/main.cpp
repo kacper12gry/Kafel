@@ -31,7 +31,8 @@ Q_IMPORT_PLUGIN(KafelPixelPlugin)
 #endif
 
 #include "appmodel.h"
-#include "iconprovider.h"
+#include "iconprovider.h"      // Kafel-Ui
+#include "icontheme.h"
 #include "keyfilter.h"
 #include "shortcuts.h"
 #include "launcher.h"
@@ -60,7 +61,7 @@ Q_IMPORT_PLUGIN(KafelPixelPlugin)
 #include "media.h"
 #include <QtQml/qqmlextensionplugin.h>
 
-// Kafel.Ui – własne komponenty (qml/ui), wspólne z Ustawieniami
+// Kafel.Ui – własne komponenty (repozytorium Kafel-Ui), wspólne z Ustawieniami i innymi programami
 Q_IMPORT_QML_PLUGIN(Kafel_UiPlugin)
 #include "gestures.h"
 #include "outputcontrol.h"
@@ -220,19 +221,8 @@ int main(int argc, char *argv[])
     QGuiApplication::setFont(QFont(QStringLiteral("Noto Sans"), 10));
 
     // Platforma eglfs (tryb KMS) nie podaje katalogów motywów ikon – bez tego QIcon::fromTheme nic nie znajduje
-    if (QIcon::themeSearchPaths().size() <= 1) {
-        QStringList paths { QDir::homePath() + QStringLiteral("/.icons") };
-        for (const QString &d : QStandardPaths::standardLocations(QStandardPaths::GenericDataLocation))
-            paths << d + QStringLiteral("/icons");
-        QIcon::setThemeSearchPaths(paths + QIcon::themeSearchPaths());
-        QIcon::setFallbackSearchPaths(QIcon::fallbackSearchPaths() << QStringLiteral("/usr/share/pixmaps"));
-    }
-    {
-        const QString cfgIcons = SystemConfig().iconTheme();
-        const QString ic = SystemConfig::resolveIconTheme(cfgIcons.isEmpty() && !QIcon::themeName().isEmpty() && QIcon::themeName() != QLatin1String("hicolor") ? QIcon::themeName() : cfgIcons);
-        if (!ic.isEmpty()) QIcon::setThemeName(ic);
-    }
-    QIcon::setFallbackThemeName(QStringLiteral("Adwaita"));
+    IconTheme::setupPaths();
+    if (const QString ic = IconTheme::initial(SystemConfig().iconTheme()); !ic.isEmpty()) QIcon::setThemeName(ic);
 
     AppModel apps;
     Launcher launcher(&apps);

@@ -83,7 +83,6 @@ qt_add_executable(kafel
     src/shortcuts.h src/shortcuts.cpp
     src/cursortheme.h src/cursortheme.cpp
     src/autostart.h src/autostart.cpp
-    src/iconprovider.h
 )
 
 set_source_files_properties(qml/KTheme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
@@ -363,9 +362,19 @@ install(FILES data/kafel.portal DESTINATION ${KAFEL_PORTAL_DIR})
 
 
 # --- Ustawienia systemu (osobna aplikacja) ---
-# --- Kafel.Ui: własny zestaw komponentów (styl Metro Kafla) – Ustawienia, a dalej powłoka ---
-# osobny plik CMake: z tego samego modułu korzystają inne programy Kafla (np. Kafel Pliki – add_subdirectory)
-add_subdirectory(qml/ui)
+# --- Kafel.Ui: wspólny wygląd programów Kafla (osobne repozytorium) – Ustawienia i powłoka ---
+# Kafel.Ui: katalog obok (../Kafel-Ui – zmiana komponentu od razu we wszystkich programach), a gdy go nie ma – z GitHuba
+set(KAFEL_UI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../Kafel-Ui" CACHE PATH "Katalog z kodem Kafel-Ui")
+set(KAFEL_UI_GIT "https://github.com/kacper12gry/Kafel-Ui.git" CACHE STRING "Skąd pobrać Kafel-Ui, gdy nie ma KAFEL_UI_DIR")
+if(EXISTS "${KAFEL_UI_DIR}/CMakeLists.txt")
+    message(STATUS "Kafel-Ui: ${KAFEL_UI_DIR}")
+    add_subdirectory("${KAFEL_UI_DIR}" kafel-ui)
+else()
+    message(STATUS "Kafel-Ui: pobierane z ${KAFEL_UI_GIT}")
+    include(FetchContent)
+    FetchContent_Declare(kafel-ui GIT_REPOSITORY "${KAFEL_UI_GIT}" GIT_TAG main)
+    FetchContent_MakeAvailable(kafel-ui)
+endif()
 
 qt_add_executable(kafel-settings
     src/settings/main.cpp
@@ -454,8 +463,8 @@ target_sources(kafel-settings PRIVATE "${INHIBIT_GEN}/keyboard-shortcuts-inhibit
 target_include_directories(kafel-settings PRIVATE "${INHIBIT_GEN}")
 target_link_libraries(kafel-settings PRIVATE Qt6::GuiPrivate PkgConfig::WAYLAND_CLIENT)
 target_compile_definitions(kafel-settings PRIVATE KAFEL_VERSION="${PROJECT_VERSION}")
-target_link_libraries(kafel PRIVATE kafeluiplugin)
-target_link_libraries(kafel-settings PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::DBus kafeluiplugin PkgConfig::PIPEWIRE)
+target_link_libraries(kafel PRIVATE kafelui kafeluiplugin)
+target_link_libraries(kafel-settings PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::DBus kafelui kafeluiplugin PkgConfig::PIPEWIRE)
 find_package(Qt6 QUIET OPTIONAL_COMPONENTS Widgets)
 if(TARGET Qt6::Widgets)
     target_link_libraries(kafel-settings PRIVATE Qt6::Widgets)    # QStyleFactory – lista stylów Qt
@@ -592,11 +601,11 @@ if(TARGET Qt6::Test)
     add_test(NAME autostart COMMAND tst_autostart)
     qt_add_executable(tst_nightlight tests/tst_nightlight.cpp src/nightlight.h src/nightlight.cpp src/sysconfig.h src/sysconfig.cpp
         src/sharedconfig.h src/sharedconfig.cpp)
-    target_link_libraries(tst_nightlight PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
+    target_link_libraries(tst_nightlight PRIVATE kafeluibase Qt6::Core Qt6::Gui Qt6::Test)
     add_test(NAME nightlight COMMAND tst_nightlight)
     qt_add_executable(tst_timedate tests/tst_timedate.cpp src/timedate.h src/timedate.cpp src/sysconfig.h src/sysconfig.cpp
         src/sharedconfig.h src/sharedconfig.cpp)
-    target_link_libraries(tst_timedate PRIVATE Qt6::Core Qt6::Gui Qt6::DBus Qt6::Test)
+    target_link_libraries(tst_timedate PRIVATE kafeluibase Qt6::Core Qt6::Gui Qt6::DBus Qt6::Test)
     add_test(NAME timedate COMMAND tst_timedate)
     qt_add_executable(tst_polkitagent tests/tst_polkitagent.cpp src/polkitagent.h src/polkitagent.cpp src/distro.h src/distro.cpp)
     target_link_libraries(tst_polkitagent PRIVATE Qt6::Core Qt6::DBus Qt6::Test)
@@ -631,7 +640,7 @@ if(TARGET Qt6::Test)
     add_test(NAME recorder COMMAND tst_recorder)
     qt_add_executable(tst_shortcuts tests/tst_shortcuts.cpp src/shortcuts.h src/shortcuts.cpp src/sysconfig.h src/sysconfig.cpp
         src/sharedconfig.h src/sharedconfig.cpp)
-    target_link_libraries(tst_shortcuts PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
+    target_link_libraries(tst_shortcuts PRIVATE kafeluibase Qt6::Core Qt6::Gui Qt6::Test)
     add_test(NAME shortcuts COMMAND tst_shortcuts)
     qt_add_executable(tst_accounts tests/tst_accounts.cpp src/accounts.h src/accounts.cpp src/passwordchange.h src/passwordchange.cpp
         src/fingerprint.h src/fingerprint.cpp)
@@ -642,7 +651,7 @@ if(TARGET Qt6::Test)
     add_test(NAME wallet COMMAND tst_wallet)
     qt_add_executable(tst_power tests/tst_power.cpp src/powercontrol.h src/powercontrol.cpp src/sysconfig.h src/sysconfig.cpp
         src/sharedconfig.h src/sharedconfig.cpp)
-    target_link_libraries(tst_power PRIVATE Qt6::Core Qt6::Gui Qt6::DBus Qt6::Test)
+    target_link_libraries(tst_power PRIVATE kafeluibase Qt6::Core Qt6::Gui Qt6::DBus Qt6::Test)
     add_test(NAME power COMMAND tst_power)
     qt_add_executable(tst_search tests/tst_search.cpp src/search.h src/search.cpp src/appmodel.h src/appmodel.cpp)
     target_link_libraries(tst_search PRIVATE Qt6::Core Qt6::Gui Qt6::Test)

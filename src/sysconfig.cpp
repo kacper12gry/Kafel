@@ -1,6 +1,7 @@
 #include "sysconfig.h"
 #include <QTime>
 #include "sharedconfig.h"
+#include "icontheme.h"
 
 #include <QDir>
 #include <QFile>
@@ -1304,32 +1305,8 @@ bool SystemConfig::gtkThemeInstalled(const QString &name)
     return false;
 }
 
-QStringList SystemConfig::installedIconThemes()
-{
-    const QStringList roots { QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/icons"),
-                              QDir::homePath() + QStringLiteral("/.icons"), QStringLiteral("/usr/local/share/icons"), QStringLiteral("/usr/share/icons") };
-    QStringList out;
-    for (const QString &r : roots)
-        for (const QString &n : QDir(r).entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name | QDir::IgnoreCase)) {
-            if (out.contains(n) || n == QLatin1String("hicolor") || n == QLatin1String("default") || n == QLatin1String("locolor")) continue;
-            QSettings ini(r + QLatin1Char('/') + n + QStringLiteral("/index.theme"), QSettings::IniFormat);
-            if (!QFile::exists(r + QLatin1Char('/') + n + QStringLiteral("/index.theme"))) continue;
-            const QString dirs = ini.value(QStringLiteral("Icon Theme/Directories")).toStringList().join(QLatin1Char(','));
-            if (dirs.trimmed().isEmpty()) continue;                                   // sam kursor / motyw bez ikon
-            if (ini.value(QStringLiteral("Icon Theme/Hidden")).toBool()) continue;
-            out << n;
-        }
-    return out;
-}
-
-QString SystemConfig::resolveIconTheme(const QString &configured)
-{
-    const QStringList have = installedIconThemes();
-    if (!configured.isEmpty() && have.contains(configured)) return configured;
-    for (const char *n : { "breeze", "Adwaita" })
-        if (have.contains(QLatin1String(n))) return QLatin1String(n);
-    return have.value(0);
-}
+QStringList SystemConfig::installedIconThemes() { return IconTheme::installed(); }
+QString SystemConfig::resolveIconTheme(const QString &configured) { return IconTheme::resolve(configured); }
 
 void SystemConfig::applyIconTheme(const QString &requested)
 {

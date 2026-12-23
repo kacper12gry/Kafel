@@ -19,7 +19,8 @@
 #include "shortcutgrab.h"
 #include "../audio.h"
 #include "../sounds.h"
-#include "../iconprovider.h"
+#include "iconprovider.h"      // Kafel-Ui
+#include "icontheme.h"
 
 #include <QCommandLineParser>
 #include <QGuiApplication>
@@ -33,7 +34,7 @@
 #include <qqml.h>
 #include <QtQml/qqmlextensionplugin.h>
 
-// Kafel.Ui – statyczna biblioteka komponentów (qml/ui)
+// Kafel.Ui – statyczna biblioteka komponentów (repozytorium Kafel-Ui)
 Q_IMPORT_QML_PLUGIN(Kafel_UiPlugin)
 
 int main(int argc, char *argv[])
@@ -43,20 +44,8 @@ int main(int argc, char *argv[])
     QGuiApplication::setDesktopFileName(QStringLiteral("kafel-settings"));
     QGuiApplication::setApplicationDisplayName(QStringLiteral("Ustawienia"));
     if (const QString pd = SystemConfig::kafelQtPluginDir(); !pd.isEmpty()) QCoreApplication::addLibraryPath(pd);   // własny wygląd, niezależny od stylu KDE
-    // Platformy bez motywu (offscreen, minimalne) nie podają katalogów ikon – jak w Kaflu (tryb KMS)
-    if (QIcon::themeSearchPaths().size() <= 1) {
-        QStringList paths { QDir::homePath() + QStringLiteral("/.icons") };
-        for (const QString &d : QStandardPaths::standardLocations(QStandardPaths::GenericDataLocation))
-            paths << d + QStringLiteral("/icons");
-        QIcon::setThemeSearchPaths(paths + QIcon::themeSearchPaths());
-        QIcon::setFallbackSearchPaths(QIcon::fallbackSearchPaths() << QStringLiteral("/usr/share/pixmaps"));
-    }
-    QIcon::setFallbackThemeName(QStringLiteral("Adwaita"));
-    {
-        const QString cfgIcons = SystemConfig().iconTheme();
-        const QString ic = SystemConfig::resolveIconTheme(cfgIcons.isEmpty() && !QIcon::themeName().isEmpty() && QIcon::themeName() != QLatin1String("hicolor") ? QIcon::themeName() : cfgIcons);
-        if (!ic.isEmpty()) QIcon::setThemeName(ic);
-    }
+    IconTheme::setupPaths();
+    if (const QString ic = IconTheme::initial(SystemConfig().iconTheme()); !ic.isEmpty()) QIcon::setThemeName(ic);
 
     QCommandLineParser parser;
     parser.addHelpOption();
