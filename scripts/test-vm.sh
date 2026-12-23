@@ -1067,7 +1067,8 @@ network() {   # $1 = wifi | firmowa | certyfikat | vpn
     # serwer stoi w sieci bez bramy, więc NetworkManager szuka go przez kabel – w prawdziwej sieci to nie występuje
     vssh "sudo ip route replace 192.168.77.1 dev wlan0 metric 10"
     is "…serwer odpowiada" "ping -c1 -W2 10.8.0.1 >/dev/null && echo tak" tak 5
-    vssh "pkill -x kafel-settings"; sleep 0.6; click 1169 780; sleep 1.2; shot "$out/6-panel.png"
+    vssh "pkill -x kafel-settings"; sleep 0.6      # ikona sieci: miejsce zależy od tego, czy jest dźwięk
+    click "$(vssh "python3 -c 'import json; print(round(json.load(open(\"/tmp/kafel-wm.json\"))[\"traySlots\"][\"network\"]))'")" 780; sleep 1.2; shot "$out/6-panel.png"
     click 1120 672; is "panel na pasku: wyłącza VPN" "$ACT -c praca" 0; sleep 0.6; click 1120 672; is "…i włącza" "$ACT praca" "praca:activated"
     is "…z dymkiem" "python3 -c 'import json; print(json.load(open(\"/tmp/kafel-wm.json\"))[\"toastTexts\"])'" "*Połączono z „praca”*" 8
     fi
@@ -1077,8 +1078,8 @@ network() {   # $1 = wifi | firmowa | certyfikat | vpn
 
 # Data i czas z prawdziwym systemd-timedated: zmiany z zewnątrz (timedatectl) i z Ustawień
 datetime() {
-    setup; start; push
-    vssh "sudo timedatectl set-ntp false; sudo timedatectl set-timezone Europe/Warsaw; sudo timedatectl set-time '2026-07-01 10:15:20'
+    setup; start; push      # daty późniejsze niż kompilacja systemd w maszynie – starszych nie przyjmuje
+    vssh "sudo timedatectl set-ntp false; sudo timedatectl set-timezone Europe/Warsaw; sudo timedatectl set-time '2027-07-01 10:15:20'
           printf 'export KAFEL_WM_STATE=/tmp/kafel-wm.json\n' | sudo tee /etc/profile.d/00-kafel-test.sh >/dev/null"
     session
     local out="$V/time"; mkdir -p "$out"; rm -f "$out"/*.png
@@ -1089,29 +1090,29 @@ datetime() {
     shows() { local got; for _ in 1 2 3 4 5 6; do got="$(bar)"; [[ "$got" =~ $2 ]] && { ok "$1 ($got)"; return; }; sleep 0.4; done; bad "$1 (jest: $got, oczekiwano: $2)"; }
     zone() { vssh "timedatectl show -p Timezone --value"; }
     key esc; sleep 0.5
-    shows "zegar na starcie" '^10:1[5-7] \| 01.07.2026$'
+    shows "zegar na starcie" '^10:1[5-7] \| 01.07.2027$'
     vssh "sudo timedatectl set-timezone Asia/Tokyo"
-    shows "zmiana strefy z zewnątrz: od razu na pasku" '^17:1[5-7] \| 01.07.2026$'
-    vssh "sudo timedatectl set-time '2026-12-22 23:40:05'"
-    shows "skok zegara: od razu na pasku" '^23:4[01] \| 22.12.2026$'
+    shows "zmiana strefy z zewnątrz: od razu na pasku" '^17:1[5-7] \| 01.07.2027$'
+    vssh "sudo timedatectl set-time '2027-12-22 23:40:05'"
+    shows "skok zegara: od razu na pasku" '^23:4[01] \| 22.12.2027$'
     vssh "sudo timedatectl set-timezone Europe/Warsaw"
     vssh "cd ~/.config/kafel && echo '{\"clock\":{\"hours24\":false,\"seconds\":true,\"date\":\"text\",\"weekStart\":7}}' > n.json && mv n.json system.json"
-    shows "format z Ustawień: 12 godzin, sekundy, data słownie" '^3:4[01]:[0-9]{2} PM \| wt\.?, 22 gru'
+    shows "format z Ustawień: 12 godzin, sekundy, data słownie" '^3:4[01]:[0-9]{2} PM \| śr\.?, 22 gru'
     local a b; a="$(bar)"; sleep 1.3; b="$(bar)"; [ "$a" != "$b" ] && ok "sekundy idą" || bad "sekundy stoją: $a"
     click $(( W - 60 )) $(( H - 20 )); sleep 1; shot "$out/1-kalendarz.png"; key esc; sleep 0.5
     # Ustawienia: najpierw anulowane okno hasła (odmowa), potem hasło; każda zmiana to osobne uprawnienie
     password() { sleep 1; typetext kafel; key ret; sleep 1.5; }
     key meta_l-r; sleep 1; typetext "/opt/kafel/kafel-settings --page datetime"; key ret; sleep 4
     key meta_l-up; sleep 1; shot "$out/2-ustawienia.png"
-    setdate() { click 940 599; sleep 0.3; key ctrl-a; typetext 01.02.2027; sleep 0.3; click 1128 599; sleep 1.5; }
+    setdate() { click 940 599; sleep 0.3; key ctrl-a; typetext 01.02.2028; sleep 0.3; click 1128 599; sleep 1.5; }
     setdate; shot "$out/3-haslo.png"; key esc; sleep 1; shot "$out/3-odmowa.png"
-    [ "$(vssh "date +%Y")" = 2026 ] && ok "bez potwierdzenia czas się nie zmienia" || bad "czas zmieniony bez potwierdzenia"
+    [ "$(vssh "date +%Y")" = 2027 ] && ok "bez potwierdzenia czas się nie zmienia" || bad "czas zmieniony bez potwierdzenia"
     click 1128 689; password
-    shows "data ustawiona w Ustawieniach" '^3:4[0-9]:[0-9]{2} PM \| pon\.?, 1 lut'
+    shows "data ustawiona w Ustawieniach" '^3:4[0-9]:[0-9]{2} PM \| wt\.?, 1 lut'
     for _ in $(seq 20); do click 700 400 wheel-down; done; sleep 0.5
     click 700 366; typetext tokio; sleep 0.6; click 600 418; sleep 0.6; shot "$out/4-strefa.png"; click 1078 301; password
     [ "$(zone)" = Asia/Tokyo ] && ok "strefa wyszukana i zmieniona w Ustawieniach" || bad "strefa: $(zone)"
-    shows "nowa strefa na pasku" '^11:4[0-9]:[0-9]{2} PM \| pon\.?, 1 lut'
+    shows "nowa strefa na pasku" '^11:4[0-9]:[0-9]{2} PM \| wt\.?, 1 lut'
     click 1143 113; password
     [ "$(vssh "timedatectl show -p NTP --value")" = yes ] && ok "synchronizacja włączona w Ustawieniach" || bad "synchronizacja nie włączona"
     shot "$out/5-synchronizacja.png"
