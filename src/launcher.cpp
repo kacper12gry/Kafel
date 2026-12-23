@@ -300,8 +300,8 @@ void Launcher::moveToScope(const QString &appId, qint64 pid)
         if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == ':' || (c == '.' && !name.isEmpty())) name += QLatin1Char(c);
         else name += QStringLiteral("\\x%1").arg(uint(uchar(c)), 2, 16, QLatin1Char('0'));
     }
+    name.truncate(200);                                      // systemd: nazwa jednostki do 255 znaków
     const QString unit = QStringLiteral("app-Kafel-%1-%2.scope").arg(name).arg(pid);
-    if (unit.size() > 250) return;
     auto msg = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.systemd1"), QStringLiteral("/org/freedesktop/systemd1"),
                                               QStringLiteral("org.freedesktop.systemd1.Manager"), QStringLiteral("StartTransientUnit"));
     const QList<UnitProperty> props {
@@ -310,14 +310,28 @@ void Launcher::moveToScope(const QString &appId, qint64 pid)
         { QStringLiteral("CollectMode"), QDBusVariant(QStringLiteral("inactive-or-failed")) },
     };
     msg << unit << QStringLiteral("fail") << QVariant::fromValue(props) << QVariant::fromValue(QList<UnitAux>());
-    // program czeka na jednostkę: procesy, które by do tego czasu utworzył, zostałyby poza nią
-    ::kill(pid_t(pid), SIGSTOP);
     auto *w = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(msg, 2000), qApp);
     connect(w, &QDBusPendingCallWatcher::finished, w, [w, unit, pid] {
-        ::kill(pid_t(pid), SIGCONT);
-        // program mógł się już skończyć (przekazał polecenie działającemu)
-        if (w->isError() && ::kill(pid_t(pid), 0) == 0) qWarning("kafel: %s: %s", qPrintable(unit), qPrintable(w->error().message()));
+        const bool refused = w->isError();
+        if (refused) qWarning("kafel: %s: %s", qPrintable(unit), qPrintable(w->error().message()));
         w->deleteLater();
+        // Odpowiedź znaczy tylko „zadanie przyjęte” – proces trafia do jednostki chwilę później. Budzimy go, gdy już w niej
+        // jest (najdłużej po sekundzie) i gdy naprawdę się zatrzymał: wcześniejszy SIGCONT przepadłby i stałby na zawsze.
+        auto *t = new QTimer(qApp);
+        t->setInterval(5);
+        connect(t, &QTimer::timeout, t, [t, unit, pid, left = refused ? 0 : 200]() mutable {
+            QFile stat(QStringLiteral("/proc/%1/stat").arg(pid)), group(QStringLiteral("/proc/%1/cgroup").arg(pid));
+            const QByteArray line = stat.open(QIODevice::ReadOnly) ? stat.readAll() : QByteArray();
+            const char state = line.isEmpty() ? 'X' : line.mid(line.lastIndexOf(')') + 2, 1).at(0);
+            if (state != 'X' && state != 'Z') {
+                if (left > 0) --left;
+                const bool inside = group.open(QIODevice::ReadOnly) && group.readAll().contains(unit.toUtf8());
+                if (state != 'T' || (!inside && left > 0)) return;
+                ::kill(pid_t(pid), SIGCONT);
+            }
+            t->deleteLater();
+        });
+        t->start();
     });
 }
 
@@ -362,9 +376,14 @@ bool Launcher::start(const QString &program, const QStringList &args, bool activ
             || k == "QT_SCALE_FACTOR")      // skala Kafla nie może podwójnie skalować aplikacji
             env.remove(k);
 
+    // Własna jednostka systemd: proces zatrzymuje się sam jeszcze przed uruchomieniem programu, a moveToScope go budzi.
+    // Inaczej to, co program zrobi na początku (np. procesy potomne), zostawałoby poza jednostką. Brak programu – zwykłą
+    // drogą, żeby błąd był od razu.
+    const bool scope = m_scopes && !appId.isEmpty() && !QStandardPaths::findExecutable(program).isEmpty();
+
     QProcess p;
-    p.setProgram(program);
-    p.setArguments(args);
+    p.setProgram(scope ? QStringLiteral("/bin/sh") : program);
+    p.setArguments(scope ? QStringList{ QStringLiteral("-c"), QStringLiteral("kill -STOP $$; exec \"$@\""), QStringLiteral("sh"), program } + args : args);
     p.setProcessEnvironment(env);
     p.setWorkingDirectory(QDir::homePath());
     p.setStandardOutputFile(QProcess::nullDevice());
@@ -374,7 +393,7 @@ bool Launcher::start(const QString &program, const QStringList &args, bool activ
     if (ok) {
         QMutexLocker lock(&m_childrenMutex);
         m_children.append(pid);
-        if (m_scopes && !appId.isEmpty()) moveToScope(appId, pid);
+        if (scope) moveToScope(appId, pid);
     }
     else
         qWarning("kafel: nie udało się uruchomić %s", qPrintable(program));

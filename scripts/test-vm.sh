@@ -1881,7 +1881,7 @@ global_shortcuts() {
     is() { local i; for i in $(seq "${3:-20}"); do vssh "$2" >/dev/null 2>&1 && { ok "$1"; return; }; sleep 0.3; done; bad "$1"; vssh "cat /tmp/gs.out; python3 -c \"import json; print(json.load(open('/tmp/kafel-wm.json'))['shortcutAsk'])\""; }
     st() { echo "python3 -c \"import json; s=json.load(open('/tmp/kafel-wm.json')); a=s['shortcutAsk']; assert $1\""; }
     vssh "printf 'export KAFEL_WM_STATE=/tmp/kafel-wm.json\n' | sudo tee /etc/profile.d/00-kafel-test.sh >/dev/null
-          mkdir -p ~/.local/share/applications; printf '#!/bin/sh\ncat /proc/self/cgroup > /tmp/gs.cg; exec python3 /tmp/gs.py - > /tmp/gs.out 2>&1\n' > /tmp/glos; chmod +x /tmp/glos; rm -f /tmp/gs.out
+          mkdir -p ~/.local/share/applications; printf '#!/bin/sh\ncat /proc/self/cgroup > /tmp/gs.cg; exec python3 /tmp/gs.py - > /tmp/gs.out 2>&1\n' > /tmp/glos; chmod +x /tmp/glos; rm -f /tmp/gs.out /tmp/gs.cg
           mkdir -p ~/.config/autostart; printf '[Desktop Entry]\nType=Application\nName=Glosownik\nExec=/tmp/glos\n' | tee ~/.local/share/applications/org.test.Glos.desktop > ~/.config/autostart/glos-start.desktop
           python3 - <<'PY'
 import json, os
