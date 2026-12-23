@@ -123,7 +123,7 @@ Do tego czasu wystarczą programy KDE lub GNOME.
 
 ## 8. Stabilność i wydawanie
 
-- [ ] Podział `qml/ShellWindow.qml` (2119 wierszy) przed większymi zmianami (Ś).
+- [x] Podział `qml/ShellWindow.qml` (z 2383 do 1367 wierszy, 17 nowych plików) przed większymi zmianami (Ś, 2026-12-23).
 - [x] Dwa niestabilne scenariusze w `scripts/test-windows.sh` (M) – test chwytał okno w trakcie otwierania (2026-12-23).
 - [ ] Automatyczne budowanie i testy (CI) (Ś).
 - [ ] Paczka COPR, potem AUR (Ś).

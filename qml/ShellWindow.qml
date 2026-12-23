@@ -187,93 +187,16 @@ Window {
     readonly property rect workArea: Qt.rect(0, 0, width, height - KTheme.taskbarHeight)
     readonly property rect visibleArea: Qt.rect(0, 0, width, height - Math.max(KTheme.taskbarHeight, oskShown ? osk.height : 0))
 
-    // --- klawiatura ekranowa ---
-    // Sama: w trybie tabletu, gdy aktywne jest pole tekstowe programu albo powłoki; poza nim – gdy pole w programie
-    // dotknięto palcem. Ręcznie: przycisk klawiatury w zasobniku.
-    property bool oskShown: false
-    property bool oskAuto: false          // pokazana sama – sama też zniknie
-    readonly property real oskHeight: osk.height
-    readonly property bool shellFieldFocused: !!activeFocusItem && activeFocusItem.cursorPosition !== undefined
-                                              && activeFocusItem.insert !== undefined && activeFocusItem.visible
-    function oskShow(auto) { if (!oskShown) oskAuto = auto; oskShown = true }
-    function oskHide() { oskShown = false; oskAuto = false }
+    // --- klawiatura ekranowa (OskControl) ---
+    OskControl { id: oskControl; shell: shell; osk: osk; oskHandle: oskHandle }
+    readonly property alias oskShown: oskControl.oskShown
+    readonly property alias oskHeight: oskControl.oskHeight
+    readonly property alias oskTop: oskControl.oskTop
+    readonly property alias oskPan: oskControl.oskPan
+    readonly property alias shellFieldFocused: oskControl.shellFieldFocused
+    function oskShow(auto) { oskControl.oskShow(auto) }
+    function oskHide() { oskControl.oskHide() }
 
-    // --- przesunięcie ekranu nad klawiaturę (jak w telefonie) ---
-    // Okna jadą w górę tyle, by kursor pola tekstowego był nad klawiaturą (bez znanego kursora – o całą
-    // klawiaturę). Uchwyt nad klawiaturą przesuwa obszar ręcznie: w dół – widać zakrytą górę, w górę – dół.
-    // górna krawędź klawiatury razem z uchwytem przesuwania (30 px nad nią)
-    readonly property real oskTop: oskShown ? height - osk.height - 30 : height
-    readonly property real oskMaxPan: oskShown ? Math.max(0, workArea.y + workArea.height - oskTop) : 0
-    property real oskPan: 0
-    property bool oskPanManual: false      // przesunięte uchwytem – nie poprawiamy samo, dopóki klawiatura jest
-    Behavior on oskPan { enabled: !oskHandle.dragging; NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-    function setOskPan(v) { oskPan = Math.max(0, Math.min(oskMaxPan, v)) }
-    function oskFitPan() {
-        if (!oskShown) { oskPan = 0; oskPanManual = false; return }
-        if (oskPanManual || shellFieldFocused) return          // pola powłoki (Start, Uruchom) są wysoko
-        var r = Qt.inputMethod.cursorRectangle
-        // prostokąt wysłany przy innym rozmiarze okna jest nieaktualny (Qt w programie nie ponawia go po zmianie
-        // rozmiaru, np. maksymalizacji w trybie tabletu) – wtedy ekran jedzie o całą klawiaturę
-        var w = activeWindow
-        var fresh = !!w && Math.abs(w.contentWidth - oskRectWin.width) < 1 && Math.abs(w.contentHeight - oskRectWin.height) < 1
-        if (Osk.textFieldFocused && r.height > 0 && fresh) {
-            // kursor w układzie okna powłoki – z bieżącym przesunięciem; wracamy do położenia bez przesunięcia
-            var bottom = r.y + r.height + oskPan
-            setOskPan(bottom + 24 - oskTop)
-        } else {
-            setOskPan(oskMaxPan)
-        }
-    }
-    onOskShownChanged: { oskPanManual = false; oskFitLater.restart() }
-    onOskMaxPanChanged: if (oskPan > oskMaxPan) oskPan = oskMaxPan
-    Timer { id: oskFitLater; interval: 400; onTriggered: shell.oskFitPan() }     // po ułożeniu okna i wysokości klawiatury
-    // Prostokąt kursora zmienia się też od naszego przesunięcia i od ruchu okna (maksymalizacja) – „od programu”
-    // jest tylko zmiana położenia względem treści okna; wtedy zapamiętujemy rozmiar okna, przy którym przyszedł
-    property real oskRectLocalY: -1
-    property size oskRectWin: Qt.size(-1, -1)
-    Connections {
-        target: Qt.inputMethod
-        function onCursorRectangleChanged() {
-            var w = shell.activeWindow
-            var origin = w && w.clientItem ? w.clientItem.mapToItem(null, 0, 0) : Qt.point(0, -shell.oskPan)
-            var local = Qt.inputMethod.cursorRectangle.y - origin.y
-            if (Math.abs(local - shell.oskRectLocalY) > 0.5) {
-                shell.oskRectLocalY = local
-                // razem z nowym rozmiarem okna program wysyła jeszcze położenie pola sprzed nowego układu (Qt ze
-                // skalą ułamkową) – takiego nie bierzemy: ekran jedzie wtedy o całą klawiaturę
-                var settled = Date.now() - shell.oskWinResizedAt > 150
-                shell.oskRectWin = w && settled ? Qt.size(w.contentWidth, w.contentHeight) : Qt.size(-1, -1)
-                if (shell.oskShown && !shell.oskPanManual) oskFitLater.restart()
-            }
-        }
-    }
-    property double oskWinResizedAt: 0
-    Connections {
-        target: shell.activeWindow
-        function onContentHeightChanged() { shell.oskWinResizedAt = Date.now() }
-        function onContentWidthChanged() { shell.oskWinResizedAt = Date.now() }
-    }
-    Connections {
-        target: shell.activeWindow
-        enabled: shell.oskShown && !shell.oskPanManual
-        function onContentHeightChanged() { oskFitLater.restart() }
-        function onContentWidthChanged() { oskFitLater.restart() }
-    }
-    function oskEvaluate() {
-        const field = Osk.textFieldFocused || shellFieldFocused
-        if (field && !oskShown && ((Osk.tabletMode) || (Osk.textFieldFocused && Osk.lastInputTouch)))
-            oskShow(true)
-        else if (!field && oskShown && oskAuto)
-            oskHideLater.restart()
-        if (field) oskHideLater.stop()
-    }
-    Timer { id: oskHideLater; interval: 300; onTriggered: if (!(Osk.textFieldFocused || shell.shellFieldFocused) && shell.oskAuto) shell.oskHide() }
-    onShellFieldFocusedChanged: oskEvaluate()
-    Connections {
-        target: Osk
-        function onTextFieldFocusedChanged() { shell.oskEvaluate() }
-        function onTabletModeChanged() { if (!Osk.tabletMode && shell.oskAuto) shell.oskHide(); else shell.oskEvaluate() }
-    }
     // Ekran Start w pełni zasłania pulpit – nie rysujemy tego, czego nie widać (tapeta, okna, pasek).
     // Klienci pod spodem nie dostają wtedy sygnałów klatek i sami ograniczają rysowanie.
     readonly property bool desktopCovered: locked || (startOpen && startScreen.opacity >= 1 && startScreen.scale <= 1)
@@ -351,82 +274,17 @@ Window {
         saveState()
     }
 
-
-    // --- pasek zadań: przypięte aplikacje + grupy okien ---
-    property var taskOrder: []          // kolejność kluczy na pasku (przypięte i uruchomione)
-    readonly property var taskItems: buildTaskItems(windows.filter(w => w.workspace === currentWorkspace && !w.parentChrome && w.mapped), settings.taskbarPins || [], taskOrder)
-    function appKey(w) { return w.desktopId || ("app:" + w.appId) }
-    function buildTaskItems(ws, pins, order) {
-        var items = [], byKey = {}
-        for (var i = 0; i < pins.length; ++i) {
-            var a = Apps.get(pins[i])
-            if (!a || !a.appId) continue
-            var e = { key: pins[i], desktopId: pins[i], name: a.name, icon: a.icon, pinned: true, windows: [] }
-            byKey[e.key] = e
-            items.push(e)
-        }
-        for (var j = 0; j < ws.length; ++j) {
-            var w = ws[j], k = appKey(w)
-            if (!byKey[k]) {
-                byKey[k] = { key: k, desktopId: w.desktopId, name: w.appName || w.title, icon: w.icon,
-                             pinned: false, windows: [] }
-                items.push(byKey[k])
-            }
-            byKey[k].windows.push(w)
-        }
-        if (order.length) {
-            var pos = {}
-            order.forEach((k2, n) => pos[k2] = n)
-            items = items.map((e2, n) => ({ e: e2, n: n, p: pos[e2.key] === undefined ? 1e6 : pos[e2.key] }))
-                         .sort((a, b) => a.p - b.p || a.n - b.n).map(x => x.e)
-        }
-        return items
-    }
-    function isTaskPinned(id) { return (settings.taskbarPins || []).indexOf(id) >= 0 }
-    function pinToTaskbar(id) {
-        if (!id || isTaskPinned(id)) return
-        setSetting("taskbarPins", (settings.taskbarPins || []).concat([id]))
-    }
-    function unpinFromTaskbar(id) {
-        setSetting("taskbarPins", (settings.taskbarPins || []).filter(x => x !== id))
-    }
-    // Przeniesienie przycisku na nową pozycję; kolejność przypiętych zapisuje się w ustawieniach.
-    function reorderTask(key, toIndex) {
-        var keys = taskItems.map(e => e.key), i = keys.indexOf(key)
-        toIndex = Math.max(0, Math.min(keys.length - 1, toIndex))
-        if (i < 0 || i === toIndex) return
-        keys.splice(i, 1); keys.splice(toIndex, 0, key)
-        taskOrder = keys
-        var pins = keys.filter(k => isTaskPinned(k))
-        if (pins.join() !== (settings.taskbarPins || []).join())
-            setSetting("taskbarPins", pins)
-    }
-    function moveTask(key, delta) {
-        reorderTask(key, taskItems.map(e => e.key).indexOf(key) + delta)
-    }
-    // Kliknięcie przycisku aplikacji: uruchom / aktywuj / zminimalizuj / przełącz między oknami grupy.
-    function taskClick(entry) {
-        startOpen = false
-        var ws = entry.windows
-        if (!ws.length) { launch(entry.desktopId); return }
-        var act = ws.indexOf(activeWindow) >= 0 && !activeWindow.minimized
-        if (!act) {
-            // najpóźniej aktywne okno grupy
-            for (var i = focusHistory.length - 1; i >= 0; --i)
-                if (ws.indexOf(focusHistory[i]) >= 0) { activate(focusHistory[i]); return }
-            activate(ws[ws.length - 1])
-        } else if (ws.length === 1) {
-            minimize(ws[0])
-        } else {
-            activate(ws[(ws.indexOf(activeWindow) + 1) % ws.length])
-        }
-    }
-    function newInstance(entry) {
-        if (entry.desktopId) launch(entry.desktopId)
-    }
-    function closeAll(entry) {
-        entry.windows.slice().forEach(w => w.close())
-    }
+    // --- pasek zadań (TaskItems) ---
+    TaskItems { id: tasks; shell: shell }
+    readonly property alias taskItems: tasks.taskItems
+    function isTaskPinned(id) { return tasks.isTaskPinned(id) }
+    function pinToTaskbar(id) { tasks.pinToTaskbar(id) }
+    function unpinFromTaskbar(id) { tasks.unpinFromTaskbar(id) }
+    function reorderTask(key, toIndex) { tasks.reorderTask(key, toIndex) }
+    function moveTask(key, delta) { tasks.moveTask(key, delta) }
+    function taskClick(entry) { tasks.taskClick(entry) }
+    function newInstance(entry) { tasks.newInstance(entry) }
+    function closeAll(entry) { tasks.closeAll(entry) }
     // menu kontekstowe przycisku aplikacji
     property var taskMenuEntry: null
     property real taskMenuX: 0
@@ -711,39 +569,13 @@ Window {
         }
     }
 
-    // --- stan okien dla testów (scripts/test-windows.sh; tylko z KAFEL_WM_STATE) ---
-    function wmState() {
-        // x, y – w oknie ekranu; gx, gy – globalnie (wszystkie ekrany)
-        function rect(it) { var p = it.mapToItem(null, 0, 0), g = it.mapToGlobal(0, 0)
-                            return { x: Math.round(p.x), y: Math.round(p.y), w: Math.round(it.width), h: Math.round(it.height), gx: Math.round(g.x), gy: Math.round(g.y) } }
-        var ws = windows.map(w => ({ title: w.title, mode: w.mode, zone: w.zone, frame: rect(w), cw: Math.round(w.contentWidth),
-                                     ch: Math.round(w.contentHeight), normal: { x: w.normalGeometry.x, y: w.normalGeometry.y,
-                                     w: w.normalGeometry.width, h: w.normalGeometry.height }, minimized: w.minimized,
-                                     workspace: w.workspace, active: w === activeWindow, visible: w.visible, z: w.z,
-                                     parent: w.parentChrome ? w.parentChrome.title : "", modal: w.modal, content: w.contentType, tearing: !!hints && !!w.xdgSurface && hints.tearingOf(w.xdgSurface.surface), resizable: w.isResizable,
-                                     decorated: w.decorated, attention: w.attention, icon: w.icon, bells: w.bellCount, alive: !!w.toplevel, screen: w.host ? w.host.screenName : "", dragging: w.drag !== null, mapped: w.mapped, min: w.toplevel ? [w.toplevel.minSize.width, w.toplevel.minSize.height] : [], max: w.toplevel ? [w.toplevel.maxSize.width, w.toplevel.maxSize.height] : [] }))
-        var pops = popupItems.filter(p => p && p.visible).map(p => rect(p))
-        return JSON.stringify({ screen: { w: width, h: height }, area: { w: workArea.width, h: workArea.height },
-                                screens: hosts.map(h => ({ name: h.screenName, primary: h.isPrimary, w: h.width, h: h.height })),
-                                taskbarVisible: taskbar.visible, fullscreenActive: fullscreenActive, grab: popupGrab.active,
-                                taskItems: taskItems.length, workspace: currentWorkspace,
-                                tablet: { on: tabletMode, front: tabletFront ? tabletFront.title : "", list: windowListOpen }, start: startOpen,
-                                windowMenu: windowMenuChrome !== null, media: Media.available,
-                                snapPreview: snapPreviewZone, picker: screenPicker.mode, record: { state: Recorder.state, seconds: Recorder.seconds, open: recordPanel.opened, count: recordPanel.count, kind: recordPanel.kind, options: recordPanel.options, rect: rect(recordPanel.card), available: Recorder.available }, idleInhibitors: idleInhibitors, locked: locked, runDialog: runDialog.opened, power: { menu: powerMenu.opened, current: powerMenu.current, items: powerMenu.actions.map(a => a.id), rect: rect(powerMenu.card), lid: PowerControl.lidClosed, docked: PowerControl.docked, hibernate: PowerControl.canHibernate, minutes: sleepMinutes, sleepApps: ScreenSaver.sleepApps },
-                                battery: { level: batteryWatch.level, percent: SysStatus.batteryPercent, shown: batteryWatch.visible, left: batteryWatch.secondsLeft,
-                                           rect: rect(batteryWatch) }, unread: unread, auth: { shown: authDialog.opened, asking: authDialog.asking, focused: authDialog.fieldFocused, action: PolkitAgent.actionId, program: PolkitAgent.program,
-                                        users: PolkitAgent.users.length, error: PolkitAgent.error, rect: rect(authDialog.card) }, clock: taskbar.clockTexts, toasts: toastModel.count,
-                                toastBottoms: Array.from({ length: toastList.count }, (_, i) => toastList.itemAt(i) ? Math.round(toastList.itemAt(i).mapToItem(null, 0, toastList.itemAt(i).height).y) : 0),
-                                toastTexts: Array.from({ length: toastModel.count }, (_, i) => toastModel.get(i).summary + ": " + toastModel.get(i).body), noteButtons: Array.from({ length: toastList.count }, (_, i) => toastList.itemAt(i) ? toastList.itemAt(i).content.points() : []), notePictures: Array.from({ length: toastList.count }, (_, i) => toastList.itemAt(i) ? toastList.itemAt(i).content.pictureReady : false), notes: Array.from({ length: historyModel.count }, (_, i) => ({ summary: historyModel.get(i).summary, body: historyModel.get(i).body, live: historyModel.get(i).live })), noteList: trayFlyout.notePoints(), dnd: dnd, trayPanel: trayPanel, vpns: Network.vpns, osd: osdKind, audio: { items: Audio.items, sinks: Audio.sinks, streams: Audio.streams, cards: Audio.cards, sink: Audio.sink, source: Audio.source },
-                                disks: Disks.drives, traySlots: taskbar.traySlots(), ejectAt: trayFlyout.ejectButtons(), diskPrompt: { shown: diskPrompt.opened, focused: diskPrompt.fieldFocused, error: diskPrompt.error, busy: diskPrompt.busy, rect: rect(diskPrompt.card) },
-                                shortcutAsk: { shown: shortcutAsk.opened, app: GlobalShortcuts.app, combos: shortcutAsk.combos, errors: shortcutAsk.errors, active: shortcutAsk.active, fields: shortcutAsk.fields.map(rect), rect: rect(shortcutAsk.card) },
-                                location: { shown: locationDialog.opened, app: LocationAgent.app, inUse: LocationAgent.inUse, rect: rect(locationDialog.card) }, privacyTip: taskbar.privacyText,
-                                pairing: { shown: pairingDialog.opened, kind: BluetoothAgent.kind, device: BluetoothAgent.device, code: BluetoothAgent.code, entered: BluetoothAgent.entered, focused: pairingDialog.fieldFocused, rect: rect(pairingDialog.card) },
-                                ending: { action: sessionEnd.action, shown: sessionEnd.visible, remaining: sessionEnd.remaining.length, rect: rect(sessionEnd) },
-                                blanked: ScreenPower.blanked, pointerOp: pointerOp !== null, cursor: shellCursor, applied: ShellKeys.appliedCursor(), clientShape: clientShape, clientCursor: clientCursorShown, cursorPid: clientCursor.surface && clientCursor.surface.client ? clientCursor.surface.client.processId : 0, pointerFocus: compositor.defaultSeat.mouseFocus !== null, mouseInside: !!mouseTracker.mouseInside, shortcutsInhibited: ShellKeys.shortcutsInhibited, osk: { shown: shell.oskShown, auto: shell.oskAuto, pan: Math.round(shell.oskPan), maxPan: Math.round(shell.oskMaxPan), manual: shell.oskPanManual,
-                                       cursor: [Math.round(Qt.inputMethod.cursorRectangle.y), Math.round(Qt.inputMethod.cursorRectangle.height)], tablet: Osk.tabletMode, textField: Osk.textFieldFocused, shellField: shell.shellFieldFocused, height: Math.round(osk.height) }, clipboard: { open: clipboardPanel.opened, texts: Clipboard.entries.map(e => e.kind === "image" ? "[obraz " + e.size + "]" : e.text) }, nightLight: { temperature: NightLight.temperature, wanted: NightLight.wanted, available: NightLight.available }, accent: KTheme.accent + "", startScale: startScreen.k, startSize: [Math.round(startScreen.width), Math.round(startScreen.height)], windows: ws, popups: pops })
+    // --- stan dla testów ---
+    WmState {
+        shell: shell; authDialog: authDialog; batteryWatch: batteryWatch; clientCursor: clientCursor; clipboardPanel: clipboardPanel; diskPrompt: diskPrompt; locationDialog: locationDialog
+        mouseTracker: mouseTracker; osk: osk; pairingDialog: pairingDialog; popupGrab: popupGrab; powerMenu: powerMenu; recordPanel: recordPanel; runDialog: runDialog
+        screenPicker: screenPicker; sessionEnd: sessionEnd; shortcutAsk: shortcutAsk; startScreen: startScreen; taskbar: taskbar; trayFlyout: trayFlyout
+        notes: notes; oskControl: oskControl; idleControl: idleControl
     }
-    Timer { interval: 150; repeat: true; running: Launcher.wmStateWanted(); onTriggered: Launcher.writeWmState(shell.wmState()) }
 
     // --- menu i podpowiedzi klientów (xdg_popup) ---
     function popupRepositioned(popup, token) { popupGrab.sendRepositioned(popup, token) }
@@ -874,61 +706,9 @@ Window {
             Clipboard.sendPasteKeys(terminal)
         }
     }
-    // --- uśpienie i hibernacja ---
-    // Hibernacja, której system nie umie (zmienione ustawienie, dysk wymiany wyjęty), staje się zwykłym uśpieniem.
-    function sleepNow(kind, interactive) {
-        powerMenu.close()
-        if (kind === "hibernate" && PowerControl.canHibernate) Launcher.power("hibernate", interactive)
-        else Launcher.power(SystemConfig.power.hibernateAfterSleep && PowerControl.canSuspendThenHibernate ? "suspend-then-hibernate" : "suspend", interactive)
-    }
-    Binding { target: ShellKeys; property: "powerKeys"; value: Launcher.session }
-    Connections {
-        target: ShellKeys
-        function onPowerKey(name) {
-            const what = name === "sleep" ? "suspend" : name === "hibernate" ? "hibernate" : SystemConfig.power.powerButton
-            if (powerMenu.opened) { powerMenu.close(); return }
-            // za blokadą programy nie zapytają o zapis – pyta ekran blokady, jak przy jego przycisku „Zamknij”
-            if (what === "poweroff" && shell.locked) { lockScreen.raise(); lockScreen.power(what) }
-            else if (what !== "nothing") shell.powerAction(what)
-        }
-    }
-    // Pokrywa: działa tylko, gdy nie ma innego monitora – także gdy odłączono go już po zamknięciu. Po wybudzeniu
-    // z wciąż zamkniętą pokrywą (komputer obudziło coś innego) usypia jeszcze raz.
-    readonly property bool lidActs: PowerControl.lidClosed && !PowerControl.docked
-    onLidActsChanged: {
-        if (lidActs) { lidTimer.interval = 1000; lidTimer.restart(); return }
-        lidTimer.stop()
-        if (!PowerControl.lidClosed) { ShellKeys.resetIdle(); ScreenPower.unblank() }
-    }
-    Timer {
-        id: lidTimer
-        interval: 1000
-        onTriggered: {
-            // przełącznik, który nie zgłosił otwarcia: ktoś używa komputera
-            if (!shell.lidActs || !ScreenPower.seatActive() || (interval > 1000 && ShellKeys.idleMs() < interval - 3000)) return
-            const what = SystemConfig.power.lidAction
-            if (what === "lock") { shell.lock(); ScreenPower.blank() }
-            else if (what !== "nothing") shell.sleepNow(what, false)
-        }
-    }
-    // Uśpienie po bezczynności: osobny czas na baterii. sleepFrom – od kiedy najwcześniej liczyć: koniec wstrzymania,
-    // zmiana zasilania, poprzednia próba (nieudana nie powtarza się co chwilę).
-    readonly property int sleepMinutes: SysStatus.discharging ? SystemConfig.power.sleepBattery : SystemConfig.power.sleepAc
-    property double sleepFrom: 0
-    onSleepMinutesChanged: sleepFrom = Date.now()
-    Timer {
-        interval: Math.min(5000, ShellKeys.minuteMs() / 4)
-        running: shell.sleepMinutes > 0 && Launcher.session
-        repeat: true
-        onTriggered: {
-            if (shell.idleInhibitors.length || ScreenSaver.sleepApps.length || Media.playing || !ScreenPower.seatActive()) shell.sleepFrom = Date.now()
-            else if (Math.min(ShellKeys.idleMs(), Date.now() - shell.sleepFrom) >= shell.sleepMinutes * ShellKeys.minuteMs()) {
-                shell.sleepFrom = Date.now()
-                PowerControl.askIdleSleep()
-            }
-        }
-    }
-    Connections { target: PowerControl; function onIdleSleepAllowed() { console.info("kafel: uśpienie po bezczynności"); shell.sleepNow("suspend", false) } }
+    // --- uśpienie, blokada i wygaszanie po bezczynności (IdleControl) ---
+    IdleControl { id: idleControl; shell: shell; powerMenu: powerMenu; lockScreen: lockScreen }
+    function sleepNow(kind, interactive) { idleControl.sleepNow(kind, interactive) }
     // zasilanie i sesja z menu (Start, pasek boczny, pulpit)
     function powerAction(name) {
         if (name === "lock") lock()
@@ -1006,209 +786,23 @@ Window {
         if (Recorder.state !== "") names.push("Nagrywanie ekranu")
         return names
     }
-    // automatyczna blokada po bezczynności
-    Timer {
-        interval: 5000
-        running: SystemConfig.lockMinutes > 0 && !shell.locked
-        repeat: true
-        onTriggered: {
-            // wstrzymanie liczy się jak aktywność: po jego końcu pełny czas do blokady od nowa
-            if (shell.idleInhibitors.length) ShellKeys.resetIdle()
-            else if (ShellKeys.idleMs() >= SystemConfig.lockMinutes * ShellKeys.minuteMs()) shell.lock()
-        }
-    }
-    Binding { target: ScreenSaver; property: "locked"; value: shell.locked }
-    // Wygaszanie ekranu: po czasie z Ustawień (programy wstrzymujące blokadę wstrzymują też wygaszenie), a na
-    // ekranie blokady po minucie bez ruchu – licząc od zablokowania, nie od ostatniej aktywności przed nim.
-    readonly property int blankAfterMs: (locked ? 1 : SystemConfig.blankMinutes) * ShellKeys.minuteMs()
-    function blankIdleMs() { var i = ShellKeys.idleMs(); return locked ? Math.min(i, Date.now() - lockedAt) : i }
-    Timer {
-        interval: ScreenPower.blanked ? 250 : 2000
-        running: true
-        repeat: true
-        onTriggered: {
-            if (ScreenPower.blanked) {
-                // tryb KMS budzi się sam (wejście); w oknie/testach – po każdej aktywności widzianej przez ShellKeys
-                if (!ScreenPower.hardware && ShellKeys.idleMs() < 1000) ScreenPower.unblank()
-                return
-            }
-            if (!shell.locked && (SystemConfig.blankMinutes === 0 || shell.idleInhibitors.length)) return
-            if (shell.blankIdleMs() >= shell.blankAfterMs) ScreenPower.blank()
-        }
-    }
-    Connections {
-        target: SessionEvents
-        function onLockRequested() { shell.lock() }
-        // logind czeka z uśpieniem, aż ekran blokady będzie na ekranie (SessionEvents)
-        function onAboutToSleep() {
-            if (SystemConfig.lockOnSleep) shell.lock()
-            SessionEvents.sleepReady(shell.locked)
-        }
-        // wybudzenie to aktywność: bez tego bezczynność sprzed snu uśpiłaby komputer od razu
-        function onResumed() {
-            ShellKeys.resetIdle()
-            shell.sleepFrom = Date.now()
-            if (shell.lidActs) { lidTimer.interval = 15000; lidTimer.restart() }
-            else ScreenPower.unblank()
-            PowerControl.refresh()
-        }
-    }
-    Connections {
-        target: Launcher
-        function onPowerFailed(message) { shell.toast("Nie udało się wykonać polecenia zasilania", message) }
-    }
-    Connections {
-        target: ScreenSaver
-        function onLockRequested() { shell.lock() }
-    }
-    // --- centrum powiadomień: historia i tryb „nie przeszkadzać” ---
-    ListModel { id: historyModel }
-    readonly property alias notificationHistory: historyModel      // historia powiadomień (TrayFlyout)
-    property int unread: 0
-    readonly property bool dnd: SystemConfig.notifications.dnd === true
-    function setDnd(on) { SystemConfig.setNotification("dnd", on) }
-    // wpis dymka i listy: wszystkie pola (ListModel nie dodaje ról później), akcje jako JSON – nie trzyma list obiektów
-    function note(fields) {
-        var n = { nid: 0, app: "Kafel", icon: "", picture: "", summary: "", body: "", timeout: 6000, actions: "[]", hasDefault: false,
-                  reply: false, replyHint: "", replyLabel: "", when: Date.now(), live: false }
-        for (var k in fields) if (n[k] !== undefined) n[k] = k === "actions" ? JSON.stringify(fields[k] || []) : fields[k]
-        return n
-    }
-    function findNote(model, nid) {
-        for (var i = 0; i < model.count; ++i) if (model.get(i).nid === nid) return i
-        return -1
-    }
-    function pushHistory(n) {
-        var at = n.nid ? findNote(historyModel, n.nid) : -1
-        if (at >= 0) historyModel.remove(at)            // nowa treść tego samego powiadomienia (np. postęp) – jeden wpis
-        historyModel.insert(0, n)
-        while (historyModel.count > 50) dropHistory(historyModel.count - 1)
-        if (trayPanel !== "notifications" && at < 0) unread++
-    }
-    function dropHistory(i) { var n = historyModel.get(i), nid = n.nid, live = n.live; historyModel.remove(i); if (live) Notifications.dismiss(nid, 2) }
-    function clearHistory() { while (historyModel.count) dropHistory(historyModel.count - 1); unread = 0 }
-    function addToast(n) {
-        var at = findNote(toastModel, n.nid)
-        if (at >= 0) { toastModel.set(at, n); return }
-        toastModel.append(n)
-        while (toastModel.count > 5) toastModel.remove(0)      // starsze zostają na liście
-    }
 
-    // krótkie powiadomienie wewnętrzne (zrzut ekranu, błędy)
-    // urgent: także przy „Nie przeszkadzaj” i dłużej (np. słaba bateria)
-    // actions: [{ key, label }] – przyciski, handler(key) po kliknięciu (kliknięcie dymka = pierwszy); zwraca numer dymka
-    function toast(summary, body, urgent, actions, handler) {
-        pushHistory(note({ summary: summary, body: body || "" }))
-        if (dnd && !urgent) return 0
-        var nid = 900000 + (++toastSeq)
-        if (handler) toastHandlers[nid] = handler
-        addToast(note({ nid: nid, summary: summary, body: body || "", timeout: urgent ? 20000 : handler ? 12000 : 5000, actions: actions, hasDefault: !!handler, live: true }))
-        return nid
-    }
-    property var toastHandlers: ({})
-    function closeToast(nid) {
-        var at = findNote(toastModel, nid)
-        if (at >= 0) toastModel.remove(at)
-        delete toastHandlers[nid]
-    }
-    // kliknięty dymek ("default") albo jego przycisk: dymki Kafla mają własną obsługę, pozostałe należą do programów.
-    // Dymek programu znika po sygnale closed – powiadomienie „resident” zostaje.
-    function invokeToast(nid, key, actions) {
-        if (nid <= 900000) { Notifications.invoke(nid, key); return }
-        var h = toastHandlers[nid]
-        closeToast(nid)
-        if (h) h(key === "default" && actions.length ? actions[0].key : key)
-    }
-    property int toastSeq: 0
+    // --- powiadomienia (Notes) ---
+    readonly property alias notificationHistory: notes.notificationHistory
+    property alias unread: notes.unread
+    readonly property alias dnd: notes.dnd
+    function setDnd(on) { notes.setDnd(on) }
+    function dropHistory(i) { notes.dropHistory(i) }
+    function clearHistory() { notes.clearHistory() }
+    function toast(summary, body, urgent, actions, handler) { return notes.toast(summary, body, urgent, actions, handler) }
+    function closeToast(nid) { notes.closeToast(nid) }
     Connections {       // VPN włączany w panelu sieci
         target: Network
         function onFinished(ok, message) { shell.toast(ok ? "Sieć" : "Błąd sieci", message, !ok) }
         function onPasswordNeeded() { shell.openSettings("network") }
     }
 
-    // --- gesty (ekran dotykowy, gładzik) ---
-    // Przeciągnięcie od krawędzi: prawa = pasek boczny, lewa = poprzednia aplikacja, dół = Start / pasek poleceń,
-    // góra = menu okna (krótko) albo zamknięcie okna (do połowy ekranu).
-    // Trzy palce: góra = Start, dół = Pulpit, lewo/prawo = pulpit wirtualny. Cztery palce: lewo/prawo = poprzednia aplikacja.
-    Connections {
-        target: Gestures
-        function onEdgeSwipe(edge) {
-            if (shell.locked || !SystemConfig.gesturesTouch) return
-            switch (edge) {
-            case "right": charms.open(); break
-            case "left":
-                if (shell.tabletMode) shell.openWindowList()
-                else { shell.startOpen = false; shell.switchToPrevious() }
-                break
-            case "bottom":
-                if (shell.startOpen) startScreen.startBar = true
-                else shell.startOpen = true
-                break
-            case "top":
-                if (shell.activeWindow && !shell.startOpen && !shell.activeWindow.minimized)
-                    shell.showWindowMenu(shell.activeWindow, Math.max(0, shell.width / 2 - 110), 0)
-                break
-            case "top-long":
-                if (shell.activeWindow && !shell.startOpen) shell.activeWindow.close()
-                break
-            }
-        }
-        function onSwipe(fingers, dir, source) {
-            if (shell.locked) return
-            if (source === "touch" && !SystemConfig.gesturesTouch) return
-            if (source === "touchpad" && !SystemConfig.gesturesTouchpad) return
-            if (fingers === 3) {
-                if (dir === "up") shell.startOpen = true
-                else if (dir === "down") { if (shell.startOpen) shell.startOpen = false; else shell.showDesktop() }
-                else if (dir === "left") shell.switchWorkspace(shell.currentWorkspace + (SystemConfig.gesturesInvert ? -1 : 1))
-                else if (dir === "right") shell.switchWorkspace(shell.currentWorkspace - (SystemConfig.gesturesInvert ? -1 : 1))
-            } else if (fingers >= 4) {
-                if (dir === "left" || dir === "right") { shell.startOpen = false; shell.switchToPrevious() }
-                else if (dir === "up") shell.openSearch()
-            }
-        }
-        function onEdgeProgress(edge, inward, threshold, longThreshold) {
-            if (shell.locked || !SystemConfig.gesturesTouch) return
-            edgeHint.show(edge, inward, threshold, longThreshold)
-        }
-        function onEdgeEnded(fired) { edgeHint.hide() }
-        function onPinch(scale, source) {
-            if (shell.locked || !shell.startOpen) return
-            if (source === "touchpad" && !SystemConfig.gesturesTouchpad) return
-            startScreen.zoomedOut = scale < 1
-        }
-    }
-
-    // symulacja gestów dotykowych (testy): KAFEL_SELFTEST="touch:edge-right@2000"
-    function simTouch(kind) {
-        var w = width, h = height, g = Gestures
-        function seq(ids, from, to, steps) {
-            for (var i = 0; i < ids.length; ++i) g.feedTouch(ids[i], from[i][0], from[i][1], 0)
-            for (var s = 1; s <= steps; ++s)
-                for (var j = 0; j < ids.length; ++j)
-                    g.feedTouch(ids[j], from[j][0] + (to[j][0] - from[j][0]) * s / steps, from[j][1] + (to[j][1] - from[j][1]) * s / steps, 1)
-            for (var k = 0; k < ids.length; ++k) g.feedTouch(ids[k], to[k][0], to[k][1], 2)
-        }
-        var c = [[w / 2 - 60, h / 2], [w / 2, h / 2], [w / 2 + 60, h / 2]]
-        function moved(dx, dy) { return c.map(p => [p[0] + dx, p[1] + dy]) }
-        switch (kind) {
-        case "edge-right": seq([1], [[w - 3, h / 2]], [[w - 160, h / 2]], 8); break
-        case "edge-left": seq([1], [[3, h / 2]], [[160, h / 2]], 8); break
-        case "edge-bottom": seq([1], [[w / 2, h - 3]], [[w / 2, h - 160]], 8); break
-        case "edge-top": seq([1], [[w / 2, 3]], [[w / 2, 140]], 8); break
-        case "edge-top-long": seq([1], [[w / 2, 3]], [[w / 2, h * 0.6]], 12); break
-        case "hold-left": g.feedTouch(1, 3, h / 2, 0); for (var a = 1; a <= 4; ++a) g.feedTouch(1, 3 + a * 18, h / 2, 1); break       // bez puszczenia (podgląd)
-        case "hold-top": g.feedTouch(1, w / 2, 3, 0); for (var b = 1; b <= 10; ++b) g.feedTouch(1, w / 2, 3 + b * 28, 1); break
-        case "hold-top-far": g.feedTouch(1, w / 2, 3, 0); for (var c2 = 1; c2 <= 14; ++c2) g.feedTouch(1, w / 2, 3 + c2 * 30, 1); break
-        case "release": g.feedTouch(1, w / 2, h / 2, 2); break
-        case "press-top": g.feedTouch(1, w / 2, 3, 0); break                                      // palec na górnej krawędzi…
-        case "drag-down": for (var e = 1; e <= 10; ++e) g.feedTouch(1, w / 2, 3 + e * 25, 1); break     // …i w dół
-        case "swipe3-up": seq([1, 2, 3], c, moved(0, -260), 8); break
-        case "swipe3-down": seq([1, 2, 3], c, moved(0, 260), 8); break
-        case "swipe3-left": seq([1, 2, 3], c, moved(-260, 0), 8); break
-        case "swipe3-right": seq([1, 2, 3], c, moved(260, 0), 8); break
-        }
-    }
+    GestureActions { shell: shell; charms: charms; startScreen: startScreen; edgeHint: edgeHint }
 
     // --- udostępnianie ekranu: zgoda, odmowy, wskaźnik ---
     property string consentExe: ""
@@ -1243,36 +837,8 @@ Window {
     // portal Kafla: wybór, co udostępnić (cały monitor albo jedno okno)
     readonly property bool sharePicking: shareDialog.open
     readonly property var shareTarget: shareDialog.selected
-    Connections {
-        target: Displays
-        function onCountChanged() {              // koniec każdej zmiany układu, także zamiany głównego
-            ScreenCastPortal.refreshScreens(shell.hosts)
-            Qt.callLater(shell.recheckPointer)
-            if (shareDialog.open && shareDialog.selected && shareDialog.selected.windowLayer && shell.hosts.indexOf(shareDialog.selected) < 0)
-                shareDialog.selected = undefined
-        }
-    }
-    Binding { target: ScreenCastPortal; property: "blocked"; value: shell.locked }
     Binding { target: GlobalShortcuts; property: "blocked"; value: shell.locked || shell.passwordShown }
     Binding { target: Recorder; property: "blocked"; value: shell.locked }
-    Connections {
-        target: ScreenCastPortal
-        function onChooseRequested(app, screen, windows) {
-            const auto = ScreenCastPortal.takeAutoChoice()     // tylko testy
-            const autoHost = auto === "screen" ? shell : auto === "screen:extra" ? shell.hosts.find(h => !h.isPrimary) : auto.startsWith("screen:") ? shell.hostNamed(auto.slice(7)) : null
-            if (autoHost && screen) { ScreenCastPortal.choose(autoHost); return }
-            if (auto && windows) {
-                const w = shell.windows.find(c => c.appId === auto)
-                if (w) { ScreenCastPortal.choose(w); return }
-            }
-            shareDialog.app = app; shareDialog.allowScreen = screen; shareDialog.allowWindows = windows
-            shareDialog.selected = screen ? shell : undefined
-            shareDialog.open = true
-        }
-        function onChooseCancelled() { shareDialog.open = false }
-        function onCapturingChanged() { shell.pushPointer() }
-        function onScreenLost(name) { shell.toast("Udostępnianie zakończone", "Monitor " + name + " został odłączony.") }
-    }
 
     // --- „program nie odpowiada” (xdg-shell ping/pong) ---
     property double pingLast: Date.now()
@@ -1447,126 +1013,16 @@ Window {
         osdKind = kind
         osdHide.restart()
     }
-    // --- powiadomienia ---
-    Connections {
-        target: Notifications
-        function onNotified(n) {
-            var entry = shell.note(n)
-            entry.live = true
-            shell.pushHistory(entry)
-            if (n.banner) shell.addToast(entry)
-        }
-        function onClosed(id) {
-            var at = shell.findNote(toastModel, id), old = shell.findNote(historyModel, id)
-            if (at >= 0) toastModel.remove(at)
-            if (old >= 0) historyModel.setProperty(old, "live", false)
-        }
-    }
-    ListModel { id: toastModel }
 
-    // --- skróty globalne ---
-    function runCustom(id) {
-        const c = Shortcuts.custom.find(x => x.id === id)
-        if (!c) return
-        if (c.kind === "app" ? !Apps.contains(c.target) : false) { toast("Skrót „" + c.name + "”", "Tego programu nie ma już w systemie."); return }
-        if (c.kind === "app") launch(c.target)
-        else if (!Launcher.run(c.target)) toast("Skrót „" + c.name + "”", "Nie udało się uruchomić polecenia: " + c.target)
-    }
-    Connections {
-        target: ShellKeys
-        function onSuperTapped() { if (Shortcuts.superStart && !shell.locked && !shell.passwordShown) shell.toggleStart() }
-        function onTriggered(action) {
-            if (shell.locked || (shell.passwordShown && action !== "lock")) return
-            if (action.startsWith("custom:")) { shell.runCustom(action.slice(7)); return }
-            switch (action) {
-            case "start": shell.toggleStart(); break
-            case "search": shell.openSearch(); break
-            case "run": runDialog.open(); break
-            case "charms": charms.open(); break
-            case "settings": charms.openPane("settings"); break
-            case "clipboard": clipboardPanel.opened ? clipboardPanel.close() : clipboardPanel.open(); break
-            case "notifications": shell.trayPanel === "notifications" ? shell.hideTrayPanel() : shell.showTrayPanel("notifications", taskbar.traySlots().notifications || shell.width); break
-            case "dnd": shell.setDnd(!shell.dnd); shell.showOsd("dnd"); break
-            case "taskManager": taskManager.opened ? taskManager.close() : taskManager.open(); break
-            case "lock": shell.lock(); break
-            case "close": if (shell.activeWindow && !shell.startOpen) shell.activeWindow.close(); break
-            case "previous": shell.switchToPrevious(); break
-            case "desktop": shell.showDesktop(); break
-            case "snapLeft": case "snapRight": case "snapUp": case "snapDown": shell.snapActive(action.slice(4)); break
-            case "screenLeft": shell.moveActiveToScreen(-1); break
-            case "screenRight": shell.moveActiveToScreen(1); break
-            case "workspacePrevious": shell.switchWorkspace(shell.currentWorkspace - 1); break
-            case "workspaceNext": shell.switchWorkspace(shell.currentWorkspace + 1); break
-            case "movePrevious": shell.moveToWorkspace(shell.activeWindow, shell.currentWorkspace - 1, true); break
-            case "moveNext": shell.moveToWorkspace(shell.activeWindow, shell.currentWorkspace + 1, true); break
-            case "workspace1": case "workspace2": case "workspace3": case "workspace4": shell.switchWorkspace(parseInt(action.slice(-1)) - 1); break
-            case "shotScreen": shell.screenshot(false); break
-            case "shotWindow": shell.screenshot(true); break
-            case "shotRegion": Screenshots.captureRegionToFile(); break
-            case "record": recordPanel.toggle(); break
-            }
-        }
-        function onShortcut(name) {
-            if ((shell.locked || shell.passwordShown) && ["VolumeUp", "VolumeDown", "VolumeMute", "MicMute", "BrightnessUp", "BrightnessDown",
-                                 "MediaPlayPause", "MediaNext", "MediaPrevious", "MediaStop"].indexOf(name) < 0)
-                return
-            switch (name) {
-            case "AltTab": shell.switcherStep(1); break
-            case "AltShiftTab": shell.switcherStep(-1); break
-            case "AltRelease": shell.switcherFinish(true); break
-            case "AltEscape": shell.switcherFinish(false); break
-            case "Escape":
-                if (screenPicker.active) { screenPicker.cancel(); break }
-                if (recordPanel.count > 0) { recordPanel.cancel(); break }
-                shell.windowListOpen = false; shell.closeOverlays(); break
-            case "MediaPlayPause": Media.playPause(); shell.showOsd("media"); break
-            case "MediaNext": Media.next(); shell.showOsd("media"); break
-            case "MediaPrevious": Media.previous(); shell.showOsd("media"); break
-            case "MediaStop": Media.stop(); shell.showOsd("media"); break
-            case "VolumeUp": Audio.setVolume(Audio.sink, Audio.volume + 0.05); shell.showOsd("volume"); break
-            case "VolumeDown": Audio.setVolume(Audio.sink, Audio.volume - 0.05); shell.showOsd("volume"); break
-            case "VolumeMute": Audio.toggleMuted(Audio.sink); shell.showOsd("volume"); break
-            case "MicMute": Audio.toggleMuted(Audio.source); shell.showOsd("mic"); break
-            case "BrightnessUp": SysStatus.setBrightness(SysStatus.brightness + 0.1); shell.showOsd("brightness"); break
-            case "BrightnessDown": SysStatus.setBrightness(SysStatus.brightness - 0.1); shell.showOsd("brightness"); break
-            }
-        }
-    }
+    ShortcutActions { shell: shell; charms: charms; runDialog: runDialog; clipboardPanel: clipboardPanel; taskbar: taskbar; taskManager: taskManager; recordPanel: recordPanel; screenPicker: screenPicker }
 
-    // Do testów: KAFEL_SELFTEST="run:polecenie@ms;snap:tr@ms;max:@ms" – kroki wykonywane po zadanym czasie
-    function selftestStep(step) {
-        var i = step.indexOf(":"), kind = step.substring(0, i), arg = step.substring(i + 1)
-        if (kind === "run") Launcher.run(arg)
-        else if (kind === "snap" && activeWindow) activeWindow.snapTo(arg)
-        else if (kind === "restore" && activeWindow) activeWindow.restore()
-        else if (kind === "touch") simTouch(arg)
-        else if (kind === "consent") { consentDialog.open = false; screencast.consent(arg === "allow") }
-        else if (kind === "power") powerAction(arg)
-        else if (kind === "auth") Authenticator.authenticate(arg)      // test PAM: jedna próba hasła
-        else if (kind === "do") {      // lock | unlock | screenshot | run | calendar
-            if (arg === "lock") lock()
-            else if (arg === "unlock") unlock()
-            else if (arg === "screenshot") screenshot(false)
-            else if (arg === "run") runDialog.open()
-        }
-    }
-    function startSelftest() {
-        var s = Launcher.environment("KAFEL_SELFTEST")
-        if (!s) return
-        s.split(";").forEach(function (item) {
-            var at = item.lastIndexOf("@")
-            var t = Qt.createQmlObject('import QtQuick; Timer { property string step }', shell)
-            t.step = item.substring(0, at); t.interval = parseInt(item.substring(at + 1))
-            t.triggered.connect(function () { shell.selftestStep(t.step) })
-            t.start()
-        })
-    }
+    SelfTest { id: selfTest; shell: shell; consentDialog: consentDialog; runDialog: runDialog }
 
     Component.onCompleted: {
         Screenshots.shell = shell                  // rdzeń zrzutów (src/screenshots.*)
         // testy na Xvfb z kilkoma monitorami: okno powłoki na ekranie głównym, nie na całym ekranie X
         if (Displays.count > 1 && Launcher.nested) Displays.place(shell, "")
-        startSelftest()
+        selfTest.startSelftest()
         loadState()
         startOpen = !settings.bootToDesktop
     }
@@ -1648,87 +1104,9 @@ Window {
                 }
             }
 
-            // menu okna
-            MenuList {
-                id: windowMenu
-                z: 100002
-                visible: shell.windowMenuChrome !== null
-                readonly property var c: shell.windowMenuChrome
-                readonly property var entries: !c ? [] : [
-                    { id: "restore", icon: "chevron-down", label: "Przywróć", on: c.maximized || c.snap !== "" },
-                    { id: "max", icon: "chevron-up", label: "Maksymalizuj", on: !c.maximized },
-                    { id: "min", icon: "minus", label: "Minimalizuj", on: true },
-                    { id: "sep1", separator: true },
-                    { id: "left", icon: "arrow-left", label: "Przyciągnij do lewej", on: true },
-                    { id: "right", icon: "arrow-right", label: "Przyciągnij do prawej", on: true },
-                    { id: "sep2", separator: true },
-                    { id: "ws0", icon: "monitors", label: "Przenieś na pulpit 1", on: c.workspace !== 0 },
-                    { id: "ws1", icon: "monitors", label: "Przenieś na pulpit 2", on: c.workspace !== 1 },
-                    { id: "ws2", icon: "monitors", label: "Przenieś na pulpit 3", on: c.workspace !== 2 },
-                    { id: "ws3", icon: "monitors", label: "Przenieś na pulpit 4", on: c.workspace !== 3 }
-                ].concat(shell.hosts.length < 2 ? [] : [{ id: "sepS", separator: true }].concat(shell.hosts.filter(h => h !== c.host).map(h => ({
-                    id: "scr:" + h.screenName, icon: "display", label: "Przenieś na ekran " + (h.isPrimary ? "główny" : h.screenName), on: true
-                })))).concat([
-                    { id: "sep3", separator: true },
-                    { id: "close", label: "Zamknij", on: true, icon: "close", danger: true }
-                ])
-                function run(id) {
-                    var w = c
-                    shell.hideWindowMenu()
-                    if (!w) return
-                    switch (id) {
-                    case "restore": w.restore(); break
-                    case "max": w.snapTo("max"); break
-                    case "min": shell.minimize(w); break
-                    case "left": w.snapTo("left"); break
-                    case "right": w.snapTo("right"); break
-                    case "close": w.close(); break
-                    default:
-                        if (id.indexOf("ws") === 0) shell.moveToWorkspace(w, parseInt(id.slice(2)), false)
-                        else if (id.indexOf("scr:") === 0) shell.moveToHost(w, shell.hostNamed(id.slice(4)))
-                    }
-                }
-                width: 240
-                x: Math.min(shell.windowMenuPos.x, parent.width - width)
-                y: Math.min(shell.windowMenuPos.y, parent.height - (parent === root ? KTheme.taskbarHeight : 0) - height)
-                items: windowMenu.entries.map(i => Object.assign({}, i, { enabled: i.on !== false }))
-                onTriggered: (item) => run(item.id)
-            }
+            WindowMenu { id: windowMenu; shell: shell; home: root }
 
-            // menu pulpitu
-            MenuList {
-                id: desktopMenu
-                z: 100002
-                visible: shell.desktopMenuOpen
-                readonly property var entries: [
-                    { id: "start", icon: "themes", label: "Ekran Start" },
-                    { id: "run", icon: "autostart", label: "Uruchom…" },
-                    { id: "sep1", separator: true },
-                    { id: "personalize", icon: "appearance", label: "Personalizuj" },
-                    { id: "settings", icon: "about", label: "Ustawienia" },
-                    { id: "shot", icon: "display", label: "Zrzut ekranu" },
-                    { id: "record", icon: "screenshare", label: Recorder.state === "" ? "Nagraj ekran…" : "Zakończ nagrywanie" },
-                    { id: "sep2", separator: true },
-                    { id: "lock", icon: "lock", label: "Zablokuj ekran" }
-                ]
-                function run(id) {
-                    shell.hideDesktopMenu()
-                    switch (id) {
-                    case "start": shell.startOpen = true; break
-                    case "run": runDialog.open(); break
-                    case "personalize": shell.openSettings("appearance"); break
-                    case "settings": shell.openSettings(""); break
-                    case "shot": Qt.callLater(() => shell.screenshot(false)); break
-                    case "record": recordPanel.toggle(); break
-                    case "lock": shell.lock(); break
-                    }
-                }
-                width: 240
-                x: Math.min(shell.desktopMenuPos.x, shell.width - width)
-                y: Math.min(shell.desktopMenuPos.y, shell.height - KTheme.taskbarHeight - height)
-                items: desktopMenu.entries
-                onTriggered: (item) => run(item.id)
-            }
+            DesktopMenu { id: desktopMenu; shell: shell; runDialog: runDialog; recordPanel: recordPanel }
 
             // zgoda na udostępnianie ekranu
             Dialog {
@@ -1747,85 +1125,7 @@ Window {
 
             ShareFrame { host: shell; shell: root.shellWindow; z: 276000 }
 
-            // portal Kafla: co udostępnić – cały monitor albo jedno okno
-            Dialog {
-                id: shareDialog
-                property bool open: false
-                property string app: ""
-                property bool allowScreen: true
-                property bool allowWindows: true
-                property var selected: undefined          // okno powłoki = cały monitor, WindowChrome = okno, undefined = nic
-                readonly property bool wholeScreen: shell.hosts.indexOf(selected) >= 0
-                readonly property var candidates: shell.windows.filter(w => w.client && !w.minimized)
-                z: 276001
-                visible: open && !shell.locked
-                width: Math.min(620, parent.width - 40)
-                x: (parent.width - width) / 2
-                y: Math.max(20, (parent.height - height) / 2 - 40)
-                function finish(ok) {
-                    open = false
-                    if (ok) ScreenCastPortal.choose(selected)
-                    else ScreenCastPortal.cancel()
-                }
-                title: "Udostępnianie ekranu"
-                text: (app ? "„" + Apps.nameForAppId(app) + "”" : "Program") + " chce nagrywać lub transmitować obraz. Wybierz, co zobaczy odbiorca."
-                buttons: [{ id: "share", label: "Udostępnij", kind: "accent", enabled: selected !== undefined }, { id: "cancel", label: "Anuluj" }]
-                onClicked: (id) => finish(id === "share")
-                onRejected: finish(false)
-
-                component Choice: Rectangle {
-                    id: choice
-                    property var target                // okno powłoki (monitor) albo WindowChrome
-                    property string label
-                    property string iconName
-                    property string vector             // ikona Kafel.Ui zamiast ikony programu
-                    readonly property bool chosen: shareDialog.selected === target
-                    width: parent ? parent.width : 300; height: 44
-                    color: chosen ? Style.accent : cm.pressed ? Style.controlPressed : cm.containsMouse ? Style.controlHover : Style.control
-                    Image { visible: choice.vector === ""; x: Style.s3; anchors.verticalCenter: parent.verticalCenter; width: 24; height: 24
-                            sourceSize: Qt.size(24, 24); source: choice.vector === "" ? KTheme.icon(choice.iconName) : "" }
-                    Icon { visible: choice.vector !== ""; x: Style.s3; anchors.verticalCenter: parent.verticalCenter; name: choice.vector; size: 24
-                           color: choice.chosen ? Style.accentText : Style.text }
-                    Label { x: Style.s3 + 24 + Style.s3; width: parent.width - x - Style.s3; anchors.verticalCenter: parent.verticalCenter
-                            text: choice.label; wrapMode: Text.NoWrap; elide: Text.ElideRight; color: choice.chosen ? Style.accentText : Style.text }
-                    MouseArea { id: cm; anchors.fill: parent; hoverEnabled: true
-                                onClicked: shareDialog.selected = choice.target
-                                onDoubleClicked: { shareDialog.selected = choice.target; shareDialog.finish(true) } }
-                }
-                Column {
-                    visible: shareDialog.allowScreen
-                    width: parent.width; spacing: Style.s1
-                    Repeater {
-                        model: shareDialog.open ? shell.hosts : []
-                        delegate: Choice {
-                            required property var modelData
-                            target: modelData; vector: "display"
-                            label: shell.hosts.length < 2 ? "Cały ekran"
-                                   : (modelData.isPrimary ? "Ekran główny" : "Ekran") + " " + modelData.screenName + "  ·  "
-                                     + Math.round(modelData.width * modelData.pixelRatio) + " × " + Math.round(modelData.height * modelData.pixelRatio)
-                        }
-                    }
-                }
-                Label { visible: shareDialog.allowWindows && shareDialog.candidates.length > 0; text: "Jedno okno"; secondary: true; topPadding: Style.s1 }
-                Column {
-                    visible: shareDialog.allowWindows
-                    width: parent.width; spacing: Style.s1
-                    Repeater {
-                        model: shareDialog.open ? shareDialog.candidates : []
-                        delegate: Choice { required property var modelData
-                                           target: modelData; label: modelData.title
-                                           iconName: modelData.icon || "application-x-executable" }
-                    }
-                }
-                InfoBar {
-                    visible: shareDialog.selected !== undefined
-                    kind: shareDialog.wholeScreen ? "warning" : "info"
-                    text: shareDialog.wholeScreen
-                          ? (shell.hosts.length < 2 ? "Odbiorca zobaczy wszystko, co jest na ekranie – także powiadomienia i inne okna."
-                                                     : "Odbiorca zobaczy wszystko, co jest na ekranie " + shareDialog.selected.screenName + ", ale nie na pozostałych.")
-                          : "Odbiorca zobaczy tylko wybrane okno, nawet gdy zasłonią je inne."
-                }
-            }
+            ShareDialog { id: shareDialog; shell: shell }
 
             // okno „program nie odpowiada”
             Dialog {
@@ -1957,58 +1257,7 @@ Window {
                     checked: m.checked ? true : undefined, enabled: m.enabled })) : []
                 onTriggered: (item) => { TrayHost.menuEvent(shell.trayMenuRow, item.id); shell.hideTrayPanel() }
             }
-            MenuList {
-                id: taskMenu
-                z: 100002
-                visible: shell.taskMenuEntry !== null
-                readonly property var entry: shell.taskMenuEntry
-                readonly property var ws: entry ? entry.windows : []
-                function buildItems() {
-                    if (!entry) return []
-                    var it = []
-                    for (var i = 0; i < ws.length && i < 8; ++i)
-                        it.push({ kind: "window", label: ws[i].title, win: ws[i] })
-                    if (ws.length) it.push({ kind: "sep" })
-                    if (entry.desktopId) {
-                        it.push({ kind: "new", label: ws.length ? "Uruchom nową instancję" : "Uruchom" })
-                        it.push({ kind: "pin", label: entry.pinned ? "Odepnij od paska zadań" : "Przypnij do paska zadań" })
-                    }
-                    var ti = shell.taskItems.map(x => x.key).indexOf(entry.key)
-                    if (ti > 0) it.push({ kind: "left", label: "Przesuń w lewo" })
-                    if (ti >= 0 && ti < shell.taskItems.length - 1) it.push({ kind: "right", label: "Przesuń w prawo" })
-                    if (ws.length === 1) {
-                        it.push({ kind: "min", label: ws[0].minimized ? "Przywróć" : "Minimalizuj" })
-                        it.push({ kind: "max", label: ws[0].maximized ? "Przywróć rozmiar" : "Maksymalizuj" })
-                    }
-                    if (ws.length) {
-                        if (it[it.length - 1].kind !== "sep") it.push({ kind: "sep" })
-                        it.push({ kind: "close", label: ws.length > 1 ? "Zamknij wszystkie okna (" + ws.length + ")" : "Zamknij okno" })
-                    }
-                    return it
-                }
-                function run(item) {
-                    var e = entry, w = item.win
-                    shell.hideTaskMenu()
-                    switch (item.kind) {
-                    case "window": shell.startOpen = false; shell.activate(w); break
-                    case "new": shell.newInstance(e); break
-                    case "pin": e.pinned ? shell.unpinFromTaskbar(e.desktopId) : shell.pinToTaskbar(e.desktopId); break
-                    case "left": shell.moveTask(e.key, -1); break
-                    case "right": shell.moveTask(e.key, 1); break
-                    case "min": e.windows[0].minimized ? shell.activate(e.windows[0]) : shell.minimize(e.windows[0]); break
-                    case "max": shell.activate(e.windows[0]); e.windows[0].toggleMaximize(); break
-                    case "close": shell.closeAll(e); break
-                    }
-                }
-                width: 280
-                x: Math.max(0, Math.min(shell.width - width, shell.taskMenuX - width / 2))
-                y: shell.height - KTheme.taskbarHeight - height - 2
-                items: buildItems().map(i => i.kind === "sep" ? { separator: true } : Object.assign({}, i, {
-                    image: i.kind === "window" ? KTheme.icon(entry.icon || "application-x-executable") : undefined,
-                    icon: ({ new: "plus", pin: "defaults", left: "arrow-left", right: "arrow-right", min: "minus", max: "display", close: "close" })[i.kind],
-                    danger: i.kind === "close" }))
-                onTriggered: (item) => run(item)
-            }
+            TaskMenu { id: taskMenu; shell: shell }
 
             Taskbar {
                 id: taskbar
@@ -2044,158 +1293,11 @@ Window {
                 transform: Scale { xScale: startScreen.k; yScale: startScreen.k }
             }
 
-            // Animacja otwierania: kafelek rozwija się na cały ekran w swoim kolorze, aż pojawi się okno.
-            Rectangle {
-                id: splash
-                z: 250000
-                visible: false
-                property string icon
-                function play(item, c, ic) {
-                    var p = item.mapToItem(null, 0, 0)
-                    hideAnim.stop()
-                    x = p.x; y = p.y; width = item.width; height = item.height
-                    color = c; icon = ic; opacity = 1; visible = true
-                    growAnim.restart()
-                    timeout.restart()
-                }
-                function finish() { if (visible) { timeout.stop(); hideAnim.restart() } }
-                Image {
-                    anchors.centerIn: parent
-                    width: Math.min(128, parent.width * 0.5); height: width
-                    sourceSize: Qt.size(128, 128)
-                    source: splash.icon ? KTheme.icon(splash.icon) : ""
-                }
-                ParallelAnimation {
-                    id: growAnim
-                    NumberAnimation { target: splash; property: "x"; to: 0; duration: 260; easing.type: Easing.OutCubic }
-                    NumberAnimation { target: splash; property: "y"; to: 0; duration: 260; easing.type: Easing.OutCubic }
-                    NumberAnimation { target: splash; property: "width"; to: shell.width; duration: 260; easing.type: Easing.OutCubic }
-                    NumberAnimation { target: splash; property: "height"; to: shell.height; duration: 260; easing.type: Easing.OutCubic }
-                }
-                SequentialAnimation {
-                    id: hideAnim
-                    PauseAnimation { duration: 120 }
-                    NumberAnimation { target: splash; property: "opacity"; to: 0; duration: 220 }
-                    ScriptAction { script: splash.visible = false }
-                }
-                // aplikacja nie otworzyła okna (np. działa w tle) – nie zasłaniamy ekranu w nieskończoność
-                Timer { id: timeout; interval: 3000; onTriggered: splash.finish() }
-                MouseArea { anchors.fill: parent; onClicked: splash.finish() }
-            }
+            LaunchSplash { id: splash; shell: shell }
 
-            // przełącznik okien Alt+Tab
-            Rectangle {
-                id: switcher
-                visible: false
-                z: 350000
-                anchors.centerIn: parent
-                readonly property int thumbW: 220
-                readonly property int thumbH: 140
-                width: Math.min(parent.width - 80, switcherRow.implicitWidth + 40)
-                height: thumbH + 90
-                color: KTheme.overlay
-                border.color: KTheme.accent
-                border.width: 2
+            WindowSwitcher { id: switcher; shell: shell }
 
-                Flickable {
-                    anchors.fill: parent
-                    anchors.margins: 20
-                    anchors.bottomMargin: 50
-                    contentWidth: switcherRow.implicitWidth
-                    clip: true
-                    contentX: Math.max(0, Math.min(contentWidth - width, shell.switcherIndex * (switcher.thumbW + 12) - width / 2 + switcher.thumbW / 2))
-                    Row {
-                        id: switcherRow
-                        spacing: 12
-                        Repeater {
-                            model: switcher.visible ? shell.switcherList : []
-                            Rectangle {
-                                id: thumb
-                                required property var modelData
-                                required property int index
-                                width: switcher.thumbW
-                                height: switcher.thumbH
-                                color: index === shell.switcherIndex ? KTheme.hover : "transparent"
-                                border.color: index === shell.switcherIndex ? KTheme.text : "transparent"
-                                border.width: 2
-                                // miniatura na żywo (tylko gdy przełącznik jest widoczny)
-                                ShaderEffectSource {
-                                    anchors.centerIn: parent
-                                    readonly property real sc: Math.min((parent.width - 16) / Math.max(1, thumb.modelData.width),
-                                                                        (parent.height - 16) / Math.max(1, thumb.modelData.height))
-                                    width: thumb.modelData.width * sc
-                                    height: thumb.modelData.height * sc
-                                    sourceItem: thumb.modelData.minimized ? null : thumb.modelData
-                                    visible: !thumb.modelData.minimized
-                                    live: true
-                                }
-                                Image {
-                                    anchors.centerIn: parent
-                                    visible: thumb.modelData.minimized
-                                    width: 64; height: 64
-                                    sourceSize: Qt.size(64, 64)
-                                    source: KTheme.icon(thumb.modelData.icon || "application-x-executable")
-                                }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    onClicked: { shell.switcherIndex = thumb.index; shell.switcherFinish(true) }
-                                }
-                            }
-                        }
-                    }
-                }
-                Text {
-                    anchors.bottom: parent.bottom
-                    anchors.bottomMargin: 16
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: parent.width - 40
-                    horizontalAlignment: Text.AlignHCenter
-                    elide: Text.ElideRight
-                    text: shell.switcherList[shell.switcherIndex] ? shell.switcherList[shell.switcherIndex].title : ""
-                    color: KTheme.text; font.family: KTheme.font; font.pixelSize: 15
-                }
-            }
-
-            // podgląd przeciągnięcia od krawędzi (dotyk): pasek rośnie z krawędzi, na górze czerwienieje przy „zamknij”
-            Rectangle {
-                id: edgeHint
-                z: 380000
-                visible: false
-                property string edge: ""
-                property real size: 0
-                property bool closing: false
-                property string label: ""
-                function show(e, inward, thr, longThr) {
-                    edge = e
-                    size = Math.min(inward, e === "top" ? shell.height * 0.5 : 140)
-                    closing = e === "top" && inward >= longThr
-                    label = e === "right" ? "Pasek boczny"
-                          : e === "left" ? "Poprzednia aplikacja"
-                          : e === "bottom" ? (shell.startOpen ? "Pasek poleceń" : "Start")
-                          : closing ? "Puść, aby zamknąć okno" : "Menu okna  (niżej: zamknięcie)"
-                    visible = true
-                    fadeOut.stop(); opacity = Math.min(1, inward / thr)
-                }
-                function hide() { fadeOut.restart() }
-                opacity: 0
-                color: closing ? Qt.rgba(0.8, 0.1, 0.1, 0.75) : Qt.rgba(KTheme.accent.r, KTheme.accent.g, KTheme.accent.b, 0.8)
-                x: edge === "right" ? parent.width - size : 0
-                y: edge === "bottom" ? parent.height - size : 0
-                width: (edge === "left" || edge === "right") ? size : parent.width
-                height: (edge === "top" || edge === "bottom") ? size : parent.height
-                NumberAnimation { id: fadeOut; target: edgeHint; property: "opacity"; to: 0; duration: 160
-                                  onFinished: edgeHint.visible = false }
-                Text {
-                    anchors.centerIn: parent
-                    visible: edgeHint.size > 50
-                    text: edgeHint.label
-                    color: "white"; font.family: KTheme.font; font.pixelSize: 16
-                    rotation: (edgeHint.edge === "left" || edgeHint.edge === "right") ? -90 : 0
-                    width: (edgeHint.edge === "left" || edgeHint.edge === "right") ? edgeHint.height : edgeHint.width
-                    horizontalAlignment: Text.AlignHCenter
-                    elide: Text.ElideRight
-                }
-            }
+            EdgeHint { id: edgeHint; shell: shell }
 
             LockScreen {
                 id: lockScreen
@@ -2204,33 +1306,7 @@ Window {
                 anchors.fill: parent
             }
 
-            // uchwyt nad klawiaturą: przesuwanie ekranu w górę i w dół (gdy klawiatura coś zakrywa)
-            Rectangle {
-                id: oskHandle
-                z: 919000
-                visible: shell.oskShown && shell.oskMaxPan > 0 && !shell.locked && !shell.startOpen
-                width: parent.width; height: 30
-                y: osk.y - height          // (wysokość wliczona w shell.oskTop)
-                color: Qt.rgba(0.11, 0.11, 0.13, 0.92)
-                property bool dragging: handleArea.pressed
-                Rectangle { anchors.centerIn: parent; width: 56; height: 4; color: Qt.rgba(1, 1, 1, handleArea.containsMouse || handleArea.pressed ? 0.8 : 0.45) }
-                Text {
-                    anchors.left: parent.left; anchors.leftMargin: 14; anchors.verticalCenter: parent.verticalCenter
-                    text: shell.oskPan > 0 ? "Przeciągnij w dół, aby zobaczyć górę ekranu" : "Przeciągnij w górę, aby zobaczyć dół ekranu"
-                    color: Qt.rgba(1, 1, 1, 0.6); font.family: KTheme.font; font.pixelSize: 12
-                }
-                MouseArea {
-                    id: handleArea
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    preventStealing: true
-                    property real startY: 0
-                    property real startPan: 0
-                    onPressed: (m) => { startY = mapToItem(null, m.x, m.y).y; startPan = shell.oskPan; shell.oskPanManual = true }
-                    onPositionChanged: (m) => { if (pressed) shell.setOskPan(startPan - (mapToItem(null, m.x, m.y).y - startY)) }
-                    onWheel: (w) => { shell.oskPanManual = true; shell.setOskPan(shell.oskPan - w.angleDelta.y / 2) }
-                }
-            }
+            OskHandle { id: oskHandle; shell: shell; osk: osk; control: oskControl }
 
             // klawiatura ekranowa – nad ekranem blokady (hasło w trybie tabletu)
             OnScreenKeyboard {
@@ -2257,101 +1333,9 @@ Window {
                 MouseArea { anchors.fill: parent; enabled: parent.visible; hoverEnabled: true; onPressed: ScreenPower.unblank() }
             }
 
-            // dymki powiadomień (prawy górny róg)
-            Column {
-                z: 260000
-                visible: shell.trayPanel !== "notifications"       // lista pokazuje to samo
-                anchors.top: parent.top
-                anchors.right: parent.right
-                anchors.margins: 12
-                spacing: 8
-                Repeater {
-                    id: toastList
-                    model: toastModel
-                    delegate: Rectangle {
-                        id: toast
-                        required property int nid
-                        required property int timeout
-                        required property double when
-                        required property var model
-                        readonly property alias content: body
-                        width: 340
-                        height: body.height
-                        color: Style.surface
-                        border.color: Style.accent
-                        border.width: 2
-                        NoteContent {
-                            id: body
-                            width: parent.width
-                            host: shell
-                            note: ({ app: toast.model.app, icon: toast.model.icon, picture: toast.model.picture, summary: toast.model.summary, body: toast.model.body,
-                                     actions: toast.model.actions, replyHint: toast.model.replyHint, replyLabel: toast.model.replyLabel })
-                            // bez akcji domyślnej kliknięcie tylko zamyka dymek
-                            onInvoked: (key) => shell.invokeToast(toast.nid, key, body.buttons)
-                            onReplied: (text) => Notifications.reply(toast.nid, text)
-                            onCloseRequested: { const nid = toast.nid; if (nid > 900000) shell.closeToast(nid); else Notifications.dismiss(nid, 2) }
-                        }
-                        HoverHandler { id: hover; acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad }
-                        onWhenChanged: if (life.running) life.restart()
-                        Timer {     // 0: zostaje do kliknięcia (pilne); pod kursorem, w trakcie pisania i za blokadą czeka
-                            id: life
-                            interval: Math.max(1, toast.timeout)
-                            running: toast.timeout > 0 && !hover.hovered && !body.replying && !shell.locked
-                            onTriggered: { const nid = toast.nid; shell.closeToast(nid); if (nid <= 900000) Notifications.expired(nid) }
-                        }
-                    }
-                }
-            }
+            Notes { id: notes; shell: shell; z: 260000 }
 
-            // wskaźnik głośności / jasności
-            Rectangle {
-                id: osd
-                z: 260001
-                visible: opacity > 0
-                opacity: shell.osdKind !== "" ? 1 : 0
-                Behavior on opacity { NumberAnimation { duration: 150 } }
-                anchors.horizontalCenter: parent.horizontalCenter
-                y: parent.height - KTheme.taskbarHeight - height - 60
-                width: 260; height: 64
-                color: KTheme.overlay
-                border.color: KTheme.accent; border.width: 2
-                readonly property bool profile: shell.osdKind === "profile"
-                readonly property bool media: shell.osdKind === "media"
-                readonly property int profileIndex: PowerProfiles.profiles.indexOf(PowerProfiles.active)
-                readonly property real level: profile ? (profileIndex + 1) / Math.max(1, PowerProfiles.profiles.length)
-                                              : shell.osdKind === "brightness" ? SysStatus.brightness : shell.osdKind === "dnd" ? (shell.dnd ? 1 : 0)
-                                              : shell.osdKind === "mic" ? (Audio.micMuted ? 0 : (Audio.items[Audio.source] || {}).volume || 0)
-                                              : Audio.muted ? 0 : Audio.volume
-                // odtwarzacz: stan i tytuł zamiast paska
-                Column {
-                    visible: osd.media
-                    x: 14; y: 9; width: parent.width - 28; spacing: 3
-                    Text {
-                        width: parent.width; elide: Text.ElideRight
-                        text: (Media.playing ? "Odtwarzanie" : "Wstrzymano") + (Media.player ? " · " + Media.player : "")
-                        color: KTheme.text; font.family: KTheme.font; font.pixelSize: 13
-                    }
-                    Text {
-                        width: parent.width; elide: Text.ElideRight
-                        text: Media.title ? (Media.artist ? Media.artist + " – " : "") + Media.title : ""
-                        color: KTheme.text; opacity: 0.75; font.family: KTheme.font; font.pixelSize: 12
-                    }
-                }
-                Text {
-                    visible: !osd.media
-                    x: 14; y: 8
-                    text: osd.profile ? "Tryb zasilania" : shell.osdKind === "dnd" ? "Nie przeszkadzaj" : shell.osdKind === "brightness" ? "Jasność" : shell.osdKind === "mic" ? (Audio.micMuted ? "Mikrofon wyłączony" : "Mikrofon włączony") : Audio.muted ? "Głośność: wyciszona" : "Głośność"
-                    color: KTheme.text; font.family: KTheme.font; font.pixelSize: 13
-                }
-                Text {
-                    visible: !osd.media
-                    anchors.right: parent.right; anchors.rightMargin: 14; y: 8
-                    text: osd.profile ? PowerProfiles.label(PowerProfiles.active) : shell.osdKind === "dnd" ? (shell.dnd ? "włączone" : "wyłączone") : Math.round(osd.level * 100) + "%"
-                    color: KTheme.text; font.family: KTheme.font; font.pixelSize: 13
-                }
-                Rectangle { visible: !osd.media; x: 14; y: 40; width: parent.width - 28; height: 6; color: KTheme.track }
-                Rectangle { visible: !osd.media; x: 14; y: 40; width: (parent.width - 28) * osd.level; height: 6; color: KTheme.accent }
-            }
+            Osd { id: osd; shell: shell }
             Timer { id: osdHide; interval: 1300; onTriggered: shell.osdKind = "" }
 
             Charms {

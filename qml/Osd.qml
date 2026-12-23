@@ -1,0 +1,54 @@
+import QtQuick
+import Kafel.Core
+import Kafel.Ui
+
+// Wskaźnik głośności, jasności, trybu zasilania i odtwarzacza (pokazuje go ShellWindow.showOsd).
+Rectangle {
+    id: osd
+    property var shell
+    z: 260001
+    visible: opacity > 0
+    opacity: shell.osdKind !== "" ? 1 : 0
+    Behavior on opacity { NumberAnimation { duration: 150 } }
+    anchors.horizontalCenter: parent.horizontalCenter
+    y: parent.height - KTheme.taskbarHeight - height - 60
+    width: 260; height: 64
+    color: KTheme.overlay
+    border.color: KTheme.accent; border.width: 2
+    readonly property bool profile: shell.osdKind === "profile"
+    readonly property bool media: shell.osdKind === "media"
+    readonly property int profileIndex: PowerProfiles.profiles.indexOf(PowerProfiles.active)
+    readonly property real level: profile ? (profileIndex + 1) / Math.max(1, PowerProfiles.profiles.length)
+                                  : shell.osdKind === "brightness" ? SysStatus.brightness : shell.osdKind === "dnd" ? (shell.dnd ? 1 : 0)
+                                  : shell.osdKind === "mic" ? (Audio.micMuted ? 0 : (Audio.items[Audio.source] || {}).volume || 0)
+                                  : Audio.muted ? 0 : Audio.volume
+    // odtwarzacz: stan i tytuł zamiast paska
+    Column {
+        visible: osd.media
+        x: 14; y: 9; width: parent.width - 28; spacing: 3
+        Text {
+            width: parent.width; elide: Text.ElideRight
+            text: (Media.playing ? "Odtwarzanie" : "Wstrzymano") + (Media.player ? " · " + Media.player : "")
+            color: KTheme.text; font.family: KTheme.font; font.pixelSize: 13
+        }
+        Text {
+            width: parent.width; elide: Text.ElideRight
+            text: Media.title ? (Media.artist ? Media.artist + " – " : "") + Media.title : ""
+            color: KTheme.text; opacity: 0.75; font.family: KTheme.font; font.pixelSize: 12
+        }
+    }
+    Text {
+        visible: !osd.media
+        x: 14; y: 8
+        text: osd.profile ? "Tryb zasilania" : shell.osdKind === "dnd" ? "Nie przeszkadzaj" : shell.osdKind === "brightness" ? "Jasność" : shell.osdKind === "mic" ? (Audio.micMuted ? "Mikrofon wyłączony" : "Mikrofon włączony") : Audio.muted ? "Głośność: wyciszona" : "Głośność"
+        color: KTheme.text; font.family: KTheme.font; font.pixelSize: 13
+    }
+    Text {
+        visible: !osd.media
+        anchors.right: parent.right; anchors.rightMargin: 14; y: 8
+        text: osd.profile ? PowerProfiles.label(PowerProfiles.active) : shell.osdKind === "dnd" ? (shell.dnd ? "włączone" : "wyłączone") : Math.round(osd.level * 100) + "%"
+        color: KTheme.text; font.family: KTheme.font; font.pixelSize: 13
+    }
+    Rectangle { visible: !osd.media; x: 14; y: 40; width: parent.width - 28; height: 6; color: KTheme.track }
+    Rectangle { visible: !osd.media; x: 14; y: 40; width: (parent.width - 28) * osd.level; height: 6; color: KTheme.accent }
+}

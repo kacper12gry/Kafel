@@ -98,6 +98,23 @@ qt_add_qml_module(kafel
     QML_FILES
         qml/Main.qml
         qml/ShellWindow.qml
+        qml/WindowMenu.qml
+        qml/DesktopMenu.qml
+        qml/TaskMenu.qml
+        qml/LaunchSplash.qml
+        qml/WindowSwitcher.qml
+        qml/Osd.qml
+        qml/OskHandle.qml
+        qml/EdgeHint.qml
+        qml/OskControl.qml
+        qml/TaskItems.qml
+        qml/IdleControl.qml
+        qml/Notes.qml
+        qml/GestureActions.qml
+        qml/ShortcutActions.qml
+        qml/SelfTest.qml
+        qml/WmState.qml
+        qml/ShareDialog.qml
         qml/KTheme.qml
         qml/Wallpaper.qml
         qml/ClientCursor.qml
