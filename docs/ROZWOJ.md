@@ -113,7 +113,7 @@ i wejściem (tryb KMS), bez kompozytora pod spodem. Komentarze w kodzie i komuni
 
 ## Kafel.Ui – zestaw komponentów
 
-Moduł QML `Kafel.Ui` (`qml/ui/`, biblioteka statyczna `kafelui`, w Kaflu i Ustawieniach `Q_IMPORT_QML_PLUGIN(Kafel_UiPlugin)`).
+Moduł QML `Kafel.Ui` (`qml/ui/` z własnym `CMakeLists.txt` – dołącza go też osobny projekt Kafel Pliki; biblioteka statyczna `kafelui`, w Kaflu i Ustawieniach `Q_IMPORT_QML_PLUGIN(Kafel_UiPlugin)`).
 Powłoka ustawia `Style.dark`/`Style.accent` (ShellWindow), a `KTheme` bierze z `Style` kolory paneli – ekran Start, pasek
 zadań i ekran blokady zostają na akcencie/tapecie.
 Styl Metro: ostre narożniki, płasko, akcent; żadnych gotowych kontrolek Qt.

@@ -364,41 +364,8 @@ install(FILES data/kafel.portal DESTINATION ${KAFEL_PORTAL_DIR})
 
 # --- Ustawienia systemu (osobna aplikacja) ---
 # --- Kafel.Ui: własny zestaw komponentów (styl Metro Kafla) – Ustawienia, a dalej powłoka ---
-qt_add_library(kafelui STATIC)
-set_source_files_properties(qml/ui/Style.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
-qt_add_qml_module(kafelui
-    URI Kafel.Ui
-    VERSION 1.0
-    RESOURCE_PREFIX /qt/qml
-    QML_FILES
-        qml/ui/Style.qml
-        qml/ui/icons.js
-        qml/ui/Icon.qml
-        qml/ui/Label.qml
-        qml/ui/FocusRing.qml
-        qml/ui/Button.qml
-        qml/ui/Switch.qml
-        qml/ui/Slider.qml
-        qml/ui/LevelSlider.qml
-        qml/ui/KeyCaps.qml
-        qml/ui/Segmented.qml
-        qml/ui/Dropdown.qml
-        qml/ui/TextField.qml
-        qml/ui/ScrollBar.qml
-        qml/ui/Section.qml
-        qml/ui/SettingRow.qml
-        qml/ui/CardBlock.qml
-        qml/ui/InfoBar.qml
-        qml/ui/Badge.qml
-        qml/ui/Page.qml
-        qml/ui/NavItem.qml
-        qml/ui/SelectList.qml
-        qml/ui/Radio.qml
-        qml/ui/MenuList.qml
-        qml/ui/Flyout.qml
-        qml/ui/Dialog.qml
-)
-target_link_libraries(kafelui PRIVATE Qt6::Quick)
+# osobny plik CMake: z tego samego modułu korzystają inne programy Kafla (np. Kafel Pliki – add_subdirectory)
+add_subdirectory(qml/ui)
 
 qt_add_executable(kafel-settings
     src/settings/main.cpp

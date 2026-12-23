@@ -3,6 +3,19 @@
 // Ścieżki w składni SVG; „fill:” na początku = kształt wypełniony zamiast obrysu.
 
 var paths = {
+    // pliki (Kafel Pliki)
+    "home": "M3.5 11.5l8.5-7.5 8.5 7.5 M6 9.5v10.5h12v-10.5 M10 20v-6h4v6",
+    "download": "M12 3.5v11 M7.5 10.5l4.5 4.5 4.5-4.5 M4 19.5h16",
+    "document": "M6 3h8l4 4v14h-12z M14 3v4h4 M8.5 12h7 M8.5 15.5h7",
+    "film": "M3 5h18v14h-18z M7 5v14 M17 5v14 M3 9.7h4 M3 14.3h4 M17 9.7h4 M17 14.3h4",
+    "view-grid": "M4 4h6.5v6.5h-6.5z M13.5 4h6.5v6.5h-6.5z M4 13.5h6.5v6.5h-6.5z M13.5 13.5h6.5v6.5h-6.5z",
+    "view-list": "M4 6h2 M9 6h11 M4 12h2 M9 12h11 M4 18h2 M9 18h11",
+    "copy": "M8.5 8.5h11.5v11.5h-11.5z M15.5 8.5v-4.5h-11.5v11.5h4.5",
+    "cut": "M7 15.5a2.5 2.5 0 1 0 0.01 0z M17 15.5a2.5 2.5 0 1 0 0.01 0z M8.3 15.9l7.7-12.4 M15.7 15.9l-7.7-12.4",
+    "paste": "M8 5h-3v15.5h14v-15.5h-3 M8.5 3.5h7v3.5h-7z",
+    "folder-new": "M3 6h6l2 2h10v11h-18z M12 10.8v5.4 M9.3 13.5h5.4",
+    "undo": "M8.5 5l-4.5 4.5 4.5 4.5 M4 9.5h10a5 5 0 0 1 0 10h-5",
+    "eye": "M2.5 12c5-8 14-8 19 0c-5 8-14 8-19 0z M12 9a3 3 0 1 0 0.01 0z",
     // nawigacja Ustawień
     "keyboard": "M2.5 6.5h19v11h-19z M5.5 9.5h1 M8.5 9.5h1 M11.5 9.5h1 M14.5 9.5h1 M17.5 9.5h1 M5.5 12h1 M8.5 12h1 M11.5 12h1 M14.5 12h1 M17.5 12h1 M7.5 14.5h9",
     "appearance": "M12 3a9 9 0 1 0 0 18z M12 3a9 9 0 0 1 0 18 M12 3v18",
