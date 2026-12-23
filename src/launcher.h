@@ -83,7 +83,10 @@ private:
     static void startKded();
     // activate: program uruchomiony przez użytkownika – dostaje token xdg-activation (jego okno wyjdzie na wierzch,
     // także okno już działającego programu z jedną instancją)
-    bool start(const QString &program, const QStringList &args, bool activate = false);
+    // appId: nazwa pliku .desktop – program dostaje własną jednostkę systemd
+    bool start(const QString &program, const QStringList &args, bool activate = false, const QString &appId = {});
+    bool runAs(const QString &commandLine, const QString &appId);
+    static void moveToScope(const QString &appId, qint64 pid);
     static QString pickSocketName();
     static QString findPolkitAgent();
 public:
@@ -95,6 +98,7 @@ private:
 
     AppModel *m_apps;
     QString m_socketName;
+    bool m_scopes = false;             // Kafel to jedyna sesja graficzna: programy we własnych jednostkach
     mutable QMutex m_childrenMutex;
     XWayland *m_xwayland = nullptr;
     std::atomic<qint64> m_xwaylandPid { 0 };   // dla strażnika w osobnym wątku

@@ -280,6 +280,21 @@ QString AppModel::desktopIdForAppId(const QString &appId) const
     return e ? e->id : QString();
 }
 
+QString AppModel::idForAutostart(const QString &file, const QString &executable) const
+{
+    const QString stem = file.endsWith(QLatin1String(".desktop")) ? file.chopped(8) : file;
+    if (find(stem)) return stem;
+    static const QStringList wrappers { "env", "sh", "bash", "flatpak", "snap", "python3", "python", "java", "wine" };
+    if (executable.isEmpty() || wrappers.contains(executable)) return {};
+    QString id;
+    for (const AppEntry &e : m_apps) {
+        if (e.exec.section(QLatin1Char(' '), 0, 0).remove(QLatin1Char('"')).section(QLatin1Char('/'), -1) != executable) continue;
+        if (!id.isEmpty()) return {};                         // kilka wpisów na jeden program – nie zgadujemy
+        id = e.id;
+    }
+    return id;
+}
+
 QString AppModel::nameForAppId(const QString &appId) const
 {
     const AppEntry *e = matchAppId(appId);

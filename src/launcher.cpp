@@ -25,7 +25,9 @@
 #include <QStandardPaths>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QDBusArgument>
 #include <QDBusConnection>
+#include <QDBusMetaType>
 #include <QDBusConnectionInterface>
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
@@ -138,6 +140,7 @@ void Launcher::startSession()
     // własna magistrala Kafla (kafel-session obok innej sesji): środowisko aktywacji tylko na niej, bez systemd
     const bool privateBus = qEnvironmentVariableIntValue("KAFEL_PRIVATE_BUS") == 1;
     const bool shareEnv = privateBus || !otherGraphicalSession();
+    m_scopes = shareEnv && !privateBus;
     if (privateBus)
         qInfo("kafel: prywatna magistrala D-Bus (obok innej sesji graficznej) – własne portale Kafla");
     else if (!shareEnv)
@@ -270,11 +273,55 @@ void Launcher::runAutostart()
         if (Wallet::replacesAutostart(program)) continue;               // zrobione w startSession
         if (e.file == QLatin1String("geoclue-demo-agent.desktop")) continue;      // o położenie pyta Kafel (LocationAgent); dwóch agentów by się wypierało
         qInfo("kafel: autostart %s", qPrintable(e.file));
-        run(e.exec);
+        runAs(e.exec, m_apps->idForAutostart(e.file, program));
     }
 }
 
-bool Launcher::start(const QString &program, const QStringList &args, bool activate)
+// Jednostka „app-Kafel-<program>-<PID>.scope” (jak w GNOME i Plazmie). Po jej nazwie xdg-desktop-portal rozpoznaje programy
+// spoza Flatpaka – bez niej odmawia im skrótów globalnych i nie pamięta zgód. Tylko gdy Kafel jest jedyną sesją graficzną:
+// proces spoza jednostki sesji polkit przypisuje głównej sesji użytkownika, więc obok Plazmy hasło wyskakiwałoby tam.
+struct UnitProperty { QString name; QDBusVariant value; };
+struct UnitAux { QString name; QList<UnitProperty> properties; };
+Q_DECLARE_METATYPE(UnitProperty)
+Q_DECLARE_METATYPE(UnitAux)
+QDBusArgument &operator<<(QDBusArgument &a, const UnitProperty &p) { a.beginStructure(); a << p.name << p.value; a.endStructure(); return a; }
+const QDBusArgument &operator>>(const QDBusArgument &a, UnitProperty &p) { a.beginStructure(); a >> p.name >> p.value; a.endStructure(); return a; }
+QDBusArgument &operator<<(QDBusArgument &a, const UnitAux &p) { a.beginStructure(); a << p.name << p.properties; a.endStructure(); return a; }
+const QDBusArgument &operator>>(const QDBusArgument &a, UnitAux &p) { a.beginStructure(); a >> p.name >> p.properties; a.endStructure(); return a; }
+
+void Launcher::moveToScope(const QString &appId, qint64 pid)
+{
+    qDBusRegisterMetaType<UnitProperty>();
+    qDBusRegisterMetaType<QList<UnitProperty>>();
+    qDBusRegisterMetaType<UnitAux>();
+    qDBusRegisterMetaType<QList<UnitAux>>();
+    QString name;
+    for (const char c : appId.toUtf8()) {                     // jak systemd-escape: „-” rozdziela części nazwy
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == ':' || (c == '.' && !name.isEmpty())) name += QLatin1Char(c);
+        else name += QStringLiteral("\\x%1").arg(uint(uchar(c)), 2, 16, QLatin1Char('0'));
+    }
+    const QString unit = QStringLiteral("app-Kafel-%1-%2.scope").arg(name).arg(pid);
+    if (unit.size() > 250) return;
+    auto msg = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.systemd1"), QStringLiteral("/org/freedesktop/systemd1"),
+                                              QStringLiteral("org.freedesktop.systemd1.Manager"), QStringLiteral("StartTransientUnit"));
+    const QList<UnitProperty> props {
+        { QStringLiteral("PIDs"), QDBusVariant(QVariant::fromValue(QList<uint>{ uint(pid) })) },
+        { QStringLiteral("Slice"), QDBusVariant(QStringLiteral("app.slice")) },
+        { QStringLiteral("CollectMode"), QDBusVariant(QStringLiteral("inactive-or-failed")) },
+    };
+    msg << unit << QStringLiteral("fail") << QVariant::fromValue(props) << QVariant::fromValue(QList<UnitAux>());
+    // program czeka na jednostkę: procesy, które by do tego czasu utworzył, zostałyby poza nią
+    ::kill(pid_t(pid), SIGSTOP);
+    auto *w = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(msg, 2000), qApp);
+    connect(w, &QDBusPendingCallWatcher::finished, w, [w, unit, pid] {
+        ::kill(pid_t(pid), SIGCONT);
+        // program mógł się już skończyć (przekazał polecenie działającemu)
+        if (w->isError() && ::kill(pid_t(pid), 0) == 0) qWarning("kafel: %s: %s", qPrintable(unit), qPrintable(w->error().message()));
+        w->deleteLater();
+    });
+}
+
+bool Launcher::start(const QString &program, const QStringList &args, bool activate, const QString &appId)
 {
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
     env.remove("XDG_ACTIVATION_TOKEN");
@@ -327,6 +374,7 @@ bool Launcher::start(const QString &program, const QStringList &args, bool activ
     if (ok) {
         QMutexLocker lock(&m_childrenMutex);
         m_children.append(pid);
+        if (m_scopes && !appId.isEmpty()) moveToScope(appId, pid);
     }
     else
         qWarning("kafel: nie udało się uruchomić %s", qPrintable(program));
@@ -359,7 +407,7 @@ bool Launcher::launch(const QString &desktopId)
     }
     const QString program = parts.takeFirst();
     if (const QString store = Wallet::passwordStoreArgument(program, parts); !store.isEmpty()) parts.prepend(store);
-    return start(program, parts, true);
+    return start(program, parts, true, e->id);
 }
 
 bool Launcher::openFile(const QString &path)
@@ -368,7 +416,9 @@ bool Launcher::openFile(const QString &path)
     return start(QStringLiteral("xdg-open"), { path }, true);
 }
 
-bool Launcher::run(const QString &commandLine)
+bool Launcher::run(const QString &commandLine) { return runAs(commandLine, {}); }
+
+bool Launcher::runAs(const QString &commandLine, const QString &appId)
 {
     // jak w powłoce (także 'apostrofy': sh -c '…'); QProcess::splitCommand zna tylko cudzysłowy
     QStringList parts = Search::splitWords(commandLine);
@@ -381,7 +431,7 @@ bool Launcher::run(const QString &commandLine)
         if (program.startsWith(QLatin1String("kafel")) && QFileInfo(local).isExecutable())
             program = local;       // programy Kafla: ta sama wersja co uruchomiony Kafel (także z build-host/)
     }
-    return start(program, parts, true);
+    return start(program, parts, true, appId);
 }
 
 void Launcher::writeWmState(const QString &json) const

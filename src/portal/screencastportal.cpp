@@ -151,7 +151,7 @@ uint ScreenCastPortal::createSession(const QDBusObjectPath &session, const QStri
     s->path = path;
     s->appId = appId;
     s->host = new QObject(this);
-    s->adaptor = new PortalSessionAdaptor(s->host, this, path);
+    s->adaptor = new PortalSessionAdaptor(s->host, this, [this, path] { closeSession(path); });
     if (!QDBusConnection::sessionBus().registerObject(path, s->host, QDBusConnection::ExportAdaptors)) {
         delete s->host;
         delete s;
@@ -496,13 +496,13 @@ uint ScreenCastAdaptor::Start(const QDBusObjectPath &, const QDBusObjectPath &se
     return 0;
 }
 
-PortalSessionAdaptor::PortalSessionAdaptor(QObject *host, ScreenCastPortal *portal, const QString &path)
-    : QDBusAbstractAdaptor(host), m_portal(portal), m_path(path)
+PortalSessionAdaptor::PortalSessionAdaptor(QObject *host, QObject *owner, std::function<void()> close)
+    : QDBusAbstractAdaptor(host), m_owner(owner), m_close(std::move(close))
 {
 }
 
 void PortalSessionAdaptor::Close()
 {
     // po bieżącym wywołaniu D-Bus – zamknięcie usuwa ten obiekt
-    QTimer::singleShot(0, m_portal, [p = m_portal, path = m_path] { p->closeSession(path); });
+    QTimer::singleShot(0, m_owner, m_close);
 }

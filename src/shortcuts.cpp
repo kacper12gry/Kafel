@@ -3,6 +3,7 @@
 
 #include <QKeySequence>
 #include <QRegularExpression>
+#include <QSet>
 #include <QUuid>
 
 namespace {
@@ -45,7 +46,7 @@ const QList<Action> &catalog()
     };
     return list;
 }
-constexpr int MaxCombos = 4, MaxCustom = 60;
+constexpr int MaxCombos = 4, MaxCustom = 60, MaxPrograms = 300;
 
 const Action *find(const QString &id)
 {
@@ -144,6 +145,7 @@ void Shortcuts::load()
     m_bindings.clear();
     m_actions.clear();
     m_custom.clear();
+    m_programs.clear();
     // plik mógł zostać zmieniony ręcznie: złe i powtórzone skróty odpadają. Zmienione działania idą przed domyślnymi.
     const auto take = [this](const QStringList &combos, const QString &id) {
         QStringList mine;
@@ -158,6 +160,15 @@ void Shortcuts::load()
         if (id.isEmpty() || !customEntry(id).isEmpty() || m_custom.size() >= MaxCustom) continue;
         c.insert(QStringLiteral("combo"), take({ c.value(QStringLiteral("combo")).toString() }, QStringLiteral("custom:") + id).value(0));
         m_custom << c;
+    }
+    QSet<QString> seen;
+    for (const QVariant &v : conf.value(QStringLiteral("programs")).toList()) {
+        const QVariantMap c = v.toMap();
+        const QString app = c.value(QStringLiteral("app")).toString(), id = c.value(QStringLiteral("id")).toString(), key = programAction(app, id);
+        if (id.isEmpty() || seen.contains(key) || m_programs.size() >= MaxPrograms) continue;
+        seen.insert(key);
+        m_programs << QVariantMap{ { "app", app }, { "id", id }, { "description", c.value(QStringLiteral("description")).toString() }, { "key", key },
+                                   { "combo", take({ c.value(QStringLiteral("combo")).toString() }, key).value(0) } };
     }
     for (const Action &a : catalog()) {
         const QString id = QLatin1String(a.id);
@@ -175,18 +186,19 @@ QHash<QString, QStringList> Shortcuts::current() const
     return out;
 }
 
-void Shortcuts::write(QHash<QString, QStringList> combos, QVariantList custom)
+void Shortcuts::write(QHash<QString, QStringList> combos, QVariantList custom, QVariantList programs)
 {
+    for (QVariant &v : programs) { QVariantMap p = v.toMap(); p.remove(QStringLiteral("key")); v = p; }
     QVariantMap changes;
     for (const Action &a : catalog()) if (combos.value(QLatin1String(a.id)) != a.combos) changes.insert(QLatin1String(a.id), combos.value(QLatin1String(a.id)));
-    m_config->setShortcuts({ { "superStart", m_superStart }, { "bindings", changes }, { "custom", custom } });
+    m_config->setShortcuts({ { "superStart", m_superStart }, { "bindings", changes }, { "custom", custom }, { "programs", programs } });
 }
 
 void Shortcuts::setSuperStart(bool on)
 {
     if (on == m_superStart) return;
     m_superStart = on;
-    write(current(), m_custom);
+    write(current(), m_custom, m_programs);
 }
 
 QString Shortcuts::owner(const QString &combo, const QString &except) const
@@ -194,14 +206,16 @@ QString Shortcuts::owner(const QString &combo, const QString &except) const
     const QString id = m_bindings.value(combo);
     if (id.isEmpty() || id == except) return {};
     if (id.startsWith(QLatin1String("custom:"))) return customEntry(id.mid(7)).value(QStringLiteral("name")).toString();
+    if (id.startsWith(QLatin1String("program:")))
+        for (const QVariant &v : m_programs) if (v.toMap().value(QStringLiteral("key")) == id) return v.toMap().value(QStringLiteral("description")).toString();
     const Action *a = find(id);
     return a ? QString::fromUtf8(a->label) : QString();
 }
 
-static void release(QHash<QString, QStringList> &combos, QVariantList &custom, const QStringList &taken)
+static void release(QHash<QString, QStringList> &combos, QVariantList &custom, QVariantList &programs, const QStringList &taken)
 {
     for (QStringList &list : combos) for (const QString &c : taken) list.removeAll(c);
-    for (QVariant &v : custom) {
+    for (QVariantList *list : { &custom, &programs }) for (QVariant &v : *list) {
         QVariantMap c = v.toMap();
         if (taken.contains(c.value(QStringLiteral("combo")).toString())) { c.insert(QStringLiteral("combo"), QString()); v = c; }
     }
@@ -213,10 +227,10 @@ void Shortcuts::setAction(const QString &id, const QStringList &combos)
     QStringList good;
     for (const QString &c : combos) if (problem(c).isEmpty() && !good.contains(c) && good.size() < MaxCombos) good << c;
     auto all = current();
-    QVariantList custom = m_custom;
-    release(all, custom, good);
+    QVariantList custom = m_custom, programs = m_programs;
+    release(all, custom, programs, good);
     all.insert(id, good);
-    write(all, custom);
+    write(all, custom, programs);
 }
 
 void Shortcuts::resetAction(const QString &id) { if (const Action *a = find(id)) setAction(id, a->combos); }
@@ -224,14 +238,14 @@ void Shortcuts::resetAction(const QString &id) { if (const Action *a = find(id))
 void Shortcuts::resetAll()
 {
     QHash<QString, QStringList> all;
-    QVariantList custom = m_custom;
+    QVariantList custom = m_custom, programs = m_programs;
     for (const Action &a : catalog()) {
         QHash<QString, QStringList> none;
-        release(none, custom, a.combos);
+        release(none, custom, programs, a.combos);
         all.insert(QLatin1String(a.id), a.combos);
     }
     m_superStart = true;
-    write(all, custom);
+    write(all, custom, programs);
 }
 
 void Shortcuts::saveCustom(const QVariantMap &entry)
@@ -244,8 +258,8 @@ void Shortcuts::saveCustom(const QVariantMap &entry)
     const QString combo = e.value(QStringLiteral("combo")).toString();
     if (!combo.isEmpty() && !problem(combo).isEmpty()) e.insert(QStringLiteral("combo"), QString());
     auto all = current();
-    QVariantList custom = m_custom;
-    if (!combo.isEmpty()) release(all, custom, { combo });
+    QVariantList custom = m_custom, programs = m_programs;
+    if (!combo.isEmpty()) release(all, custom, programs, { combo });
     bool replaced = false;
     for (QVariant &v : custom) if (v.toMap().value(QStringLiteral("id")) == e.value(QStringLiteral("id"))) { v = e; replaced = true; }
     if (!replaced) {
@@ -253,18 +267,88 @@ void Shortcuts::saveCustom(const QVariantMap &entry)
         e.insert(QStringLiteral("id"), QUuid::createUuid().toString(QUuid::Id128).left(8));
         custom << e;
     }
-    write(all, custom);
+    write(all, custom, programs);
 }
 
 void Shortcuts::removeCustom(const QString &id)
 {
     QVariantList custom;
     for (const QVariant &v : std::as_const(m_custom)) if (v.toMap().value(QStringLiteral("id")) != id) custom << v;
-    write(current(), custom);
+    write(current(), custom, m_programs);
 }
 
 QVariantMap Shortcuts::customEntry(const QString &id) const
 {
     for (const QVariant &v : m_custom) if (v.toMap().value(QStringLiteral("id")) == id) return v.toMap();
     return {};
+}
+
+QString Shortcuts::fromTrigger(const QString &trigger)
+{
+    QStringList parts = trigger.trimmed().split(QLatin1Char('+'), Qt::SkipEmptyParts);
+    if (parts.isEmpty()) return {};
+    const QString key = parts.takeLast();
+    int mods = 0;
+    for (const QString &p : std::as_const(parts)) {
+        const QString m = p.trimmed().toUpper();
+        if (m == QLatin1String("CTRL") || m == QLatin1String("CONTROL")) mods |= Qt::ControlModifier;
+        else if (m == QLatin1String("ALT")) mods |= Qt::AltModifier;
+        else if (m == QLatin1String("SHIFT")) mods |= Qt::ShiftModifier;
+        else if (m == QLatin1String("LOGO") || m == QLatin1String("SUPER") || m == QLatin1String("META")) mods |= Qt::MetaModifier;
+        else if (m != QLatin1String("NUM")) return {};
+    }
+    // nazwa symbolu X11 (xkbcommon-keysyms.h bez XKB_KEY_)
+    static const QHash<QString, QString> names {
+        { "space", "Space" }, { "return", "Return" }, { "tab", "Tab" }, { "escape", "Esc" }, { "backspace", "Backspace" }, { "delete", "Del" },
+        { "insert", "Ins" }, { "home", "Home" }, { "end", "End" }, { "prior", "PgUp" }, { "page_up", "PgUp" }, { "next", "PgDown" }, { "page_down", "PgDown" },
+        { "left", "Left" }, { "right", "Right" }, { "up", "Up" }, { "down", "Down" }, { "print", "Print" }, { "pause", "Pause" }, { "scroll_lock", "ScrollLock" },
+        { "plus", "Plus" }, { "minus", "-" }, { "equal", "=" }, { "comma", "," }, { "period", "." }, { "slash", "/" }, { "semicolon", ";" },
+        { "apostrophe", "'" }, { "grave", "`" }, { "bracketleft", "[" }, { "bracketright", "]" }, { "backslash", "\\" } };
+    static const QRegularExpression plain(QStringLiteral("^([A-Za-z0-9]|[Ff][1-9]|[Ff][12][0-9]|[Ff]3[0-5])$"));
+    const QString name = plain.match(key).hasMatch() ? key.toUpper() : names.value(key.toLower());
+    if (name.isEmpty()) return {};
+    return combo(name == QLatin1String("Plus") ? int(Qt::Key_Plus) : QKeySequence::fromString(name, QKeySequence::PortableText)[0].toCombined(), mods, 0);
+}
+
+QVariantList Shortcuts::programEntries(const QString &app) const
+{
+    QVariantList out;
+    for (const QVariant &v : m_programs) if (v.toMap().value(QStringLiteral("app")) == app) out << v;
+    return out;
+}
+
+void Shortcuts::savePrograms(const QString &app, const QVariantList &entries)
+{
+    auto all = current();
+    QVariantList custom = m_custom, programs = m_programs;
+    for (const QVariant &v : entries) {
+        const QVariantMap in = v.toMap();
+        const QString id = in.value(QStringLiteral("id")).toString(), key = programAction(app, id);
+        QString combo = in.value(QStringLiteral("combo")).toString();
+        if (id.isEmpty()) continue;
+        if (!combo.isEmpty() && !problem(combo).isEmpty()) combo.clear();
+        if (!combo.isEmpty()) release(all, custom, programs, { combo });
+        const QVariantMap e { { "app", app }, { "id", id }, { "description", in.value(QStringLiteral("description")).toString() }, { "combo", combo }, { "key", key } };
+        bool replaced = false;
+        for (QVariant &p : programs) if (p.toMap().value(QStringLiteral("key")) == key) { p = e; replaced = true; }
+        if (!replaced && programs.size() < MaxPrograms) programs << e;
+    }
+    write(all, custom, programs);
+}
+
+void Shortcuts::setProgram(const QString &app, const QString &id, const QString &combo)
+{
+    for (const QVariant &v : programEntries(app)) {
+        QVariantMap e = v.toMap();
+        if (e.value(QStringLiteral("id")) != id) continue;
+        e.insert(QStringLiteral("combo"), combo);
+        savePrograms(app, { e });
+    }
+}
+
+void Shortcuts::removeProgram(const QString &app, const QString &id)
+{
+    QVariantList programs;
+    for (const QVariant &v : std::as_const(m_programs)) if (v.toMap().value(QStringLiteral("key")) != programAction(app, id)) programs << v;
+    write(current(), m_custom, programs);
 }

@@ -53,6 +53,25 @@ Page {
             onClicked: dialog.editCustom(null)
         }
     }
+    Section {
+        visible: Shortcuts.programs.length > 0
+        title: "Skróty programów"
+        description: "Działają w tle, gdy program jest uruchomiony. Po usunięciu program zapyta o skrót przy następnym uruchomieniu."
+        Repeater {
+            model: Shortcuts.programs
+            SettingRow {
+                id: prog
+                required property var modelData
+                icon: "keyboard"
+                title: modelData.description
+                description: modelData.app ? Apps.nameForAppId(modelData.app) || modelData.app : "Program bez nazwy"
+                clickable: true
+                onClicked: dialog.editProgram(modelData)
+                Combos { list: prog.modelData.combo ? [prog.modelData.combo] : [] }
+                Button { kind: "subtle"; icon: "delete"; onClicked: Shortcuts.removeProgram(prog.modelData.app, prog.modelData.id) }
+            }
+        }
+    }
     Repeater {
         model: page.groups
         Section {

@@ -11,6 +11,7 @@ class QKeyEvent;
 // Globalne skróty powłoki. Filtr widzi klawisze, zanim trafią do klienta Wayland.
 //  - samo naciśnięcie i puszczenie Super  -> superTapped()
 //  - skróty z katalogu (Shortcuts)         -> triggered("lock"), triggered("custom:1a2b3c4d")
+//  - skrót programu w tle (portal)       -> programKey(działanie, wciśnięty), tylko gdy program działa
 //  - Alt + Tab / Alt + Shift + Tab         -> shortcut("AltTab" / "AltShiftTab"), puszczenie Alt -> "AltRelease"
 class KeyFilter : public QObject
 {
@@ -26,6 +27,8 @@ class KeyFilter : public QObject
     Q_PROPERTY(bool shortcutsInhibited MEMBER m_inhibited)
     // …a tym oknem są Ustawienia, które nagrywają skrót: dostają też Print Screen
     Q_PROPERTY(bool recording MEMBER m_recording)
+    // powłoka nagrywa skrót (ShortcutAsk): kombinacje idą do captured() i nic nie robią
+    Q_PROPERTY(bool capture MEMBER m_capture)
     // sesja: przyciski zasilania i uśpienia obsługuje Kafel (PowerControl), nie programy
     Q_PROPERTY(bool powerKeys MEMBER m_powerKeys)
     // Caps Lock włączony (ostrzeżenie przy haśle). KMS i X11: dokładnie ze stanu klawiatury przy każdym klawiszu,
@@ -39,6 +42,8 @@ public:
     static void setTextFilter(std::function<QString(quint32 sym, const QString &text, bool autoRepeat)> f);
 
     void setBindings(const QHash<QString, QString> &b) { m_bindings = b; }     // Shortcuts::bindings()
+    void setProgramFilter(std::function<bool(const QString &)> f) { m_programActive = std::move(f); }     // czy program od skrótu działa
+    void releaseHeld();          // trzymane skróty programów puszczone (inna konsola, utrata fokusu)
 
     // Kształt kursora okna powłoki (Qt::CursorShape; -1 = domyślny). Cursor z QML (MouseArea.cursorShape)
     // nie działa w oknie kompozytora, więc ustawiamy go bezpośrednio.
@@ -71,6 +76,8 @@ signals:
     void superTapped();
     void shortcut(const QString &name);
     void triggered(const QString &action);
+    void programKey(const QString &action, bool down);
+    void captured(const QString &combo);
     void powerKey(const QString &name);        // "power" | "sleep" | "hibernate"
     void pointerMoved(qreal x, qreal y);
     void pointerReleased(qreal x, qreal y);
@@ -92,7 +99,11 @@ private:
     bool m_inhibited = false;
     bool m_recording = false;
     bool m_powerKeys = false;
+    bool m_capture = false;
     QHash<QString, QString> m_bindings;
+    std::function<bool(const QString &)> m_programActive;
+    struct Held { quint32 scan; QString action; Qt::KeyboardModifiers mods; bool down; };
+    QList<Held> m_held;          // wciśnięte klawisze skrótów programów – puszczenia też nie widzi żadne okno
     bool m_caps = false;
     void trackCapsLock(const QKeyEvent *ke);
     QPointF m_pointer;

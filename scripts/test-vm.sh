@@ -35,6 +35,7 @@
 #   scripts/test-vm.sh cursor       kursor po dotknięciu krawędzi okna palcem (virtio-multitouch) wraca do zwykłego
 #   scripts/test-vm.sh tablet       rysik (zwp_tablet_v2): wirtualny rysik uinput -> libinput -> program do rysowania
 #   scripts/test-vm.sh layout       kolejność, główny i wyłączony ekran bez wylogowania (karta vkms); scale – skala interfejsu;
+#   scripts/test-vm.sh global-shortcuts  skróty programów w tle przez prawdziwy xdg-desktop-portal
 #   scripts/test-vm.sh portal-parent [v1]  okno wyboru pliku z portalu GTK przypięte do programu (xdg_foreign)
 #   scripts/test-vm.sh mirror       kopia ekranu głównego na drugim (vkms): obraz, kursor, dotyk, obrót, zmiany układu
 #                                       screen-scale – osobna skala każdego ekranu
@@ -1871,6 +1872,78 @@ scanout() {
     echo "dziennik: $out/session.log"; return $fail
 }
 
+# Skróty programów w tle przez prawdziwy xdg-desktop-portal (GlobalShortcuts): zgoda, wciśnięcie i puszczenie, zmiana konsoli
+global_shortcuts() {
+    setup; start; portal_packages; push
+    local out="$V/skroty" fail=0 L='~/.local/state/kafel/session.log' pid r; mkdir -p "$out"; rm -f "$out"/*
+    ok() { echo "OK    $1"; }
+    bad() { echo "BŁĄD  $1"; fail=1; }
+    is() { local i; for i in $(seq "${3:-20}"); do vssh "$2" >/dev/null 2>&1 && { ok "$1"; return; }; sleep 0.3; done; bad "$1"; vssh "cat /tmp/gs.out; python3 -c \"import json; print(json.load(open('/tmp/kafel-wm.json'))['shortcutAsk'])\""; }
+    st() { echo "python3 -c \"import json; s=json.load(open('/tmp/kafel-wm.json')); a=s['shortcutAsk']; assert $1\""; }
+    vssh "printf 'export KAFEL_WM_STATE=/tmp/kafel-wm.json\n' | sudo tee /etc/profile.d/00-kafel-test.sh >/dev/null
+          mkdir -p ~/.local/share/applications; printf '#!/bin/sh\ncat /proc/self/cgroup > /tmp/gs.cg; exec python3 /tmp/gs.py - > /tmp/gs.out 2>&1\n' > /tmp/glos; chmod +x /tmp/glos; rm -f /tmp/gs.out
+          mkdir -p ~/.config/autostart; printf '[Desktop Entry]\nType=Application\nName=Glosownik\nExec=/tmp/glos\n' | tee ~/.local/share/applications/org.test.Glos.desktop > ~/.config/autostart/glos-start.desktop
+          python3 - <<'PY'
+import json, os
+p = os.path.expanduser('~/.config/kafel/system.json')
+if os.path.exists(p):
+    c = json.load(open(p)); c.pop('shortcuts', None); json.dump(c, open(p, 'w'))
+PY"
+    vssh "cat > /tmp/gs.py" <<'PY'
+import sys
+from gi.repository import Gio, GLib
+P, O, I = 'org.freedesktop.portal.Desktop', '/org/freedesktop/portal/desktop', 'org.freedesktop.portal.GlobalShortcuts'
+b = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+def say(*a): print(*a, flush=True)
+def request(method, sig, *args):
+    loop, out = GLib.MainLoop(), []
+    n = len(tokens); tokens.append(n)
+    path = f'/org/freedesktop/portal/desktop/request/{b.get_unique_name()[1:].replace(".", "_")}/t{n}'
+    s = b.signal_subscribe(P, 'org.freedesktop.portal.Request', 'Response', path, None, 0, lambda *a: (out.append(a[5].unpack()), loop.quit()))
+    args[-1]['handle_token'] = GLib.Variant('s', f't{n}')
+    b.call_sync(P, O, I, method, GLib.Variant(sig, args), None, 0, 20000, None)
+    loop.run(); b.signal_unsubscribe(s); return out[0]
+tokens = []
+if sys.argv[1] != '-': b.call_sync(P, O, 'org.freedesktop.host.portal.Registry', 'Register', GLib.Variant('(sa{sv})', (sys.argv[1], {})), None, 0, 5000, None)
+r = request('CreateSession', '(a{sv})', {'session_handle_token': GLib.Variant('s', 's')}); say('sesja', r[0])
+session = r[1]['session_handle']
+for name in ('Activated', 'Deactivated'):
+    b.signal_subscribe(P, I, name, O, None, 0, lambda c, s, o, i, n, v: say(n, v.unpack()[1], 'token' if v.unpack()[3].get('activation_token') else ''))
+r = request('BindShortcuts', '(oa(sa{sv})sa{sv})', session, [('talk', {'description': GLib.Variant('s', 'Naciśnij i mów'), 'preferred_trigger': GLib.Variant('s', 'CTRL+ALT+k')}),
+    ('mute', {'description': GLib.Variant('s', 'Wycisz mikrofon')})], '', {})
+say('skroty', r[0], {i: p['trigger_description'] for i, p in r[1].get('shortcuts', [])})
+GLib.MainLoop().run()
+PY
+    session; pid="$(vssh 'pgrep -x kafel')"
+    run() { vssh "pkill -f /tmp/gs.p[y]; rm -f /tmp/gs.out"; vssh "export XDG_RUNTIME_DIR=/run/user/\$(id -u); eval \$(tr '\0' '\n' < /proc/$pid/environ | grep '^DBUS_SESSION_BUS_ADDRESS=' | sed 's/^/export /'); nohup setsid python3 /tmp/gs.py $1 > /tmp/gs.out 2>&1 < /dev/null &"; }
+    # zwykły program z autostartu (plik o innej nazwie), bez rejestracji w portalu: nazwę daje jednostka systemd od Kafla
+    is "program we własnej jednostce systemd" "grep -q '/app-Kafel-org.test.Glos-[0-9]*.scope' /tmp/gs.cg"
+    is "okno zgody z nazwą programu" "$(st "a['shown'] and a['app']=='org.test.Glos' and a['combos']==['Ctrl+Alt+K','']")" 40
+    sleep 0.6; shot "$out/1-okno.png"
+    key tab; sleep 0.3; key tab; sleep 0.3; key f8; is "nagrany F8" "$(st "a['combos'][1]=='F8'")"
+    r="$(vssh "python3 -c \"import json; r=json.load(open('/tmp/kafel-wm.json'))['shortcutAsk']['rect']; print(r['x']+70, r['y']+r['h']-40)\"")"; click $r
+    is "program dostał klawisze" "grep -q \"^skroty 0 {'talk': 'Ctrl+Alt+K', 'mute': 'F8'}\" /tmp/gs.out"
+    # QEMU czeka po każdym klawiszu kombinacji: K po 2,4 s, puszczenie po 3,6 s
+    hmp "sendkey ctrl-alt-k 1200"; is "wciśnięty: Activated z tokenem" "grep -q '^Activated talk token' /tmp/gs.out" 25
+    vssh "grep -q '^Deactivated' /tmp/gs.out" && bad "puszczony za wcześnie" || ok "trzymany – dalej wciśnięty"
+    is "puszczony: Deactivated" "[ \$(grep -c '^Activated talk' /tmp/gs.out) = 1 ] && [ \$(grep -c '^Deactivated talk' /tmp/gs.out) = 1 ]"
+    # inna konsola przy trzymanym klawiszu: puszczenia Kafel już nie zobaczy
+    local vt; vt="$(vssh 'sudo fgconsole')"
+    hmp "sendkey f8 6000"; is "F8 trzymany" "grep -q '^Activated mute' /tmp/gs.out" 10; vssh "sudo chvt 5"
+    is "zmiana konsoli kończy skrót" "grep -q '^Deactivated mute' /tmp/gs.out" 6; sleep 6; vssh "sudo chvt $vt"; sleep 2
+    key f8; is "po powrocie działa dalej" "[ \$(grep -c '^Activated mute' /tmp/gs.out) = 2 ] && [ \$(grep -c '^Deactivated mute' /tmp/gs.out) = 2 ]"
+    run org.test.Glos; is "drugie uruchomienie bez pytania" "grep -q '^skroty 0 ' /tmp/gs.out && $(st "not a['shown']")"
+    vssh "pkill -f /tmp/gs.p[y]; rm -f /tmp/gs.out"; key meta_l-s; sleep 1; typetext glosownik; sleep 1; key ret; is "uruchomiony z wyszukiwarki: bez pytania" "grep -q '^skroty 0 ' /tmp/gs.out"
+    # program z własnej jednostki (poza jednostką sesji) prosi o hasło administratora: okno ma pokazać Kafel
+    vssh "export XDG_RUNTIME_DIR=/run/user/\$(id -u) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/\$(id -u)/bus; nohup setsid systemd-run --user --scope -q --slice=app.slice sh -c 'pkexec /usr/bin/id -u; echo rc=\$?' > /tmp/pk.out 2>&1 < /dev/null &"
+    is "hasło administratora dla programu z własnej jednostki" "$(st "s['auth']['shown']")"; key esc; is "…Esc: odmowa" "grep -q rc=126 /tmp/pk.out"
+    [ "$(vssh 'pgrep -x kafel')" = "$pid" ] && ok "ta sama sesja" || bad "Kafel uruchomił się ponownie"
+    vssh "pkill -f /tmp/gs.p[y]; cat $L" > "$out/session.log"
+    grep -aE 'ReferenceError|TypeError|Unable to assign' "$out/session.log" && bad "błędy w dzienniku" || ok "dziennik bez błędów"
+    vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel; sleep 2; sudo rm -f /etc/profile.d/00-kafel-test.sh; rm -f ~/.local/share/applications/org.test.Glos.desktop ~/.config/autostart/glos-start.desktop"
+    echo "zrzut: $out/1-okno.png"; return $fail
+}
+
 # Okno prawdziwego portalu (xdg-desktop-portal-gtk) przypięte do programu, który o nie prosił (xdg_foreign)
 portal_parent() {
     setup; start; push
@@ -2131,7 +2204,7 @@ PY
 case "${1:-}" in
     setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;  sleep) sleep_lock ;;  poweroff) poweroff_lock ;;  power) power_buttons ;;  users) users ;;  wallet) wallet ;;  keys) keys ;;  printers) printers ;;  privacy) privacy ;;  system) system_pages ;;  resolution) resolution ;;  record) record ;;
     stop) "$ENGINE" rm -f kafel-vm >/dev/null ;;
-    screencast) screencast ;;  rotate) rotate ;;  scanout) scanout ;;  share-screen) share_screen ;;  pointer) pointer ;;  input) input ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  bluetooth) bluetooth ;;  audio) audio ;;  notes) notes ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  layout) screens_layout ;;  mirror) mirror ;;  portal-parent) portal_parent "${2:-}" ;;  screen-scale) screen_scale ;;  scale) live_scale ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
+    screencast) screencast ;;  rotate) rotate ;;  scanout) scanout ;;  share-screen) share_screen ;;  pointer) pointer ;;  input) input ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  bluetooth) bluetooth ;;  audio) audio ;;  notes) notes ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  layout) screens_layout ;;  mirror) mirror ;;  global-shortcuts) global_shortcuts ;;  portal-parent) portal_parent "${2:-}" ;;  screen-scale) screen_scale ;;  scale) live_scale ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
     wheel) for _ in $(seq "${4:-1}"); do click "$2" "$3" wheel-down; done ;;
     shot) shot "$2" ;;  key) key "$2" ;;  type) typetext "$2" ;;  click) click "$2" "$3" ;;  rclick) click "$2" "$3" right ;;
     ssh) shift; vssh "$@" ;;  log) vssh "cat ~/.local/state/kafel/session.log" ;;

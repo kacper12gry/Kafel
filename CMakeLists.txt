@@ -36,6 +36,7 @@ qt_add_executable(kafel
     src/outputcontrol.h src/outputcontrol.cpp
     src/screencast.h src/screencast.cpp
     src/portal/screencastportal.h src/portal/screencastportal.cpp
+    src/portal/globalshortcutsportal.h src/portal/globalshortcutsportal.cpp
     src/portal/pipewirestream.h src/portal/pipewirestream.cpp
     src/portal/framegrabber.h src/portal/framegrabber.cpp
     src/sessionevents.h src/sessionevents.cpp
@@ -119,6 +120,7 @@ qt_add_qml_module(kafel
         qml/AuthDialog.qml
         qml/DiskPrompt.qml
         qml/LocationDialog.qml
+        qml/ShortcutAsk.qml
         qml/PairingDialog.qml
         qml/NoteContent.qml
         qml/RunDialog.qml

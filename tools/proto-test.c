@@ -22,6 +22,7 @@
  *   foreign-export TYTUŁ PLIK [v1] – xdg_foreign: uchwyt swojego okna do PLIKU: "handle …"
  *   foreign-import TYTUŁ PLIK [v1][modal][late] – okno 200x120 z rodzicem o uchwycie z PLIKU: "parent", "destroyed";
  *                              modal – xdg_dialog_v1.set_modal (SIGUSR1: unset_modal), late – sekundę po pokazaniu okna
+ *   keys TYTUŁ               – zwykłe okno, wypisuje odebrane klawisze "key KOD 1|0"
  *   hints TYTUŁ [twice]      – gra (wp_content_type_v1) bez synchronizacji (wp_tearing_control_v1); SIGUSR1: film
  *                              z synchronizacją, bez commit ("set"), drugi SIGUSR1: commit, trzeci: koniec obu obiektów
  *                              i commit; twice – drugi obiekt dla tej samej powierzchni (błąd protokołu)
@@ -355,7 +356,7 @@ static const struct wl_data_device_listener dd_l = { dd_data_offer, dd_enter, dd
 static void kb_leave(void *d, struct wl_keyboard *k, uint32_t serial, struct wl_surface *s) { out("unfocus"); }
 static void kb_key(void *d, struct wl_keyboard *k, uint32_t serial, uint32_t t, uint32_t key, uint32_t st)
 {
-	if (!strcmp(mode, "inhibit")) { printf("key %u %u\n", key, st); fflush(stdout); }
+	if (!strcmp(mode, "inhibit") || !strcmp(mode, "keys")) { printf("key %u %u\n", key, st); fflush(stdout); }
 }
 
 /* --- przejęte skróty --- */

@@ -116,6 +116,7 @@ private slots:
         QCOMPARE(CameraWatch::holders(proc), (QStringList{ "com.google.Chrome", "ffmpeg", "guvcview" }));
         QCOMPARE(CameraWatch::appFromCgroup("0::/a/app-KDE-org.kde.kamoso@12ab.service\n"), QString("org.kde.kamoso"));
         QCOMPARE(CameraWatch::appFromCgroup("0::/a/app-gnome-org.gnome.Snapshot-99.scope\n"), QString("org.gnome.Snapshot"));
+        QCOMPARE(CameraWatch::appFromCgroup("0::/a/app-Kafel-moj\\x2dprogram-77.scope\n"), QString("moj-program"));
         QCOMPARE(CameraWatch::appFromCgroup("0::/user.slice/session-2.scope\n"), QString());
     }
 };

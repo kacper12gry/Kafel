@@ -54,6 +54,8 @@ public:
     Q_INVOKABLE QString iconColor(const QString &iconName) const;
 
     const AppEntry *find(const QString &id) const;
+    // Program z menu, do którego należy wpis autostartu: ta sama nazwa pliku albo ten sam plik wykonywalny; "" = żaden
+    QString idForAutostart(const QString &file, const QString &executable) const;
 
 signals:
     void countChanged();

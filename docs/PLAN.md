@@ -32,7 +32,7 @@ Wielkość pracy: **M** mała, **Ś** średnia, **D** duża. Zrobione pozycje za
   (`src/notifications.*`, `src/notedata.*`, `src/sounds.*`, `qml/NoteContent.qml`, `qml/settings/NotificationsPage.qml`, 2026-12-22).
   Zostaje: powiadomienia na ekranie blokady, pasek postępu, odnośniki w treści, „Nie przeszkadzaj” według godzin.
 - [x] **Własne skróty klawiszowe** (Ś) – zmiana skrótów Kafla i własne: program albo polecenie (`src/shortcuts.*`,
-  `qml/settings/ShortcutsPage.qml`, 2026-12-22). Zostaje: skróty zgłaszane przez programy (portal GlobalShortcuts), Alt+Tab na innym klawiszu.
+  `qml/settings/ShortcutsPage.qml`, 2026-12-22). Zostaje: Alt+Tab na innym klawiszu.
 - [x] **Zasilanie** (M) – hibernacja, uśpienie po bezczynności, pokrywa i przycisk zasilania (`src/powercontrol.*`,
   `qml/PowerMenu.qml`, 2026-12-22). Zostaje: wyłączanie ekranu laptopa przy zamkniętej pokrywie z drugim monitorem,
   pomoc w przygotowaniu hibernacji (swap na dysku, wznawianie).
@@ -101,7 +101,8 @@ Protokoły Wayland:
 
 Portale:
 
-- [ ] GlobalShortcuts (Ś) – np. „naciśnij i mów” w Discordzie.
+- [x] GlobalShortcuts (Ś) – np. „naciśnij i mów” w Discordzie (`src/portal/globalshortcutsportal.*`, `qml/ShortcutAsk.qml`); programy
+  z menu i autostartu we własnych jednostkach systemd, żeby portal znał ich nazwy (2026-12-23).
 - [ ] RemoteDesktop i InputCapture (D) – zdalna pomoc, wspólna mysz.
 - [ ] Własny wybór plików (D) – teraz okno KDE lub GTK.
 

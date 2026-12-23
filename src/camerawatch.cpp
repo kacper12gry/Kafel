@@ -77,7 +77,7 @@ void CameraWatch::scan()
 
 QString CameraWatch::appFromCgroup(const QString &cgroup)
 {
-    static const QRegularExpression re(QStringLiteral("/app-(?:flatpak-|dbus-:[^-]*-|gnome-|KDE-)?([^/]+?)(?:-\\d+\\.scope|@[^/]*\\.service|\\.scope|\\.service)\\s*$"), QRegularExpression::MultilineOption);
+    static const QRegularExpression re(QStringLiteral("/app-(?:flatpak-|dbus-:[^-]*-|gnome-|KDE-|Kafel-)?([^/]+?)(?:-\\d+\\.scope|@[^/]*\\.service|\\.scope|\\.service)\\s*$"), QRegularExpression::MultilineOption);
     QString id = re.match(cgroup).captured(1);
     return id.replace(QLatin1String("\\x2d"), QLatin1String("-"));
 }

@@ -21,6 +21,8 @@
 #include <QQuickWindow>
 #include <QVariantMap>
 
+#include <functional>
+
 class FrameGrabber;
 class PipeWireStream;
 class QQuickItem;
@@ -130,7 +132,8 @@ class PortalSessionAdaptor : public QDBusAbstractAdaptor
     Q_CLASSINFO("D-Bus Interface", "org.freedesktop.impl.portal.Session")
     Q_PROPERTY(uint version READ version)
 public:
-    PortalSessionAdaptor(QObject *host, ScreenCastPortal *portal, const QString &path);
+    // close: wołane po Close() z D-Bus, w pętli zdarzeń obiektu owner
+    PortalSessionAdaptor(QObject *host, QObject *owner, std::function<void()> close);
     uint version() const { return 1; }
 
 public slots:
@@ -140,6 +143,6 @@ signals:
     void Closed();
 
 private:
-    ScreenCastPortal *m_portal;
-    QString m_path;
+    QObject *m_owner;
+    std::function<void()> m_close;
 };

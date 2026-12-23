@@ -99,10 +99,12 @@ Q_IMPORT_QML_PLUGIN(Kafel_UiPlugin)
 #include "clipboard.h"
 #include "osk.h"
 #include "portal/screencastportal.h"
+#include "portal/globalshortcutsportal.h"
 #include "wm/windowgeometry.h"
 #include "wm/popupgrab.h"
 #ifdef KAFEL_HAVE_KMS
 #include "kms/kms.h"
+#include "kms/seat.h"
 #include "kms/kmsoutputs.h"
 #endif
 
@@ -471,6 +473,14 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Shortcuts", &shortcuts);
     ScreenCastPortal screenCastPortal;      // portal udostępniania ekranu (D-Bus + PipeWire)
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "ScreenCastPortal", &screenCastPortal);
+    // skróty programów działające w tle (bez magistrali obiekt istnieje, ale nikt go nie zawoła)
+    QObject noBus;
+    GlobalShortcutsPortal globalShortcuts(&shortcuts, &keys, screenCastPortal.available() ? screenCastPortal.dbusHost() : &noBus);
+    qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "GlobalShortcuts", &globalShortcuts);
+    QObject::connect(&app, &QGuiApplication::applicationStateChanged, &keys, [&keys](Qt::ApplicationState s) { if (s != Qt::ApplicationActive) keys.releaseHeld(); });
+#ifdef KAFEL_HAVE_KMS
+    if (Kms::requested()) QObject::connect(Seat::instance(), &Seat::paused, &keys, &KeyFilter::releaseHeld);     // inna konsola: puszczenia klawisza nie zobaczymy
+#endif
     // wstrzymywanie blokady ekranu przez D-Bus (org.freedesktop.ScreenSaver, portal Inhibit)
     ScreenSaverService screenSaver(screenCastPortal.available() ? screenCastPortal.dbusHost() : nullptr);
     // zrzuty: Spectacle (interfejs KWin) i portal Screenshot / PickColor (flameshot, ksnip, GIMP, Flatpak)

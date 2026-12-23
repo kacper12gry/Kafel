@@ -21,6 +21,7 @@ i wejściem (tryb KMS), bez kompozytora pod spodem. Komentarze w kodzie i komuni
 | `src/securitycontext.*` | `wp_security_context_manager_v1` (Flatpak 1.15+): gniazdo piaskownicy (nieblokujące – accept), połączenia oznaczone jako piaskownica do zamknięcia `close_fd`; `wl_display_set_global_filter` chowa przed nimi `ext_data_control`, `zwlr_screencopy`, menedżer piaskownic |
 | `src/xwayland.*` | programy X11: rezerwacja ekranu `:N`, `xwayland-satellite` uruchamiany na żądanie |
 | `src/portal/` | udostępnianie ekranu: własny backend portalu `org.freedesktop.impl.portal.ScreenCast` (v5) pod nazwą `org.freedesktop.impl.portal.desktop.kafel` (`screencastportal.*`, plik `data/kafel.portal`), wybór ekranu/okna w powłoce, klatki z kompozytora (`framegrabber.*`: odczyt bufora okna w wątku renderowania; okno – tekstura warstwy powierzchni, więc bez okien na wierzchu; tryb programowy – zrzut sceny), strumień PipeWire BGRx w pamięci współdzielonej (`pipewirestream.*`); tryby kursora: ukryty i wrysowany w obraz (`cursor_mode=2` – Discord prosi tylko o ten; kursor z motywu, `src/cursortheme.*`) |
+| `src/portal/globalshortcutsportal.*`, `qml/ShortcutAsk.qml` | portal GlobalShortcuts (v2): program podaje działania i propozycje klawiszy, użytkownik ustala je w oknie Kafla; zgoda w `system.json` (`shortcuts.programs`), zmiana w Ustawieniach → Skróty klawiszowe. `KeyFilter` oddaje klawisze tylko programom z otwartą sesją portalu i pilnuje puszczenia (klawisz, modyfikator, zmiana konsoli, blokada ekranu). Program bez `app_id` – pytanie za każdym razem |
 | `src/screencast.*` | serwer `wlr-screencopy` tylko dla narzędzi spoza portalu (grim…), po włączeniu w Ustawieniach; zgoda na każdą sesję |
 | `src/osk.*`, `qml/OnScreenKeyboard.qml` | klawiatura ekranowa: tryb tabletu z przełącznika libinput (`SW_TABLET_MODE`, `KmsInput`), ekran dotykowy, pole tekstowe programu = włączony text-input (v3/v2) na powierzchni z fokusem; tekst przez `sendFullKeyEvent` bez kodu klawisza (Qt wysyła `commit_string` – każdy znak, także „ą”), bez text-input – klawisze układu; Backspace/Enter/strzałki z kodem klawisza; pola powłoki (hasło blokady, Uruchom) – wprost do `TextInput`; pokazywanie: tryb tabletu albo pole dotknięte palcem |
 | przesuwanie nad klawiaturą | `ShellWindow.oskPan`: obszar roboczy okien nie maleje (okna zachowują rozmiar), warstwa okien ekranu głównego przesuwa się w górę tak, by kursor pola (`Qt.inputMethod.cursorRectangle`) był nad klawiaturą z uchwytem; prostokąt wysłany przy innym rozmiarze okna uznajemy za nieaktualny (Qt w programie nie ponawia go po maksymalizacji) – wtedy przesunięcie o całą klawiaturę; uchwyt (`oskHandle`) przesuwa ręcznie; panele powłoki w `visibleArea` |
@@ -167,10 +168,13 @@ Styl Metro: ostre narożniki, płasko, akcent; żadnych gotowych kontrolek Qt.
   Test: `scripts/test-mimeapps.sh`.
 - **Jako jedyna sesja:** środowisko aktywacji D-Bus/systemd wskazuje na Kafla (poprzednie wartości wracają przy
   wylogowaniu), `graphical-session.target` aktywny przez `kafel-session.target` (bez niego nie startują portale).
-- Udostępnianie ekranu, wstrzymywanie blokady i zrzuty: portal Kafla (`ScreenCast=kafel`, `Inhibit=kafel`, `Screenshot=kafel` w `data/kafel-portals.conf`); `kafel.portal` instaluje
+- Udostępnianie ekranu, wstrzymywanie blokady i zrzuty: portal Kafla (`ScreenCast=kafel`, `Inhibit=kafel`, `Screenshot=kafel`, `GlobalShortcuts=kafel` w `data/kafel-portals.conf`); `kafel.portal` instaluje
   się do `/usr/share/xdg-desktop-portal/portals` (tylko tam szuka go xdg-desktop-portal; `KAFEL_PORTAL_DIR`).
   Portal wybiera backend po `XDG_CURRENT_DESKTOP` z chwili startu – `kafel-session` ustawia je przed `dbus-run-session`,
   a na prywatnej magistrali Kafel restartuje xdg-desktop-portal uruchomiony wcześniej bez `Kafel` (start z konsoli).
+- Programy z menu i autostartu działają w jednostkach `app-Kafel-<program>-<PID>.scope` (`Launcher::moveToScope`), bo po nich
+  xdg-desktop-portal rozpoznaje programy spoza Flatpaka. Nie wtedy, gdy obok jest inna sesja graficzna: polkit przypisałby
+  taki proces do niej. Wtedy skróty w tle mają tylko Flatpaki.
 - W trybie próbnym (`KAFEL_SAFE_POWER=1`) Kafel nie zmienia środowiska D-Bus/systemd, nie uruchamia agenta
   polkit ani autostartu i nie wyłącza komputera.
 
@@ -232,6 +236,8 @@ testowego; sesja Kafla żadnego innego kompozytora nie potrzebuje.
 | `scripts/test-multimonitor.sh` | dwa monitory (`tests/multimonitor.py`): Xorg z atrapą karty i dwoma wyjściami RandR (`tests/xorg-dummy.conf`; Xvfb ma jedno) – nowe okno na ekranie z kursorem, klawiatura w oknie drugiego ekranu, Super+Shift+←/→, maksymalizacja/przyciąganie/pełny ekran w rozmiarze ekranu, przeciąganie przez granicę (pasek Kafla i własna dekoracja), blokada, odłączenie i podłączenie monitora. W kontenerze: `xserver-xorg-video-dummy`, `x11-xserver-utils` |
 | `scripts/test-vm.sh layout` | układ dwóch ekranów na działającej sesji (karta vkms): kolejność, główny, wyłączony, z Ustawień i przez D-Bus, powrót bez potwierdzenia, zmiana konsoli, zapis po zalogowaniu, odłączenie i podłączenie ekranu głównego |
 | `scripts/test-vm.sh mirror` | kopia ekranu głównego (karta vkms, bufory obu wyjść czytane z karty): program, Start, kursor, inna rozdzielczość i pasy, dotyk na kopii, obrót, zmiana konsoli, przejścia zwykły/kopia/wyłączony/główny, odłączanie, zapis po zalogowaniu |
+| `scripts/test-global-shortcuts.sh` | portal GlobalShortcuts wołany wprost (kontener, prywatny D-Bus): okno zgody, nagrywanie, wciśnięcie/puszczenie, blokada, pamięć zgody |
+| `scripts/test-vm.sh global-shortcuts` | to samo przez prawdziwy xdg-desktop-portal: program z autostartu i z wyszukiwarki, zmiana konsoli przy trzymanym klawiszu, hasło administratora |
 | `scripts/test-vm.sh portal-parent [v1]` | okno wyboru pliku z prawdziwego portalu (xdg-desktop-portal-gtk) przypięte do programu: rodzic, położenie, rozmiar, pasek zadań, zamknięcie |
 | `scripts/test-vm.sh screen-scale` | osobna skala każdego z dwóch ekranów (karta vkms): okno przenoszone między nimi, skala podana programowi, kursor sprzętowy, zmiana głównego, wyłączenie, odłączenie, zapis po zalogowaniu |
 | `scripts/test-vm.sh scale` | skala interfejsu na działającej sesji: 100–200%, zmaksymalizowane okno, mysz, zmiana konsoli, seria zmian, zapis po zalogowaniu |

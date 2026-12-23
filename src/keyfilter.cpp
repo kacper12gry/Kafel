@@ -74,6 +74,13 @@ bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
 
     if (event->type() == QEvent::KeyPress) {
         auto *ke = static_cast<QKeyEvent *>(event);
+        for (qsizetype i = 0; i < m_held.size(); ++i) {
+            if (m_held.at(i).scan != ke->nativeScanCode()) continue;
+            if (ke->isAutoRepeat()) return true;
+            const Held h = m_held.takeAt(i);            // puszczenie się zgubiło
+            if (h.down) emit programKey(h.action, false);
+            break;
+        }
         if (!ke->isAutoRepeat()) trackCapsLock(ke);
         if (g_textFilter) KeyText::set(ke, g_textFilter(ke->nativeVirtualKey(), ke->text(), ke->isAutoRepeat()));
         if (ke->key() == Qt::Key_Meta || ke->key() == Qt::Key_Super_L || ke->key() == Qt::Key_Super_R) {
@@ -135,7 +142,18 @@ bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
         }
         const bool super = m_superDown || (ke->modifiers() & Qt::MetaModifier);
         const QString combo = Shortcuts::combo(ke->key(), int(super ? ke->modifiers() | Qt::MetaModifier : ke->modifiers()), ke->nativeScanCode());
-        const QString action = m_bindings.value(combo);
+        QString action = m_bindings.value(combo);
+        const bool program = action.startsWith(QLatin1String("program:"));
+        if (program && !(m_programActive && m_programActive(action))) action.clear();      // program nie działa – klawisze wolne
+        if (m_capture && !combo.isEmpty()) {
+            const bool plain = !super && !(ke->modifiers() & (Qt::ControlModifier | Qt::AltModifier));
+            const int k = ke->key();
+            if (plain && (k == Qt::Key_Escape || k == Qt::Key_Tab || k == Qt::Key_Backtab || k == Qt::Key_Return || k == Qt::Key_Enter
+                          || k == Qt::Key_Backspace || k == Qt::Key_Delete)) return false;     // obsługa okna
+            m_superUsed = true;
+            if (!ke->isAutoRepeat()) emit captured(combo);
+            return true;
+        }
         // QWaylandKeyboard porównuje modyfikatory zdarzenia ze swoim stanem, w którym są tylko Shift, Ctrl i Alt, i przy różnicy
         // wysyła programowi stan bez Super i Num Lock (klawisze numeryczne pisałyby strzałki, Super+X – samo X)
         ke->setModifiers(ke->modifiers() & ~(Qt::MetaModifier | Qt::KeypadModifier));
@@ -159,6 +177,13 @@ bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
             return false;
         }
         if (super) m_superUsed = true;
+        if (!action.isEmpty() && program) {
+            if (!ke->isAutoRepeat()) {
+                m_held.append({ ke->nativeScanCode(), action, super ? ke->modifiers() | Qt::MetaModifier : ke->modifiers(), true });
+                emit programKey(action, true);
+            }
+            return true;
+        }
         if (!action.isEmpty()) {
             // przytrzymany skrót powtarza się tylko tam, gdzie to przewijanie (inaczej Super+D migałby pulpitem)
             if (!ke->isAutoRepeat() || action == QLatin1String("workspacePrevious") || action == QLatin1String("workspaceNext")) emit triggered(action);
@@ -193,6 +218,25 @@ bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
 
     if (event->type() == QEvent::KeyRelease) {
         auto *ke = static_cast<QKeyEvent *>(event);
+        if (!m_held.isEmpty()) {       // koniec skrótu programu: puszczony klawisz albo którykolwiek z modyfikatorów
+            const quint32 sc = ke->nativeScanCode();
+            Qt::KeyboardModifiers released;
+            if (sc == 50 || sc == 62) released = Qt::ShiftModifier;
+            else if (sc == 37 || sc == 105) released = Qt::ControlModifier;
+            else if (sc == 64) released = Qt::AltModifier;
+            else if (sc == 133 || sc == 134) released = Qt::MetaModifier;
+            for (qsizetype i = 0; i < m_held.size(); ++i) {
+                Held &h = m_held[i];
+                const bool key = h.scan == sc;
+                if (key && ke->isAutoRepeat()) return true;
+                if (!key && !(h.mods & released)) continue;
+                const QString ended = h.down ? h.action : QString();
+                h.down = false;
+                if (key) m_held.removeAt(i);
+                if (!ended.isEmpty()) emit programKey(ended, false);
+                if (key) return true;
+            }
+        }
         if (m_altSwitching && ke->key() == Qt::Key_Alt && !ke->isAutoRepeat()) {
             m_altSwitching = false;
             emit shortcut(QStringLiteral("AltRelease"));
@@ -207,6 +251,12 @@ bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
         }
     }
     return false;
+}
+
+void KeyFilter::releaseHeld()
+{
+    const QList<Held> held = std::exchange(m_held, {});
+    for (const Held &h : held) if (h.down) emit programKey(h.action, false);
 }
 
 void KeyFilter::trackCapsLock(const QKeyEvent *ke)

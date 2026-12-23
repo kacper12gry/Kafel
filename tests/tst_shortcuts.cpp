@@ -85,6 +85,42 @@ private slots:
         QCOMPARE(s.custom().size(), 1);
     }
 
+    void programs()
+    {
+        QCOMPARE(Shortcuts::fromTrigger("CTRL+ALT+k"), "Ctrl+Alt+K");
+        QCOMPARE(Shortcuts::fromTrigger("LOGO+SHIFT+F9"), "Super+Shift+F9");
+        QCOMPARE(Shortcuts::fromTrigger("CTRL+Page_Up"), "Ctrl+PgUp");
+        QCOMPARE(Shortcuts::fromTrigger("CTRL+plus"), "Ctrl+Plus");
+        QCOMPARE(Shortcuts::fromTrigger("CTRL+backslash"), "Ctrl+\\");
+        QCOMPARE(Shortcuts::fromTrigger("ALT+5"), "Alt+5");
+        for (const char *bad : { "", "+", "HYPER+a", "CTRL+", "CTRL+nieznany", "CTRL+Shift_L" }) QCOMPARE(Shortcuts::fromTrigger(bad), "");
+
+        SystemConfig c; Shortcuts s(&c);
+        const auto entry = [](const char *id, const char *combo) { return QVariantMap{ { "id", id }, { "description", QString("Opis ") + id }, { "combo", combo } }; };
+        const auto combo = [&s](const QString &app, const QString &id) { for (const QVariant &v : s.programEntries(app)) if (v.toMap().value("id") == id) return v.toMap().value("combo").toString(); return QString("?"); };
+        s.savePrograms("org.a", { entry("mow", "Ctrl+Alt+K"), entry("cisza", "Super+L"), entry("zly", "Q"), entry("brak", "") });
+        QCOMPARE(s.bindings().value("Ctrl+Alt+K"), Shortcuts::programAction("org.a", "mow"));
+        QCOMPARE(combos(s, "lock"), QStringList{});                     // użytkownik się zgodził – blokada oddaje klawisze
+        QCOMPARE(combo("org.a", "zly"), "");
+        QCOMPARE(s.owner("Ctrl+Alt+K", ""), "Opis mow");
+        s.savePrograms("org.b", { entry("mow", "Ctrl+Alt+K") });        // ten sam id w innym programie
+        QCOMPARE(combo("org.a", "mow"), "");
+        QCOMPARE(combo("org.b", "mow"), "Ctrl+Alt+K");
+        SystemConfig c2; Shortcuts again(&c2);
+        QCOMPARE(again.bindings(), s.bindings());
+        QCOMPARE(again.programs(), s.programs());
+        s.setProgram("org.b", "mow", "F9");
+        QCOMPARE(combo("org.b", "mow"), "F9");
+        QVERIFY(!s.bindings().contains("Ctrl+Alt+K"));
+        s.resetAll();                                                   // domyślne wracają, skróty programów poza kolizjami zostają
+        QCOMPARE(combos(s, "lock"), QStringList{ "Super+L" });
+        QCOMPARE(combo("org.a", "cisza"), "");
+        QCOMPARE(combo("org.b", "mow"), "F9");
+        s.setSuperStart(false);
+        s.removeProgram("org.b", "mow");
+        QCOMPARE(s.programs().size(), 4);
+    }
+
     // układ klawiatury przy pierwszym logowaniu
     void systemLayouts()
     {

@@ -558,7 +558,7 @@ Window {
         childrenOf(chrome).forEach(w => w.minimized = false)
         raise(chrome)
         popupGrab.dismissUnlessClientOf(chrome.xdgSurface)
-        if (!passwordOwnsKeyboard() && !pairingDialog.ownsKeyboard() && !locationDialog.ownsKeyboard()) {      // klawiatura zostaje przy oknie hasła albo parowania
+        if (!passwordOwnsKeyboard() && !pairingDialog.ownsKeyboard() && !locationDialog.ownsKeyboard() && !shortcutAsk.ownsKeyboard()) {      // klawiatura zostaje przy oknie hasła albo parowania
             // klawiatura trafia do okna Qt z fokusem: okno programu na innym ekranie – fokus na tamto okno powłoki
             if (chrome.host && !chrome.host.active) chrome.host.requestActivate()
             chrome.takeFocus()
@@ -736,6 +736,7 @@ Window {
                                 toastBottoms: Array.from({ length: toastList.count }, (_, i) => toastList.itemAt(i) ? Math.round(toastList.itemAt(i).mapToItem(null, 0, toastList.itemAt(i).height).y) : 0),
                                 toastTexts: Array.from({ length: toastModel.count }, (_, i) => toastModel.get(i).summary + ": " + toastModel.get(i).body), noteButtons: Array.from({ length: toastList.count }, (_, i) => toastList.itemAt(i) ? toastList.itemAt(i).content.points() : []), notePictures: Array.from({ length: toastList.count }, (_, i) => toastList.itemAt(i) ? toastList.itemAt(i).content.pictureReady : false), notes: Array.from({ length: historyModel.count }, (_, i) => ({ summary: historyModel.get(i).summary, body: historyModel.get(i).body, live: historyModel.get(i).live })), noteList: trayFlyout.notePoints(), dnd: dnd, trayPanel: trayPanel, vpns: Network.vpns, osd: osdKind, audio: { items: Audio.items, sinks: Audio.sinks, streams: Audio.streams, cards: Audio.cards, sink: Audio.sink, source: Audio.source },
                                 disks: Disks.drives, traySlots: taskbar.traySlots(), ejectAt: trayFlyout.ejectButtons(), diskPrompt: { shown: diskPrompt.opened, focused: diskPrompt.fieldFocused, error: diskPrompt.error, busy: diskPrompt.busy, rect: rect(diskPrompt.card) },
+                                shortcutAsk: { shown: shortcutAsk.opened, app: GlobalShortcuts.app, combos: shortcutAsk.combos, errors: shortcutAsk.errors, active: shortcutAsk.active, fields: shortcutAsk.fields.map(rect), rect: rect(shortcutAsk.card) },
                                 location: { shown: locationDialog.opened, app: LocationAgent.app, inUse: LocationAgent.inUse, rect: rect(locationDialog.card) }, privacyTip: taskbar.privacyText,
                                 pairing: { shown: pairingDialog.opened, kind: BluetoothAgent.kind, device: BluetoothAgent.device, code: BluetoothAgent.code, entered: BluetoothAgent.entered, focused: pairingDialog.fieldFocused, rect: rect(pairingDialog.card) },
                                 ending: { action: sessionEnd.action, shown: sessionEnd.visible, remaining: sessionEnd.remaining.length, rect: rect(sessionEnd) },
@@ -822,10 +823,10 @@ Window {
     function adminPasswordShown() { return authDialog.ownsKeyboard() }
     function passwordOwnsKeyboard() { return authDialog.ownsKeyboard() || diskPrompt.ownsKeyboard() }
     function authClosed() {
-        for (const d of [authDialog, diskPrompt, pairingDialog, locationDialog]) if (d.ownsKeyboard()) { d.focusField(); return }
+        for (const d of [authDialog, diskPrompt, pairingDialog, locationDialog, shortcutAsk]) if (d.ownsKeyboard()) { d.focusField(); return }
         if (!locked && activeWindow && !activeWindow.minimized && !startOpen) activate(activeWindow)
     }
-    readonly property bool passwordShown: authDialog.opened || diskPrompt.opened || pairingDialog.opened || locationDialog.opened
+    readonly property bool passwordShown: authDialog.opened || diskPrompt.opened || pairingDialog.opened || locationDialog.opened || shortcutAsk.opened
 
     // --- blokada ekranu ---
     property bool locked: false
@@ -1252,6 +1253,7 @@ Window {
         }
     }
     Binding { target: ScreenCastPortal; property: "blocked"; value: shell.locked }
+    Binding { target: GlobalShortcuts; property: "blocked"; value: shell.locked || shell.passwordShown }
     Binding { target: Recorder; property: "blocked"; value: shell.locked }
     Connections {
         target: ScreenCastPortal
@@ -1864,6 +1866,12 @@ Window {
                 id: locationDialog
                 shell: shell
                 z: 890200
+            }
+
+            ShortcutAsk {
+                id: shortcutAsk
+                shell: shell
+                z: 890100
             }
 
             // słaba bateria: dymek, a przy prawie pustej odliczanie do uśpienia
