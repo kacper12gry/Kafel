@@ -94,7 +94,7 @@ void KmsOutputs::Confirm()
     m_revert.stop();
     if (m_layoutPending) {
         m_layoutPending = false;
-        emit layoutConfirmed(m_layout.order, m_layout.primary, m_layout.off);
+        emit layoutConfirmed(m_layout.order, m_layout.primary, m_layout.off, m_layout.mirror);
         return;
     }
     m_confirmed.insert(m_head, m_new);
@@ -102,9 +102,9 @@ void KmsOutputs::Confirm()
     m_head.clear();
 }
 
-void KmsOutputs::setLayout(const QStringList &order, const QString &primary, const QStringList &off)
+void KmsOutputs::setLayout(const QStringList &order, const QString &primary, const QStringList &off, const QStringList &mirror)
 {
-    m_layout = { order, primary, off };
+    m_layout = { order, primary, off, mirror };
     if (!Kms::software() && !off.isEmpty()) QTimer::singleShot(1000, this, [] { if (Kms::showing()) Kms::darkenOff(); });
 }
 
@@ -116,6 +116,7 @@ KmsOutputs::Layout KmsOutputs::currentLayout()
     for (QScreen *s : std::as_const(all)) {
         l.order << s->name();
         if (ActiveScreens::isOff(s)) l.off << s->name();
+        if (ActiveScreens::isMirror(s)) l.mirror << s->name();
     }
     if (const QScreen *p = QGuiApplication::primaryScreen()) l.primary = p->name();
     return l;
@@ -123,16 +124,27 @@ KmsOutputs::Layout KmsOutputs::currentLayout()
 
 void KmsOutputs::apply(const Layout &l)
 {
-    qInfo("kafel: KMS: układ ekranów: %s, główny %s, wyłączone: %s", qPrintable(l.order.join(QLatin1Char(' '))), qPrintable(l.primary),
-          l.off.isEmpty() ? "brak" : qPrintable(l.off.join(QLatin1Char(' '))));
+    qInfo("kafel: KMS: układ ekranów: %s, główny %s, wyłączone: %s, kopie: %s", qPrintable(l.order.join(QLatin1Char(' '))), qPrintable(l.primary),
+          l.off.isEmpty() ? "brak" : qPrintable(l.off.join(QLatin1Char(' '))),
+          l.mirror.isEmpty() ? "brak" : qPrintable(l.mirror.join(QLatin1Char(' '))));
     Kms::holdPointer();
     // kolejno: najpierw włączone (nowy główny musi mieć okno), potem główny, na końcu wyłączone
     QStringList stay;
     for (const QString &n : ActiveScreens::off()) if (l.off.contains(n)) stay << n;
+    QStringList copies;
+    for (QScreen *s : QGuiApplication::screens())
+        if (ActiveScreens::isMirror(s)) {
+            if (l.mirror.contains(s->name())) copies << s->name();
+            else Kms::abandon(s, true);               // okno kopii znika dopiero później, a ekran ma mieć jedno
+        }
     ActiveScreens::setOff(stay);
+    ActiveScreens::setMirrors(copies);
     emit screensChanged();
     if (QScreen *p = Kms::screenNamed(l.primary)) Kms::makePrimary(p);
     ActiveScreens::setOff(l.off);
+    for (QScreen *s : QGuiApplication::screens())
+        if (l.mirror.contains(s->name()) && ActiveScreens::isUsed(s) && s != QGuiApplication::primaryScreen()) Kms::abandon(s, true);
+    ActiveScreens::setMirrors(l.mirror);
     emit screensChanged();
     Kms::arrange(l.order);
     Kms::scaleChanged();                        // wskaźnik i kursor sprzętowy na nowych miejscach
@@ -140,12 +152,12 @@ void KmsOutputs::apply(const Layout &l)
     QTimer::singleShot(200, this, [] { if (Kms::showing()) Kms::darkenOff(); });
 }
 
-bool KmsOutputs::SetLayout(const QStringList &order, const QString &primary, const QStringList &off)
+bool KmsOutputs::SetLayout(const QStringList &order, const QString &primary, const QStringList &off, const QStringList &mirror)
 {
-    if (Kms::software() || !Kms::showing() || m_check.isActive() || !Kms::screenNamed(primary) || off.contains(primary)) return false;
+    if (Kms::software() || !Kms::showing() || m_check.isActive() || !Kms::screenNamed(primary) || off.contains(primary) || mirror.contains(primary)) return false;
     if (m_revert.isActive()) Confirm();
     m_layoutBefore = currentLayout();
-    m_layout = { order, primary, off };
+    m_layout = { order, primary, off, mirror };
     apply(m_layout);
     m_layoutPending = true;
     m_revert.start();

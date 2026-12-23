@@ -79,7 +79,8 @@ Wielkość pracy: **M** mała, **Ś** średnia, **D** duża. Zrobione pozycje za
   monitorze po zamianie głównego (`ScreenCastPortal::refreshScreens`, `FrameGrabber::setWindow`, 2026-12-23).
 - [x] Obracanie ekranu, także automatyczne z czujnika (Ś) – obraca karta graficzna przed oddaniem klatki, czujnik przez
   iio-sensor-proxy, blokada w zasobniku (`src/kms/rotatedtarget.*`, `src/screenrotation.*`, 2026-12-23).
-- [ ] Klonowanie obrazu (Ś).
+- [x] Klonowanie obrazu (Ś) – ekran powtarza obraz głównego, także przy innej rozdzielczości, skali i obrocie; dotyk na
+  kopii działa (`src/screenmirror.*`, `qml/MirrorScreen.qml`, `ActiveScreens::setMirrors`, 2026-12-23).
 - [ ] VRR (Ś), profile ICC (D), HDR (D) – tryb atomic KMS jest wyłączony, a HDR go wymaga.
 - [x] Bezpośrednie wyświetlanie pełnego ekranu (D) – mniejsze zużycie baterii przy wideo. Bufor programu w rozmiarze
   ekranu idzie page flipem na kartę, sceny Kafel wtedy nie rysuje (`src/kms/directscanout.*`, `src/kms/scanout.h`, 2026-12-23).

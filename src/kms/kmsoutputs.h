@@ -19,26 +19,26 @@ class KmsOutputs : public QObject, protected QDBusContext
 public:
     explicit KmsOutputs(QObject *parent = nullptr);
     bool start();
-    void setLayout(const QStringList &order, const QString &primary, const QStringList &off);      // zapisany układ (Qt ustawiło go przy starcie)
+    void setLayout(const QStringList &order, const QString &primary, const QStringList &off, const QStringList &mirror);      // zapisany układ (Qt ustawiło go przy starcie)
 
 public slots:
     QString Describe() const;      // jak OutputControl + "applyOnLogin"
     bool SetMode(const QString &head, int width, int height, double hz, bool custom);    // odpowiedź, gdy karta przyjmie tryb
-    // Układ: kolejność od lewej, ekran główny, wyłączone. Od razu, z potwierdzeniem jak SetMode
-    bool SetLayout(const QStringList &order, const QString &primary, const QStringList &off);
+    // Układ: kolejność od lewej, ekran główny, wyłączone, kopie głównego. Od razu, z potwierdzeniem jak SetMode
+    bool SetLayout(const QStringList &order, const QString &primary, const QStringList &off, const QStringList &mirror);
     void Confirm();
     void Revert();
 
 signals:
     void modeConfirmed(const QString &head, int width, int height, double hz);
-    void layoutConfirmed(const QStringList &order, const QString &primary, const QStringList &off);
-    void screensChanged();         // lista wyłączonych się zmieniła (Displays)
+    void layoutConfirmed(const QStringList &order, const QString &primary, const QStringList &off, const QStringList &mirror);
+    void screensChanged();         // lista wyłączonych albo kopii się zmieniła (Displays)
 
 private:
     struct Mode { int w = 0, h = 0; double hz = 0; };
     void check();                  // czy karta przyjęła tryb (pierwsza klatka idzie z wątku rysowania)
     void answer(bool ok);
-    struct Layout { QStringList order; QString primary; QStringList off; };
+    struct Layout { QStringList order; QString primary; QStringList off, mirror; };
     static Layout currentLayout();
     void apply(const Layout &l);
     void replugged(QScreen *screen);

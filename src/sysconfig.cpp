@@ -73,7 +73,7 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
         const int oldWs = m_workspaces; const bool oldSc = m_scAny; const double oldStart = m_startScale;
         const QString oldTablet = m_tablet;
         const double oldScale = m_scale, oldSavedScale = m_savedScale; const QVariantMap oldHeads = m_heads, oldScales = m_scales, oldRotations = m_rotations; const QString oldAuto = m_autoRotate;
-        const QStringList oldOrder = m_order, oldOff = m_off; const QString oldPrimary = m_primary;
+        const QStringList oldOrder = m_order, oldOff = m_off, oldMirror = m_mirror; const QString oldPrimary = m_primary;
         const bool oldLocation = m_location; const QVariantMap oldLocationApps = m_locationApps;
         const QStringList oldNight { m_nightMode, QString::number(m_nightTemp), m_nightFrom, m_nightTo };
         const bool oldGT = m_gTouch, oldGP = m_gTouchpad, oldInv = m_gInvert; const double oldSens = m_gSens;
@@ -94,7 +94,7 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
         if (oldTablet != m_tablet) emit tabletModeChanged();
         if (!qFuzzyCompare(oldScale, m_scale) || !qFuzzyCompare(oldSavedScale, m_savedScale) || oldHeads != m_heads || oldScales != m_scales
             || oldRotations != m_rotations || oldAuto != m_autoRotate
-            || oldOrder != m_order || oldOff != m_off || oldPrimary != m_primary) emit displayChanged();
+            || oldOrder != m_order || oldOff != m_off || oldMirror != m_mirror || oldPrimary != m_primary) emit displayChanged();
         if (!qFuzzyCompare(oldStart + 1, m_startScale + 1)) emit startScaleChanged();
         if (oldNight != QStringList { m_nightMode, QString::number(m_nightTemp), m_nightFrom, m_nightTo }) emit nightLightChanged();
         if (oldSc != m_scAny) emit screencastChanged();
@@ -379,6 +379,7 @@ void SystemConfig::load()
     m_order = dp.value(QStringLiteral("order")).toStringList();
     m_primary = dp.value(QStringLiteral("primary")).toString();
     m_off = dp.value(QStringLiteral("off")).toStringList();
+    m_mirror = dp.value(QStringLiteral("mirror")).toStringList();
     m_startScale = normalizeStartScale(dp.value(QStringLiteral("startScale"), 0.0).toDouble());
     const QVariantMap nl = root.value(QStringLiteral("nightLight")).toMap();
     normalizeNight(nl.value(QStringLiteral("mode"), QStringLiteral("off")).toString(), nl.value(QStringLiteral("temperature"), 3500).toInt(),
@@ -426,7 +427,7 @@ void SystemConfig::save() const
                       { "display", QJsonObject{ { "scale", m_savedScale }, { "scales", QJsonObject::fromVariantMap(m_scales) }, { "startScale", m_startScale }, { "mode", QJsonObject::fromVariantMap(m_mode) },
                                                 { "heads", QJsonObject::fromVariantMap(m_heads) }, { "order", QJsonArray::fromStringList(m_order) },
                                                 { "rotations", QJsonObject::fromVariantMap(m_rotations) }, { "autoRotate", m_autoRotate },
-                                                { "primary", m_primary }, { "off", QJsonArray::fromStringList(m_off) } } },
+                                                { "primary", m_primary }, { "off", QJsonArray::fromStringList(m_off) }, { "mirror", QJsonArray::fromStringList(m_mirror) } } },
                       { "nightLight", QJsonObject{ { "mode", m_nightMode }, { "temperature", m_nightTemp }, { "from", m_nightFrom }, { "to", m_nightTo } } },
                       { "gestures", QJsonObject{ { "touch", m_gTouch }, { "touchpad", m_gTouchpad }, { "sensitivity", m_gSens }, { "invertWorkspace", m_gInvert } } },
                       { "power", power } };
@@ -538,13 +539,15 @@ void SystemConfig::setDisplayMode(const QString &head, int w, int h, double hz)
     emit displayChanged();
 }
 
-void SystemConfig::setDisplayLayout(const QStringList &order, const QString &primary, const QStringList &off)
+void SystemConfig::setDisplayLayout(const QStringList &order, const QString &primary, const QStringList &off, const QStringList &mirror)
 {
-    if (order == m_order && primary == m_primary && off == m_off) return;
+    if (order == m_order && primary == m_primary && off == m_off && mirror == m_mirror) return;
     m_order = order;
     m_primary = primary;
     m_off = off;
     m_off.removeAll(primary);           // ekran główny zawsze włączony
+    m_mirror = mirror;
+    m_mirror.removeAll(primary);
     save();
     emit displayChanged();
 }

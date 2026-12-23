@@ -128,6 +128,11 @@ QString writeEglfsConfig(const QString &card)
     QStringList off;
     for (const QJsonValue &v : dp.value(QStringLiteral("off")).toArray()) off << v.toString();
 
+    QStringList mirror;
+    for (const QJsonValue &v : dp.value(QStringLiteral("mirror")).toArray()) mirror << v.toString();
+    // kopie i wyłączone na końcu, jak w Kms::arrange – ekrany pulpitu muszą się stykać
+    std::stable_partition(order.begin(), order.end(), [&](const QString &n) { return n == primary || (!off.contains(n) && !mirror.contains(n)); });
+
     // Bezpiecznik: wyłączamy tylko wtedy, gdy zostaje włączony choć jeden podłączony ekran; ekran główny
     // musi być podłączony – inaczej główny będzie pierwszy włączony (Qt)
     const QStringList connected = connectedHeads(card);
@@ -213,7 +218,7 @@ QJsonArray describeOutputs()
             cur = { { QStringLiteral("w"), m.hdisplay }, { QStringLiteral("h"), m.vdisplay }, { QStringLiteral("hz"), qRound(modeHz(m) * 100) / 100.0 } };
         }
         out.append(QJsonObject { { QStringLiteral("name"), o.name }, { QStringLiteral("description"), s->model().isEmpty() ? o.name : s->manufacturer() + QLatin1Char(' ') + s->model() },
-                                 { QStringLiteral("enabled"), !ActiveScreens::isOff(s) }, { QStringLiteral("current"), cur }, { QStringLiteral("modes"), modeList(o.modes, o.preferred_mode) },
+                                 { QStringLiteral("enabled"), !ActiveScreens::isOff(s) }, { QStringLiteral("mirror"), ActiveScreens::isMirror(s) }, { QStringLiteral("current"), cur }, { QStringLiteral("modes"), modeList(o.modes, o.preferred_mode) },
                                  { QStringLiteral("x"), s->geometry().x() }, { QStringLiteral("y"), s->geometry().y() },
                                  { QStringLiteral("primary"), s == QGuiApplication::primaryScreen() },
                                  { QStringLiteral("internal"), internalName(o.name) }, { QStringLiteral("applyOnLogin"), false },
@@ -280,10 +285,8 @@ QString panelName()
 
 QScreen *touchScreen()
 {
-    for (QScreen *s : ActiveScreens::list())
-        if (auto *ks = dynamic_cast<QEglFSKmsScreen *>(s->handle()))
-            if (internalName(ks->output().name)) return s;
-    return QGuiApplication::primaryScreen();
+    QScreen *panel = screenNamed(panelName());
+    return panel && !ActiveScreens::isOff(panel) ? panel : QGuiApplication::primaryScreen();
 }
 
 QRectF panelImageArea()
@@ -418,8 +421,8 @@ void darkenOff()
 
 void setOutputsPower(bool on)
 {
-    for (QScreen *s : ActiveScreens::list())
-        if (auto *ks = dynamic_cast<QEglFSKmsScreen *>(s->handle()))
+    for (QScreen *s : QGuiApplication::screens())
+        if (auto *ks = dynamic_cast<QEglFSKmsScreen *>(s->handle()); ks && !ActiveScreens::isOff(s))
             ks->setPowerState(on ? QPlatformScreen::PowerStateOn : QPlatformScreen::PowerStateOff);
 }
 

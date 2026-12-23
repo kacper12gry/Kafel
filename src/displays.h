@@ -13,8 +13,29 @@ namespace ActiveScreens {
 void setOff(const QStringList &names);
 QStringList off();
 bool isOff(const QScreen *screen);
-QList<QScreen *> list();
+// Kopie głównego (ScreenMirror): świecą, ale tak jak wyłączone nie należą do pulpitu. Główny nigdy nie jest kopią.
+void setMirrors(const QStringList &names);
+QStringList mirrors();
+bool isMirror(const QScreen *screen);
+QList<QScreen *> list();                       // ekrany pulpitu: bez wyłączonych i kopii
+inline bool isUsed(const QScreen *screen) { return !isOff(screen) && !isMirror(screen); }
+// Miejsce obrazu na innym ekranie: cały, z zachowaniem proporcji, na środku
+QRectF fitted(const QSizeF &picture, const QSizeF &screen);
 }
+
+// Nazwy ekranów-kopii; zmienia się wierszami, więc okna pozostałych zostają
+class MirrorModel : public QAbstractListModel
+{
+    Q_OBJECT
+public:
+    using QAbstractListModel::QAbstractListModel;
+    int rowCount(const QModelIndex &parent = {}) const override { return parent.isValid() ? 0 : int(m_names.size()); }
+    QVariant data(const QModelIndex &index, int) const override { return m_names.value(index.row()); }
+    QHash<int, QByteArray> roleNames() const override { return { { Qt::UserRole + 1, "name" } }; }
+    void set(const QStringList &names);
+private:
+    QStringList m_names;
+};
 
 // Ekrany Kafla. Główny ekran ma okno powłoki (ShellWindow: Start, pasek zadań, paski boczne); model zawiera
 // pozostałe ekrany – dla każdego Main.qml tworzy wyjście Wayland i okno ExtraScreen (tapeta, okna programów).
@@ -26,6 +47,7 @@ class Displays : public QAbstractListModel
     Q_PROPERTY(QRect primaryGeometry READ primaryGeometry NOTIFY geometryChanged)
     Q_PROPERTY(qreal pixelRatio READ pixelRatio NOTIFY pixelRatioChanged)     // skala ekranu głównego; Screen.devicePixelRatio w QML nie zgłasza zmian
     Q_PROPERTY(QVariantMap scales READ scales NOTIFY pixelRatioChanged)       // nazwa ekranu → skala, w której rysuje
+    Q_PROPERTY(QAbstractItemModel *mirrors READ mirrors CONSTANT)
     Q_PROPERTY(int count READ count NOTIFY countChanged)          // wszystkie ekrany (z głównym)
 public:
     enum Roles { NameRole = Qt::UserRole + 1, GeometryRole, DescriptionRole };
@@ -38,6 +60,7 @@ public:
     QString primaryName() const;
     QRect primaryGeometry() const;
     int count() const;
+    QAbstractItemModel *mirrors() { return &m_mirrors; }
     qreal pixelRatio() const;
     QVariantMap scales() const;
     // Skala powłoki i programów od razu (bez okien od nowa): współczynniki Qt, rozmiar logiczny ekranów i okien.
@@ -74,6 +97,7 @@ private:
     void watch(QScreen *s);
 
     QList<QPointer<QScreen>> m_extra;      // kolejność wierszy modelu
+    MirrorModel m_mirrors;
     QString m_primary;
     double m_scale = 1.0;
     QVariantMap m_own;

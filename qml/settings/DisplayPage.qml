@@ -20,6 +20,7 @@ Page {
     property double selHz: 0
     property bool applying: false
     property bool confirming: false
+    onConfirmingChanged: if (confirming) contentY = 0      // pytanie jest na górze, a bez odpowiedzi zmiana się cofnie
     property string savedForLogin: ""      // rozdzielczość wyłączonego ekranu: zapisana, zacznie działać po zalogowaniu
     property bool refused: false           // karta albo monitor nie przyjęły trybu
     property int countdown: 15
@@ -70,6 +71,7 @@ Page {
     property var order: []
     property string primaryName: ""
     property var offList: []
+    property var mirrorList: []            // kopie ekranu głównego
     property bool layoutSaved: false
     function loadLayout() {
         var on = outs.filter(o => o.enabled).slice().sort((a, b) => (a.x || 0) - (b.x || 0)).map(o => o.name)
@@ -82,6 +84,12 @@ Page {
         // wyłączone: zapisane w Ustawieniach i te, które teraz nie świecą
         offList = SystemConfig.displayOff.filter(n => outs.some(o => o.name === n) && n !== primaryName)
                       .concat(off.filter(n => SystemConfig.displayOff.indexOf(n) < 0))
+        mirrorList = SystemConfig.displayMirror.filter(n => outs.some(o => o.name === n) && n !== primaryName)
+    }
+    function toggleMirror() {
+        if (!head || head.name === primaryName) return
+        mirrorList = mirrorList.indexOf(head.name) >= 0 ? mirrorList.filter(n => n !== head.name) : mirrorList.concat([head.name])
+        layoutSaved = false
     }
     function outNamed(n) { return outs.find(o => o.name === n) }
     function moveSelected(d) {
@@ -97,14 +105,14 @@ Page {
         layoutSaved = false
     }
     property bool confirmingLayout: false
-    function saveLayout() { applying = true; layoutSaved = false; Backend.outputSetLayout(order, primaryName, offList) }
+    function saveLayout() { applying = true; layoutSaved = false; Backend.outputSetLayout(order, primaryName, offList, mirrorList) }
     Connections { target: SystemConfig; function onDisplayChanged() { if (!page.confirming) page.refreshOutputs() } }
     Connections {
         target: Backend
         function onOutputLayoutApplied(ok) {
             page.applying = false
             if (ok) { page.confirmingLayout = true; page.confirming = true; page.countdown = 15; confirmTimer.restart() }
-            else { SystemConfig.setDisplayLayout(page.order, page.primaryName, page.offList); page.layoutSaved = true }
+            else { SystemConfig.setDisplayLayout(page.order, page.primaryName, page.offList, page.mirrorList); page.layoutSaved = true }
         }
         function onOutputModeApplied(ok) {
             page.confirmingLayout = false
@@ -162,6 +170,7 @@ Page {
                             readonly property var mode: (o.current && o.current.w) ? o.current : ((o.modes || [])[0] || { w: 1920, h: 1080 })
                             readonly property bool upright: !!o.rotation && o.rotation % 180 !== 0
                             readonly property bool off: page.offList.indexOf(modelData) >= 0
+                            readonly property bool copy: page.mirrorList.indexOf(modelData) >= 0
                             readonly property bool chosen: !!page.head && page.head.name === modelData
                             anchors.verticalCenter: parent.verticalCenter
                             width: Math.max(96, (upright ? mode.h : mode.w) * arrangement.k); height: Math.min(arrangement.height, Math.max(64, (upright ? mode.w : mode.h) * arrangement.k))
@@ -175,7 +184,7 @@ Page {
                                 Label { anchors.horizontalCenter: parent.horizontalCenter; text: String(scr.index + 1); level: "title"; color: parent.ink }
                                 Label { anchors.horizontalCenter: parent.horizontalCenter; text: scr.modelData; level: "caption"; color: parent.ink; wrapMode: Text.NoWrap }
                                 Label { anchors.horizontalCenter: parent.horizontalCenter; level: "caption"; color: parent.ink; wrapMode: Text.NoWrap
-                                        visible: text !== ""; text: scr.off ? "wyłączony" : (page.primaryName === scr.modelData ? "główny" : "") }
+                                        visible: text !== ""; text: scr.off ? "wyłączony" : scr.copy ? "kopia" : (page.primaryName === scr.modelData ? "główny" : "") }
                             }
                             MouseArea { id: scrMa; anchors.fill: parent; hoverEnabled: true; onClicked: page.selectOutput(page.outs.findIndex(o => o.name === scr.modelData)) }
                         }
@@ -197,8 +206,17 @@ Page {
             title: "Ekran główny"
             description: "Ekran Start, pasek zadań i paski boczne."
             Switch { showState: false; checked: !!page.head && page.primaryName === page.head.name
-                     enabled: !!page.head && page.primaryName !== page.head.name && page.offList.indexOf(page.head.name) < 0
+                     enabled: !!page.head && page.primaryName !== page.head.name && page.offList.indexOf(page.head.name) < 0 && page.mirrorList.indexOf(page.head.name) < 0
                      onToggled: (v) => { if (v) { page.primaryName = page.head.name; page.layoutSaved = false } } }
+        }
+        SettingRow {
+            visible: !!page.head
+            icon: "copy"
+            title: "Powielaj ekran główny"
+            description: "Ten sam obraz co na głównym, np. na rzutniku podczas prezentacji."
+            Switch { checked: !!page.head && page.mirrorList.indexOf(page.head.name) >= 0
+                     enabled: !!page.head && page.primaryName !== page.head.name && page.offList.indexOf(page.head.name) < 0
+                     onToggled: page.toggleMirror() }
         }
         SettingRow {
             visible: !!page.head

@@ -385,9 +385,9 @@ void SettingsBackend::outputSetMode(const QString &head, int w, int h, double hz
     });
 }
 
-void SettingsBackend::outputSetLayout(const QStringList &order, const QString &primary, const QStringList &off)
+void SettingsBackend::outputSetLayout(const QStringList &order, const QString &primary, const QStringList &off, const QStringList &mirror)
 {
-    auto *w = new QDBusPendingCallWatcher(outputIface()->asyncCall(QStringLiteral("SetLayout"), order, primary, off), this);
+    auto *w = new QDBusPendingCallWatcher(outputIface()->asyncCall(QStringLiteral("SetLayout"), order, primary, off, mirror), this);
     connect(w, &QDBusPendingCallWatcher::finished, this, [this, w] {
         const QDBusPendingReply<bool> r = *w;
         emit outputLayoutApplied(!r.isError() && r.value());

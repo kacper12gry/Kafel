@@ -54,7 +54,7 @@ public:
     // --- rozdzielczość (D-Bus org.kafel.Output, usługa w Kaflu) ---
     Q_INVOKABLE QVariantList outputs() const;                  // [{name, description, enabled, current:{w,h,hz}, modes:[{w,h,hz,preferred}]}]
     Q_INVOKABLE void outputSetMode(const QString &head, int w, int h, double hz);   // wynik: outputModeApplied
-    Q_INVOKABLE void outputSetLayout(const QStringList &order, const QString &primary, const QStringList &off);
+    Q_INVOKABLE void outputSetLayout(const QStringList &order, const QString &primary, const QStringList &off, const QStringList &mirror);
     Q_INVOKABLE void outputConfirm();
     Q_INVOKABLE void outputRevert();
 

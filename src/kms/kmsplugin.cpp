@@ -11,6 +11,7 @@
 #include "../dmabuf/kafeldmabuf.h"
 #endif
 #include "../displays.h"
+#include "../screenmirror.h"
 
 #include <QCursor>
 #include <QGuiApplication>
@@ -377,6 +378,7 @@ static QCursor turnedCursor(const QCursor &cursor, int degrees)
 void KafelKmsCursor::changeCursor(QCursor *cursor, QWindow *window)
 {
     m_last = cursor ? *cursor : QCursor(Qt::ArrowCursor);
+    ScreenMirror::pointerShape(m_last);
     if (QPlatformCursor *c = g_device->globalCursor()) {
         QCursor shown = turnedCursor(m_last, g_device->cursorRotation);
         c->changeCursor(&shown, window);
@@ -385,6 +387,7 @@ void KafelKmsCursor::changeCursor(QCursor *cursor, QWindow *window)
 void KafelKmsCursor::setPos(const QPoint &pos)
 {
     m_pos = pos;
+    if (const Kms::PointerAt at = Kms::pointerAt(); at.screen) ScreenMirror::pointerMoved(at.screen, at.pixels - at.screen->handle()->geometry().topLeft());
     QPlatformCursor *c = g_device->globalCursor();
     if (!c) return;
     for (QScreen *s : QGuiApplication::screens()) {
@@ -663,7 +666,7 @@ void arrange(const QStringList &order)
         if (auto *k = dynamic_cast<KafelKmsScreen *>(s->handle())) screens << k;
     const auto rank = [&](KafelKmsScreen *s) {
         const int i = int(order.indexOf(s->name()));
-        return std::tuple(ActiveScreens::isOff(s->screen()), i < 0 ? int(order.size()) : i, s->geometry().x());
+        return std::tuple(!ActiveScreens::isUsed(s->screen()), i < 0 ? int(order.size()) : i, s->geometry().x());
     };
     std::stable_sort(screens.begin(), screens.end(), [&](KafelKmsScreen *a, KafelKmsScreen *b) { return rank(a) < rank(b); });
     int x = 0;
@@ -710,12 +713,14 @@ void moveShellTo(QScreen *primary)
     qInfo("kafel: KMS: powłoka na ekranie %s", qPrintable(primary->name()));
 }
 
-void abandon(QScreen *screen)
+void abandon(QScreen *screen, bool replaced)
 {
     for (KafelKmsWindow *w : kmsWindows())
         if (w->window()->screen() == screen) {
             w->window()->setProperty("kafelGone", true);
             w->window()->hide();
+            // zaległe odsłonięcie narysowałoby okno na głównej powierzchni ekranu i zablokowało ją następcy (kms.cpp: setHidden)
+            if (replaced) QWindowSystemInterface::flushWindowSystemEvents(QEventLoop::ExcludeUserInputEvents);
             static_cast<KafelKmsScreen *>(w->QEglFSWindow::screen())->waitForFlip();
             w->releaseSurface();
         }

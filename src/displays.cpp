@@ -20,12 +20,39 @@ static QStringList g_off;
 void setOff(const QStringList &names) { g_off = names; }
 QStringList off() { return g_off; }
 bool isOff(const QScreen *s) { return s && s != QGuiApplication::primaryScreen() && g_off.contains(s->name()); }
+static QStringList g_mirrors;
+void setMirrors(const QStringList &names) { g_mirrors = names; }
+QStringList mirrors() { return g_mirrors; }
+bool isMirror(const QScreen *s) { return s && s != QGuiApplication::primaryScreen() && !isOff(s) && g_mirrors.contains(s->name()); }
+QRectF fitted(const QSizeF &picture, const QSizeF &screen)
+{
+    const QSizeF s = picture.scaled(screen, Qt::KeepAspectRatio);
+    return QRectF(QPointF((screen.width() - s.width()) / 2, (screen.height() - s.height()) / 2), s);
+}
 QList<QScreen *> list()
 {
     QList<QScreen *> out;
-    for (QScreen *s : QGuiApplication::screens()) if (!isOff(s)) out << s;
+    for (QScreen *s : QGuiApplication::screens()) if (isUsed(s)) out << s;
     return out;
 }
+}
+
+void MirrorModel::set(const QStringList &names)
+{
+    for (int i = int(m_names.size()) - 1; i >= 0; --i)
+        if (!names.contains(m_names.at(i))) {
+            qInfo("kafel: ekran %s nie jest już kopią głównego", qPrintable(m_names.at(i)));
+            beginRemoveRows({}, i, i);
+            m_names.removeAt(i);
+            endRemoveRows();
+        }
+    for (const QString &n : names)
+        if (!m_names.contains(n)) {
+            qInfo("kafel: ekran %s jest kopią głównego", qPrintable(n));
+            beginInsertRows({}, int(m_names.size()), int(m_names.size()));
+            m_names << n;
+            endInsertRows();
+        }
 }
 
 Displays::Displays(const QVariantMap &scales, QObject *parent) : QAbstractListModel(parent)
@@ -92,6 +119,9 @@ void Displays::rebuild()
             m_extra.removeAt(i);
             endRemoveRows();
         }
+    QStringList copies;
+    for (QScreen *s : QGuiApplication::screens()) if (ActiveScreens::isMirror(s)) copies << s->name();
+    m_mirrors.set(copies);
     for (QScreen *s : std::as_const(want))
         if (!m_extra.contains(s)) {
             const int row = int(m_extra.size());

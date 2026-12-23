@@ -8,6 +8,7 @@ import Kafel.Core
 KafelCompositor {
     id: compositor
     socketName: Launcher.socketName
+    readonly property var mainShell: shell
     readonly property var kafelCompositor: compositor      // dla delegatów, w których „compositor” to ich właściwość
     // Nie podpowiadamy klientom Qt własnej integracji (nie mają wtyczki „kafel-dmabuf”) –
     // używają standardowego wayland-egl z Mesy, który sam korzysta z linux-dmabuf.
@@ -98,6 +99,16 @@ KafelCompositor {
         }
         onObjectAdded: (index, object) => shell.addScreen(object.window)
         onObjectRemoved: (index, object) => shell.removeScreen(object.window)
+    }
+
+    // ekrany powtarzające obraz głównego
+    Instantiator {
+        model: Displays.mirrors
+        delegate: MirrorScreen {
+            required property string name
+            shell: compositor.mainShell
+            screenName: name
+        }
     }
 
     // schowek przejęty przez kompozytor trafia też do okna, które dostaje fokus później (src/clipboard.*)

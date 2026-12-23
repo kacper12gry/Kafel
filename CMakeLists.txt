@@ -52,6 +52,7 @@ qt_add_executable(kafel
     src/audio.h src/audio.cpp
     src/sounds.h src/sounds.cpp
     src/displays.h src/displays.cpp
+    src/screenmirror.h src/screenmirror.cpp
     src/search.h src/search.cpp
     src/media.h src/media.cpp
     src/idleinhibit.h src/idleinhibit.cpp
@@ -98,6 +99,7 @@ qt_add_qml_module(kafel
         qml/Wallpaper.qml
         qml/ClientCursor.qml
         qml/ExtraScreen.qml
+        qml/MirrorScreen.qml
         qml/ShareFrame.qml
         qml/WindowList.qml
         qml/ScreenPicker.qml

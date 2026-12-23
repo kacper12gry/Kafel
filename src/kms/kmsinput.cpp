@@ -354,14 +354,28 @@ void KmsInput::deviceChanged(libinput_event *ev, bool added)
     mgr->setDeviceCount(QInputDeviceManager::DeviceTypeTouch, touch);
 }
 
+// Ekran, na którym działa dotyk: panel, a gdy panel powtarza obraz głównego – główny
+static const QScreen *touchTarget()
+{
+    const QScreen *panel = Kms::touchScreen();
+    return ActiveScreens::isMirror(panel) ? QGuiApplication::primaryScreen() : panel;
+}
+
 // Ekran dotykowy i rysik pokrywają cały panel. Gdy tryb ma inne proporcje niż panel (np. 1920×1080 na 1920×1200),
 // obraz zajmuje tylko część panelu (pasy) – Kms::panelImageArea() mówi którą; tu przeliczamy na ekran.
 QPointF KmsInput::panelToScreen(double nx, double ny) const
 {
     const QScreen *ts = Kms::touchScreen();
-    const QRectF g = ts ? QRectF(ts->geometry()) : screenGeometry();
+    const QScreen *target = touchTarget();
+    const QRectF g = target ? QRectF(target->geometry()) : screenGeometry();
     const QRectF a = Kms::panelImageArea();
-    const QPointF at = Kms::toContent({ qBound(0.0, (nx - a.x()) / a.width(), 1.0), qBound(0.0, (ny - a.y()) / a.height(), 1.0) }, Kms::rotationOf(ts));
+    QPointF at = Kms::toContent({ qBound(0.0, (nx - a.x()) / a.width(), 1.0), qBound(0.0, (ny - a.y()) / a.height(), 1.0) }, Kms::rotationOf(ts));
+    if (target != ts && ts && target) {
+        // panel powtarza obraz głównego: dotyk trafia w to, co pod palcem widać
+        const QSizeF glass = ts->handle()->geometry().size();
+        const QRectF p = ActiveScreens::fitted(target->handle()->geometry().size(), glass);
+        at = QPointF(qBound(0.0, (at.x() * glass.width() - p.x()) / p.width(), 1.0), qBound(0.0, (at.y() * glass.height() - p.y()) / p.height(), 1.0));
+    }
     return QPointF(g.left() + at.x() * (g.width() - 1), g.top() + at.y() * (g.height() - 1));
 }
 
@@ -496,7 +510,7 @@ void KmsInput::turnHeld(QScreen *screen, int from, int to)
 
 void KmsInput::screensChanged()
 {
-    if (QScreen *s = m_heldScreen; s && !ActiveScreens::isOff(s)) m_pos = QPointF(s->geometry().topLeft()) + m_heldPixels / s->devicePixelRatio();
+    if (QScreen *s = m_heldScreen; s && ActiveScreens::isUsed(s)) m_pos = QPointF(s->geometry().topLeft()) + m_heldPixels / s->devicePixelRatio();
     else if (m_heldPixels != QPointF(-1, -1) && QGuiApplication::primaryScreen()) m_pos = QGuiApplication::primaryScreen()->geometry().center();
     m_heldScreen = nullptr;
     m_heldPixels = QPointF(-1, -1);
@@ -539,7 +553,7 @@ void KmsInput::handlePointerMotion(const PointerInput::Motion &m)
 void KmsInput::warp(const QPointF &global)
 {
     const QScreen *under = QGuiApplication::screenAt(global.toPoint());
-    m_pos = under && !ActiveScreens::isOff(under) ? global : clampToScreens(m_pos, global);
+    m_pos = under && ActiveScreens::isUsed(under) ? global : clampToScreens(m_pos, global);
     sendMouse(Qt::NoButton, QEvent::MouseMove);
 }
 
@@ -657,7 +671,7 @@ void KmsInput::handleTouch(libinput_event *ev)
 {
     const auto type = libinput_event_get_type(ev);
     auto *t = libinput_event_get_touch_event(ev);
-    const QScreen *ts = Kms::touchScreen();
+    const QScreen *ts = touchTarget();
     const QRectF g = ts ? QRectF(ts->geometry()) : screenGeometry();
     if (type == LIBINPUT_EVENT_TOUCH_CANCEL) {
         if (QWindow *w = m_touchWindow ? m_touchWindow.data() : targetWindow(m_pos)) QWindowSystemInterface::handleTouchCancelEvent(w, m_touchDevice, modifiers());

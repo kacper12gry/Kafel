@@ -35,6 +35,7 @@
 #   scripts/test-vm.sh cursor       kursor po dotknięciu krawędzi okna palcem (virtio-multitouch) wraca do zwykłego
 #   scripts/test-vm.sh tablet       rysik (zwp_tablet_v2): wirtualny rysik uinput -> libinput -> program do rysowania
 #   scripts/test-vm.sh layout       kolejność, główny i wyłączony ekran bez wylogowania (karta vkms); scale – skala interfejsu;
+#   scripts/test-vm.sh mirror       kopia ekranu głównego na drugim (vkms): obraz, kursor, dotyk, obrót, zmiany układu
 #                                       screen-scale – osobna skala każdego ekranu
 #   scripts/test-vm.sh multi        dwa monitory w trybie KMS: wirtualna karta vkms z dwoma wyjściami (configfs),
 #                                   okna na obu ekranach, odłączenie i podłączenie monitora w trakcie sesji
@@ -1784,8 +1785,10 @@ def outs():
 def lst(x): return '[' + ','.join(f"'{i}'" for i in x.split(',') if i) + ']'
 c = sys.argv[1]
 if c == 'set':          # kolejność główny wyłączone
-    sys.exit(0 if 'true' in call('SetLayout', lst(sys.argv[2]), sys.argv[3], lst(sys.argv[4] if len(sys.argv) > 4 else '')) else 1)
+    sys.exit(0 if 'true' in call('SetLayout', lst(sys.argv[2]), sys.argv[3], lst(sys.argv[4] if len(sys.argv) > 4 else ""), lst(sys.argv[5] if len(sys.argv) > 5 else "")) else 1)
 if c == 'confirm': call('Confirm')
+if c == 'mode': sys.exit(0 if 'true' in call('SetMode', sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5], 'false') else 1)
+if c == 'copies': assert sorted(x['name'] for x in outs() if x.get('mirror')) == sorted(lst(sys.argv[2])[2:-2].split("','") if sys.argv[2] else [])
 if c == 'show': print(json.dumps([{k: o.get(k) for k in ('name', 'x', 'primary', 'enabled')} for o in outs()])); print(open('/tmp/kafel-wm.json').read()[:900])
 if c == 'is':           # kolejność główny wyłączone okno_na
     o = {x['name']: x for x in outs()}; s = json.load(open('/tmp/kafel-wm.json')); off = [x for x in sys.argv[4].split(',') if x]
@@ -1864,6 +1867,78 @@ scanout() {
     echo "dziennik: $out/session.log"; return $fail
 }
 
+# Kopia ekranu głównego na drugim (karta vkms): kafel-fb-read czyta z karty, co naprawdę pokazują oba wyjścia
+mirror() {
+    setup; start; push
+    local out="$V/mirror" fail=0 L='~/.local/state/kafel/session.log' a b pid; mkdir -p "$out"; rm -f "$out"/*
+    ok() { echo "OK    $1"; }
+    bad() { echo "BŁĄD  $1"; fail=1; }
+    is() { local i; for i in $(seq "${3:-15}"); do vssh "$2" >/dev/null 2>&1 && { ok "$1"; return; }; sleep 0.3; done; bad "$1"
+        [ -z "$pid" ] || [ "$(vssh 'pgrep -x kafel')" = "$pid" ] || { bad "Kafel nie działa – koniec"; vssh "grep -a kafel: $L | tail -5; coredumpctl list --since -2min --no-legend"; exit 1; }
+        vssh "$E show; $(px 500 300); grep -a kafel: $L | tail -5" | cut -c1-300; }
+    two_screens || return 1
+    vssh "sudo sed -i 's/\$/ KAFEL_TEST_PANEL=Virtual3/' /etc/profile.d/00-kafel-test.sh"        # drugi ekran udaje panel z dotykiem
+    local since; since="$(vssh 'date +%s')"
+    pid=""; session; local E='python3 /tmp/ekrany.py'; pid="$(vssh 'pgrep -x kafel')"
+    px() { echo "sudo /opt/kafel/kafel-fb-read \$(sed -n 's/.*KAFEL_KMS_CARD=\([^ ]*\).*/\1/p' /etc/profile.d/00-kafel-test.sh) $1 $2"; }
+    both() { echo "[ \"\$($(px "$1" "$2") | grep -c 'piksel=$3')\" = 2 ]"; }                 # ten sam kolor na obu wyjściach
+    same() { echo "[ \"\$($(px "$1" "$2") | sed 's/.*piksel=//' | sort -u | wc -l)\" = 1 ]"; }
+    run() { vssh "export XDG_RUNTIME_DIR=/run/user/\$(id -u) WAYLAND_DISPLAY=\$(sed -n 's/.*gniazdo Wayland \([^, ]*\).*/\1/p' $L | tail -1); setsid nohup /opt/kafel/kafel-scanout-test $* > /tmp/sc.out 2>&1 < /dev/null &"; }
+    quit() { vssh "pkill -f kafel-scanout-tes[t]"; sleep 0.7; }
+    read -r a b < <(vssh "$E show" | head -1 | python3 -c "import json,sys; o=json.load(sys.stdin); o.sort(key=lambda x: x['x']); print(o[0]['name'], o[1]['name'])")
+    echo "      ekrany: $a $b"; [ -n "$b" ] || { bad "brak dwóch ekranów"; return 1; }
+    key esc; sleep 0.7
+    is "odrzucone: główny jako kopia" "! $E set $a,$b $a '' $a" 1
+    is "kopia włączona" "$E set $a,$b $a '' $b && $E confirm && $E copies $b && $E lit 2" 3
+    is "drugi ekran nie należy do pulpitu" "$E is $a,$b $a '' && false || python3 -c \"import json; assert [x['name'] for x in json.load(open('/tmp/kafel-wm.json'))['screens']] == ['$a']\""
+    is "zapisana w ustawieniach" "grep -A3 '\"mirror\"' ~/.config/kafel/system.json | grep -q $b"
+    run Obraz XR24 c01040
+    is "program na obu ekranach" "$(both 500 300 c01040)"
+    key meta_l; sleep 1.2; is "Start na obu ekranach" "$(same 60 60) && $(same 300 400) && ! $(both 500 300 c01040)"; key esc; sleep 0.8
+    is "po zamknięciu znów program" "$(both 500 300 c01040)"
+    # kursor: na głównym jest osobną płaszczyzną karty, w kopii – częścią obrazu
+    W=1024 H=768; click 400 400; sleep 0.6
+    is "kursor w kopii" "for y in 403 406 409; do $(px 402 '$y'); done | grep -v 'piksel=c01040' | grep -q piksel="
+    click 900 700; sleep 0.6; is "kursor idzie za myszą" "$(both 402 406 c01040)"
+    # inne proporcje: pasy po bokach, obraz na środku (1280x720: 960x720 od x=160)
+    is "inna rozdzielczość kopii" "$E mode $b 1280 720 60 && $E confirm" 1; sleep 1
+    is "obraz na środku" "$(both 700 300 c01040)"
+    is "pasy czarne" "$(px 100 300) | grep '1280x720' | grep -q 'piksel=000000'"
+    # dotyk na kopii trafia w to, co pod palcem widać: przycisk Start głównego (20,750 -> 179,703 na 1280x720)
+    quit; is "przed dotknięciem Start zamknięty" "grep -q '\"start\":false' /tmp/kafel-wm.json"
+    mt() { qmp "{\"execute\":\"input-send-event\",\"arguments\":{\"events\":[$1]}}" >/dev/null; sleep 0.05; }
+    local tx=$(( 179 * 32767 / 1280 )) ty=$(( 703 * 32767 / 720 ))
+    mt "{\"type\":\"mtt\",\"data\":{\"type\":\"begin\",\"slot\":0,\"tracking-id\":1,\"axis\":\"x\",\"value\":$tx}},{\"type\":\"mtt\",\"data\":{\"type\":\"data\",\"slot\":0,\"tracking-id\":1,\"axis\":\"x\",\"value\":$tx}},{\"type\":\"mtt\",\"data\":{\"type\":\"data\",\"slot\":0,\"tracking-id\":1,\"axis\":\"y\",\"value\":$ty}},{\"type\":\"btn\",\"data\":{\"down\":true,\"button\":\"touch\"}}"
+    mt "{\"type\":\"mtt\",\"data\":{\"type\":\"end\",\"slot\":0,\"tracking-id\":-1,\"axis\":\"x\",\"value\":$tx}},{\"type\":\"btn\",\"data\":{\"down\":false,\"button\":\"touch\"}}"
+    is "dotyk na kopii otwiera Start" "grep -q '\"start\":true' /tmp/kafel-wm.json"; key esc; sleep 0.8
+    run Obraz XR24 c01040; sleep 1.5
+    # kopia obrócona o 90°: panel dalej 1280x720, obraz 720x540 na środku, czyli na panelu 540x720 od x=370
+    turn() { vssh "python3 -c \"import json,os; p=os.path.expanduser('~/.config/kafel/system.json'); d=json.load(open(p)); d['display']['rotations']={'$b':$1}; json.dump(d,open(p+'.n','w')); os.replace(p+'.n',p)\""; sleep 2; }
+    turn 90; is "kopia obrócona" "$(both 640 300 c01040) && $(px 340 300) | grep 1280x720 | grep -q piksel=000000 && $(px 380 300) | grep 1280x720 | grep -q piksel=c01040"; turn 0
+    is "poprzednia rozdzielczość" "$E mode $b 1024 768 60 && $E confirm && sleep 1 && $(both 20 300 c01040)" 1
+    key ctrl-alt-f2; sleep 2; key ctrl-alt-f1; sleep 2; is "po zmianie konsoli" "$(both 500 300 c01040) && $E lit 2"
+    is "kopia → zwykły ekran: pulpit" "$E set $a,$b $a && sleep 1 && $E is $a,$b $a '' && ! $(both 500 300 c01040) && $E lit 2" 1
+    is "zwykły → kopia" "$E set $a,$b $a '' $b && sleep 1 && $(both 500 300 c01040)" 1
+    is "zamiana: kopia zostaje głównym" "$E set $a,$b $b '' $a && sleep 1 && $E copies $a && $E lit 2" 1
+    is "…obraz na obu" "$(same 60 60) && $(same 500 300)"
+    is "kopia → wyłączony" "$E set $a,$b $b $a && sleep 1 && $E lit 1 && $E copies ''" 1
+    is "wyłączony → kopia" "$E set $a,$b $b '' $a && sleep 1 && $E lit 2 && $(same 500 300)" 1
+    is "seria zmian" "for i in 1 2 3 4 5; do $E set $a,$b $a '' $b && $E set $a,$b $b && $E set $a,$b $b '' $a && $E set $a,$b $a $b || exit 1; done; $E set $a,$b $a '' $b && $E confirm; sleep 1; $E copies $b && $E lit 2 && $(same 500 300)" 1
+    vssh 'echo 2 | sudo tee /sys/kernel/config/vkms/kafel/connectors/n1/status >/dev/null'; sleep 3; is "kopia odłączona" "$E is $a $a ''"
+    vssh 'echo 1 | sudo tee /sys/kernel/config/vkms/kafel/connectors/n1/status >/dev/null'; sleep 4; is "podłączona znów jest kopią" "$E copies $b && $E lit 2 && $(same 500 300)"
+    vssh 'echo 2 | sudo tee /sys/kernel/config/vkms/kafel/connectors/n0/status >/dev/null'; sleep 4; is "odłączony główny: powłoka na dawnej kopii" "$E is $b $b ''"
+    vssh 'echo 1 | sudo tee /sys/kernel/config/vkms/kafel/connectors/n0/status >/dev/null'; sleep 4; is "podłączony główny: znów z kopią" "$E copies $b && $E lit 2 && $(same 500 300)"
+    [ "$(vssh 'pgrep -x kafel')" = "$pid" ] && ok "ta sama sesja przez cały czas" || bad "Kafel uruchomił się ponownie"
+    quit; pid=""; vssh "cat $L" > "$out/session.log"
+    vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel; sleep 2; rm -f /tmp/kafel-stop $L; sudo systemctl restart getty@tty1"
+    is "po zalogowaniu dalej kopia" "grep -q 'gniazdo Wayland' $L && $E copies $b && $E lit 2 && $(same 500 300)" 60
+    vssh "$E set $a,$b $a; $E confirm; cat $L" >> "$out/session.log"
+    grep -aE 'ReferenceError|TypeError|Unable to assign|Could not|nie udało się utworzyć pow|EGL Error' "$out/session.log" | grep -v 'page flip.*Permission denied' && bad "błędy w dzienniku" || ok "dziennik bez błędów"
+    vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel; sleep 2; sudo rm -f /etc/profile.d/00-kafel-test.sh"
+    vssh "coredumpctl list --since @$since --no-legend 2>/dev/null | grep /kafel" && bad "awaria" || ok "bez awarii, także przy końcu sesji"
+    echo "dziennik: $out/session.log"; return $fail
+}
+
 # Układ dwóch ekranów (kolejność, główny, wyłączony) na działającej sesji, karta vkms jak w multi
 screens_layout() {
     setup; start; push
@@ -1900,7 +1975,8 @@ screens_layout() {
     # to samo z Ustawień: kafelek drugiego ekranu, „Ekran główny”, Zastosuj, Zachowaj (współrzędne w układzie obu ekranów)
     vssh "$E confirm"; key esc; sleep 0.5; W=2048 H=768; click 500 600; sleep 0.5; key esc      # okno otworzy się na ekranie z kursorem
     key meta_l-r; sleep 1; typetext "/opt/kafel/kafel-settings --page display"; key ret; sleep 3; key meta_l-up; sleep 1
-    click 712 360; sleep 0.6; click 952 552; sleep 0.6; click 382 681
+    click 712 360; sleep 0.6; click 952 552; sleep 0.6
+    for _ in 1 2 3; do click 600 640 wheel-down; done; sleep 0.6; click 382 546        # po zastosowaniu strona wraca na górę, do pytania
     is "Zastosuj układ w Ustawieniach działa od razu" "$E is $a,$b $b '' $a" 10
     sleep 1; click 830 190; sleep 0.5; is "Zachowaj zapisuje układ" "grep -q '\"primary\": \"$b\"' ~/.config/kafel/system.json"
     W=1280 H=800
@@ -2013,7 +2089,7 @@ PY
 case "${1:-}" in
     setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;  sleep) sleep_lock ;;  poweroff) poweroff_lock ;;  power) power_buttons ;;  users) users ;;  wallet) wallet ;;  keys) keys ;;  printers) printers ;;  privacy) privacy ;;  system) system_pages ;;  resolution) resolution ;;  record) record ;;
     stop) "$ENGINE" rm -f kafel-vm >/dev/null ;;
-    screencast) screencast ;;  rotate) rotate ;;  scanout) scanout ;;  share-screen) share_screen ;;  pointer) pointer ;;  input) input ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  bluetooth) bluetooth ;;  audio) audio ;;  notes) notes ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  layout) screens_layout ;;  screen-scale) screen_scale ;;  scale) live_scale ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
+    screencast) screencast ;;  rotate) rotate ;;  scanout) scanout ;;  share-screen) share_screen ;;  pointer) pointer ;;  input) input ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  bluetooth) bluetooth ;;  audio) audio ;;  notes) notes ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  layout) screens_layout ;;  mirror) mirror ;;  screen-scale) screen_scale ;;  scale) live_scale ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
     wheel) for _ in $(seq "${4:-1}"); do click "$2" "$3" wheel-down; done ;;
     shot) shot "$2" ;;  key) key "$2" ;;  type) typetext "$2" ;;  click) click "$2" "$3" ;;  rclick) click "$2" "$3" right ;;
     ssh) shift; vssh "$@" ;;  log) vssh "cat ~/.local/state/kafel/session.log" ;;

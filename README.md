@@ -48,7 +48,7 @@ Zrzuty (poza ekranem Start) odtwarza `scripts/zrzuty.sh` – Kafel na Xvfb w kon
   sam po złożeniu laptopa 2 w 1, ręcznie – przełącznikiem w zasobniku albo w Ustawieniach → Gesty.
 - **Kilka monitorów** – ekrany obok siebie, podłączanie i odłączanie w trakcie pracy (okna wracają wtedy na ekran
   główny); okno przechodzi na inny ekran przeciągnięciem albo Super+Shift+←/→ i dostaje jego rozmiar
-  (maksymalizacja, przyciąganie, pełny ekran). W Ustawieniach: kolejność ekranów, ekran główny, wyłączenie ekranu
+  (maksymalizacja, przyciąganie, pełny ekran). W Ustawieniach: kolejność ekranów, ekran główny, kopia głównego (rzutnik), wyłączenie ekranu
   i rozdzielczość każdego z osobna – zmienia się od razu, a bez potwierdzenia wraca poprzednia.
 - **Pasek zadań i zasobnik** – przypinanie, grupy okien z podglądem, sieć, dźwięk, jasność, bateria i tryb
   zasilania, powiadomienia (z „Nie przeszkadzaj”; kliknięcie dymka otwiera to, czego dotyczy – np. rozmowę,

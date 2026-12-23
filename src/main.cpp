@@ -57,6 +57,7 @@ Q_IMPORT_PLUGIN(KafelPixelPlugin)
 #include "accounts.h"
 #include "fingerprint.h"
 #include "displays.h"
+#include "screenmirror.h"
 #include "screenrotation.h"
 #include "search.h"
 #include "media.h"
@@ -381,6 +382,7 @@ int main(int argc, char *argv[])
     qmlRegisterType<ShortcutsInhibit>("Kafel.Core", 1, 0, "ShortcutsInhibit");
     qmlRegisterType<FractionalScale>("Kafel.Core", 1, 0, "FractionalScale");
     qmlRegisterType<CursorShape>("Kafel.Core", 1, 0, "CursorShape");
+    qmlRegisterType<ScreenMirror>("Kafel.Core", 1, 0, "ScreenMirror");
     qmlRegisterType<TabletManager>("Kafel.Core", 1, 0, "TabletManager");
     qmlRegisterType<Presentation>("Kafel.Core", 1, 0, "Presentation");
     qmlRegisterType<FrameQueue>("Kafel.Core", 1, 0, "FrameQueue");
@@ -397,6 +399,7 @@ int main(int argc, char *argv[])
     static Search search;                     // wyszukiwanie na ekranie Start: kalkulator, ustawienia, pliki, polecenia
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Search", &search);
     ActiveScreens::setOff(sysconfig.displayOff());
+    ActiveScreens::setMirrors(sysconfig.displayMirror());
     static Displays displays(sysconfig.displayScales());                 // ekrany: główny (powłoka) i dodatkowe (Main.qml: ExtraScreen)
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Displays", &displays);
     QObject::connect(&sysconfig, &SystemConfig::displayChanged, &displays, [&] {
@@ -514,7 +517,7 @@ int main(int argc, char *argv[])
                          [&](const QString &head, int w, int h, double hz) { sysconfig.setDisplayMode(head, w, h, hz); });
         QObject::connect(kmsOutputs, &KmsOutputs::layoutConfirmed, &sysconfig, &SystemConfig::setDisplayLayout);
         QObject::connect(kmsOutputs, &KmsOutputs::screensChanged, &displays, &Displays::refresh);
-        kmsOutputs->setLayout(sysconfig.displayOrder(), sysconfig.displayPrimary(), sysconfig.displayOff());
+        kmsOutputs->setLayout(sysconfig.displayOrder(), sysconfig.displayPrimary(), sysconfig.displayOff(), sysconfig.displayMirror());
         kmsOutputs->start();
     }
 #endif

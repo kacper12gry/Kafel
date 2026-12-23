@@ -58,6 +58,7 @@ class SystemConfig : public QObject
     Q_PROPERTY(QStringList displayOrder READ displayOrder NOTIFY displayChanged)
     Q_PROPERTY(QString displayPrimary READ displayPrimary NOTIFY displayChanged)
     Q_PROPERTY(QStringList displayOff READ displayOff NOTIFY displayChanged)
+    Q_PROPERTY(QStringList displayMirror READ displayMirror NOTIFY displayChanged)     // kopie ekranu głównego
     Q_PROPERTY(bool gesturesTouch READ gesturesTouch NOTIFY gesturesChanged)
     Q_PROPERTY(bool gesturesTouchpad READ gesturesTouchpad NOTIFY gesturesChanged)
     Q_PROPERTY(double gesturesSensitivity READ gesturesSensitivity NOTIFY gesturesChanged)
@@ -156,7 +157,8 @@ public:
     QStringList displayOrder() const { return m_order; }
     QString displayPrimary() const { return m_primary; }
     QStringList displayOff() const { return m_off; }
-    Q_INVOKABLE void setDisplayLayout(const QStringList &order, const QString &primary, const QStringList &off);
+    QStringList displayMirror() const { return m_mirror; }
+    Q_INVOKABLE void setDisplayLayout(const QStringList &order, const QString &primary, const QStringList &off, const QStringList &mirror);
     double displayScale() const { return m_scale; }
     QVariantMap displayRotations() const { return m_rotations; }
     QString autoRotate() const { return m_autoRotate; }
@@ -283,7 +285,7 @@ private:
     QString m_autoRotate = QStringLiteral("tablet");
     QStringList m_order;
     QString m_primary;
-    QStringList m_off;
+    QStringList m_off, m_mirror;
     bool m_gTouch = true, m_gTouchpad = true;
     double m_gSens = 1.0;
     bool m_gInvert = false;
