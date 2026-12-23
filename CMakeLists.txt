@@ -44,7 +44,6 @@ qt_add_executable(kafel
     src/accounts.h src/accounts.cpp src/passwordchange.h src/passwordchange.cpp
     src/fingerprint.h src/fingerprint.cpp
     src/polkitagent.h src/polkitagent.cpp
-    src/disks.h src/disks.cpp
     src/bluetooth.h src/bluetooth.cpp
     src/camerawatch.h src/camerawatch.cpp
     src/locationagent.h src/locationagent.cpp
@@ -392,7 +391,7 @@ qt_add_executable(kafel-settings
     src/ipp.h src/ipp.cpp src/printers.h src/printers.cpp
     src/flatpakaccess.h src/flatpakaccess.cpp
     src/storageusage.h src/storageusage.cpp src/updates.h src/updates.cpp
-    src/disks.h src/disks.cpp src/cursortheme.h src/cursortheme.cpp
+    src/cursortheme.h src/cursortheme.cpp
     src/camerawatch.h src/camerawatch.cpp
     src/bluetooth.h src/bluetooth.cpp
     src/network.h src/network.cpp
@@ -463,8 +462,8 @@ target_sources(kafel-settings PRIVATE "${INHIBIT_GEN}/keyboard-shortcuts-inhibit
 target_include_directories(kafel-settings PRIVATE "${INHIBIT_GEN}")
 target_link_libraries(kafel-settings PRIVATE Qt6::GuiPrivate PkgConfig::WAYLAND_CLIENT)
 target_compile_definitions(kafel-settings PRIVATE KAFEL_VERSION="${PROJECT_VERSION}")
-target_link_libraries(kafel PRIVATE kafelui kafeluiplugin)
-target_link_libraries(kafel-settings PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::DBus kafelui kafeluiplugin PkgConfig::PIPEWIRE)
+target_link_libraries(kafel PRIVATE kafelui kafeluiplugin kafeldisks)
+target_link_libraries(kafel-settings PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::DBus kafelui kafeluiplugin kafeldisks PkgConfig::PIPEWIRE)
 find_package(Qt6 QUIET OPTIONAL_COMPONENTS Widgets)
 if(TARGET Qt6::Widgets)
     target_link_libraries(kafel-settings PRIVATE Qt6::Widgets)    # QStyleFactory – lista stylów Qt
@@ -610,15 +609,12 @@ if(TARGET Qt6::Test)
     qt_add_executable(tst_polkitagent tests/tst_polkitagent.cpp src/polkitagent.h src/polkitagent.cpp src/distro.h src/distro.cpp)
     target_link_libraries(tst_polkitagent PRIVATE Qt6::Core Qt6::DBus Qt6::Test)
     add_test(NAME polkitagent COMMAND tst_polkitagent)
-    qt_add_executable(tst_disks tests/tst_disks.cpp src/disks.h src/disks.cpp)
-    target_link_libraries(tst_disks PRIVATE Qt6::Core Qt6::DBus Qt6::Test)
-    add_test(NAME disks COMMAND tst_disks)
     qt_add_executable(tst_privacy tests/tst_privacy.cpp src/flatpakaccess.h src/flatpakaccess.cpp src/camerawatch.h src/camerawatch.cpp src/appmodel.h src/appmodel.cpp)
     target_link_libraries(tst_privacy PRIVATE Qt6::Core Qt6::Gui Qt6::DBus Qt6::Test)
     add_test(NAME privacy COMMAND tst_privacy)
-    qt_add_executable(tst_system tests/tst_system.cpp src/storageusage.h src/storageusage.cpp src/updates.h src/updates.cpp src/disks.h src/disks.cpp src/distro.h src/distro.cpp
+    qt_add_executable(tst_system tests/tst_system.cpp src/storageusage.h src/storageusage.cpp src/updates.h src/updates.cpp src/distro.h src/distro.cpp
                       src/cursortheme.h src/cursortheme.cpp src/sharedconfig.h src/sharedconfig.cpp)
-    target_link_libraries(tst_system PRIVATE Qt6::Core Qt6::Gui Qt6::DBus Qt6::Test)
+    target_link_libraries(tst_system PRIVATE kafeldisks Qt6::Core Qt6::Gui Qt6::DBus Qt6::Test)
     add_test(NAME system COMMAND tst_system)
     qt_add_executable(tst_printers tests/tst_printers.cpp src/ipp.h src/ipp.cpp src/printers.h src/printers.cpp src/distro.h src/distro.cpp)
     target_link_libraries(tst_printers PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
