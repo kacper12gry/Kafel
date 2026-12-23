@@ -1,4 +1,5 @@
 #include "screencast.h"
+#include "kms/kms.h"
 
 #include <QFileInfo>
 #include <QImage>
@@ -122,6 +123,9 @@ void ScreenCastFrame::capture()
     wl_shm_buffer *shm = m_buffer ? wl_shm_buffer_get(m_buffer) : nullptr;
     if (!win || !shm || m_owner->blocked()) { fail(); return; }
 
+#ifdef KAFEL_HAVE_KMS
+    Kms::composeScene(win);          // program wyświetlany wprost: scena jest wtedy pusta
+#endif
     QImage img = win->grabWindow();
     if (img.isNull()) { qWarning("kafel: screencast: grabWindow zwrócił pusty obraz"); fail(); return; }
     img = img.convertToFormat(QImage::Format_RGB32);

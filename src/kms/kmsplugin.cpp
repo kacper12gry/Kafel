@@ -5,6 +5,11 @@
 
 #include "kms.h"
 #include "rotatedtarget.h"
+#include "scanout.h"
+#ifdef KAFEL_HAVE_DMABUF
+#include "directscanout.h"
+#include "../dmabuf/kafeldmabuf.h"
+#endif
 #include "../displays.h"
 
 #include <QCursor>
@@ -31,7 +36,13 @@
 #include <qpa/qplatformnativeinterface.h>
 #include <qpa/qplatformservices.h>
 #include <qpa/qwindowsysteminterface.h>
+#include <drm_fourcc.h>
+#include <gbm.h>
+#include <sys/stat.h>
+#include <xf86drm.h>
 #include <xf86drmMode.h>
+#include <QOpenGLFunctions>
+#include <QQuickWindow>
 
 #include <algorithm>
 #include <atomic>
@@ -52,6 +63,24 @@ namespace {
 QMutex g_flipLock;
 Kms::PageFlipHandler g_flipHandler;
 }
+
+// Bufor programu jako framebuffer karty. Uchwyty GEM trzyma gbm (karta liczy je wspólnie z Mesą – zamknięcie własnego
+// uchwytu odebrałoby bufor sterownikowi OpenGL).
+static std::atomic<bool> g_cardOpen { false };
+// QKmsDevice::fd() nie jest eksportowane
+static int cardFd(QEglFSKmsDevice *device) { return gbm_device_get_fd(static_cast<gbm_device *>(device->nativeDisplay())); }
+struct Kms::ScanoutBuffer {
+    int card = -1;
+    gbm_bo *bo = nullptr;
+    uint32_t fb = 0, format = 0;
+    uint64_t modifier = 0;
+    ~ScanoutBuffer()
+    {
+        if (!g_cardOpen) return;           // koniec sesji: karta zamknięta, urządzenia gbm już nie ma
+        if (fb) drmModeRmFB(card, fb);
+        if (bo) gbm_bo_destroy(bo);
+    }
+};
 
 // Kursor sprzętowy, jeden na wszystkie ekrany. Qt liczy jego miejsce według ekranu okna, które dostaje zdarzenie
 // (przy przeciąganiu – poprzedniego); tu decyduje ekran pod wskaźnikiem, także o rozmiarze (własna skala ekranu).
@@ -98,6 +127,13 @@ public:
     void pageFlipped(unsigned int sequence, unsigned int tv_sec, unsigned int tv_usec) override
     {
         QEglFSKmsGbmScreen::pageFlipped(sequence, tv_sec, tv_usec);
+        std::function<void(quint64)> flipped;
+        quint64 serial = 0;
+        {
+            QMutexLocker lock(&m_scanoutLock);
+            if (!m_flips.isEmpty()) { serial = m_flips.takeFirst(); flipped = m_events.flipped; }
+        }
+        if (flipped) flipped(serial);
         Kms::PageFlipHandler handler;
         {
             QMutexLocker lock(&g_flipLock);
@@ -105,7 +141,109 @@ public:
         }
         if (handler) handler(screen(), sequence, tv_sec, tv_usec);
     }
+
+    // ---- bufor programu wprost na ekran (scanout.h) ----
+    void setEvents(Kms::ScanoutEvents events) { QMutexLocker lock(&m_scanoutLock); m_events = std::move(events); }
+    void setScanout(Kms::ScanoutMode mode, const Kms::ScanoutPtr &buffer, quint64 serial)
+    {
+        m_mode = mode;
+        m_want = buffer;
+        m_wantSerial = serial;
+    }
+    bool sceneWanted() const { return m_mode == Kms::ScanoutMode::Scene; }
+
+    void waitForFlip() override
+    {
+        if (!m_waitDirect) {
+            QEglFSKmsGbmScreen::waitForFlip();
+            if (!m_direct && m_gbm_bo_current) m_shown.reset();        // na ekranie jest już scena
+            return;
+        }
+        // czytnik zdarzeń DRM z Qt – ten sam, na który czeka zwykła klatka
+        m_waitDirect = false;
+        m_directMutex.lock();
+        static_cast<QEglFSKmsGbmDevice *>(device())->eventReader()->startWaitFlip(static_cast<QEglFSKmsScreen *>(this), &m_directMutex, &m_directCond);
+        m_directCond.wait(&m_directMutex);
+        m_directMutex.unlock();
+        if (m_next) {
+            m_shown = std::move(m_next);
+            m_next.reset();
+            flipFinished();                    // bufor sceny zszedł z ekranu – wraca do gbm
+        }
+    }
+
+    // zwykła klatka: po obrazie programu ekran ustawiany od nowa (inny format albo modyfikator niż bufor sceny)
+    void flip() override
+    {
+        if (m_direct) {
+            m_direct = false;
+            output().mode_set = false;
+        }
+        queued(m_wantSerial);
+        QEglFSKmsGbmScreen::flip();
+        if (!m_gbm_bo_next) unqueued();
+    }
+
+    // zamiast zamiany buforów OpenGL, po waitForFlip()
+    void flipDirect()
+    {
+        QKmsOutput &op(output());
+        const int fd = cardFd(device());
+        int error = 0;
+        if (m_mode == Kms::ScanoutMode::Buffer && m_want) {
+            const bool same = m_direct && op.mode_set && m_shown && m_shown->format == m_want->format && m_shown->modifier == m_want->modifier;
+            if (!same) {
+                // pierwszy bufor: pełne ustawienie sprawdza, czy karta go przyjmie (page flip nie zmienia formatu)
+                if (drmModeSetCrtc(fd, op.crtc_id, m_want->fb, 0, 0, &op.connector_id, 1, &op.modes[op.mode]) == 0) {
+                    if (!op.mode_set) setPowerState(PowerStateOn);
+                    op.mode_set = true;
+                    m_direct = true;
+                } else error = errno ? errno : EINVAL;
+            }
+            if (!error) {
+                queued(m_wantSerial);
+                if (drmModePageFlip(fd, op.crtc_id, m_want->fb, DRM_MODE_PAGE_FLIP_EVENT, static_cast<QEglFSKmsScreen *>(this)) == 0) {
+                    m_next = m_want;
+                    m_waitDirect = true;
+                    return;
+                }
+                error = errno ? errno : EINVAL;
+                unqueued();
+                if (!same) { m_shown = m_want; flipFinished(); }       // samo ustawienie się udało: ten bufor już widać
+            }
+            std::function<void(int)> refused;
+            {
+                QMutexLocker lock(&m_scanoutLock);
+                refused = m_events.refused;
+            }
+            if (refused) refused(error);
+        }
+        // jeszcze raz to, co na ekranie – klatka się liczy (zdarzenie page flip), obraz bez zmian
+        if (drmModeCrtcPtr now = drmModeGetCrtc(fd, op.crtc_id)) {
+            queued(0);
+            if (now->buffer_id && drmModePageFlip(fd, op.crtc_id, now->buffer_id, DRM_MODE_PAGE_FLIP_EVENT, static_cast<QEglFSKmsScreen *>(this)) == 0)
+                m_waitDirect = true;
+            else unqueued();
+            drmModeFreeCrtc(now);
+        }
+    }
 private:
+    // numery klatek wysłanych na ekran, w kolejności zdarzeń page flip
+    void queued(quint64 serial) { QMutexLocker lock(&m_scanoutLock); m_flips.append(serial); }
+    void unqueued() { QMutexLocker lock(&m_scanoutLock); if (!m_flips.isEmpty()) m_flips.removeLast(); }
+
+    QMutex m_scanoutLock;                // zdarzenia, numery klatek
+    Kms::ScanoutEvents m_events;
+    QList<quint64> m_flips;
+    // wątek rysowania
+    Kms::ScanoutMode m_mode = Kms::ScanoutMode::Scene;
+    Kms::ScanoutPtr m_want, m_next, m_shown;
+    quint64 m_wantSerial = 0;
+    bool m_direct = false;               // na ekranie (albo w drodze) jest bufor programu
+    bool m_waitDirect = false;
+    QMutex m_directMutex;
+    QWaitCondition m_directCond;
+
     std::atomic<int> m_rotation;         // czyta też wątek rysowania
 };
 
@@ -123,8 +261,10 @@ public:
         // jak w QEglFSKmsGbmDevice: kursor sprzętowy chwilę po ekranie (niektóre sterowniki nie lubią obu naraz)
         QTimer::singleShot(1, [screen, this] { createGlobalCursor(screen); });
         g_device = this;
+        g_cardOpen = true;
         return screen;
     }
+    void close() override { g_cardOpen = false; QEglFSKmsGbmDevice::close(); }
     void dropCursor() { destroyGlobalCursor(); }
     // Qt czyta atlas tylko przy tworzeniu kursora, więc tworzymy go od nowa
     void recreateCursor(QEglFSKmsGbmScreen *screen)
@@ -236,6 +376,14 @@ public:
         auto *s = static_cast<const KafelKmsScreen *>(w->QEglFSWindow::screen());
         return s->rotation() ? s : nullptr;
     }
+    static KafelKmsScreen *direct(QPlatformSurface *surface)
+    {
+        if (!surface || surface->surface()->surfaceClass() != QSurface::Window) return nullptr;
+        auto *w = dynamic_cast<KafelKmsWindow *>(static_cast<QPlatformWindow *>(surface));
+        if (!w || !w->hasNativeWindow() || !w->QPlatformWindow::screen()) return nullptr;
+        auto *s = static_cast<KafelKmsScreen *>(w->QEglFSWindow::screen());
+        return s->sceneWanted() ? nullptr : s;
+    }
     GLuint defaultFramebufferObject(QPlatformSurface *surface) const override
     {
         const KafelKmsScreen *s = turned(surface);
@@ -246,6 +394,12 @@ public:
     }
     void swapBuffers(QPlatformSurface *surface) override
     {
+        if (KafelKmsScreen *s = direct(surface)) {
+            QOpenGLContext::currentContext()->functions()->glFlush();
+            s->waitForFlip();
+            s->flipDirect();
+            return;
+        }
         if (const KafelKmsScreen *s = turned(surface)) m_target.blit(s->rotation(), s->rawGeometry().size());
         else if (m_target.isValid()) m_target.release();
         QEglFSContext::swapBuffers(surface);
@@ -285,7 +439,17 @@ public:
 class KafelKmsIntegration : public QEglFSKmsGbmIntegration
 {
 public:
-    QEglFSWindow *createWindow(QWindow *window) const override { return new KafelKmsWindow(window, this); }
+    QEglFSWindow *createWindow(QWindow *window) const override
+    {
+#ifdef KAFEL_HAVE_DMABUF
+        // okno ekranu może wystawić obraz programu na pełnym ekranie wprost z jego bufora
+        if (auto *w = qobject_cast<QQuickWindow *>(window); w && !qEnvironmentVariableIsSet("KAFEL_NO_SCANOUT"))
+            QTimer::singleShot(0, w, [w] {
+                if (!w->findChild<DirectScanout *>(QString(), Qt::FindDirectChildrenOnly)) new DirectScanout(w);
+            });
+#endif
+        return new KafelKmsWindow(window, this);
+    }
 
 protected:
     QKmsDevice *createDevice() override
@@ -310,6 +474,107 @@ public:
 };
 
 namespace Kms {
+
+static KafelKmsScreen *kmsScreen(const QScreen *screen) { return screen ? dynamic_cast<KafelKmsScreen *>(screen->handle()) : nullptr; }
+
+bool canScanout(const QScreen *screen)
+{
+    auto *s = kmsScreen(screen);
+    // bez czytnika zdarzeń (rysowanie w jednym wątku) Qt samo odbiera page flip w swoim oczekiwaniu
+    return s && s->rotation() == 0 && static_cast<QEglFSKmsGbmDevice *>(s->device())->usesEventReader();
+}
+
+QSize panelSize(const QScreen *screen) { auto *s = kmsScreen(screen); return s ? s->rawGeometry().size() : QSize(); }
+void setScanoutEvents(QScreen *screen, ScanoutEvents events) { if (auto *s = kmsScreen(screen)) s->setEvents(std::move(events)); }
+void setScanout(QScreen *screen, ScanoutMode mode, const ScanoutPtr &buffer, quint64 serial)
+{
+    if (auto *s = kmsScreen(screen)) s->setScanout(mode, buffer, serial);
+}
+
+#ifdef KAFEL_HAVE_DMABUF
+ScanoutPtr importScanout(QScreen *screen, const KafelDmabufAttributes &a)
+{
+    auto *s = kmsScreen(screen);
+    if (!s || a.planes < 1) return nullptr;
+    auto *gbm = static_cast<gbm_device *>(s->device()->nativeDisplay());
+    auto out = std::make_shared<ScanoutBuffer>();
+    out->card = cardFd(s->device());
+    out->modifier = a.modifier;
+    // nieprzezroczysta powierzchnia z kanałem alfa: karta ma go pominąć
+    out->format = a.format == DRM_FORMAT_ARGB8888 ? DRM_FORMAT_XRGB8888 : a.format == DRM_FORMAT_ABGR8888 ? DRM_FORMAT_XBGR8888
+                : a.format == DRM_FORMAT_ARGB2101010 ? DRM_FORMAT_XRGB2101010 : a.format == DRM_FORMAT_ABGR2101010 ? DRM_FORMAT_XBGR2101010 : a.format;
+    const uint32_t w = uint32_t(a.size.width()), h = uint32_t(a.size.height());
+    const bool plain = a.modifier == DRM_FORMAT_MOD_INVALID;
+    if (plain) {
+        if (a.planes != 1 || a.offset[0]) return nullptr;
+        gbm_import_fd_data d { a.fd[0], w, h, a.stride[0], a.format };
+        out->bo = gbm_bo_import(gbm, GBM_BO_IMPORT_FD, &d, GBM_BO_USE_SCANOUT);
+    } else {
+        gbm_import_fd_modifier_data d {};
+        d.width = w; d.height = h; d.format = a.format; d.num_fds = uint32_t(a.planes); d.modifier = a.modifier;
+        for (int i = 0; i < a.planes; ++i) { d.fds[i] = a.fd[i]; d.strides[i] = int(a.stride[i]); d.offsets[i] = int(a.offset[i]); }
+        out->bo = gbm_bo_import(gbm, GBM_BO_IMPORT_FD_MODIFIER, &d, GBM_BO_USE_SCANOUT);
+    }
+    if (!out->bo) return nullptr;
+    uint32_t handles[4] = {}, strides[4] = {}, offsets[4] = {};
+    uint64_t modifiers[4] = {};
+    for (int i = 0; i < a.planes; ++i) {
+        const gbm_bo_handle handle = gbm_bo_get_handle_for_plane(out->bo, i);
+        if (handle.s32 <= 0) return nullptr;
+        handles[i] = handle.u32;
+        strides[i] = a.stride[i];
+        offsets[i] = a.offset[i];
+        modifiers[i] = a.modifier;
+    }
+    const int ret = plain ? drmModeAddFB2(out->card, w, h, out->format, handles, strides, offsets, &out->fb, 0)
+                          : drmModeAddFB2WithModifiers(out->card, w, h, out->format, handles, strides, offsets, modifiers, &out->fb, DRM_MODE_FB_MODIFIERS);
+    if (ret) { out->fb = 0; return nullptr; }
+    return out;
+}
+#endif
+
+void composeScene(QQuickWindow *window)
+{
+#ifdef KAFEL_HAVE_DMABUF
+    DirectScanout::compose(window);
+#else
+    Q_UNUSED(window);
+#endif
+}
+
+ScanoutFormats scanoutFormats(QScreen *screen)
+{
+    ScanoutFormats out;
+    auto *s = kmsScreen(screen);
+    if (!s) return out;
+    const int fd = cardFd(s->device());
+    struct stat st {};
+    if (fstat(fd, &st) == 0) out.device = st.st_rdev;
+    drmSetClientCap(fd, DRM_CLIENT_CAP_UNIVERSAL_PLANES, 1);
+    drmModePlaneResPtr planes = drmModeGetPlaneResources(fd);
+    for (uint32_t i = 0; planes && i < planes->count_planes && out.formats.isEmpty(); ++i) {
+        drmModePlanePtr plane = drmModeGetPlane(fd, planes->planes[i]);
+        const bool ours = plane && (plane->possible_crtcs & (1u << s->output().crtc_index));
+        if (plane) drmModeFreePlane(plane);
+        drmModeObjectPropertiesPtr props = ours ? drmModeObjectGetProperties(fd, planes->planes[i], DRM_MODE_OBJECT_PLANE) : nullptr;
+        bool primary = false;
+        uint64_t blobId = 0;
+        for (uint32_t p = 0; props && p < props->count_props; ++p)
+            if (drmModePropertyPtr prop = drmModeGetProperty(fd, props->props[p])) {
+                if (!strcmp(prop->name, "type")) primary = props->prop_values[p] == DRM_PLANE_TYPE_PRIMARY;
+                if (!strcmp(prop->name, "IN_FORMATS")) blobId = props->prop_values[p];
+                drmModeFreeProperty(prop);
+            }
+        if (props) drmModeFreeObjectProperties(props);
+        drmModePropertyBlobPtr blob = primary && blobId ? drmModeGetPropertyBlob(fd, uint32_t(blobId)) : nullptr;
+        if (!blob) continue;
+        drmModeFormatModifierIterator it {};
+        while (drmModeFormatModifierBlobIterNext(blob, &it)) out.formats.append({ it.fmt, it.mod });
+        drmModeFreePropertyBlob(blob);
+    }
+    if (planes) drmModeFreePlaneResources(planes);
+    return out;
+}
 
 void setPageFlipHandler(PageFlipHandler handler)
 {

@@ -136,6 +136,7 @@ private:
         }
         auto *attrs = new KafelDmabufAttributes(m_attrs);
         attrs->color = std::make_shared<KafelColorTag>();
+        attrs->scanout = std::make_shared<KafelScanoutSlot>();
         attrs->size = QSize(width, height);
         attrs->format = format;
         attrs->flags = flags;
@@ -161,13 +162,18 @@ private:
 };
 
 // --- zwp_linux_dmabuf_feedback_v1 ---
-class Feedback : public QtWaylandServer::zwp_linux_dmabuf_feedback_v1
+class Feedback : public QObject, public QtWaylandServer::zwp_linux_dmabuf_feedback_v1
 {
 public:
-    Feedback(wl_client *client, uint32_t id, int version) : zwp_linux_dmabuf_feedback_v1(client, id, version) {}
+    Feedback(KafelDmabufIntegration *owner, wl_client *client, uint32_t id, int version, QWaylandSurface *surface)
+        : zwp_linux_dmabuf_feedback_v1(client, id, version), surface(surface), m_owner(owner) {}
+    ~Feedback() override { m_owner->feedbackGone(this); }
+    QPointer<QWaylandSurface> surface;
 protected:
     void zwp_linux_dmabuf_feedback_v1_destroy_resource(Resource *) override { delete this; }
     void zwp_linux_dmabuf_feedback_v1_destroy(Resource *resource) override { wl_resource_destroy(resource->handle); }
+private:
+    KafelDmabufIntegration *m_owner;
 };
 
 } // namespace
@@ -290,10 +296,24 @@ QOpenGLTexture *KafelDmabufBuffer::yuvTexture(const KafelYuvLayout &layout)
 
 // ================= integracja =================
 
-KafelDmabufIntegration::KafelDmabufIntegration() = default;
+static KafelDmabufIntegration *g_integration = nullptr;
+
+const KafelDmabufAttributes *kafelDmabufAttributes(wl_resource *buffer)
+{
+    if (!buffer || !wl_resource_instance_of(buffer, &wl_buffer_interface, &kBufferImpl)) return nullptr;
+    return static_cast<KafelDmabufAttributes *>(wl_resource_get_user_data(buffer));
+}
+
+void kafelDmabufPreferScanout(QWaylandSurface *surface, dev_t device, const QList<QPair<uint32_t, uint64_t>> &formats)
+{
+    if (g_integration) g_integration->preferScanout(surface, device, formats);
+}
+
+KafelDmabufIntegration::KafelDmabufIntegration() { g_integration = this; }
 
 KafelDmabufIntegration::~KafelDmabufIntegration()
 {
+    g_integration = nullptr;
     {
         QMutexLocker lock(&m_yuvMutex);
         for (const QMetaObject::Connection &c : std::as_const(m_yuvWatch)) QObject::disconnect(c);
@@ -575,12 +595,27 @@ void KafelDmabufIntegration::zwp_linux_dmabuf_v1_create_params(Resource *resourc
     new Params(this, resource->client(), paramsId, resource->version());
 }
 
-void KafelDmabufIntegration::sendFeedback(wl_client *client, uint32_t id, int version)
+void KafelDmabufIntegration::sendFeedback(wl_client *client, uint32_t id, int version, QWaylandSurface *surface)
 {
-    auto *fb = new Feedback(client, id, version);
+    auto *fb = new Feedback(this, client, id, version, surface);
+    if (surface) m_surfaceFeedback.append(fb);
+    sendTranches(fb);
+}
+
+void KafelDmabufIntegration::sendTranches(QObject *feedback)
+{
+    auto *fb = static_cast<Feedback *>(feedback);
     wl_resource *h = fb->resource()->handle;
     fb->send_format_table(h, m_tableFd, m_tableSize);
     fb->send_main_device(h, m_mainDevice);
+    // indeksy i urządzenie „na ekran” zapisane na powierzchni – obowiązują też w feedbacku pobranym później
+    const QByteArray direct = fb->surface ? fb->surface->property("kafelScanoutIndices").toByteArray() : QByteArray();
+    if (!direct.isEmpty()) {
+        fb->send_tranche_target_device(h, fb->surface->property("kafelScanoutDevice").toByteArray());
+        fb->send_tranche_formats(h, direct);
+        fb->send_tranche_flags(h, Feedback::tranche_flags_scanout);
+        fb->send_tranche_done(h);
+    }
     fb->send_tranche_target_device(h, m_mainDevice);
     fb->send_tranche_formats(h, m_indices);
     fb->send_tranche_flags(h, 0);
@@ -588,14 +623,28 @@ void KafelDmabufIntegration::sendFeedback(wl_client *client, uint32_t id, int ve
     fb->send_done(h);
 }
 
+void KafelDmabufIntegration::preferScanout(QWaylandSurface *surface, dev_t device,
+                                           const QList<QPair<uint32_t, uint64_t>> &formats)
+{
+    QByteArray indices;
+    for (uint16_t i = 0; i < uint16_t(m_formats.size()); ++i)
+        if (formats.contains({ m_formats.at(i).format, m_formats.at(i).modifier }))
+            indices.append(reinterpret_cast<const char *>(&i), sizeof(i));
+    if (indices.isEmpty()) return;
+    surface->setProperty("kafelScanoutIndices", indices);
+    surface->setProperty("kafelScanoutDevice", QByteArray(reinterpret_cast<const char *>(&device), sizeof(device)));
+    for (QObject *f : std::as_const(m_surfaceFeedback))
+        if (static_cast<Feedback *>(f)->surface == surface) sendTranches(f);
+}
+
 void KafelDmabufIntegration::zwp_linux_dmabuf_v1_get_default_feedback(Resource *resource, uint32_t id)
 {
     sendFeedback(resource->client(), id, resource->version());
 }
 
-void KafelDmabufIntegration::zwp_linux_dmabuf_v1_get_surface_feedback(Resource *resource, uint32_t id, wl_resource *)
+void KafelDmabufIntegration::zwp_linux_dmabuf_v1_get_surface_feedback(Resource *resource, uint32_t id, wl_resource *surface)
 {
-    sendFeedback(resource->client(), id, resource->version());
+    sendFeedback(resource->client(), id, resource->version(), QWaylandSurface::fromResource(surface));
 }
 
 // ================= wp_color_representation_v1 =================

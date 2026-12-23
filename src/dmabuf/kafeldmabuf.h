@@ -48,6 +48,9 @@ struct KafelColorTag {
     std::atomic<uint32_t> key { 0 };
 };
 
+// Bufor zaimportowany do wyświetlania wprost (Kms::ScanoutBuffer); żyje tak długo jak wl_buffer
+struct KafelScanoutSlot { std::shared_ptr<void> buffer; };
+
 // Atrybuty bufora dmabuf (do 4 płaszczyzn: obraz + ewentualne metadane kompresji).
 struct KafelDmabufAttributes {
     QSize size;
@@ -59,9 +62,13 @@ struct KafelDmabufAttributes {
     uint32_t offset[4] = {};
     uint32_t stride[4] = {};
     std::shared_ptr<KafelColorTag> color;   // wspólny z wl_buffer – zmienia się przy commit
+    std::shared_ptr<KafelScanoutSlot> scanout;
 };
 
 bool kafelIsYuvFormat(uint32_t format);
+const KafelDmabufAttributes *kafelDmabufAttributes(wl_resource *buffer);      // nullptr: bufor nie z linux-dmabuf
+// Powierzchnia na pełnym ekranie: w feedbacku najpierw formaty, które karta wyświetli wprost (tranche „scanout”)
+void kafelDmabufPreferScanout(QWaylandSurface *surface, dev_t device, const QList<QPair<uint32_t, uint64_t>> &formats);
 
 class KafelDmabufBuffer : public QtWayland::ClientBuffer
 {
@@ -111,6 +118,8 @@ public:
     void orphanTexture(QOpenGLTexture *texture);
     void orphanFramebuffer(unsigned int fbo, QOpenGLContext *ctx);
     void deleteOrphanedTextures();
+    void preferScanout(QWaylandSurface *surface, dev_t device, const QList<QPair<uint32_t, uint64_t>> &formats);
+    void feedbackGone(QObject *feedback) { m_surfaceFeedback.removeAll(feedback); }
 
     int formatTableFd() const { return m_tableFd; }
     uint32_t formatTableSize() const { return m_tableSize; }
@@ -127,7 +136,8 @@ protected:
 private:
     bool initEgl(wl_display *serverDisplay);
     EGLImageKHR importImage(const KafelDmabufAttributes &attrs, int first, int count, uint32_t fourcc, QSize size) const;
-    void sendFeedback(wl_client *client, uint32_t id, int version);
+    void sendFeedback(wl_client *client, uint32_t id, int version, QWaylandSurface *surface = nullptr);
+    void sendTranches(QObject *feedback);
 
     EGLDisplay m_egl = EGL_NO_DISPLAY;
     struct Format { uint32_t format; uint64_t modifier; };
@@ -136,6 +146,7 @@ private:
     uint32_t m_tableSize = 0;
     QByteArray m_mainDevice;   // dev_t głównego urządzenia (render node)
     QByteArray m_indices;      // uint16 indeksy wszystkich wpisów tablicy
+    QList<QObject *> m_surfaceFeedback;      // feedback powierzchni (get_surface_feedback)
 
     PFNEGLCREATEIMAGEKHRPROC m_createImage = nullptr;
     PFNEGLDESTROYIMAGEKHRPROC m_destroyImage = nullptr;

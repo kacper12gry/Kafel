@@ -81,7 +81,9 @@ Wielkość pracy: **M** mała, **Ś** średnia, **D** duża. Zrobione pozycje za
   iio-sensor-proxy, blokada w zasobniku (`src/kms/rotatedtarget.*`, `src/screenrotation.*`, 2026-12-23).
 - [ ] Klonowanie obrazu (Ś).
 - [ ] VRR (Ś), profile ICC (D), HDR (D) – tryb atomic KMS jest wyłączony, a HDR go wymaga.
-- [ ] Bezpośrednie wyświetlanie pełnego ekranu (D) – mniejsze zużycie baterii przy wideo.
+- [x] Bezpośrednie wyświetlanie pełnego ekranu (D) – mniejsze zużycie baterii przy wideo. Bufor programu w rozmiarze
+  ekranu idzie page flipem na kartę, sceny Kafel wtedy nie rysuje (`src/kms/directscanout.*`, `src/kms/scanout.h`, 2026-12-23).
+- [ ] …także wideo YUV w podpowierzchni i w innym rozmiarze niż ekran (Ś) – skalowanie i barwy na płaszczyźnie karty.
 
 ## 5. Zgodność z programami
 

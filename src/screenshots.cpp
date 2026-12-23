@@ -1,4 +1,5 @@
 #include "screenshots.h"
+#include "kms/kms.h"
 #include "clipboard.h"
 #include "cursortheme.h"
 #include "xdgoutputs.h"
@@ -58,6 +59,9 @@ QImage Screenshots::grab(QQuickWindow *w, const Options &o)
 {
     // okna programu proszącego o zrzut i kursor programu (element sceny) – na czas zrzutu schowane
     if (m_shell) QMetaObject::invokeMethod(m_shell, "beginCapture", Q_ARG(QVariant, QVariant::fromValue(o.hidePid)));
+#ifdef KAFEL_HAVE_KMS
+    Kms::composeScene(w);          // program wyświetlany wprost: scena jest wtedy pusta
+#endif
     QImage img = w->grabWindow();
     if (m_shell) QMetaObject::invokeMethod(m_shell, "endCapture");
     if (img.isNull()) return img;

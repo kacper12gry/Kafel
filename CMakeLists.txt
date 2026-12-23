@@ -270,7 +270,10 @@ if(TARGET Qt6::GuiPrivate AND KAFEL_EGLFS_OK AND QT_EGLFS_LIB AND QT_EGLFSKMS_LI
     target_sources(kafel PRIVATE src/kms/seat.h src/kms/seat.cpp src/kms/kmsinput.h src/kms/kmsinput.cpp
                                  src/kms/kms.h src/kms/kms.cpp src/kms/kmsintegration.cpp src/kms/softkms.cpp
                                  src/kms/kmsoutputs.h src/kms/kmsoutputs.cpp src/kms/kmsplugin.cpp
-                                 src/kms/rotatedtarget.h src/kms/rotatedtarget.cpp)
+                                 src/kms/rotatedtarget.h src/kms/rotatedtarget.cpp src/kms/scanout.h)
+    if(TARGET kafel_dmabuf)
+        target_sources(kafel PRIVATE src/kms/directscanout.h src/kms/directscanout.cpp)
+    endif()
     set_source_files_properties(src/kms/kmsintegration.cpp PROPERTIES
         INCLUDE_DIRECTORIES "${KAFEL_EGLFS_INCLUDES}"
         COMPILE_DEFINITIONS "EGL_NO_X11;MESA_EGL_NO_X11_HEADERS;QT_EGL_NO_X11")
@@ -560,6 +563,20 @@ if(WAYLAND_SCANNER_BIN AND EXISTS "${WAYLAND_PROTOCOLS_DIR}/stable/xdg-shell/xdg
         "${II_GEN}/commit-timing-v1-client-protocol.h" "${II_GEN}/commit-timing-v1-client.c")
     target_include_directories(kafel-fifo-test PRIVATE "${II_GEN}")
     target_link_libraries(kafel-fifo-test PRIVATE PkgConfig::WAYLAND_CLIENT)
+
+    # bezpośrednie wyświetlanie: program na pełnym ekranie z buforami dmabuf (udmabuf) i odczyt tego, co wyświetla karta
+    pkg_check_modules(LIBDRM_TOOL IMPORTED_TARGET libdrm)
+    if(LIBDRM_TOOL_FOUND)
+        add_custom_command(OUTPUT "${II_GEN}/linux-dmabuf-v1-client-protocol.h" "${II_GEN}/linux-dmabuf-v1-client.c"
+            COMMAND wayland-scanner client-header "${WAYLAND_PROTOCOLS_DIR}/stable/linux-dmabuf/linux-dmabuf-v1.xml" "${II_GEN}/linux-dmabuf-v1-client-protocol.h"
+            COMMAND wayland-scanner private-code "${WAYLAND_PROTOCOLS_DIR}/stable/linux-dmabuf/linux-dmabuf-v1.xml" "${II_GEN}/linux-dmabuf-v1-client.c")
+        add_executable(kafel-scanout-test tools/scanout-test.c "${II_GEN}/xdg-shell-client-protocol.h" "${II_GEN}/xdg-shell-client.c"
+            "${II_GEN}/linux-dmabuf-v1-client-protocol.h" "${II_GEN}/linux-dmabuf-v1-client.c")
+        target_include_directories(kafel-scanout-test PRIVATE "${II_GEN}")
+        target_link_libraries(kafel-scanout-test PRIVATE PkgConfig::WAYLAND_CLIENT PkgConfig::LIBDRM_TOOL)
+        add_executable(kafel-fb-read tools/fb-read.c)
+        target_link_libraries(kafel-fb-read PRIVATE PkgConfig::LIBDRM_TOOL)
+    endif()
 
     add_executable(kafel-proto-test tools/proto-test.c "${II_GEN}/xdg-shell-client-protocol.h" "${II_GEN}/xdg-shell-client.c"
         "${II_GEN}/primary-selection-unstable-v1-client-protocol.h" "${II_GEN}/primary-selection-unstable-v1-client.c"

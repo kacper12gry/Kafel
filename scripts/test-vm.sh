@@ -12,6 +12,7 @@
 #   scripts/test-vm.sh power        przycisk zasilania (ACPI) i pokrywa (uinput) z prawdziwym logind; na końcu uśpienie (VM zatrzymana)
 #   scripts/test-vm.sh poweroff     „Zamknij” na ekranie blokady naprawdę wyłącza maszynę (logind)
 #   scripts/test-vm.sh night [software]  światło nocne: krzywe gamma przez DRM, ponownie po zmianie konsoli
+#   scripts/test-vm.sh scanout      program na pełnym ekranie wprost z jego bufora
 #   scripts/test-vm.sh rotate       obracanie ekranu: z Ustawień i z czujnika położenia
 #   scripts/test-vm.sh share-screen udostępnianie wybranego monitora na dwóch wyjściach (vkms)
 #   scripts/test-vm.sh screencast   udostępnianie ekranu jak OBS: portal -> Kafel (wybór w oknie) -> klatka z PipeWire
@@ -1800,6 +1801,52 @@ if c == 'lit':          # ile wyjść karty naprawdę świeci
 PY
 }
 
+# Bezpośrednie wyświetlanie pełnego ekranu (karta vkms): program z buforami dmabuf, a kafel-fb-read odczytuje, jaki bufor
+# karta naprawdę wyświetla. Nad oknem coś się pojawia, zrzut, zmiana konsoli, koniec programu, formaty nie do pokazania.
+scanout() {
+    setup; start; push
+    local out="$V/scanout" fail=0 L='~/.local/state/kafel/session.log' f; mkdir -p "$out"; rm -f "$out"/*
+    ok() { echo "OK    $1"; }
+    bad() { echo "BŁĄD  $1"; fail=1; }
+    is() { local i; for i in $(seq "${3:-20}"); do vssh "$2" >/dev/null 2>&1 && { ok "$1"; return; }; sleep 0.3; done; bad "$1"; vssh "$C; tail -3 /tmp/sc.out; grep -a 'wprost\|składanie' $L | tail -4"; }
+    two_screens || return 1
+    vssh "echo 'export KAFEL_SCANOUT_DEBUG=1' | sudo tee -a /etc/profile.d/00-kafel-test.sh >/dev/null; rm -rf ~/*/Zrzuty*"
+    for f in kafel-scanout-test kafel-fb-read; do vssh "cat > /opt/kafel/$f && chmod +x /opt/kafel/$f" < build-host/$f; done
+    session; local pid; pid="$(vssh 'pgrep -x kafel')"; key esc; sleep 0.7
+    local C; C="sudo /opt/kafel/kafel-fb-read \$(sed -n 's/.*KAFEL_KMS_CARD=\([^ ]*\).*/\1/p' /etc/profile.d/00-kafel-test.sh) 500 300"
+    run() { vssh "export XDG_RUNTIME_DIR=/run/user/\$(id -u) WAYLAND_DISPLAY=\$(sed -n 's/.*gniazdo Wayland \([^, ]*\).*/\1/p' $L | tail -1); setsid nohup /opt/kafel/kafel-scanout-test $* > /tmp/sc.out 2>&1 < /dev/null &"; }
+    quit() { vssh "pkill -f kafel-scanout-tes[t]"; sleep 0.7; }
+    # ostatni wpis dziennika: wprost / składanie; kolor na ekranie
+    local direct="grep -a 'KMS: Virtual.*\(pełny ekran wprost\|składanie obrazu\)' $L | tail -1 | grep -q wprost" scene
+    scene="! { $direct; }"
+    run Obraz XR24 c01040
+    is "pełny ekran: bufor programu wprost na ekranie" "$direct && $C | grep -q 'piksel=c01040'"
+    is "program zna formaty „na ekran” (feedback)" "grep -q 'tranche=2 scanout=1' /tmp/sc.out" 3
+    vssh "$C" | sed 's/^/      /'
+    key meta_l; is "Start nad oknem: zwykłe składanie" "$scene && ! $C | grep -q 'piksel=c01040'"
+    key esc; is "po zamknięciu znów wprost" "$direct && $C | grep -q 'piksel=c01040'" 30
+    key print; sleep 1; vssh "cat ~/*/Zrzuty*/*.png" > "$out/zrzut.png" 2>/dev/null
+    [ "$(magick "$out/zrzut.png" -format '%[hex:u.p{500,300}]' info: 2>/dev/null | cut -c1-6)" = C01040 ] && ok "zrzut ekranu pokazuje program" || bad "zrzut ekranu: $(magick "$out/zrzut.png" -format '%[hex:u.p{500,300}]' info: 2>&1 | head -1)"
+    is "po zrzucie i dymku znów wprost" "$direct" 50
+    key ctrl-alt-f2; sleep 1.5; key ctrl-alt-f1; sleep 1.5; is "po zmianie konsoli obraz programu" "$C | grep -q 'piksel=c01040'"
+    sleep 2; quit
+    is "program zamknięty: pulpit" "$scene && ! $C | grep -q 'piksel=c01040'"
+    local n; n="$(vssh 'grep summary /tmp/sc.out')"; echo "      $n"
+    [ "$(sed -n 's/.*brak_bufora=\([0-9]*\).*/\1/p' <<< "$n")" -le 5 ] 2>/dev/null && ok "bufory wracają do programu" || bad "program czekał na bufory: $n"
+    run Alfa AR24 2060a0 0 opaque; is "AR24 z obszarem nieprzezroczystym: wprost" "$direct && $C | grep -q 'piksel=2060a0'"; quit
+    run Alfa AR24 2060a0; sleep 2; is "AR24 bez niego: składanie, obraz poprawny" "$scene && $C | grep -q 'piksel=2060a0'"; quit
+    run Inny XB24 30a050; sleep 2; is "inny układ kolorów: obraz poprawny" "$C | grep -q '50a030\|30a050'"; vssh "$C" | sed 's/^/      /'; quit
+    run Pol XR24 a0a020 0 half; sleep 2; is "bufor mniejszy niż ekran: składanie" "$scene"; quit
+    for n in 1 2 3 4 5; do run Seria XR24 c01040 60; sleep 1.6; done; sleep 1; is "pięć programów po kolei, na końcu pulpit" "$scene"
+    is "ekran dalej włączony" "$C | grep -q crtc="
+    [ "$(vssh 'pgrep -x kafel')" = "$pid" ] && ok "ta sama sesja przez cały czas" || bad "Kafel uruchomił się ponownie"
+    vssh "cat $L" > "$out/session.log"
+    grep -aE 'ReferenceError|TypeError|Could not queue|nie wyświetla wprost' "$out/session.log" | sort | uniq -c
+    vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel; sleep 2; sudo rm -f /etc/profile.d/00-kafel-test.sh"
+    vssh "coredumpctl list --since -4min --no-legend 2>/dev/null | grep kafel" && bad "awaria" || ok "bez awarii, także przy końcu sesji"
+    echo "dziennik: $out/session.log"; return $fail
+}
+
 # Układ dwóch ekranów (kolejność, główny, wyłączony) na działającej sesji, karta vkms jak w multi
 screens_layout() {
     setup; start; push
@@ -1949,7 +1996,7 @@ PY
 case "${1:-}" in
     setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;  sleep) sleep_lock ;;  poweroff) poweroff_lock ;;  power) power_buttons ;;  users) users ;;  wallet) wallet ;;  keys) keys ;;  printers) printers ;;  privacy) privacy ;;  system) system_pages ;;  resolution) resolution ;;  record) record ;;
     stop) "$ENGINE" rm -f kafel-vm >/dev/null ;;
-    screencast) screencast ;;  rotate) rotate ;;  share-screen) share_screen ;;  pointer) pointer ;;  input) input ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  bluetooth) bluetooth ;;  audio) audio ;;  notes) notes ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  layout) screens_layout ;;  screen-scale) screen_scale ;;  scale) live_scale ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
+    screencast) screencast ;;  rotate) rotate ;;  scanout) scanout ;;  share-screen) share_screen ;;  pointer) pointer ;;  input) input ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  bluetooth) bluetooth ;;  audio) audio ;;  notes) notes ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  layout) screens_layout ;;  screen-scale) screen_scale ;;  scale) live_scale ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
     wheel) for _ in $(seq "${4:-1}"); do click "$2" "$3" wheel-down; done ;;
     shot) shot "$2" ;;  key) key "$2" ;;  type) typetext "$2" ;;  click) click "$2" "$3" ;;  rclick) click "$2" "$3" right ;;
     ssh) shift; vssh "$@" ;;  log) vssh "cat ~/.local/state/kafel/session.log" ;;

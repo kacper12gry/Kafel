@@ -7,6 +7,7 @@
 #include <functional>
 
 class Gestures;
+class QQuickWindow;
 class QScreen;
 class SystemConfig;
 
@@ -27,6 +28,8 @@ void start(Gestures *gestures, SystemConfig *config);
 // Wygaszenie ekranu: okna ukryte (brak klatek), wyjścia wyłączone przez DPMS; włączenie – tryb ustawiany od nowa.
 // Działa razem z przełączaniem konsol (ekran ukryty, dopóki którykolwiek powód trwa).
 void setBlanked(bool on);
+// Przed grabWindow(): scena ma być narysowana, nawet gdy program jest wyświetlany wprost (directscanout.h)
+void composeScene(QQuickWindow *window);
 bool blanked();
 // Wywoływane przez wejście, gdy użytkownik dotknie czegokolwiek przy wygaszonym ekranie (zdarzenie nie trafia
 // do programów), oraz po powrocie na konsolę Kafla

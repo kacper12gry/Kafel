@@ -80,6 +80,8 @@ void FrameGrabber::attach(QQuickWindow *window)
         }, Qt::DirectConnection);
         m_conn = connect(window, &QQuickWindow::afterRendering, this, &FrameGrabber::afterRendering, Qt::DirectConnection);
     }
+    // na ten czas scena musi być rysowana – bez wyświetlania programu wprost (kms/directscanout.h)
+    window->setProperty("kafelCaptures", window->property("kafelCaptures").toInt() + 1);
     window->update();
 }
 
@@ -102,6 +104,7 @@ void FrameGrabber::detach()
         }), QQuickWindow::NoStage);
     }
     m_fbo = 0;
+    if (m_window) m_window->setProperty("kafelCaptures", m_window->property("kafelCaptures").toInt() - 1);
     m_window = nullptr;
 }
 
