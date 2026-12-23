@@ -145,7 +145,8 @@ void Recorder::start(const QVariantMap &target, const QVariantMap &options)
     // prosto z wątku renderowania: destruktor FrameGrabber czeka na trwający odczyt, a zapis żyje dłużej niż on
     connect(m_grabber, &FrameGrabber::frame, m_writer, &RecordWriter::submit, Qt::DirectConnection);
     connect(m_grabber, &FrameGrabber::sourceGone, this, [this] { m_note = QStringLiteral("Okno zostało zamknięte."); stop(); });
-    connect(m_window, &QObject::destroyed, m_grabber, [this] { m_note = QStringLiteral("Ekran został odłączony."); stop(); });
+    // okno programu wraca z odłączonego monitora na główny – nagranie idzie dalej
+    if (!m_item) connect(m_window, &QObject::destroyed, m_grabber, [this] { m_note = QStringLiteral("Ekran został odłączony."); stop(); });
     updateCursor();
     if (m_cursor) m_cursorTimer.start(1000 / o.fps);
     setState(QStringLiteral("starting"));
@@ -171,6 +172,7 @@ void Recorder::checkSpace()
 // Strzałka powłoki jest kursorem sprzętowym (nie ma jej w obrazie), kursor programu leży w scenie – jest, ale tylko na całym ekranie
 void Recorder::updateCursor()
 {
+    if (m_item && m_grabber) m_window = m_grabber->window();     // okno mogło przejść na inny monitor
     if (!m_writer || !m_window) return;
     const QObject *shell = Screenshots::instance()->shell();
     const bool client = shell && shell->property("clientCursorShown").toBool();

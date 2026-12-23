@@ -28,6 +28,11 @@ public:
     FrameGrabber(QQuickWindow *window, QQuickItem *item, QObject *parent = nullptr);
     ~FrameGrabber() override;
 
+    // Klatki z innego okna powłoki (monitor po zamianie głównego); nullptr = na razie żadne, strumień stoi.
+    // Za udostępnianym oknem programu przeniesionym na inny monitor grabber idzie sam.
+    void setWindow(QQuickWindow *window);
+    QQuickWindow *window() const { return m_window; }
+
     void setCrop(const QRect &crop);
     // Obiekt z właściwościami hasGeo/geo (WindowChrome): wycinek odświeżany przy każdej klatce (zmiana rozmiaru)
     void setCropSource(QObject *source);
@@ -42,6 +47,8 @@ signals:
     void sourceGone();       // okno zamknięte
 
 private:
+    void attach(QQuickWindow *window);
+    void detach();
     void afterRendering();   // wątek renderowania
     void grabSoftware();     // wątek główny, tryb programowy
     bool due();

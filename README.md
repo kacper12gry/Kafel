@@ -94,7 +94,7 @@ Zrzuty (poza ekranem Start) odtwarza `scripts/zrzuty.sh` – Kafel na Xvfb w kon
   po wylogowaniu Plasma czy GNOME wracają do swoich ustawień.
 - **Zgodność** – programy Wayland (także wymagające nowszego rdzenia, np. terminale **foot** i **weston-terminal**),
   programy X11 przez `xwayland-satellite`, przeciąganie i upuszczanie między programami (pliki, tekst),
-  przyspieszanie grafiki przez GPU (dmabuf, także wideo YUV), udostępnianie całego ekranu albo jednego okna dla OBS i przeglądarek – własny
+  przyspieszanie grafiki przez GPU (dmabuf, także wideo YUV), udostępnianie wybranego monitora albo jednego okna dla OBS i przeglądarek – własny
   portal ScreenCast Kafla (obraz prosto do PipeWire), zawsze z wyborem w oknie Kafla.
 - **Płynne wideo i gry** – programy dostają dokładny czas wyświetlenia każdej klatki (`wp_presentation`): w sesji
   na karcie graficznej to czas i numer odświeżenia ekranu prosto od sterownika, więc odtwarzacze (mpv, Firefox,
@@ -216,8 +216,7 @@ To skróty domyślne. Zmienisz je i dodasz własne w **Ustawienia → Skróty kl
 ## Znane ograniczenia
 
 - Kilka monitorów: ekran Start, pasek zadań i paski boczne są tylko na ekranie głównym. Każdy ekran ma
-  własną skalę, ale programy X11 mają jedną dla wszystkich. Udostępnianie „Cały ekran” pokazuje
-  ekran główny. Okno przeciągane przez granicę ekranów widać w danej chwili na jednym z nich. Tryb programowy
+  własną skalę, ale programy X11 mają jedną dla wszystkich. Okno przeciągane przez granicę ekranów widać w danej chwili na jednym z nich. Tryb programowy
   (zapasowy, bez GPU) obsługuje jeden ekran.
 - Programy X11 wymagają `xwayland-satellite`; przy skalowaniu powyżej 100% mogą być rozmyte (tak jak starsze
   programy Wayland bez skali ułamkowej – rysują w skali 2, a Kafel je zmniejsza).

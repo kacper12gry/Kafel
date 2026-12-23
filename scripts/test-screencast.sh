@@ -7,11 +7,13 @@
 # Użycie: scripts/test-screencast.sh [KATALOG_WYNIKÓW]
 #   KAFEL_TEST_EARLY_PORTAL=1 – jak start z konsoli: magistrala bez XDG_CURRENT_DESKTOP, xdg-desktop-portal
 #   aktywowany przed Kaflem (prywatna magistrala Kafla musi go uruchomić ponownie, inaczej brak okna wyboru)
+#   KAFEL_TEST_SCREENS=2 – dwa monitory (Qt offscreen, rysowanie programowe): udostępniany jest dodatkowy
 # Wymaga: xdg-desktop-portal, python3-gobject, gst-launch-1.0 z pipewiresrc, cage (bez KAFEL_TEST_SOFT).
 set -uo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
 OUTDIR="$(readlink -f "${1:-/tmp/kafel-screencast-test}")"; mkdir -p "$OUTDIR"; rm -f "$OUTDIR"/*.png
 SOFT="${KAFEL_TEST_SOFT:-0}"
+SCREENS="${KAFEL_TEST_SCREENS:-1}"; [ "$SCREENS" = 2 ] && { SOFT=1; : "${KAFEL_SCREENCAST_AUTO=screen:extra;kafel-settings}"; }
 EARLY="${KAFEL_TEST_EARLY_PORTAL:-0}"
 XDP=$(ls /usr/libexec/xdg-desktop-portal /usr/lib/xdg-desktop-portal /usr/lib/*/xdg-desktop-portal 2>/dev/null | head -1)
 [ -n "$XDP" ] || { echo "POMINIĘTO: brak xdg-desktop-portal"; exit 77; }
@@ -43,6 +45,12 @@ if [ "$EARLY" = 1 ]; then
     mkdir -p "$RUN/xdg"; export XDG_CONFIG_DIRS="$RUN/xdg" KAFEL_PRIVATE_BUS=1
 fi
 
+PLATFORM=offscreen
+if [ "$SCREENS" = 2 ]; then
+    # który jest główny, Qt losuje przy starcie – dodatkowy odczytujemy z dziennika
+    echo '{"screens":[{"name":"LEWY","x":0,"y":0,"width":1024,"height":600,"logicalDpi":96,"dpr":1},{"name":"PRAWY","x":1024,"y":0,"width":1280,"height":720,"logicalDpi":96,"dpr":1}]}' > "$RUN/ekrany.json"
+    PLATFORM="offscreen:configfile=$RUN/ekrany.json"
+fi
 fail=0
 ok() { echo "OK    $1"; }
 bad() { echo "BŁĄD  $1"; fail=1; }
@@ -54,7 +62,7 @@ dbus-run-session -- bash -c '
     [ "'"$EARLY"'" = 1 ] && gdbus call --session -d org.freedesktop.portal.Desktop -o /org/freedesktop/portal/desktop \
         -m org.freedesktop.DBus.Peer.Ping > /dev/null 2>&1
     if [ "'"$SOFT"'" = 1 ]; then
-        QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software ./build-host/kafel > "$LOG" 2>&1 &
+        QT_QPA_PLATFORM="'"$PLATFORM"'" QT_QUICK_BACKEND=software ./build-host/kafel > "$LOG" 2>&1 &
     else
         QT_QPA_PLATFORM=wayland cage -d -- ./build-host/kafel > "$LOG" 2>&1 &
     fi
@@ -111,5 +119,11 @@ EOF
         bad "$kind: brak klatki ze strumienia"
     fi
 done
+if [ "$SCREENS" = 2 ]; then
+    if grep -q "ekran dodatkowy LEWY" "$LOG"; then name=LEWY size="1024 x 600" at="(0, 0)"; else name=PRAWY size="1280 x 720" at="(1024, 0)"; fi
+    grep -q "udostępnianie całego ekranu $name" "$LOG" && ok "udostępniony monitor dodatkowy ($name)" || bad "nie ten monitor"
+    file "$OUTDIR/screen.png" | grep -q "$size" && ok "klatka ma jego rozmiar" || bad "rozmiar klatki: $(file "$OUTDIR/screen.png")"
+    grep -qF "'position': $at" "$RUN/client-screen.log" && ok "program zna położenie monitora $at" || bad "położenie: $(grep strumienie "$RUN/client-screen.log")"
+fi
 grep -E "udostępnianie|PipeWire: błąd" "$LOG" | sed 's/^/      /'
 exit $fail

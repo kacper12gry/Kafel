@@ -28,7 +28,7 @@
 #endif
 
 FrameGrabber::FrameGrabber(QQuickWindow *window, QQuickItem *item, QObject *parent)
-    : QObject(parent), m_window(window), m_item(item)
+    : QObject(parent), m_item(item)
 {
     m_software = window->rendererInterface()->graphicsApi() == QSGRendererInterface::Software;
     if (item) {
@@ -38,6 +38,36 @@ FrameGrabber::FrameGrabber(QQuickWindow *window, QQuickItem *item, QObject *pare
         if (!m_software && !m_layerWasEnabled)
             layer.write(true);
         connect(item, &QObject::destroyed, this, &FrameGrabber::sourceGone);
+        connect(item, &QQuickItem::windowChanged, this, &FrameGrabber::setWindow);
+    }
+    attach(window);
+}
+
+FrameGrabber::~FrameGrabber()
+{
+    {
+        QMutexLocker lock(&m_renderMutex);     // czeka na klatkę odczytywaną właśnie w wątku renderowania
+        m_stopping = true;
+    }
+    detach();
+    if (m_item && !m_software && !m_layerWasEnabled)
+        QQmlProperty(m_item, QStringLiteral("layer.enabled")).write(false);
+}
+
+void FrameGrabber::setWindow(QQuickWindow *window)
+{
+    if (window == m_window)
+        return;
+    detach();
+    if (window)
+        attach(window);
+}
+
+void FrameGrabber::attach(QQuickWindow *window)
+{
+    {
+        QMutexLocker lock(&m_renderMutex);
+        m_window = window;
     }
     if (m_software) {
         m_swapConn = connect(window, &QQuickWindow::frameSwapped, this, &FrameGrabber::grabSoftware);
@@ -53,17 +83,16 @@ FrameGrabber::FrameGrabber(QQuickWindow *window, QQuickItem *item, QObject *pare
     window->update();
 }
 
-FrameGrabber::~FrameGrabber()
+void FrameGrabber::detach()
 {
-    {
-        QMutexLocker lock(&m_renderMutex);     // czeka na klatkę odczytywaną właśnie w wątku renderowania
-        m_stopping = true;
-    }
     disconnect(m_conn);
     disconnect(m_syncConn);
     disconnect(m_swapConn);
-    if (m_item && !m_software && !m_layerWasEnabled)
-        QQmlProperty(m_item, QStringLiteral("layer.enabled")).write(false);
+    QMutexLocker renderLock(&m_renderMutex);   // odczyt, który już trwa, kończy się na starym oknie
+    {
+        QMutexLocker lock(&m_mutex);
+        m_provider = nullptr;                  // należy do kontekstu starego okna, tak jak bufor ramki
+    }
     // bufor ramki usuwamy w wątku renderowania przy następnej klatce
     if (m_fbo && m_window) {
         const unsigned int fbo = m_fbo;
@@ -72,6 +101,8 @@ FrameGrabber::~FrameGrabber()
                 ctx->functions()->glDeleteFramebuffers(1, &fbo);
         }), QQuickWindow::NoStage);
     }
+    m_fbo = 0;
+    m_window = nullptr;
 }
 
 void FrameGrabber::setCrop(const QRect &crop)

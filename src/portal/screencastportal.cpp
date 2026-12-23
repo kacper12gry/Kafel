@@ -10,6 +10,7 @@
 #include "../cursortheme.h"
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QScreen>
 #include <QTimer>
 
 // --- typy D-Bus: a(ua{sv}) strumieni i (ii) rozmiaru/położenia ---
@@ -58,13 +59,7 @@ constexpr uint kSourceMonitor = 1, kSourceWindow = 2;
 constexpr uint kCursorEmbedded = 2;
 constexpr int kMaxFps = 30;
 
-QQuickWindow *shellWindow()
-{
-    for (QWindow *w : QGuiApplication::topLevelWindows())
-        if (auto *qw = qobject_cast<QQuickWindow *>(w))
-            return qw;
-    return nullptr;
-}
+constexpr int kScreenGraceMs = 4000;       // monitor bywa odłączony na chwilę (wybudzenie, zmiana trybu)
 }
 
 struct PortalSession {
@@ -77,6 +72,8 @@ struct PortalSession {
     bool waiting = false;
     uint sourceType = kSourceMonitor;
     bool embedCursor = false;                // cursor_mode=2: kursor wrysowany w klatki
+    QString screen;                          // nazwa udostępnianego monitora (pusta = okno programu)
+    QPoint position;                         // jego położenie w układzie ekranów
     FrameGrabber *grabber = nullptr;
     PipeWireStream *stream = nullptr;
 };
@@ -212,27 +209,32 @@ void ScreenCastPortal::nextRequest()
     emit chooseRequested(s->appId, s->types & kSourceMonitor, s->types & kSourceWindow);
 }
 
-void ScreenCastPortal::choose(QObject *chrome)
+void ScreenCastPortal::choose(QObject *target)
 {
     if (m_queue.isEmpty())
         return;
     PortalSession *s = m_sessions.value(m_queue.first());
-    QQuickWindow *window = shellWindow();
-    if (!s || !window) {
+    if (!s || !target) {
         cancel();
         return;
     }
+    auto *window = qobject_cast<QQuickWindow *>(target);
+    QObject *chrome = window ? nullptr : target;
     QQuickItem *item = chrome ? chrome->property("clientItem").value<QQuickItem *>() : nullptr;
-    if (chrome && !item) {
+    if (item)
+        window = item->window();
+    if (!window || (chrome && !item)) {
         finishStart(s, kResponseOther);
         return;
     }
+    s->screen = item ? QString() : window->property("screenName").toString();
+    s->position = item || !window->screen() ? QPoint() : window->screen()->geometry().topLeft();
     s->sourceType = item ? kSourceWindow : kSourceMonitor;
     s->grabber = new FrameGrabber(window, item, this);
     s->grabber->setMaxFps(kMaxFps);
     if (chrome)
         s->grabber->setCropSource(chrome);
-    const QString title = chrome ? chrome->property("title").toString() : QStringLiteral("Ekran");
+    const QString title = chrome ? chrome->property("title").toString() : QStringLiteral("Ekran %1").arg(s->screen);
     s->stream = new PipeWireStream(QStringLiteral("Kafel: %1").arg(title), s->grabber->currentSize(), kMaxFps, this);
     if (!s->stream->isValid()) {
         stopSession(s);
@@ -244,22 +246,54 @@ void ScreenCastPortal::choose(QObject *chrome)
         deliver(s, std::move(pixels), size, stride, bottomUp);
     });
     connect(s->stream, &PipeWireStream::ready, this, [this, s] { if (s->waiting) finishStart(s, kResponseOk); });
+    connect(s->stream, &PipeWireStream::frameNeeded, s->grabber, [g = s->grabber] { if (QQuickWindow *w = g->window()) w->update(); });
     const QString path = s->path;
-    auto end = [this, path] {
-        if (PortalSession *ss = m_sessions.value(path)) {
-            qInfo("kafel: udostępnianie ekranu zakończone (%s)", qPrintable(ss->appId));
-            if (ss->waiting)
-                finishStart(ss, kResponseOther);
-            emit ss->adaptor->Closed();
-            closeSession(path);
-        }
-    };
+    auto end = [this, path] { endSession(path); };
     connect(s->stream, &PipeWireStream::closed, this, end);
     connect(s->grabber, &FrameGrabber::sourceGone, this, end);
     s->grabber->setPaused(m_blocked);
-    qInfo("kafel: udostępnianie %s dla %s", item ? qPrintable(QStringLiteral("okna „%1”").arg(title)) : "całego ekranu",
+    qInfo("kafel: udostępnianie %s dla %s", qPrintable(item ? QStringLiteral("okna „%1”").arg(title) : QStringLiteral("całego ekranu %1").arg(s->screen)),
           qPrintable(s->appId.isEmpty() ? QStringLiteral("programu") : s->appId));
     emit capturingChanged();
+}
+
+void ScreenCastPortal::endSession(const QString &path)
+{
+    PortalSession *s = m_sessions.value(path);
+    if (!s)
+        return;
+    qInfo("kafel: udostępnianie ekranu zakończone (%s)", qPrintable(s->appId));
+    if (s->waiting)
+        finishStart(s, kResponseOther);
+    emit s->adaptor->Closed();
+    closeSession(path);
+}
+
+void ScreenCastPortal::refreshScreens(const QVariantList &hosts)
+{
+    QHash<QString, QQuickWindow *> windows;
+    for (const QVariant &h : hosts)
+        if (auto *w = qobject_cast<QQuickWindow *>(h.value<QObject *>()))
+            windows.insert(w->property("screenName").toString(), w);
+    for (PortalSession *s : std::as_const(m_sessions)) {
+        if (!s->grabber || s->screen.isEmpty())
+            continue;
+        QQuickWindow *w = windows.value(s->screen);
+        if (w == s->grabber->window() && w)
+            continue;
+        s->grabber->setWindow(w);
+        if (w)
+            continue;
+        QTimer::singleShot(kScreenGraceMs, this, [this, path = s->path, grabber = QPointer<FrameGrabber>(s->grabber)] {
+            PortalSession *ss = m_sessions.value(path);
+            if (!ss || !grabber || ss->grabber != grabber || grabber->window())
+                return;                        // skończone wcześniej albo monitor wrócił
+            const QString name = ss->screen;
+            qInfo("kafel: udostępniany ekran %s odłączony", qPrintable(name));
+            endSession(path);
+            emit screenLost(name);
+        });
+    }
 }
 
 void ScreenCastPortal::cancel()
@@ -299,7 +333,7 @@ void ScreenCastPortal::finishStart(PortalSession *s, uint response)
             { QStringLiteral("source_type"), QVariant::fromValue(s->sourceType) },
         };
         if (s->sourceType == kSourceMonitor)
-            props.insert(QStringLiteral("position"), QVariant::fromValue(PortalPair { 0, 0 }));
+            props.insert(QStringLiteral("position"), QVariant::fromValue(PortalPair { s->position.x(), s->position.y() }));
         results.insert(QStringLiteral("streams"),
                        QVariant::fromValue(QList<PortalStream> { PortalStream { s->stream->nodeId(), props } }));
         results.insert(QStringLiteral("persist_mode"), QVariant::fromValue(uint(0)));
@@ -347,19 +381,23 @@ void ScreenCastPortal::closeSession(const QString &path)
 
 // ================= kursor w obrazie (cursor_mode=embedded) =================
 
-void ScreenCastPortal::setPointer(qreal x, qreal y, int shape, bool clientCursor)
+void ScreenCastPortal::setPointer(QObject *screen, qreal x, qreal y, int shape, bool clientCursor)
 {
     const QPointF p(x, y);
-    const bool changed = p != m_pointer || shape != m_pointerShape || clientCursor != m_clientCursor;
+    auto *window = qobject_cast<QQuickWindow *>(screen);
+    const QPointer<QQuickWindow> before = m_pointerWindow;
+    const bool changed = window != before || p != m_pointer || shape != m_pointerShape || clientCursor != m_clientCursor;
+    m_pointerWindow = window;
     m_pointer = p;
     m_pointerShape = shape < 0 ? int(Qt::ArrowCursor) : shape;
     m_clientCursor = clientCursor;
     if (!changed)
         return;
     // kursor sprzętowy nie przerysowuje sceny – bez tego strumień pokazywałby go dopiero przy innej zmianie
+    // (także monitor, z którego kursor właśnie zszedł)
     for (PortalSession *s : std::as_const(m_sessions))
-        if (s->embedCursor && s->grabber)
-            if (QQuickWindow *w = shellWindow()) { w->update(); break; }
+        if (QQuickWindow *w = s->embedCursor && s->grabber ? s->grabber->window() : nullptr; w && (w == window || w == before))
+            w->update();
 }
 
 void ScreenCastPortal::deliver(PortalSession *s, QByteArray pixels, QSize size, int stride, bool bottomUp)
@@ -373,9 +411,9 @@ void ScreenCastPortal::deliver(PortalSession *s, QByteArray pixels, QSize size, 
 
 bool ScreenCastPortal::drawCursor(PortalSession *s, QByteArray &pixels, QSize size, int stride, bool bottomUp)
 {
-    QQuickWindow *window = shellWindow();
-    if (!window || m_pointer.x() < 0 || !s->grabber)
-        return false;
+    QQuickWindow *window = s->grabber ? s->grabber->window() : nullptr;
+    if (!window || window != m_pointerWindow || m_pointer.x() < 0)
+        return false;                              // kursor na innym monitorze
     const qreal dpr = window->devicePixelRatio();
     QPointF pos = m_pointer;                       // współrzędne sceny
     int shape = m_pointerShape;

@@ -75,7 +75,8 @@ Wielkość pracy: **M** mała, **Ś** średnia, **D** duża. Zrobione pozycje za
   jak rozdzielczość, skala od razu (`KmsOutputs::SetLayout`, `Kms::moveShellTo`, `Displays::setScale`, 2026-12-22).
 - [x] Osobna skala dla każdego ekranu (D) – `Displays::setScales`, `SystemConfig.displayScales` (2026-12-22).
 - [ ] Pasek zadań na każdym ekranie (Ś).
-- [ ] Udostępnianie wybranego monitora (Ś).
+- [x] Udostępnianie wybranego monitora (Ś) – wybór w oknie portalu, nazwy na monitorach, strumień zostaje przy swoim
+  monitorze po zamianie głównego (`ScreenCastPortal::refreshScreens`, `FrameGrabber::setWindow`, 2026-12-23).
 - [ ] Obracanie ekranu, także automatyczne z czujnika (Ś) – ważne w laptopie 2 w 1.
 - [ ] Klonowanie obrazu (Ś).
 - [ ] VRR (Ś), profile ICC (D), HDR (D) – tryb atomic KMS jest wyłączony, a HDR go wymaga.

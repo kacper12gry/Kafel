@@ -39,6 +39,7 @@ Window {
 
     Item {
         id: root
+        readonly property var hostWindow: host       // w ShareFrame „host” to jego własna właściwość
         anchors.fill: parent
 
         WaylandMouseTracker {
@@ -47,8 +48,8 @@ Window {
             windowSystemCursorEnabled: true
 
             // kursor ustawiony przez program (jak w ShellWindow)
-            onMouseXChanged: if (host.shell) host.shell.checkCursorOwner(mouseTracker)
-            onMouseYChanged: if (host.shell) host.shell.checkCursorOwner(mouseTracker)
+            onMouseXChanged: if (host.shell) { host.shell.reportPointer(host, mouseTracker); host.shell.checkCursorOwner(mouseTracker) }
+            onMouseYChanged: if (host.shell) { host.shell.reportPointer(host, mouseTracker); host.shell.checkCursorOwner(mouseTracker) }
 
             ClientCursor {
                 pixelRatio: host.pixelRatio
@@ -102,6 +103,8 @@ Window {
                 }
             }
         }
+
+        ShareFrame { host: root.hostWindow; shell: root.hostWindow.shell; z: 276000 }
 
         // ekran zablokowany: na dodatkowym ekranie tylko zasłona z godziną (logowanie jest na głównym)
         Rectangle {

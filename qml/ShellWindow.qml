@@ -157,8 +157,8 @@ Window {
     // od razu w onShellCursorChanged czytało jeszcze stare effectiveCursor i zostawiało poprzedni kształt (strzałki
     // zmiany rozmiaru po zejściu z krawędzi okna), a nic go potem nie poprawiało.
     function scheduleCursor() { Qt.callLater(applyCursor) }
-    onEffectiveCursorChanged: scheduleCursor()
-    onClientCursorShownChanged: scheduleCursor()
+    onEffectiveCursorChanged: { scheduleCursor(); pushPointer() }
+    onClientCursorShownChanged: { scheduleCursor(); pushPointer() }
     function applyCursor() {
         ShellKeys.setCursor(clientCursorShown ? Qt.BlankCursor : effectiveCursor)
     }
@@ -1198,23 +1198,54 @@ Window {
     readonly property bool screenSharing: (screencast ? screencast.capturing : false) || ScreenCastPortal.capturing
     readonly property string screenSharingBy: ScreenCastPortal.capturingBy
 
-    // portal Kafla: wybór, co udostępnić (cały ekran albo jedno okno)
+    // udostępnianie ekranu z kursorem w obrazie (cursor_mode=embedded): monitor, pozycja i kształt dla portalu
+    property var castPointer: null               // { host, tracker } – gdzie mysz ruszyła się ostatnio
+    function reportPointer(h, tracker) {
+        if (!castPointer || castPointer.host !== h) castPointer = { host: h, tracker: tracker }
+        pushPointer()
+    }
+    // okna powłoki zmieniły monitory, a mysz stoi: do jej następnego ruchu bez kursora w obrazie (byłby nie na tym ekranie)
+    function recheckPointer() {
+        if (!castPointer || castPointer.host === pointerHost()) return
+        castPointer = null
+        ScreenCastPortal.setPointer(null, -1, -1, effectiveCursor, false)
+    }
+    function pushPointer() {
+        if (!ScreenCastPortal.capturing || !castPointer || hosts.indexOf(castPointer.host) < 0) return
+        ScreenCastPortal.setPointer(castPointer.host, castPointer.tracker.mouseX, castPointer.tracker.mouseY, effectiveCursor, clientCursorShown)
+    }
+
+    // portal Kafla: wybór, co udostępnić (cały monitor albo jedno okno)
+    readonly property bool sharePicking: shareDialog.open
+    readonly property var shareTarget: shareDialog.selected
+    Connections {
+        target: Displays
+        function onCountChanged() {              // koniec każdej zmiany układu, także zamiany głównego
+            ScreenCastPortal.refreshScreens(shell.hosts)
+            Qt.callLater(shell.recheckPointer)
+            if (shareDialog.open && shareDialog.selected && shareDialog.selected.windowLayer && shell.hosts.indexOf(shareDialog.selected) < 0)
+                shareDialog.selected = undefined
+        }
+    }
     Binding { target: ScreenCastPortal; property: "blocked"; value: shell.locked }
     Binding { target: Recorder; property: "blocked"; value: shell.locked }
     Connections {
         target: ScreenCastPortal
         function onChooseRequested(app, screen, windows) {
             const auto = ScreenCastPortal.takeAutoChoice()     // tylko testy
-            if (auto === "screen" && screen) { ScreenCastPortal.choose(null); return }
+            const autoHost = auto === "screen" ? shell : auto === "screen:extra" ? shell.hosts.find(h => !h.isPrimary) : auto.startsWith("screen:") ? shell.hostNamed(auto.slice(7)) : null
+            if (autoHost && screen) { ScreenCastPortal.choose(autoHost); return }
             if (auto && windows) {
                 const w = shell.windows.find(c => c.appId === auto)
                 if (w) { ScreenCastPortal.choose(w); return }
             }
             shareDialog.app = app; shareDialog.allowScreen = screen; shareDialog.allowWindows = windows
-            shareDialog.selected = screen ? null : undefined
+            shareDialog.selected = screen ? shell : undefined
             shareDialog.open = true
         }
         function onChooseCancelled() { shareDialog.open = false }
+        function onCapturingChanged() { shell.pushPointer() }
+        function onScreenLost(name) { shell.toast("Udostępnianie zakończone", "Monitor " + name + " został odłączony.") }
     }
 
     // --- „program nie odpowiada” (xdg-shell ping/pong) ---
@@ -1518,27 +1549,14 @@ Window {
     Item {
         id: root
         anchors.fill: parent
+        readonly property var shellWindow: shell      // w ShareFrame „shell” to jego własna właściwość
 
         WaylandMouseTracker {
             id: mouseTracker
             anchors.fill: parent
             windowSystemCursorEnabled: true
-            // udostępnianie ekranu z kursorem w obrazie (cursor_mode=embedded): pozycja i kształt dla portalu
-            function pushPointer() {
-                if (ScreenCastPortal.capturing)
-                    ScreenCastPortal.setPointer(mouseX, mouseY, shell.effectiveCursor, shell.clientCursorShown)
-            }
-            onMouseXChanged: { pushPointer(); shell.checkCursorOwner(mouseTracker) }
-            onMouseYChanged: { pushPointer(); shell.checkCursorOwner(mouseTracker) }
-            Connections {
-                target: shell
-                function onEffectiveCursorChanged() { mouseTracker.pushPointer() }
-                function onClientCursorShownChanged() { mouseTracker.pushPointer() }
-            }
-            Connections {
-                target: ScreenCastPortal
-                function onCapturingChanged() { mouseTracker.pushPointer() }
-            }
+            onMouseXChanged: { shell.reportPointer(shell, mouseTracker); shell.checkCursorOwner(mouseTracker) }
+            onMouseYChanged: { shell.reportPointer(shell, mouseTracker); shell.checkCursorOwner(mouseTracker) }
 
             // Kursor ustawiony przez klienta (strzałki zmiany rozmiaru, kursor tekstowy, rączka...). Gdy wskaźnik jest
             // nad oknem klienta, rysujemy jego kursor i chowamy kursor okna powłoki; poza oknami działa kursor powłoki.
@@ -1701,14 +1719,17 @@ Window {
                 onRejected: { consentDialog.open = false; shell.screencast.consent(false) }
             }
 
-            // portal Kafla: co udostępnić – cały ekran albo jedno okno
+            ShareFrame { host: shell; shell: root.shellWindow; z: 276000 }
+
+            // portal Kafla: co udostępnić – cały monitor albo jedno okno
             Dialog {
                 id: shareDialog
                 property bool open: false
                 property string app: ""
                 property bool allowScreen: true
                 property bool allowWindows: true
-                property var selected: undefined          // null = cały ekran, WindowChrome = okno, undefined = nic
+                property var selected: undefined          // okno powłoki = cały monitor, WindowChrome = okno, undefined = nic
+                readonly property bool wholeScreen: shell.hosts.indexOf(selected) >= 0
                 readonly property var candidates: shell.windows.filter(w => w.client && !w.minimized)
                 z: 276001
                 visible: open && !shell.locked
@@ -1717,7 +1738,7 @@ Window {
                 y: Math.max(20, (parent.height - height) / 2 - 40)
                 function finish(ok) {
                     open = false
-                    if (ok) ScreenCastPortal.choose(selected === null ? null : selected)
+                    if (ok) ScreenCastPortal.choose(selected)
                     else ScreenCastPortal.cancel()
                 }
                 title: "Udostępnianie ekranu"
@@ -1728,7 +1749,7 @@ Window {
 
                 component Choice: Rectangle {
                     id: choice
-                    property var target                // null = ekran
+                    property var target                // okno powłoki (monitor) albo WindowChrome
                     property string label
                     property string iconName
                     property string vector             // ikona Kafel.Ui zamiast ikony programu
@@ -1745,7 +1766,20 @@ Window {
                                 onClicked: shareDialog.selected = choice.target
                                 onDoubleClicked: { shareDialog.selected = choice.target; shareDialog.finish(true) } }
                 }
-                Choice { visible: shareDialog.allowScreen; target: null; label: "Cały ekran"; vector: "display" }
+                Column {
+                    visible: shareDialog.allowScreen
+                    width: parent.width; spacing: Style.s1
+                    Repeater {
+                        model: shareDialog.open ? shell.hosts : []
+                        delegate: Choice {
+                            required property var modelData
+                            target: modelData; vector: "display"
+                            label: shell.hosts.length < 2 ? "Cały ekran"
+                                   : (modelData.isPrimary ? "Ekran główny" : "Ekran") + " " + modelData.screenName + "  ·  "
+                                     + Math.round(modelData.width * modelData.pixelRatio) + " × " + Math.round(modelData.height * modelData.pixelRatio)
+                        }
+                    }
+                }
                 Label { visible: shareDialog.allowWindows && shareDialog.candidates.length > 0; text: "Jedno okno"; secondary: true; topPadding: Style.s1 }
                 Column {
                     visible: shareDialog.allowWindows
@@ -1759,9 +1793,10 @@ Window {
                 }
                 InfoBar {
                     visible: shareDialog.selected !== undefined
-                    kind: shareDialog.selected === null ? "warning" : "info"
-                    text: shareDialog.selected === null
-                          ? "Odbiorca zobaczy wszystko, co jest na ekranie – także powiadomienia i inne okna."
+                    kind: shareDialog.wholeScreen ? "warning" : "info"
+                    text: shareDialog.wholeScreen
+                          ? (shell.hosts.length < 2 ? "Odbiorca zobaczy wszystko, co jest na ekranie – także powiadomienia i inne okna."
+                                                     : "Odbiorca zobaczy wszystko, co jest na ekranie " + shareDialog.selected.screenName + ", ale nie na pozostałych.")
                           : "Odbiorca zobaczy tylko wybrane okno, nawet gdy zasłonią je inne."
                 }
             }

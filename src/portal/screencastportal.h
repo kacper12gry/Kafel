@@ -18,6 +18,7 @@
 #include <QList>
 #include <QObject>
 #include <QPointer>
+#include <QQuickWindow>
 #include <QVariantMap>
 
 class FrameGrabber;
@@ -45,16 +46,19 @@ public:
     void setBlocked(bool b);
     bool capturing() const;
     QString capturingBy() const;
-    // testy: KAFEL_SCREENCAST_AUTO="screen;app_id;…" – kolejne wybory bez okna dialogowego (robi je powłoka)
+    // testy: KAFEL_SCREENCAST_AUTO="screen;screen:NAZWA;screen:extra;app_id;…" – kolejne wybory bez okna dialogowego (robi je powłoka)
     Q_INVOKABLE QString takeAutoChoice();
 
-    // Odpowiedź okna wyboru: chrome = WindowChrome udostępnianego okna albo null = cały ekran
-    Q_INVOKABLE void choose(QObject *chrome);
+    // Odpowiedź okna wyboru: okno powłoki (ShellWindow, ExtraScreen) = cały ten monitor, WindowChrome = okno programu
+    Q_INVOKABLE void choose(QObject *target);
+    // Zmiana monitorów (hosts = okna powłoki): udostępniany monitor rozpoznajemy po nazwie. Zamiana głównego przestawia
+    // okna powłoki – strumień zostaje przy swoim monitorze; odłączony na dłużej niż kilka sekund kończy udostępnianie.
+    Q_INVOKABLE void refreshScreens(const QVariantList &hosts);
     Q_INVOKABLE void cancel();
     Q_INVOKABLE void stopAll();      // kropka w zasobniku: zakończ wszystkie udostępnienia
-    // Wskaźnik myszy (współrzędne sceny powłoki) dla trybu cursor_mode=embedded: shape = Qt::CursorShape kursora
+    // Wskaźnik myszy (screen = okno powłoki, na którym jest, i współrzędne w nim) dla trybu cursor_mode=embedded: shape = Qt::CursorShape kursora
     // powłoki, clientCursor = kursor programu (rysowany w scenie, więc już jest na obrazie całego ekranu)
-    Q_INVOKABLE void setPointer(qreal x, qreal y, int shape, bool clientCursor);
+    Q_INVOKABLE void setPointer(QObject *screen, qreal x, qreal y, int shape, bool clientCursor);
 
     // wywołania z D-Bus (adaptor)
     uint createSession(const QDBusObjectPath &session, const QString &appId);
@@ -65,6 +69,7 @@ public:
 signals:
     // okno wyboru: app – program (app_id, bywa pusty), screen/windows – dozwolone rodzaje źródeł
     void chooseRequested(const QString &app, bool screen, bool windows);
+    void screenLost(const QString &name);   // udostępniany monitor odłączony – udostępnianie zakończone
     void chooseCancelled();          // żądanie wycofane (sesja zamknięta) – zamknij okno wyboru
     void blockedChanged();
     void capturingChanged();
@@ -72,10 +77,12 @@ signals:
 private:
     void nextRequest();
     void finishStart(PortalSession *s, uint response);
+    void endSession(const QString &path);      // koniec po stronie Kafla: program dostaje Closed
     void stopSession(PortalSession *s);
     void deliver(PortalSession *s, QByteArray pixels, QSize size, int stride, bool bottomUp);
     bool drawCursor(PortalSession *s, QByteArray &pixels, QSize size, int stride, bool bottomUp);
 
+    QPointer<QQuickWindow> m_pointerWindow;
     QPointF m_pointer { -1, -1 };
     int m_pointerShape = 0;
     bool m_clientCursor = false;

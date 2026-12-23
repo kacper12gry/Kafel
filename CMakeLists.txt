@@ -97,6 +97,7 @@ qt_add_qml_module(kafel
         qml/Wallpaper.qml
         qml/ClientCursor.qml
         qml/ExtraScreen.qml
+        qml/ShareFrame.qml
         qml/WindowList.qml
         qml/ScreenPicker.qml
         qml/TrayFlyout.qml

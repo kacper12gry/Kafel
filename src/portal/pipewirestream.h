@@ -33,6 +33,7 @@ public:
 
 signals:
     void ready(uint32_t nodeId);    // węzeł istnieje (identyfikator do odpowiedzi portalu)
+    void frameNeeded();      // odbiorca zaczął pobierać albo przyjął nowy rozmiar – nieruchomy obraz sam by klatki nie dał
     void closed();                  // odbiorca rozłączył się albo błąd
 
 private:

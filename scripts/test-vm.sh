@@ -12,6 +12,7 @@
 #   scripts/test-vm.sh power        przycisk zasilania (ACPI) i pokrywa (uinput) z prawdziwym logind; na końcu uśpienie (VM zatrzymana)
 #   scripts/test-vm.sh poweroff     „Zamknij” na ekranie blokady naprawdę wyłącza maszynę (logind)
 #   scripts/test-vm.sh night [software]  światło nocne: krzywe gamma przez DRM, ponownie po zmianie konsoli
+#   scripts/test-vm.sh share-screen udostępnianie wybranego monitora na dwóch wyjściach (vkms)
 #   scripts/test-vm.sh screencast   udostępnianie ekranu jak OBS: portal -> Kafel (wybór w oknie) -> klatka z PipeWire
 #   scripts/test-vm.sh screenshot   zrzuty w sesji KMS: Print (cały ekran w natywnej rozdzielczości), Shift+Print (obszar)
 #   scripts/test-vm.sh pointer      gra w sesji KMS: zablokowany wskaźnik i ruch względny myszy (libinput)
@@ -1432,8 +1433,7 @@ PEN
     return $fail
 }
 
-screencast() {
-    setup; start
+portal_packages() {   # portal, PipeWire i GStreamer w maszynie, pliki portalu Kafla
     vssh "rpm -q xdg-desktop-portal pipewire-gstreamer python3-gobject wireplumber >/dev/null" || vssh "sudo dnf -y -q install \
         xdg-desktop-portal xdg-desktop-portal-gtk pipewire wireplumber python3-gobject \
         pipewire-gstreamer gstreamer1-plugins-base gstreamer1-plugins-good >/dev/null"
@@ -1441,6 +1441,10 @@ screencast() {
     vssh "sudo mkdir -p /usr/local/share/xdg-desktop-portal && sudo tee /usr/local/share/xdg-desktop-portal/kafel-portals.conf >/dev/null" < data/kafel-portals.conf
     vssh "sudo tee /usr/share/xdg-desktop-portal/portals/kafel.portal >/dev/null" < data/kafel.portal
     vssh "cat > /tmp/sc.py" < tests/screencast-client.py
+}
+
+screencast() {
+    setup; start; portal_packages
     push; session
     local out="$V/screencast"; mkdir -p "$out"; rm -f "$out"/*.png
     local fail=0
@@ -1598,6 +1602,61 @@ multi() {
     vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel; sleep 3; sudo rm -f /etc/profile.d/00-kafel-test.sh" 2>/dev/null
     echo "dziennik: $out/session.log"
     return $fail
+}
+
+# Udostępnianie wybranego monitora na dwóch wyjściach vkms (GPU, osobny wątek i kontekst każdego okna): drugi
+# monitor, okno przenoszone między monitorami w trakcie, zamiana głównego, odłączenie. Wybór: KAFEL_SCREENCAST_AUTO.
+share_screen() {
+    setup; start; portal_packages; push
+    local out="$V/share-screen" fail=0 card L='~/.local/state/kafel/session.log'; mkdir -p "$out"; rm -f "$out"/*
+    ok() { echo "OK    $1"; }
+    bad() { echo "BŁĄD  $1"; fail=1; }
+    is() { local i; for i in $(seq "${3:-20}"); do vssh "$2" >/dev/null 2>&1 && { ok "$1"; return; }; sleep 0.3; done; bad "$1"; }
+    two_screens || return 1
+    session
+    local a b; a="$(vssh "grep -o 'kafel: ekrany: [^ ]*' $L" | head -1 | cut -d' ' -f3)"; b="$(vssh "grep -o 'ekran dodatkowy [^ ]*' $L" | head -1 | cut -d' ' -f3)"
+    echo "      główny $a, drugi $b"; [ -n "$a" ] && [ -n "$b" ] || { bad "brak dwóch ekranów"; return 1; }
+    # nazwy znamy dopiero teraz: druga sesja z wyborami i innym rozmiarem drugiego monitora (rozpoznanie po klatce)
+    vssh "echo 'export KAFEL_SCREENCAST_AUTO=\"screen:$b;kafel-settings;screen:$b;screen:$b\"' | sudo tee -a /etc/profile.d/00-kafel-test.sh >/dev/null"
+    session
+    local call='XDG_RUNTIME_DIR=/run/user/$(id -u) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus gdbus call --session -d org.kafel.Shell -o /org/kafel/Output -m org.kafel.Output'
+    vssh "$call.SetMode $b 1280 720 60 false; $call.Confirm" >/dev/null; sleep 1
+    vssh "cat > /tmp/udost.sh" <<'SH'
+eval $(tr '\0' '\n' < /proc/$(pgrep -x kafel)/environ | grep -E '^(DBUS_SESSION_BUS_ADDRESS|XDG_RUNTIME_DIR|XDG_CURRENT_DESKTOP)=' | sed 's/^/export /')
+case $1 in
+    start) pkill -f /tmp/sc.py; sleep 1; rm -f /tmp/sc.node; SC_TYPES=$2 SC_CURSOR=2 nohup python3 /tmp/sc.py 30 90 > /tmp/sc.out 2>&1 < /dev/null &
+           for i in $(seq 40); do [ -s /tmp/sc.node ] && exit 0; sleep 0.3; done; exit 1 ;;
+    klatka) rm -f /tmp/k.png; timeout 8 gst-launch-1.0 -q pipewiresrc path=$(cat /tmp/sc.node) num-buffers=3 ! videoconvert ! pngenc snapshot=true ! filesink location=/tmp/k.png; [ -s /tmp/k.png ] ;;
+esac
+SH
+    frame() { vssh "bash /tmp/udost.sh klatka" >/dev/null 2>&1; vssh "cat /tmp/k.png 2>/dev/null" > "$out/$1.png"; file -b "$out/$1.png" | grep -o '[0-9]* x [0-9]*' | head -1; }
+    size() { local got; got="$(frame "$1")"; [ "$got" = "$2" ] && ok "$3" || bad "$3 – klatka „$got”, miało być „$2”"; }
+    key esc; sleep 0.5; key meta_l-r; sleep 1; typetext /opt/kafel/kafel-settings; key ret; sleep 4
+    vssh "bash /tmp/udost.sh start 1" && ok "Start: monitor $b" || bad "Start: $(vssh 'tail -2 /tmp/sc.out' | tr '\n' ' ')"
+    size 1-drugi "1280 x 720" "klatka z nieruchomego drugiego monitora"
+    vssh "grep -q \"position': (1024, 0)\" /tmp/sc.out" && ok "położenie 1024,0" || bad "położenie: $(vssh 'grep strumienie /tmp/sc.out')"
+    # zamiana głównego: okna powłoki zamieniają się monitorami, strumień zostaje przy swoim
+    vssh "python3 /tmp/ekrany.py set $a,$b $b; python3 /tmp/ekrany.py confirm"; sleep 2
+    size 2-po-zamianie "1280 x 720" "po zamianie głównego dalej ten sam monitor"
+    vssh "python3 /tmp/ekrany.py set $a,$b $a; python3 /tmp/ekrany.py confirm"; sleep 2
+    # okno programu: na głównym, przeniesione w trakcie na drugi i z powrotem
+    vssh "bash /tmp/udost.sh start 2" && ok "Start: okno Ustawień" || bad "Start okna: $(vssh 'tail -2 /tmp/sc.out' | tr '\n' ' ')"
+    local w; w="$(frame 3-okno)"; [ -n "$w" ] && ok "klatka okna ($w)" || bad "brak klatki okna"
+    key meta_l-shift-right; is "okno na drugim monitorze" "grep -q '\"screen\":\"$b\"' /tmp/kafel-wm.json"; sleep 1
+    size 4-okno-na-drugim "$w" "okno na drugim monitorze dalej w strumieniu"
+    key meta_l-shift-left; sleep 1.5; size 5-okno-wrocilo "$w" "…i po powrocie na główny"
+    # odłączenie na chwilę: strumień wraca; na dłużej: koniec udostępniania
+    vssh "bash /tmp/udost.sh start 1" || bad "trzeci Start"
+    vssh 'echo 2 | sudo tee /sys/kernel/config/vkms/kafel/connectors/n1/status >/dev/null; sleep 1.5; echo 1 | sudo tee /sys/kernel/config/vkms/kafel/connectors/n1/status >/dev/null'; sleep 5
+    vssh "grep -q 'udostępniany ekran $b odłączony' $L" && bad "chwilowe odłączenie skończyło udostępnianie" || size 6-po-powrocie "1280 x 720" "monitor odłączony na chwilę: strumień wraca"
+    vssh 'echo 2 | sudo tee /sys/kernel/config/vkms/kafel/connectors/n1/status >/dev/null'
+    is "monitor odłączony na dłużej: udostępnianie zakończone" "grep -q 'udostępniany ekran $b odłączony' $L" 40
+    vssh 'echo 1 | sudo tee /sys/kernel/config/vkms/kafel/connectors/n1/status >/dev/null'
+    vssh 'pgrep -x kafel >/dev/null' && ok "Kafel działa" || bad "Kafel padł"
+    vssh "cat $L" > "$out/session.log"
+    grep -aE 'ReferenceError|TypeError|Unable to assign|wrong thread' "$out/session.log" && bad "błędy w dzienniku" || ok "dziennik bez błędów"
+    vssh "pkill -f /tmp/sc.py; touch /tmp/kafel-stop; pkill -TERM -x kafel; sleep 3; sudo rm -f /etc/profile.d/00-kafel-test.sh"
+    echo "klatki i dziennik: $out/"; return $fail
 }
 
 two_screens() {   # sesja testowa na karcie vkms (dwa wyjścia) i /tmp/ekrany.py do sprawdzania układu
@@ -1782,7 +1841,7 @@ PY
 case "${1:-}" in
     setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;  sleep) sleep_lock ;;  poweroff) poweroff_lock ;;  power) power_buttons ;;  users) users ;;  wallet) wallet ;;  keys) keys ;;  printers) printers ;;  privacy) privacy ;;  system) system_pages ;;  resolution) resolution ;;  record) record ;;
     stop) "$ENGINE" rm -f kafel-vm >/dev/null ;;
-    screencast) screencast ;;  pointer) pointer ;;  input) input ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  bluetooth) bluetooth ;;  audio) audio ;;  notes) notes ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  layout) screens_layout ;;  screen-scale) screen_scale ;;  scale) live_scale ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
+    screencast) screencast ;;  share-screen) share_screen ;;  pointer) pointer ;;  input) input ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  bluetooth) bluetooth ;;  audio) audio ;;  notes) notes ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  layout) screens_layout ;;  screen-scale) screen_scale ;;  scale) live_scale ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
     wheel) for _ in $(seq "${4:-1}"); do click "$2" "$3" wheel-down; done ;;
     shot) shot "$2" ;;  key) key "$2" ;;  type) typetext "$2" ;;  click) click "$2" "$3" ;;  rclick) click "$2" "$3" right ;;
     ssh) shift; vssh "$@" ;;  log) vssh "cat ~/.local/state/kafel/session.log" ;;

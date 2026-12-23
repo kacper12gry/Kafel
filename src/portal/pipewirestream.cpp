@@ -150,6 +150,7 @@ void PipeWireStream::onStateChanged(void *data, int, int state, const char *erro
         break;
     case PW_STREAM_STATE_STREAMING:
         self->m_streaming = true;
+        QMetaObject::invokeMethod(self, [self] { emit self->frameNeeded(); }, Qt::QueuedConnection);
         break;
     case PW_STREAM_STATE_ERROR:
         qWarning("kafel: PipeWire: błąd strumienia: %s", error ? error : "?");
@@ -190,6 +191,7 @@ void PipeWireStream::onParamChanged(void *data, uint32_t id, const spa_pod *para
         SPA_PARAM_META_type, SPA_POD_Id(SPA_META_Header),
         SPA_PARAM_META_size, SPA_POD_Int(sizeof(spa_meta_header))));
     pw_stream_update_params(self->m_stream, params, 2);
+    QMetaObject::invokeMethod(self, [self] { emit self->frameNeeded(); }, Qt::QueuedConnection);
 }
 
 void PipeWireStream::updateFormat()
