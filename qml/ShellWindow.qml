@@ -316,6 +316,10 @@ Window {
         }
     }
 
+    // --- przywracanie okien po zalogowaniu ---
+    readonly property alias restorer: windowRestore
+    WindowRestore { id: windowRestore; shell: shell }
+
     // --- okna ---
     Component { id: chromeComponent; WindowChrome {} }
     // menu z grab: klawiatura dla menu, zamykanie kliknięciem obok (Qt tego nie robi)
@@ -352,9 +356,15 @@ Window {
         var pi = pendingIcons.findIndex(p => p.toplevel === toplevel)
         if (pi >= 0) { chrome.customIcon = pendingIcons[pi].icon; pendingIcons.splice(pi, 1) }
         windows = windows.concat([chrome])
+        splash.finish()
+        // trwa przywracanie: czyje to okno, wiadomo dopiero przy pierwszej zawartości (WindowChrome.appear)
+        if (windowRestore.waiting && !parent) {
+            chrome.awaitingRestore = true
+            focusHistory = [chrome].concat(focusHistory)
+            return
+        }
         startOpen = false
         activate(chrome)
-        splash.finish()
     }
     function chromeFor(toplevel) {
         for (var i = 0; i < windows.length; ++i)

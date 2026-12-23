@@ -16,6 +16,20 @@ Page {
     InfoBar { visible: page.error !== ""; kind: "error"; text: page.error }
 
     Section {
+        SettingRow {
+            title: qsTr("Otwieraj programy z poprzedniej sesji")
+            description: qsTr("Po zalogowaniu wracają programy, które były otwarte, a ich okna stają na swoich miejscach. Pliki i karty przywraca sam program, jeśli to potrafi.")
+            clickable: true
+            onClicked: SystemConfig.setRestoreWindows(!SystemConfig.restoreWindows)
+            Switch {
+                anchors.verticalCenter: parent.verticalCenter
+                checked: SystemConfig.restoreWindows
+                onToggled: value => SystemConfig.setRestoreWindows(value)
+            }
+        }
+    }
+
+    Section {
         title: page.entries.length ? qsTr("Uruchamiane w Kaflu: %1 z %2").arg(page.enabledCount).arg(page.entries.length) : ""
         Repeater {
             model: page.entries

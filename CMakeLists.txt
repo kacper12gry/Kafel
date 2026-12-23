@@ -21,6 +21,7 @@ qt_add_executable(kafel
     src/wm/dragdrop.h src/wm/dragdrop.cpp
     src/globalversion.cpp
     src/startlayout.h src/startlayout.cpp
+    src/sessionstore.h src/sessionstore.cpp
     src/sysinfo.h src/sysinfo.cpp
     src/sysstatus.h src/sysstatus.cpp
     src/powerprofiles.h src/powerprofiles.cpp
@@ -132,6 +133,7 @@ qt_add_qml_module(kafel
         qml/Taskbar.qml
         qml/LockScreen.qml
         qml/SessionEnd.qml
+        qml/WindowRestore.qml
         qml/BatteryWatch.qml
         qml/PowerMenu.qml
         qml/RecordPanel.qml
@@ -686,6 +688,10 @@ if(TARGET Qt6::Test)
         src/sharedconfig.h src/sharedconfig.cpp)
     target_link_libraries(tst_nightlight PRIVATE kafeluibase Qt6::Core Qt6::Gui Qt6::Test)
     add_test(NAME nightlight COMMAND tst_nightlight)
+    qt_add_executable(tst_sessionstore tests/tst_sessionstore.cpp src/sessionstore.h src/sessionstore.cpp src/sysconfig.h src/sysconfig.cpp
+        src/sharedconfig.h src/sharedconfig.cpp)
+    target_link_libraries(tst_sessionstore PRIVATE kafeluibase Qt6::Core Qt6::Gui Qt6::DBus Qt6::Test)
+    add_test(NAME sessionstore COMMAND tst_sessionstore)
     qt_add_executable(tst_timedate tests/tst_timedate.cpp src/timedate.h src/timedate.cpp src/sysconfig.h src/sysconfig.cpp
         src/sharedconfig.h src/sharedconfig.cpp)
     target_link_libraries(tst_timedate PRIVATE kafeluibase Qt6::Core Qt6::Gui Qt6::DBus Qt6::Test)

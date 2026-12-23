@@ -27,6 +27,7 @@ Dialog {
             action = name; forced = forced || !!force; asked = !forced
             return
         }
+        shell.restorer.hold()           // układ okien do przywrócenia – zanim zaczną znikać
         action = name
         forced = !!force
         asked = false
@@ -37,10 +38,11 @@ Dialog {
         list.forEach(w => w.close())
         if (list.length === 0) finish()
     }
-    function cancel() { action = ""; asked = false }
+    function cancel() { action = ""; asked = false; shell.restorer.release() }
     function finish() {
         var a = action
-        cancel()
+        action = ""
+        asked = false
         Launcher.power(a)
     }
     function tick() {

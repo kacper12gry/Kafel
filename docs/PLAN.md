@@ -127,7 +127,7 @@ Do tego czasu wystarczą programy KDE lub GNOME.
 - [x] Dwa niestabilne scenariusze w `scripts/test-windows.sh` (M) – test chwytał okno w trakcie otwierania (2026-12-23).
 - [ ] Automatyczne budowanie i testy (CI) (Ś) – odłożone (2026-12-23).
 - [ ] Paczka COPR, potem AUR (Ś).
-- [ ] Przywracanie okien po zalogowaniu (Ś).
+- [x] Przywracanie okien po zalogowaniu (Ś, 2026-12-23) – `qml/WindowRestore.qml`, `src/sessionstore.*`; do włączenia w Ustawieniach → Autostart. Bez protokołu `xdg-session-management` (programy z kilkoma oknami w jednym procesie odtwarzają je same).
 - [ ] Przetrwanie awarii (D) – kompozytor i powłoka to jeden proces, jego awaria kończy sesję.
 
 ## Proponowana kolejność

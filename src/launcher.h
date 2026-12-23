@@ -32,7 +32,10 @@ public:
     // Tryb sesji: eksport zmiennych do D-Bus/systemd, agent polkit, autostart XDG.
     Q_INVOKABLE void startSession();
 
-    Q_INVOKABLE bool launch(const QString &desktopId);
+    // activate: nowe okno ma wyjść na wierzch (nie przy przywracaniu okien po zalogowaniu)
+    Q_INVOKABLE bool launch(const QString &desktopId, bool activate = true);
+    // program z menu uruchomiony już przez autostart tej sesji
+    Q_INVOKABLE bool autostarted(const QString &desktopId) const { return m_autostarted.contains(desktopId); }
     Q_INVOKABLE bool run(const QString &commandLine);
     // plik albo katalog w domyślnym programie (xdg-open – ten sam wybór co w Ustawieniach → Domyślne aplikacje)
     Q_INVOKABLE bool openFile(const QString &path);
@@ -98,6 +101,7 @@ private:
 
     AppModel *m_apps;
     QString m_socketName;
+    QStringList m_autostarted;
     bool m_scopes = false;             // Kafel to jedyna sesja graficzna: programy we własnych jednostkach
     mutable QMutex m_childrenMutex;
     XWayland *m_xwayland = nullptr;

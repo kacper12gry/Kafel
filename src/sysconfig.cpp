@@ -71,7 +71,7 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
         const int oldLock = m_lockMinutes, oldBlank = m_blankMinutes; const bool oldSleep = m_lockOnSleep, oldMount = m_autoMount;
         const QVariantMap oldNotes = m_notifications, oldKeys = m_shortcuts;
         const int oldWs = m_workspaces; const QString oldLang = m_language; const bool oldSc = m_scAny; const double oldStart = m_startScale;
-        const QString oldTablet = m_tablet;
+        const QString oldTablet = m_tablet; const bool oldRestore = m_restoreWindows;
         const double oldScale = m_scale, oldSavedScale = m_savedScale; const QVariantMap oldHeads = m_heads, oldScales = m_scales, oldRotations = m_rotations; const QString oldAuto = m_autoRotate; const bool oldTearing = m_tearing;
         const QStringList oldOrder = m_order, oldOff = m_off, oldMirror = m_mirror; const QString oldPrimary = m_primary;
         const bool oldLocation = m_location; const QVariantMap oldLocationApps = m_locationApps;
@@ -84,6 +84,7 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
         if (oldDelay != m_repeatDelay || oldRate != m_repeatRate) emit keyRepeatChanged();
         if (oldMouse != m_mouse || oldPad != m_touchpad) emit pointerChanged();
         if (oldClock != m_clock) emit clockChanged();
+        if (oldRestore != m_restoreWindows) emit restoreWindowsChanged();
         if (oldAccess != m_accessibility) emit accessibilityChanged();
         if (oldLocation != m_location || oldLocationApps != m_locationApps) emit locationChanged();
         if (oldFonts != m_look || oldLook != QStringList { m_scheme, m_qtStyle, m_gtkTheme, m_iconTheme, m_accent }) emit appearanceChanged();
@@ -373,6 +374,7 @@ void SystemConfig::load()
     m_touchpad = normalizePointer(root.value(QStringLiteral("touchpad")).toMap(), true);
     m_clock = normalizeClock(root.value(QStringLiteral("clock")).toMap());
     m_accessibility = normalizeAccessibility(root.value(QStringLiteral("accessibility")).toMap());
+    m_restoreWindows = root.value(QStringLiteral("session")).toMap().value(QStringLiteral("restoreWindows"), false).toBool();
     m_language = root.value(QStringLiteral("language"), QStringLiteral("auto")).toString();
     m_workspaces = qBound(1, root.value(QStringLiteral("workspaces"), 4).toInt(), 8);
     m_tablet = root.value(QStringLiteral("tablet")).toMap().value(QStringLiteral("mode"), QStringLiteral("auto")).toString();
@@ -452,6 +454,7 @@ void SystemConfig::save() const
     QJsonObject root{ { "keyboard", kb }, { "mouse", QJsonObject::fromVariantMap(m_mouse) }, { "touchpad", QJsonObject::fromVariantMap(m_touchpad) },
                       { "clock", QJsonObject::fromVariantMap(m_clock) },
                       { "accessibility", QJsonObject::fromVariantMap(m_accessibility) },
+                      { "session", QJsonObject{ { "restoreWindows", m_restoreWindows } } },
                       { "shortcuts", QJsonObject::fromVariantMap(m_shortcuts) },
                       { "notifications", QJsonObject::fromVariantMap(m_notifications) },
                       { "location", QJsonObject{ { "enabled", m_location }, { "apps", QJsonObject::fromVariantMap(m_locationApps) } } },
@@ -591,6 +594,14 @@ void SystemConfig::setDisplayLayout(const QStringList &order, const QString &pri
     m_mirror.removeAll(primary);
     save();
     emit displayChanged();
+}
+
+void SystemConfig::setRestoreWindows(bool on)
+{
+    if (on == m_restoreWindows) return;
+    m_restoreWindows = on;
+    save();
+    emit restoreWindowsChanged();
 }
 
 void SystemConfig::setTearing(bool on)

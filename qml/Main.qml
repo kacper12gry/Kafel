@@ -123,6 +123,7 @@ KafelCompositor {
     Component.onCompleted: {
         setKeyRepeat(SystemConfig.repeatRate, SystemConfig.repeatDelay)
         Launcher.startSession()
+        Qt.callLater(() => shell.restorer.begin())      // po starcie powłoki (ta otwiera ekran Start)
     }
 
     // wlr-screencopy dla narzędzi spoza portalu (grim…), tylko po włączeniu w Ustawieniach; portal: ScreenCastPortal

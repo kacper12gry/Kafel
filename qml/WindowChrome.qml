@@ -30,6 +30,8 @@ Item {
     property string fsReturnZone: ""
     property rect normalGeometry: Qt.rect(0, 0, 0, 0)    // x,y ramki + rozmiar treści; width 0 = nieznany
     property bool minimized: false
+    property bool awaitingRestore: false         // nowe okno w trakcie przywracania sesji – jeszcze bez fokusu
+    property int restoreOrder: -1                // przywrócone po zalogowaniu: miejsce w kolejności okien
     property int workspace: 0
     property bool placed: false
     property double placedAt: 0          // automatyczne wyśrodkowanie, póki okno rośnie zaraz po zmapowaniu (X11)
@@ -220,6 +222,28 @@ Item {
         normalGeometry = Qt.rect(p.x, p.y, s.width, s.height)
         configure()
     }
+    // Pierwsza zawartość okna: gdy to okno z poprzedniej sesji, wraca na swój ekran, pulpit, miejsce i do swojego trybu
+    function appear() {
+        var rec = shell.restorer.take(chrome), waited = awaitingRestore
+        awaitingRestore = false
+        if (!rec) {
+            if (waited) { shell.startOpen = false; shell.activate(chrome) }
+            return false
+        }
+        var target = shell.hostNamed(rec.screen)
+        if (target && target !== host) transferTo(target, false)
+        workspace = Math.max(0, Math.min(shell.workspaceCount - 1, rec.workspace))
+        var sized = isResizable && rec.w > 0 && rec.h > 0
+        normalGeometry = Qt.rect(rec.x, rec.y, sized ? Math.min(rec.w, area.width - 2 * borderFor("normal")) : contentWidth,
+                                 sized ? Math.min(rec.h, area.height - titleFor("normal") - borderFor("normal")) : contentHeight)
+        keepNormalOnScreen()
+        placedAt = 0                 // bez wyśrodkowania, gdy rozmiar się jeszcze zmieni
+        if (rec.mode === mode && mode !== "tiled") { if (mode === "normal" && sized) configure() }
+        else applyMode(rec.mode, rec.zone)
+        minimized = rec.minimized
+        shell.restorer.arrange(chrome, rec)
+        return true
+    }
     // Rozmiar ramki się zmienił (klient zatwierdził nowy bufor/geometrię)
     function frameSizeChanged() {
         if (surfaceItem.width <= 1 || surfaceItem.height <= 1) return
@@ -237,7 +261,7 @@ Item {
         if (!placed) {
             placed = true
             placedAt = Date.now()
-            if (mode === "normal") { placeNormal(); fitToArea() }
+            if (!appear() && mode === "normal") { placeNormal(); fitToArea() }
             console.info("kafel: okno zmapowane:", appId || title)
             if (tabletManaged) Qt.callLater(applyTablet)
         } else if (mode === "normal" && !resizing && awaiting.width < 0 && toplevel && !toplevel.maximized && !toplevel.fullscreen) {

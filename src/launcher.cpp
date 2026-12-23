@@ -274,7 +274,8 @@ void Launcher::runAutostart()
         if (Wallet::replacesAutostart(program)) continue;               // zrobione w startSession
         if (e.file == QLatin1String("geoclue-demo-agent.desktop")) continue;      // o położenie pyta Kafel (LocationAgent); dwóch agentów by się wypierało
         qInfo("kafel: autostart %s", qPrintable(e.file));
-        runAs(e.exec, m_apps->idForAutostart(e.file, program));
+        const QString id = m_apps->idForAutostart(e.file, program);
+        if (runAs(e.exec, id) && !id.isEmpty()) m_autostarted << id;
     }
 }
 
@@ -401,7 +402,7 @@ bool Launcher::start(const QString &program, const QStringList &args, bool activ
     return ok;
 }
 
-bool Launcher::launch(const QString &desktopId)
+bool Launcher::launch(const QString &desktopId, bool activate)
 {
     const AppEntry *e = m_apps->find(desktopId);
     if (!e)
@@ -427,7 +428,7 @@ bool Launcher::launch(const QString &desktopId)
     }
     const QString program = parts.takeFirst();
     if (const QString store = Wallet::passwordStoreArgument(program, parts); !store.isEmpty()) parts.prepend(store);
-    return start(program, parts, true, e->id);
+    return start(program, parts, activate, e->id);
 }
 
 bool Launcher::openFile(const QString &path)

@@ -79,6 +79,7 @@ class SystemConfig : public QObject
     Q_PROPERTY(QString gtkTheme READ gtkTheme NOTIFY appearanceChanged)                // "" = automatycznie (Kafel) | nazwa motywu GTK
     Q_PROPERTY(QString accent READ accent NOTIFY appearanceChanged)                    // kolor akcentu #rrggbb (Kafel, GTK, Qt, KDE)
     // Dostępność: zoom 1..8 (lupa, 1 = wyłączona), contrast, reduceMotion, stickyKeys, mouseKeys, mouseKeysSpeed (piksele/s)
+    Q_PROPERTY(bool restoreWindows READ restoreWindows NOTIFY restoreWindowsChanged)      // otwarte programy wracają po zalogowaniu
     Q_PROPERTY(QVariantMap accessibility READ accessibility NOTIFY accessibilityChanged)
     Q_PROPERTY(bool applying READ applying NOTIFY applyingChanged)                     // wygląd jest właśnie stosowany w tle
 
@@ -119,6 +120,8 @@ public:
     // Komplet pól z wartościami w dozwolonym zakresie (nieznane pola znikają, brakujące – domyślne)
     static QVariantMap normalizePointer(const QVariantMap &in, bool touchpad);
     QVariantMap clock() const { return m_clock; }
+    bool restoreWindows() const { return m_restoreWindows; }
+    Q_INVOKABLE void setRestoreWindows(bool on);
     QVariantMap accessibility() const { return m_accessibility; }
     Q_INVOKABLE void setAccessibility(const QString &key, const QVariant &value);      // contrast, reduceMotion: potem applyAppearance()
     static QVariantMap normalizeAccessibility(const QVariantMap &in);
@@ -252,6 +255,7 @@ signals:
     void pointerChanged();
     void clockChanged();
     void accessibilityChanged();
+    void restoreWindowsChanged();
     void mediaChanged();
     void notificationsChanged();
     void shortcutsChanged();
@@ -299,7 +303,7 @@ private:
     QVariantMap m_heads;
     QVariantMap m_rotations;
     QString m_autoRotate = QStringLiteral("tablet");
-    bool m_tearing = true;
+    bool m_tearing = true, m_restoreWindows = false;
     QStringList m_order;
     QString m_primary;
     QStringList m_off, m_mirror;

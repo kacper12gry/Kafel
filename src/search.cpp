@@ -214,6 +214,7 @@ const SettingItem kSettings[] = {
     { tlMark("Domyślna przeglądarka"), tlMark("Domyślne aplikacje"), "defaults", "defaults", tlMark("domyslne przegladarka poczta otwieraj aplikacje") },
     { tlMark("Pendrive'y i dyski"), tlMark("Domyślne aplikacje"), "defaults", "usb", tlMark("pendrive dysk nosnik usb karta montowanie automatyczne") },
     { tlMark("Programy startowe"), tlMark("Autostart"), "autostart", "autostart", tlMark("autostart uruchamianie start programy startowe") },
+    { tlMark("Przywracanie okien"), tlMark("Autostart"), "autostart", "autostart", tlMark("przywracanie okien otwarte programy po zalogowaniu poprzednia sesja") },
     { tlMark("O systemie"), tlMark("O systemie"), "about", "about", tlMark("o systemie wersja komputer procesor pamiec kafel") },
 };
 }

@@ -20,6 +20,8 @@
 #   scripts/test-vm.sh pointer      gra w sesji KMS: zablokowany wskaźnik i ruch względny myszy (libinput)
 #   scripts/test-vm.sh input        ustawienia myszy, gładzika i klawiatury na żywo (wirtualne urządzenia uinput)
 #   scripts/test-vm.sh access       dostępność: lupa, klawisze trwałe, mysz z klawiatury, wysoki kontrast
+#   scripts/test-vm.sh restore      przywracanie okien po wylogowaniu, awarii i ponownym uruchomieniu maszyny (ok. 3 min)
+#   scripts/test-vm.sh restore-screens  to samo na dwóch ekranach (vkms) i po odłączeniu drugiego
 #   scripts/test-vm.sh time         data i czas: zmiana strefy i skok zegara widoczne od razu, zmiana z Ustawień (polkit)
 #   scripts/test-vm.sh audio        dźwięk: urządzenia, programy, profile, klawisze
 #   scripts/test-vm.sh notes        dźwięki powiadomień (nagranie z wyjścia karty)
@@ -1275,6 +1277,62 @@ access() {
     echo "zrzuty: $out/"; return $fail
 }
 
+# Przywracanie okien po zalogowaniu: po wylogowaniu, nagłym końcu, awarii i ponownym uruchomieniu maszyny
+restore() {
+    setup; start; push
+    vssh "rpm -q foot >/dev/null || sudo dnf -y -q install foot >/dev/null 2>&1
+          printf 'export KAFEL_WM_STATE=/tmp/kafel-wm.json\n' | sudo tee /etc/profile.d/00-kafel-test.sh >/dev/null
+          mkdir -p ~/.local/share/applications; printf '[Desktop Entry]\nType=Application\nName=Ustawienia\nExec=/opt/kafel/kafel-settings\n' > ~/.local/share/applications/kafel-settings.desktop; sync"
+    local out="$V/restore"; mkdir -p "$out"; rm -f "$out"/*
+    local fail=0 want got file="~/.local/state/kafel/windows.json"
+    ok() { echo "OK    $1"; }
+    bad() { echo "BŁĄD  $1"; fail=1; }
+    snap() { vssh "python3 -c '
+import json
+s = json.load(open(\"/tmp/kafel-wm.json\"))
+for w in sorted(s[\"windows\"], key=lambda w: w[\"z\"] if not w[\"minimized\"] else 0):
+    f = w[\"frame\"]; print(w[\"title\"].split(\":\")[0], w[\"mode\"], w[\"zone\"], w[\"workspace\"], \"zminimalizowane\" if w[\"minimized\"] else (f[\"x\"], f[\"y\"], f[\"w\"], f[\"h\"]), \"aktywne\" if w[\"active\"] else \"\")
+print(\"pulpit\", s[\"workspace\"], \"start\", s[\"start\"])'" 2>/dev/null; }
+    same() { for _ in $(seq 30); do got="$(snap)"; [ "$got" = "$want" ] && { ok "$1"; return; }; sleep 0.5; done; bad "$1"; diff <(echo "$want") <(echo "$got"); }
+    login() { vssh "pkill -x foot; pkill -x kafel-settings; rm -f /tmp/kafel-stop /tmp/kafel-wm.json; sudo systemctl restart getty@tty1"; up; }
+    up() { for _ in $(seq 60); do vssh "test -s /tmp/kafel-wm.json" && return; sleep 1; done; }
+    gone() { for _ in $(seq 20); do vssh "pgrep -x kafel >/dev/null" || return; sleep 0.5; done; }
+    open() { key meta_l-r; sleep 0.8; typetext "$1"; key ret; sleep 2; }
+    vssh "rm -f $file"; session "" '{"session":{"restoreWindows":true}}'
+    key esc; sleep 0.5; open foot; key meta_l-left; sleep 0.5
+    open foot; click 640 300; sleep 0.3
+    open /opt/kafel/kafel-settings; key meta_l-up; sleep 0.5; key meta_l-down; key meta_l-down; sleep 0.5
+    open "foot -T Drugi"; key meta_l-ctrl-shift-right; sleep 3; want="$(snap)"; echo "$want"; shot "$out/1-przed.png"
+    [ "$(wc -l <<< "$want")" = 5 ] || bad "przygotowanie okien"
+    vssh "stat -c %a $file" | grep -qx 600 && ok "zapis w trakcie sesji, tylko dla właściciela" || bad "brak zapisu"
+
+    vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel"; gone; login
+    want="${want//Drugi/foot}"; same "po nagłym końcu sesji okna jak przedtem"; shot "$out/2-po.png"
+    vssh "test ! -e $file" && ok "zapis zużyty przy przywracaniu" || bad "zapis został"
+    vssh "touch /tmp/kafel-stop; pkill -KILL -x kafel"; gone; login; sleep 4
+    [ "$(snap | grep -c "^pulpit")" = 1 ] && [ "$(snap | wc -l)" = 1 ] && ok "awaria zaraz po przywróceniu: następne logowanie bez programów" || bad "awaria zaraz po przywróceniu: $(snap)"
+
+    # od nowa: trzy okna; wylogowanie z prośbą o zamknięcie okien
+    key esc; open foot; key meta_l-right; sleep 0.5; open foot; sleep 0.5; key meta_l-r; sleep 0.8; typetext /opt/kafel/kafel-settings; key ret; sleep 22; want="$(snap)"; echo "$want"
+    vssh "touch /tmp/kafel-stop"; hmp system_powerdown; sleep 1.2; shot "$out/3-menu.png"
+    local i; i="$(vssh "python3 -c 'import json; p=json.load(open(\"/tmp/kafel-wm.json\"))[\"power\"]; print(p[\"items\"].index(\"logout\")-p[\"items\"].index(p[\"current\"]) if p[\"current\"] in p[\"items\"] else p[\"items\"].index(\"logout\")-int(p[\"current\"]))'")"
+    while [ "${i:-0}" -gt 0 ]; do key down; sleep 0.3; i=$((i - 1)); done; while [ "${i:-0}" -lt 0 ]; do key up; sleep 0.3; i=$((i + 1)); done
+    shot "$out/3a-wybor.png"; key ret; sleep 1.5; shot "$out/3b-wylogowanie.png"; gone; vssh "cat ~/.local/state/kafel/session.log" > "$out/wylogowanie.log"; vssh "pgrep -ax foot; pgrep -ax kafel" | sed "s/^/   został: /"; vssh "pgrep -x foot" >/dev/null && bad "programy nie zamknięte" || ok "wylogowanie z menu"
+    login; same "po wylogowaniu z menu okna jak przedtem"; shot "$out/4-po.png"
+
+    # ponowne uruchomienie komputera z terminala, gdy przywracanie już się uspokoiło
+    sleep 22; vssh "rm -f /tmp/kafel-stop; sudo systemctl reboot" ; sleep 8
+    for _ in $(seq 60); do vssh true && break; sleep 1; done; up; same "po ponownym uruchomieniu komputera okna jak przedtem"; shot "$out/5-po.png"
+
+    # wyłączone: nic nie wraca i nic nie zostaje na dysku
+    vssh "echo '{\"session\":{\"restoreWindows\":false}}' > ~/.config/kafel/n.json; mv ~/.config/kafel/n.json ~/.config/kafel/system.json"; sleep 1
+    vssh "test ! -e $file" && ok "wyłączenie usuwa zapis" || bad "zapis został po wyłączeniu"
+    vssh "cat ~/.local/state/kafel/session.log" > "$out/session.log"
+    grep -aE 'ReferenceError|TypeError|Unable to assign|is not defined|Binding loop' "$out/session.log" && bad "błędy w dzienniku" || ok "dziennik bez błędów"
+    vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel; sudo rm -f /etc/profile.d/00-kafel-test.sh; rm -f ~/.local/share/applications/kafel-settings.desktop"
+    echo "zrzuty: $out/"; return $fail
+}
+
 pointer() {
     setup; start; push
     vssh "cat > /opt/kafel/kafel-pointer-test && chmod +x /opt/kafel/kafel-pointer-test" < build-host/kafel-pointer-test
@@ -1733,6 +1791,31 @@ SH
     grep -aE 'ReferenceError|TypeError|Unable to assign|wrong thread' "$out/session.log" && bad "błędy w dzienniku" || ok "dziennik bez błędów"
     vssh "pkill -f /tmp/sc.py; touch /tmp/kafel-stop; pkill -TERM -x kafel; sleep 3; sudo rm -f /etc/profile.d/00-kafel-test.sh"
     echo "klatki i dziennik: $out/"; return $fail
+}
+
+# Przywracanie okien na dwóch ekranach (vkms): okno z drugiego ekranu wraca na drugi, a bez niego – na główny
+restore_screens() {
+    setup; start; push
+    local out="$V/restore-screens" fail=0; mkdir -p "$out"; rm -f "$out"/*
+    ok() { echo "OK    $1"; }
+    bad() { echo "BŁĄD  $1"; fail=1; }
+    two_screens || return 1
+    vssh "rpm -q foot >/dev/null || sudo dnf -y -q install foot >/dev/null 2>&1"
+    wins() { vssh "python3 -c 'import json; s=json.load(open(\"/tmp/kafel-wm.json\")); p=[x[\"name\"] for x in s[\"screens\"] if x[\"primary\"]][0]
+print(*sorted((\"główny\" if w[\"screen\"]==p else \"drugi\", w[\"mode\"], w[\"zone\"], *w[\"frame\"].values()) for w in s[\"windows\"]), sep=chr(10))'" 2>/dev/null; }
+    relog() { vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel; sleep 2; pkill -x foot; rm -f /tmp/kafel-stop /tmp/kafel-wm.json; sudo systemctl restart getty@tty1"; for _ in $(seq 40); do vssh "test -s /tmp/kafel-wm.json" && break; sleep 0.5; done; sleep 5; }
+    session "" '{"session":{"restoreWindows":true}}'
+    key esc; sleep 0.5; key meta_l-r; sleep 0.8; typetext foot; key ret; sleep 2; key meta_l-left; sleep 0.5
+    key meta_l-r; sleep 0.8; typetext foot; key ret; sleep 2; key meta_l-shift-right; sleep 0.7; key meta_l-right; sleep 3.5
+    local want got; want="$(wins)"; echo "$want"
+    grep -q "drugi.*tiled" <<< "$want" && grep -q "główny.*tiled" <<< "$want" || bad "przygotowanie: po jednym oknie na ekran"
+    relog; got="$(wins)"; [ "$got" = "$want" ] && ok "każde okno wraca na swój ekran" || bad "po zalogowaniu: $got"
+    sleep 18; vssh 'echo 2 | sudo tee /sys/kernel/config/vkms/kafel/connectors/n1/status >/dev/null'; sleep 3
+    relog; got="$(wins)"; [ "$(grep -c "główny.*tiled" <<< "$got")" = 2 ] && ok "bez drugiego monitora oba okna na głównym" || bad "bez drugiego monitora: $got"
+    vssh 'echo 1 | sudo tee /sys/kernel/config/vkms/kafel/connectors/n1/status >/dev/null'
+    vssh "grep -aE 'ReferenceError|TypeError|Unable to assign' ~/.local/state/kafel/session.log" && bad "błędy w dzienniku" || ok "dziennik bez błędów"
+    vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel; pkill -x foot; sudo rm -f /etc/profile.d/00-kafel-test.sh"
+    return $fail
 }
 
 # Obracanie ekranu (KMS, GPU): z Ustawień i z czujnika (atrapa net.hadess.SensorProxy na magistrali systemowej; ekran
@@ -2275,7 +2358,7 @@ PY
 case "${1:-}" in
     setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;  sleep) sleep_lock ;;  poweroff) poweroff_lock ;;  power) power_buttons ;;  users) users ;;  wallet) wallet ;;  keys) keys ;;  printers) printers ;;  privacy) privacy ;;  system) system_pages ;;  resolution) resolution ;;  record) record ;;
     stop) "$ENGINE" rm -f kafel-vm >/dev/null ;;
-    screencast) screencast ;;  rotate) rotate ;;  scanout) scanout ;;  share-screen) share_screen ;;  pointer) pointer ;;  input) input ;;  access) access ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  bluetooth) bluetooth ;;  audio) audio ;;  notes) notes ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  layout) screens_layout ;;  mirror) mirror ;;  global-shortcuts) global_shortcuts ;;  portal-parent) portal_parent "${2:-}" ;;  screen-scale) screen_scale ;;  scale) live_scale ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
+    screencast) screencast ;;  rotate) rotate ;;  scanout) scanout ;;  share-screen) share_screen ;;  pointer) pointer ;;  input) input ;;  access) access ;;  restore) restore ;;  restore-screens) restore_screens ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  bluetooth) bluetooth ;;  audio) audio ;;  notes) notes ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  layout) screens_layout ;;  mirror) mirror ;;  global-shortcuts) global_shortcuts ;;  portal-parent) portal_parent "${2:-}" ;;  screen-scale) screen_scale ;;  scale) live_scale ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
     wheel) for _ in $(seq "${4:-1}"); do click "$2" "$3" wheel-down; done ;;
     shot) shot "$2" ;;  key) key "$2" ;;  type) typetext "$2" ;;  click) click "$2" "$3" ;;  rclick) click "$2" "$3" right ;;
     ssh) shift; vssh "$@" ;;  log) vssh "cat ~/.local/state/kafel/session.log" ;;

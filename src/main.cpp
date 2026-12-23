@@ -39,6 +39,7 @@ Q_IMPORT_PLUGIN(KafelPixelPlugin)
 #include "shortcuts.h"
 #include "launcher.h"
 #include "startlayout.h"
+#include "sessionstore.h"
 #include "sysinfo.h"
 #include "sysstatus.h"
 #include "powerprofiles.h"
@@ -243,6 +244,7 @@ int main(int argc, char *argv[])
     AppModel apps;
     Launcher launcher(&apps);
     StartLayout layout;
+    SessionStore sessionStore;
     SysInfo sysinfo;
     SysStatus sysstatus;
     PowerProfiles powerProfiles;
@@ -444,6 +446,7 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Apps", &apps);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Launcher", &launcher);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "StartLayout", &layout);
+    qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "SessionStore", &sessionStore);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "SysInfo", &sysinfo);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "SysStatus", &sysstatus);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "PowerProfiles", &powerProfiles);
