@@ -63,6 +63,7 @@ private:
     void handlePointerAbsolute(libinput_event *ev);
     void handleButton(libinput_event *ev);
     void handleScroll(libinput_event *ev);
+    void handleGesture(libinput_event *ev);
     void handleTouch(libinput_event *ev);
     void handleTablet(libinput_event *ev);
     void tabletAsMouse(libinput_event *ev);

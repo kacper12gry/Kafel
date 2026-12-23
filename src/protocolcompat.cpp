@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 #include <QHash>
 #include <QSet>
+#include <QWheelEvent>
 
 #include <cstring>
 #include <wayland-server-core.h>
@@ -21,12 +22,21 @@ QHash<wl_resource *, wl_resource *> g_offerSource;     // wl_data_offer (przeci�
 QHash<wl_resource *, wl_resource *> g_deviceOffer;     // wl_data_device celu → ostatnia oferta (enter)
 wl_resource *g_dragSource = nullptr;                   // źródło bieżącego przeciągania
 
+// Bieżące przewijanie (ScrollFilter widzi zdarzenie Qt tuż przed tym, jak element okna wyśle z niego wl_pointer.axis)
+int g_axisSource = -1;                                 // wl_pointer.axis_source; -1 = nieznane
+int g_axisSteps[2] = { 0, 0 };                         // pełne ząbki kółka [pion, poziom]
+QSet<wl_resource *> g_sourceSent;                      // axis_source najwyżej raz na ramkę
+struct Scrolled { uint32_t axes = 0, time = 0; };
+QHash<wl_resource *, Scrolled> g_scrolled;             // wskaźniki przewijane gładzikiem – czekają na axis_stop
+
 struct Watch { wl_listener listener; wl_resource *resource; };
 QHash<wl_resource *, Watch *> g_watched;
 
 void forget(wl_resource *r)
 {
     g_pointersNeedingFrame.remove(r);
+    g_sourceSent.remove(r);
+    g_scrolled.remove(r);
     g_sourceActions.remove(r);
     g_offerSource.remove(r);
     g_deviceOffer.remove(r);
@@ -60,17 +70,42 @@ void flushFrames()
     if (g_pointersNeedingFrame.isEmpty()) return;
     const auto pending = g_pointersNeedingFrame;
     g_pointersNeedingFrame.clear();
+    g_sourceSent.clear();
     g_sending = true;
     for (wl_resource *r : pending) wl_pointer_send_frame(r);
     g_sending = false;
     if (g_display) wl_display_flush_clients(g_display);
 }
 
-void pointerEvent(wl_resource *r, const char *name)
+void sendAxisSource(wl_resource *r)
 {
-    if (std::strcmp(name, "frame") == 0) { g_pointersNeedingFrame.remove(r); return; }   // Qt wysłał sam
+    if (g_axisSource < 0 || g_sourceSent.contains(r)) return;
+    g_sourceSent.insert(r);
+    wl_pointer_send_axis_source(r, uint32_t(g_axisSource));
+}
+
+// przed wl_pointer.axis (rejestrator działa przed wysłaniem): w tej samej ramce skąd ruch i ile ząbków
+void describeAxis(wl_resource *r, uint32_t time, uint32_t axis)
+{
+    if (axis > 1) return;
+    g_sending = true;
+    sendAxisSource(r);
+    if (g_axisSource == WL_POINTER_AXIS_SOURCE_WHEEL && g_axisSteps[axis]) wl_pointer_send_axis_discrete(r, axis, g_axisSteps[axis]);
+    g_sending = false;
+    if (g_axisSource == WL_POINTER_AXIS_SOURCE_FINGER || g_axisSource == WL_POINTER_AXIS_SOURCE_CONTINUOUS) {
+        Scrolled &s = g_scrolled[r];
+        s.axes |= 1u << axis;
+        s.time = time;
+    }
+}
+
+void pointerEvent(wl_resource *r, const wl_protocol_logger_message *msg)
+{
+    const char *name = msg->message->name;
+    if (std::strcmp(name, "frame") == 0) { g_pointersNeedingFrame.remove(r); g_sourceSent.remove(r); return; }   // Qt wysłał sam
     if (wl_resource_get_version(r) < WL_POINTER_FRAME_SINCE_VERSION) return;
     watch(r);
+    if (std::strcmp(name, "axis") == 0) describeAxis(r, msg->arguments[0].u, msg->arguments[1].u);
     g_pointersNeedingFrame.insert(r);
     if (!g_flushScheduled) {
         // po bieżącej obsłudze wejścia (Qt właśnie wysyła zdarzenia tej ramki), przed powrotem do pętli
@@ -78,6 +113,49 @@ void pointerEvent(wl_resource *r, const char *name)
         QMetaObject::invokeMethod(QCoreApplication::instance(), &flushFrames, Qt::QueuedConnection);
     }
 }
+
+class ScrollFilter : public QObject
+{
+public:
+    using QObject::QObject;
+
+protected:
+    bool eventFilter(QObject *obj, QEvent *event) override
+    {
+        if (event->type() != QEvent::Wheel || !obj->isWindowType()) return false;
+        flushFrames();                       // poprzednie przewinięcie jako osobna ramka
+        auto *e = static_cast<QWheelEvent *>(event);
+        const bool end = e->phase() == Qt::ScrollEnd && e->angleDelta().isNull() && e->pixelDelta().isNull();
+        g_axisSource = e->pixelDelta().isNull() && !end ? WL_POINTER_AXIS_SOURCE_WHEEL
+                     : e->source() == Qt::MouseEventNotSynthesized ? WL_POINTER_AXIS_SOURCE_FINGER : WL_POINTER_AXIS_SOURCE_CONTINUOUS;
+        if (end) {
+            stop();
+            return true;
+        }
+        // Tylko pełne ząbki: programy, które dostaną axis_discrete, pomijają zwykłą wartość, więc ułamek (szybkość
+        // przewijania inna niż 1, kółko o dużej rozdzielczości) policzyłyby jako cały ząbek
+        auto steps = [](int angle) { return angle % 120 == 0 ? -angle / 120 : 0; };
+        g_axisSteps[WL_POINTER_AXIS_VERTICAL_SCROLL] = steps(e->angleDelta().y());
+        g_axisSteps[WL_POINTER_AXIS_HORIZONTAL_SCROLL] = steps(e->angleDelta().x());
+        return false;
+    }
+
+private:
+    static void stop()
+    {
+        const auto scrolled = g_scrolled;
+        g_scrolled.clear();
+        g_sending = true;
+        for (auto it = scrolled.begin(); it != scrolled.end(); ++it) {
+            sendAxisSource(it.key());
+            for (uint32_t axis : { 0u, 1u })
+                if (it->axes & (1u << axis)) wl_pointer_send_axis_stop(it.key(), it->time, axis);
+            g_pointersNeedingFrame.insert(it.key());
+        }
+        g_sending = false;
+        flushFrames();
+    }
+};
 
 // --- negocjacja akcji przeciągania (wl_data_device_manager 3) ---
 constexpr uint32_t kCopy = WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY;
@@ -137,7 +215,7 @@ void onEvent(const wl_protocol_logger_message *msg)
 {
     wl_resource *r = msg->resource;
     const char *name = msg->message->name;
-    if (is(r, "wl_pointer")) { pointerEvent(r, name); return; }
+    if (is(r, "wl_pointer")) { pointerEvent(r, msg); return; }
     if (!is(r, "wl_data_device")) return;
     if (std::strcmp(name, "enter") == 0 && msg->arguments_count >= 5) {
         auto *offer = reinterpret_cast<wl_resource *>(msg->arguments[4].o);
@@ -179,6 +257,7 @@ void install(wl_display *display)
     if (!display || g_display) return;
     g_display = display;
     wl_display_add_protocol_logger(display, logger, nullptr);
+    QCoreApplication::instance()->installEventFilter(new ScrollFilter(QCoreApplication::instance()));
 }
 
 } // namespace ProtocolCompat

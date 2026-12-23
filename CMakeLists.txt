@@ -56,6 +56,7 @@ qt_add_executable(kafel
     src/media.h src/media.cpp
     src/idleinhibit.h src/idleinhibit.cpp
     src/pointerinput.h src/pointerconstraints.h src/pointerconstraints.cpp
+    src/pointergestures.h src/pointergestures.cpp
     src/xdgactivation.h src/xdgactivation.cpp
     src/primaryselection.h src/primaryselection.cpp
     src/shortcutsinhibit.h src/shortcutsinhibit.cpp
@@ -144,11 +145,11 @@ if(WAYLAND_SCANNER_BIN AND EXISTS "${GESTURES_XML}")
     set(GEST_GEN "${CMAKE_CURRENT_BINARY_DIR}/gestures-proto")
     file(MAKE_DIRECTORY "${GEST_GEN}")
     add_custom_command(
-        OUTPUT "${GEST_GEN}/pointer-gestures-unstable-v1-client-protocol.h" "${GEST_GEN}/pointer-gestures-unstable-v1-protocol.c"
+        OUTPUT "${GEST_GEN}/pointer-gestures-unstable-v1-client-protocol.h"
         COMMAND "${WAYLAND_SCANNER_BIN}" client-header "${GESTURES_XML}" "${GEST_GEN}/pointer-gestures-unstable-v1-client-protocol.h"
-        COMMAND "${WAYLAND_SCANNER_BIN}" private-code "${GESTURES_XML}" "${GEST_GEN}/pointer-gestures-unstable-v1-protocol.c"
         DEPENDS "${GESTURES_XML}")
-    target_sources(kafel PRIVATE "${GEST_GEN}/pointer-gestures-unstable-v1-protocol.c")
+    # opis protokołu (…_interface) jest wspólny z serwerem (src/pointergestures.*) – kod daje generator Qt niżej
+    target_sources(kafel PRIVATE "${GEST_GEN}/pointer-gestures-unstable-v1-client-protocol.h")
     target_include_directories(kafel PRIVATE "${GEST_GEN}")
     target_compile_definitions(kafel PRIVATE KAFEL_HAVE_WLGESTURES)
     target_link_libraries(kafel PRIVATE PkgConfig::WAYLAND_CLIENT)
@@ -306,7 +307,8 @@ qt6_generate_wayland_protocol_server_sources(kafel
 # Gry i programy 3D: zablokowany/zamknięty w oknie kursor i ruch względny myszy
 qt6_generate_wayland_protocol_server_sources(kafel
     FILES "${WAYLAND_PROTOCOLS_DIR}/unstable/pointer-constraints/pointer-constraints-unstable-v1.xml"
-          "${WAYLAND_PROTOCOLS_DIR}/unstable/relative-pointer/relative-pointer-unstable-v1.xml")
+          "${WAYLAND_PROTOCOLS_DIR}/unstable/relative-pointer/relative-pointer-unstable-v1.xml"
+          "${WAYLAND_PROTOCOLS_DIR}/unstable/pointer-gestures/pointer-gestures-unstable-v1.xml")
 # Okno na wierzch na prośbę programu: xdg_activation_v1
 qt6_generate_wayland_protocol_server_sources(kafel
     FILES "${WAYLAND_PROTOCOLS_DIR}/staging/xdg-activation/xdg-activation-v1.xml")
@@ -352,6 +354,8 @@ install(PROGRAMS ${CMAKE_CURRENT_BINARY_DIR}/kafel-session DESTINATION ${CMAKE_I
 # SDDM i GDM czytają sesje także z /usr/local/share/wayland-sessions
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/kafel.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/wayland-sessions)
 install(FILES data/kafel-portals.conf DESTINATION ${CMAKE_INSTALL_DATADIR}/xdg-desktop-portal)
+# domyślne programy w Kaflu (kde-mimeapps.list działa tylko w Plasmie)
+install(FILES data/kafel-mimeapps.list DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 # xdg-desktop-portal szuka plików .portal tylko w swoim katalogu systemowym (nie w /usr/local) – ścieżka
 # bezwzględna, jak styl Qt (instalacja przez scripts/install.sh z sudo). KAFEL_PORTAL_DIR zmienia ją (pakiety).
 set(KAFEL_PORTAL_DIR "/usr/share/xdg-desktop-portal/portals" CACHE PATH "katalog plików .portal xdg-desktop-portal")
@@ -516,6 +520,7 @@ if(WAYLAND_SCANNER_BIN AND EXISTS "${WAYLAND_PROTOCOLS_DIR}/stable/xdg-shell/xdg
     set(II_SRCS "")
     foreach(_x "stable/xdg-shell/xdg-shell" "unstable/idle-inhibit/idle-inhibit-unstable-v1" "unstable/text-input/text-input-unstable-v3"
             "unstable/pointer-constraints/pointer-constraints-unstable-v1" "unstable/relative-pointer/relative-pointer-unstable-v1"
+            "unstable/pointer-gestures/pointer-gestures-unstable-v1"
             "unstable/primary-selection/primary-selection-unstable-v1" "staging/xdg-activation/xdg-activation-v1"
             "unstable/keyboard-shortcuts-inhibit/keyboard-shortcuts-inhibit-unstable-v1" "staging/fractional-scale/fractional-scale-v1"
             "stable/viewporter/viewporter" "unstable/tablet/tablet-unstable-v2" "staging/cursor-shape/cursor-shape-v1"
@@ -542,7 +547,8 @@ if(WAYLAND_SCANNER_BIN AND EXISTS "${WAYLAND_PROTOCOLS_DIR}/stable/xdg-shell/xdg
     # gra: zablokowany/zamknięty w oknie wskaźnik i ruch względny (tests/pointer_constraints.py)
     add_executable(kafel-pointer-test tools/pointer-test.c "${II_GEN}/xdg-shell-client-protocol.h" "${II_GEN}/xdg-shell-client.c"
         "${II_GEN}/pointer-constraints-unstable-v1-client-protocol.h" "${II_GEN}/pointer-constraints-unstable-v1-client.c"
-        "${II_GEN}/relative-pointer-unstable-v1-client-protocol.h" "${II_GEN}/relative-pointer-unstable-v1-client.c")
+        "${II_GEN}/relative-pointer-unstable-v1-client-protocol.h" "${II_GEN}/relative-pointer-unstable-v1-client.c"
+        "${II_GEN}/pointer-gestures-unstable-v1-client-protocol.h" "${II_GEN}/pointer-gestures-unstable-v1-client.c")
     target_include_directories(kafel-pointer-test PRIVATE "${II_GEN}")
     target_link_libraries(kafel-pointer-test PRIVATE PkgConfig::WAYLAND_CLIENT)
     # schowek zaznaczenia i xdg-activation (tests/desktop_protocols.py)

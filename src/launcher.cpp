@@ -198,7 +198,7 @@ void Launcher::startSession()
     if (qEnvironmentVariableIntValue("KAFEL_SKIP_AGENT") != 1) emit polkitAgentWanted();
 
     runAutostart();
-    if (shareEnv && !privateBus) startKded();
+    if (shareEnv) startKded();      // na prywatnej magistrali i tak włączyłby go pierwszy otwarty plik
 }
 
 // Demon KDE (kded6): programy KDE włączają go przez D-Bus i czekają, aż wstanie – w Plazmie działa od zalogowania, a tu

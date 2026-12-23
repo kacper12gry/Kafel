@@ -207,6 +207,12 @@ KafelCompositor {
         allowed: !shell.locked && !shell.startOpen && !ShellKeys.escapeCloses && shell.switcherList.length === 0
     }
 
+    // gesty gładzika dla programów: przybliżanie i obracanie (Blender, przeglądarka, zdjęcia)
+    PointerGestures {
+        allowed: pointerConstraints.allowed
+        shellSwipes: SystemConfig.gesturesTouchpad
+    }
+
     XdgShell {
         id: xdg
         onToplevelCreated: (toplevel, xdgSurface) => shell.addWindow(toplevel, xdgSurface)

@@ -3,6 +3,7 @@
  *   rel dx dy | wheel ząbki | button left|right 0|1     mysz (button także gładzik)
  *   tap                                                 gładzik: krótkie dotknięcie jednym palcem
  *   scroll mm                                           gładzik: dwa palce w dół o tyle milimetrów
+ *   pinch ile | swipe3 mm                              gładzik: dwa palce rozsuwane (ile > 1) albo zsuwane; trzy palce w prawo
  *   key kod 0|1                                         klawiatura
  *   sleep ms
  * Po utworzeniu urządzenia czeka 1 s (udev, libinput). */
@@ -68,6 +69,7 @@ int main(int argc, char **argv)
 		ioctl(fd, UI_SET_KEYBIT, BTN_TOUCH);
 		ioctl(fd, UI_SET_KEYBIT, BTN_TOOL_FINGER);
 		ioctl(fd, UI_SET_KEYBIT, BTN_TOOL_DOUBLETAP);
+		ioctl(fd, UI_SET_KEYBIT, BTN_TOOL_TRIPLETAP);
 		ioctl(fd, UI_SET_PROPBIT, INPUT_PROP_POINTER);
 		ioctl(fd, UI_SET_EVBIT, EV_ABS);
 		abs_setup(ABS_X, PADW, RES);
@@ -120,6 +122,30 @@ int main(int argc, char **argv)
 			}
 			finger(0, -1, 0, 0); finger(1, -1, 0, 0);
 			emit(EV_KEY, BTN_TOUCH, 0); emit(EV_KEY, BTN_TOOL_DOUBLETAP, 0); syn();
+		} else if (sscanf(line, "pinch %f", &mm) == 1) {
+			const int steps = 50, half = mm > 1 ? 12 * RES : 25 * RES;      /* połowa odstępu palców na początku */
+			const int i0 = id++, i1 = id++;
+			for (int i = 0; i <= steps; ++i) {
+				const int h = half * (1 + (mm - 1) * i / steps);
+				finger(0, i0, PADW / 2 - h, PADH / 2 + h / 2);
+				finger(1, i1, PADW / 2 + h, PADH / 2 - h / 2);
+				if (i == 0) { emit(EV_KEY, BTN_TOUCH, 1); emit(EV_KEY, BTN_TOOL_DOUBLETAP, 1); }
+				syn();
+				usleep(12000);
+			}
+			finger(0, -1, 0, 0); finger(1, -1, 0, 0);
+			emit(EV_KEY, BTN_TOUCH, 0); emit(EV_KEY, BTN_TOOL_DOUBLETAP, 0); syn();
+		} else if (sscanf(line, "swipe3 %f", &mm) == 1) {
+			const int steps = 40, ids[3] = { id, id + 1, id + 2 };
+			id += 3;
+			for (int i = 0; i <= steps; ++i) {
+				for (int f = 0; f < 3; ++f) finger(f, ids[f], PADW / 4 + f * 15 * RES + (int)(mm * RES * i / steps), PADH / 2);
+				if (i == 0) { emit(EV_KEY, BTN_TOUCH, 1); emit(EV_KEY, BTN_TOOL_TRIPLETAP, 1); }
+				syn();
+				usleep(12000);
+			}
+			for (int f = 0; f < 3; ++f) finger(f, -1, 0, 0);
+			emit(EV_KEY, BTN_TOUCH, 0); emit(EV_KEY, BTN_TOOL_TRIPLETAP, 0); syn();
 		}
 	}
 	usleep(300000);

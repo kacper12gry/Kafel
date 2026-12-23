@@ -67,6 +67,7 @@ Q_IMPORT_QML_PLUGIN(Kafel_UiPlugin)
 #include "screencast.h"
 #include "idleinhibit.h"
 #include "pointerconstraints.h"
+#include "pointergestures.h"
 #include "xdgactivation.h"
 #include "primaryselection.h"
 #include "shortcutsinhibit.h"
@@ -376,6 +377,7 @@ int main(int argc, char *argv[])
     qmlRegisterType<ScreenCast>("Kafel.Core", 1, 0, "ScreenCast");
     qmlRegisterType<IdleInhibit>("Kafel.Core", 1, 0, "IdleInhibit");
     qmlRegisterType<PointerConstraints>("Kafel.Core", 1, 0, "PointerConstraints");
+    qmlRegisterType<PointerGestures>("Kafel.Core", 1, 0, "PointerGestures");
     qmlRegisterType<XdgActivation>("Kafel.Core", 1, 0, "XdgActivation");
     qmlRegisterType<PrimarySelection>("Kafel.Core", 1, 0, "PrimarySelection");
     qmlRegisterType<ShortcutsInhibit>("Kafel.Core", 1, 0, "ShortcutsInhibit");

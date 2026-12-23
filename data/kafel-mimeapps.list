@@ -1,0 +1,89 @@
+# Domyślne programy w sesji Kafel (XDG_CURRENT_DESKTOP=Kafel), odpowiednik kde-mimeapps.list Plasmy.
+# Bez tej listy plik otwierał pierwszy program, który zgłosił dany rodzaj (tekst: np. edytor napisów Aegisub zamiast
+# Kate). Wybór użytkownika (~/.config/mimeapps.list) ma pierwszeństwo; niezainstalowane programy są pomijane.
+
+[Default Applications]
+
+# Tekst i kod (pozostałe rodzaje tekstu dziedziczą po text/plain; tu te, do których zgłaszają się też inne programy)
+text/plain=org.kde.kate.desktop;org.kde.kwrite.desktop;org.gnome.TextEditor.desktop;org.gnome.gedit.desktop
+text/markdown=org.kde.kate.desktop;org.kde.kwrite.desktop;org.gnome.TextEditor.desktop;org.gnome.gedit.desktop
+text/x-cmake=org.kde.kate.desktop;org.kde.kwrite.desktop;org.gnome.TextEditor.desktop;org.gnome.gedit.desktop
+application/json=org.kde.kate.desktop;org.kde.kwrite.desktop;org.gnome.TextEditor.desktop;org.gnome.gedit.desktop
+application/x-yaml=org.kde.kate.desktop;org.kde.kwrite.desktop;org.gnome.TextEditor.desktop;org.gnome.gedit.desktop
+application/yaml=org.kde.kate.desktop;org.kde.kwrite.desktop;org.gnome.TextEditor.desktop;org.gnome.gedit.desktop
+application/toml=org.kde.kate.desktop;org.kde.kwrite.desktop;org.gnome.TextEditor.desktop;org.gnome.gedit.desktop
+application/xml=org.kde.kate.desktop;org.kde.kwrite.desktop;org.gnome.TextEditor.desktop;org.gnome.gedit.desktop
+application/x-shellscript=org.kde.kate.desktop;org.kde.kwrite.desktop;org.gnome.TextEditor.desktop;org.gnome.gedit.desktop
+text/x-python=org.kde.kate.desktop;org.kde.kwrite.desktop;org.gnome.TextEditor.desktop;org.gnome.gedit.desktop
+application/x-docbook+xml=org.kde.kate.desktop;org.kde.kwrite.desktop;org.gnome.TextEditor.desktop;org.gnome.gedit.desktop
+
+# Obrazy
+image/png=org.kde.gwenview.desktop;org.kde.koko.desktop;org.gnome.Loupe.desktop;org.gnome.eog.desktop
+image/jpeg=org.kde.gwenview.desktop;org.kde.koko.desktop;org.gnome.Loupe.desktop;org.gnome.eog.desktop
+image/gif=org.kde.gwenview.desktop;org.kde.koko.desktop;org.gnome.Loupe.desktop;org.gnome.eog.desktop
+image/webp=org.kde.gwenview.desktop;org.kde.koko.desktop;org.gnome.Loupe.desktop;org.gnome.eog.desktop
+image/avif=org.kde.gwenview.desktop;org.kde.koko.desktop;org.gnome.Loupe.desktop;org.gnome.eog.desktop
+image/heif=org.kde.gwenview.desktop;org.kde.koko.desktop;org.gnome.Loupe.desktop;org.gnome.eog.desktop
+image/jxl=org.kde.gwenview.desktop;org.kde.koko.desktop;org.gnome.Loupe.desktop;org.gnome.eog.desktop
+image/bmp=org.kde.gwenview.desktop;org.kde.koko.desktop;org.gnome.Loupe.desktop;org.gnome.eog.desktop
+image/tiff=org.kde.gwenview.desktop;org.kde.koko.desktop;org.gnome.Loupe.desktop;org.gnome.eog.desktop
+image/svg+xml=org.kde.gwenview.desktop;org.kde.koko.desktop;org.gnome.Loupe.desktop;org.gnome.eog.desktop
+image/svg+xml-compressed=org.kde.gwenview.desktop;org.kde.koko.desktop;org.gnome.Loupe.desktop;org.gnome.eog.desktop
+image/vnd.microsoft.icon=org.kde.gwenview.desktop;org.kde.koko.desktop;org.gnome.Loupe.desktop;org.gnome.eog.desktop
+image/x-portable-bitmap=org.kde.gwenview.desktop;org.kde.koko.desktop;org.gnome.Loupe.desktop;org.gnome.eog.desktop
+image/x-portable-graymap=org.kde.gwenview.desktop;org.kde.koko.desktop;org.gnome.Loupe.desktop;org.gnome.eog.desktop
+image/x-portable-pixmap=org.kde.gwenview.desktop;org.kde.koko.desktop;org.gnome.Loupe.desktop;org.gnome.eog.desktop
+image/x-tga=org.kde.gwenview.desktop;org.kde.koko.desktop;org.gnome.Loupe.desktop;org.gnome.eog.desktop
+
+# Dźwięk
+audio/mpeg=org.kde.elisa.desktop;org.kde.haruna.desktop;org.gnome.Decibels.desktop;vlc.desktop;mpv.desktop;io.mpv.Mpv.desktop
+audio/mp4=org.kde.elisa.desktop;org.kde.haruna.desktop;org.gnome.Decibels.desktop;vlc.desktop;mpv.desktop;io.mpv.Mpv.desktop
+audio/aac=org.kde.elisa.desktop;org.kde.haruna.desktop;org.gnome.Decibels.desktop;vlc.desktop;mpv.desktop;io.mpv.Mpv.desktop
+audio/flac=org.kde.elisa.desktop;org.kde.haruna.desktop;org.gnome.Decibels.desktop;vlc.desktop;mpv.desktop;io.mpv.Mpv.desktop
+audio/ogg=org.kde.elisa.desktop;org.kde.haruna.desktop;org.gnome.Decibels.desktop;vlc.desktop;mpv.desktop;io.mpv.Mpv.desktop
+audio/x-vorbis+ogg=org.kde.elisa.desktop;org.kde.haruna.desktop;org.gnome.Decibels.desktop;vlc.desktop;mpv.desktop;io.mpv.Mpv.desktop
+audio/x-opus+ogg=org.kde.elisa.desktop;org.kde.haruna.desktop;org.gnome.Decibels.desktop;vlc.desktop;mpv.desktop;io.mpv.Mpv.desktop
+audio/x-wav=org.kde.elisa.desktop;org.kde.haruna.desktop;org.gnome.Decibels.desktop;vlc.desktop;mpv.desktop;io.mpv.Mpv.desktop
+audio/vnd.wave=org.kde.elisa.desktop;org.kde.haruna.desktop;org.gnome.Decibels.desktop;vlc.desktop;mpv.desktop;io.mpv.Mpv.desktop
+audio/x-ms-wma=org.kde.elisa.desktop;org.kde.haruna.desktop;org.gnome.Decibels.desktop;vlc.desktop;mpv.desktop;io.mpv.Mpv.desktop
+audio/x-mpegurl=org.kde.elisa.desktop;org.kde.haruna.desktop;org.gnome.Decibels.desktop;vlc.desktop;mpv.desktop;io.mpv.Mpv.desktop
+
+# Wideo
+video/mp4=org.kde.haruna.desktop;org.kde.dragonplayer.desktop;org.gnome.Showtime.desktop;org.gnome.Totem.desktop;vlc.desktop;mpv.desktop;io.mpv.Mpv.desktop
+video/x-matroska=org.kde.haruna.desktop;org.kde.dragonplayer.desktop;org.gnome.Showtime.desktop;org.gnome.Totem.desktop;vlc.desktop;mpv.desktop;io.mpv.Mpv.desktop
+video/webm=org.kde.haruna.desktop;org.kde.dragonplayer.desktop;org.gnome.Showtime.desktop;org.gnome.Totem.desktop;vlc.desktop;mpv.desktop;io.mpv.Mpv.desktop
+video/mpeg=org.kde.haruna.desktop;org.kde.dragonplayer.desktop;org.gnome.Showtime.desktop;org.gnome.Totem.desktop;vlc.desktop;mpv.desktop;io.mpv.Mpv.desktop
+video/mp2t=org.kde.haruna.desktop;org.kde.dragonplayer.desktop;org.gnome.Showtime.desktop;org.gnome.Totem.desktop;vlc.desktop;mpv.desktop;io.mpv.Mpv.desktop
+video/ogg=org.kde.haruna.desktop;org.kde.dragonplayer.desktop;org.gnome.Showtime.desktop;org.gnome.Totem.desktop;vlc.desktop;mpv.desktop;io.mpv.Mpv.desktop
+video/quicktime=org.kde.haruna.desktop;org.kde.dragonplayer.desktop;org.gnome.Showtime.desktop;org.gnome.Totem.desktop;vlc.desktop;mpv.desktop;io.mpv.Mpv.desktop
+video/x-msvideo=org.kde.haruna.desktop;org.kde.dragonplayer.desktop;org.gnome.Showtime.desktop;org.gnome.Totem.desktop;vlc.desktop;mpv.desktop;io.mpv.Mpv.desktop
+video/vnd.avi=org.kde.haruna.desktop;org.kde.dragonplayer.desktop;org.gnome.Showtime.desktop;org.gnome.Totem.desktop;vlc.desktop;mpv.desktop;io.mpv.Mpv.desktop
+video/x-flv=org.kde.haruna.desktop;org.kde.dragonplayer.desktop;org.gnome.Showtime.desktop;org.gnome.Totem.desktop;vlc.desktop;mpv.desktop;io.mpv.Mpv.desktop
+video/x-m4v=org.kde.haruna.desktop;org.kde.dragonplayer.desktop;org.gnome.Showtime.desktop;org.gnome.Totem.desktop;vlc.desktop;mpv.desktop;io.mpv.Mpv.desktop
+video/x-ms-wmv=org.kde.haruna.desktop;org.kde.dragonplayer.desktop;org.gnome.Showtime.desktop;org.gnome.Totem.desktop;vlc.desktop;mpv.desktop;io.mpv.Mpv.desktop
+video/3gpp=org.kde.haruna.desktop;org.kde.dragonplayer.desktop;org.gnome.Showtime.desktop;org.gnome.Totem.desktop;vlc.desktop;mpv.desktop;io.mpv.Mpv.desktop
+video/3gpp2=org.kde.haruna.desktop;org.kde.dragonplayer.desktop;org.gnome.Showtime.desktop;org.gnome.Totem.desktop;vlc.desktop;mpv.desktop;io.mpv.Mpv.desktop
+video/x-theora+ogg=org.kde.haruna.desktop;org.kde.dragonplayer.desktop;org.gnome.Showtime.desktop;org.gnome.Totem.desktop;vlc.desktop;mpv.desktop;io.mpv.Mpv.desktop
+video/x-ogm+ogg=org.kde.haruna.desktop;org.kde.dragonplayer.desktop;org.gnome.Showtime.desktop;org.gnome.Totem.desktop;vlc.desktop;mpv.desktop;io.mpv.Mpv.desktop
+
+# PDF
+application/pdf=okularApplication_pdf.desktop;org.kde.okular.desktop;org.kde.mobile.okular_pdf.desktop;org.gnome.Papers.desktop;org.gnome.Evince.desktop
+
+# Archiwa
+application/zip=org.kde.ark.desktop;org.gnome.FileRoller.desktop
+application/x-7z-compressed=org.kde.ark.desktop;org.gnome.FileRoller.desktop
+application/vnd.rar=org.kde.ark.desktop;org.gnome.FileRoller.desktop
+application/gzip=org.kde.ark.desktop;org.gnome.FileRoller.desktop
+application/x-tar=org.kde.ark.desktop;org.gnome.FileRoller.desktop
+application/x-compressed-tar=org.kde.ark.desktop;org.gnome.FileRoller.desktop
+application/x-bzip-compressed-tar=org.kde.ark.desktop;org.gnome.FileRoller.desktop
+application/x-bzip2-compressed-tar=org.kde.ark.desktop;org.gnome.FileRoller.desktop
+application/x-xz-compressed-tar=org.kde.ark.desktop;org.gnome.FileRoller.desktop
+application/x-zstd-compressed-tar=org.kde.ark.desktop;org.gnome.FileRoller.desktop
+application/x-xz=org.kde.ark.desktop;org.gnome.FileRoller.desktop
+application/zstd=org.kde.ark.desktop;org.gnome.FileRoller.desktop
+application/x-bzip=org.kde.ark.desktop;org.gnome.FileRoller.desktop
+application/x-bzip2=org.kde.ark.desktop;org.gnome.FileRoller.desktop
+
+# Katalogi
+inode/directory=org.kde.dolphin.desktop;org.gnome.Nautilus.desktop

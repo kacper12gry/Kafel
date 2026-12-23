@@ -1,4 +1,5 @@
 #include "kmsinput.h"
+#include "../pointergestures.h"
 #include "../osk.h"
 #include "../powercontrol.h"
 #include "seat.h"
@@ -233,6 +234,7 @@ void KmsInput::suspend()
     m_repeat.stop();
     m_repeatCode = 0;
     m_buttons = Qt::NoButton;
+    if (PointerGestures *app = PointerGestures::instance()) app->end(true);
     if (m_li) libinput_suspend(m_li);
     // wciśnięte klawisze po powrocie zaczynają się od zera (puszczone Ctrl/Alt z kombinacji przełączania)
     if (m_keymap) newState();
@@ -304,18 +306,13 @@ void KmsInput::handle(libinput_event *ev)
     case LIBINPUT_EVENT_TOUCH_FRAME:
     case LIBINPUT_EVENT_TOUCH_CANCEL: handleTouch(ev); break;
     case LIBINPUT_EVENT_GESTURE_SWIPE_BEGIN:
-        if (m_gestures) m_gestures->padSwipeBegin(libinput_event_gesture_get_finger_count(libinput_event_get_gesture_event(ev)));
-        break;
-    case LIBINPUT_EVENT_GESTURE_SWIPE_UPDATE: {
-        auto *g = libinput_event_get_gesture_event(ev);
-        if (m_gestures) m_gestures->padSwipeUpdate(libinput_event_gesture_get_dx(g), libinput_event_gesture_get_dy(g));
-        break;
-    }
-    case LIBINPUT_EVENT_GESTURE_PINCH_END: {
-        auto *g = libinput_event_get_gesture_event(ev);
-        if (m_gestures) m_gestures->padPinchEnd(libinput_event_gesture_get_scale(g), libinput_event_gesture_get_cancelled(g));
-        break;
-    }
+    case LIBINPUT_EVENT_GESTURE_SWIPE_UPDATE:
+    case LIBINPUT_EVENT_GESTURE_SWIPE_END:
+    case LIBINPUT_EVENT_GESTURE_PINCH_BEGIN:
+    case LIBINPUT_EVENT_GESTURE_PINCH_UPDATE:
+    case LIBINPUT_EVENT_GESTURE_PINCH_END:
+    case LIBINPUT_EVENT_GESTURE_HOLD_BEGIN:
+    case LIBINPUT_EVENT_GESTURE_HOLD_END: handleGesture(ev); break;
     default: break;
     }
 }
@@ -599,11 +596,49 @@ void KmsInput::handleScroll(libinput_event *ev)
         if (axis == LIBINPUT_POINTER_AXIS_SCROLL_VERTICAL) { angle.setY(a); pixel.setY(px); }
         else { angle.setX(a); pixel.setX(px); }
     }
-    if (angle.isNull() && pixel.isNull()) return;
+    // Palce z gładzika podniesione: libinput daje zera. Faza ScrollEnd nie dochodzi do powłoki – ProtocolCompat zamienia ją
+    // na wl_pointer.axis_stop (rozpęd przewijania w programach).
+    auto still = [p](libinput_pointer_axis a) { return !libinput_event_pointer_has_axis(p, a) || libinput_event_pointer_get_scroll_value(p, a) == 0; };
+    const bool stop = !wheel && still(LIBINPUT_POINTER_AXIS_SCROLL_VERTICAL) && still(LIBINPUT_POINTER_AXIS_SCROLL_HORIZONTAL);
+    if (angle.isNull() && pixel.isNull() && !stop) return;
     QWindow *w = targetWindow(m_pos);
     if (!w) return;
+    const bool finger = libinput_event_get_type(ev) == LIBINPUT_EVENT_POINTER_SCROLL_FINGER;
     QWindowSystemInterface::handleWheelEvent(w, QHighDpi::toNativeLocalPosition(m_pos - QPointF(w->geometry().topLeft()), w), QHighDpi::toNativeGlobalPosition(m_pos, w),
-                                             wheel ? QPoint() : pixel, angle, modifiers());
+                                             wheel ? QPoint() : pixel, angle, modifiers(),
+                                             stop ? Qt::ScrollEnd : Qt::NoScrollPhase,
+                                             finger || wheel ? Qt::MouseEventNotSynthesized : Qt::MouseEventSynthesizedBySystem);
+}
+
+// Gest gładzika trafia do powłoki (Gestures: pulpity, Start) i do programu pod kursorem (PointerGestures) – ten drugi
+// sam pomija przesunięcia należące do powłoki
+void KmsInput::handleGesture(libinput_event *ev)
+{
+    auto *g = libinput_event_get_gesture_event(ev);
+    PointerGestures *app = PointerGestures::instance();
+    const int fingers = libinput_event_gesture_get_finger_count(g);
+    switch (libinput_event_get_type(ev)) {
+    case LIBINPUT_EVENT_GESTURE_SWIPE_BEGIN:
+        if (m_gestures) m_gestures->padSwipeBegin(fingers);
+        if (app) app->begin(PadGesture::Swipe, fingers);
+        break;
+    case LIBINPUT_EVENT_GESTURE_PINCH_BEGIN: if (app) app->begin(PadGesture::Pinch, fingers); break;
+    case LIBINPUT_EVENT_GESTURE_HOLD_BEGIN: if (app) app->begin(PadGesture::Hold, fingers); break;
+    case LIBINPUT_EVENT_GESTURE_SWIPE_UPDATE: {
+        const QPointF d(libinput_event_gesture_get_dx(g), libinput_event_gesture_get_dy(g));
+        if (m_gestures) m_gestures->padSwipeUpdate(d.x(), d.y());
+        if (app) app->update(d);
+        break;
+    }
+    case LIBINPUT_EVENT_GESTURE_PINCH_UPDATE:
+        if (app) app->update(QPointF(libinput_event_gesture_get_dx(g), libinput_event_gesture_get_dy(g)),
+                             libinput_event_gesture_get_scale(g), libinput_event_gesture_get_angle_delta(g));
+        break;
+    case LIBINPUT_EVENT_GESTURE_PINCH_END:
+        if (m_gestures) m_gestures->padPinchEnd(libinput_event_gesture_get_scale(g), libinput_event_gesture_get_cancelled(g));
+        [[fallthrough]];
+    default: if (app) app->end(libinput_event_gesture_get_cancelled(g)); break;
+    }
 }
 
 // ---------- ekran dotykowy ----------

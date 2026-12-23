@@ -1142,6 +1142,7 @@ input() {
     local moves=$'rel 20 0\nsleep 10\nrel 20 0\nsleep 10\nrel 20 0\nsleep 10\nrel -20 0\nsleep 10\nrel -20 0\nsleep 10\nrel -20 0'
     dev mouse $'wheel -1\nsleep 50\nbutton left 1\nsleep 60\nbutton left 0'
     is "kółko w dół: jeden ząbek" "$(sum '^axis 0' 3)" 10
+    { grep -qx "source 0" <<< "$new" && grep -qx "discrete 0 1" <<< "$new"; } && ok "kółko: źródło i ząbki (Blender, GTK)" || bad "opis kółka: $new"
     grep -qx "button 272 1" <<< "$new" && ok "lewy przycisk" || bad "lewy przycisk: $new"
 
     conf '{"keyboard":{"repeatDelay":250,"repeatRate":50},"mouse":{"speed":-0.5,"acceleration":false,"natural":true,"leftHanded":true,"scrollSpeed":2}}'
@@ -1158,6 +1159,21 @@ input() {
     grep -qx "button 272 1" <<< "$new" && ok "gładzik: stuknięcie klika" || bad "stuknięcie: $new"
     local full; full="$(sum '^axis 0' 3)"
     [ "${full#-}" -gt 20 ] && ok "gładzik: przewijanie dwoma palcami ($full)" || bad "przewijanie gładzikiem: $full"
+    { grep -qx "source 1" <<< "$new" && grep -qx "stop 0" <<< "$new" && ! grep -q "^discrete" <<< "$new"; } \
+        && ok "gładzik: źródło „palce” i koniec przewijania" || bad "opis przewijania gładzikiem: $new"
+    dev touchpad $'pinch 2.0\nsleep 300'
+    { grep -qx "pinch-begin 2" <<< "$new" && grep -qx "pinch-end 0" <<< "$new"; } && ok "gładzik: szczypanie dociera do programu" || bad "szczypanie: $new"
+    within "gładzik: rozsuwanie palców przybliża (skala × 100)" "$(awk '/^pinch [0-9]/ {s=$2} END{printf "%.0f", s*100}' <<< "$new")" 130 230
+    dev touchpad $'pinch 0.4\nsleep 300'
+    within "gładzik: zsuwanie oddala" "$(awk '/^pinch [0-9]/ {s=$2} END{printf "%.0f", s*100}' <<< "$new")" 20 80
+    conf '{"gestures":{"touchpad":false}}'
+    dev touchpad $'swipe3 30\nsleep 300'
+    { grep -qx "swipe-begin 3" <<< "$new" && grep -qx "swipe-end 0" <<< "$new"; } && ok "trzy palce przy wyłączonych gestach Kafla: dla programu" || bad "trzy palce dla programu: $new"
+    conf '{"gestures":{"touchpad":true}}'
+    dev touchpad $'swipe3 -30\nsleep 1000'       # w lewo = następny pulpit: okno programu znika spod kursora
+    { ! grep -q "^swipe" <<< "$new" && grep -qx leave <<< "$new"; } && ok "trzy palce przy włączonych gestach: Kafel zmienia pulpit, program nic nie dostaje" || bad "trzy palce dla Kafla: $new"
+    dev touchpad $'swipe3 30\nsleep 1000'        # z powrotem
+    click $(( W / 2 + 40 )) $(( H / 2 )); sleep 0.3
     conf '{"touchpad":{"tap":false,"natural":true,"scrollSpeed":0.25}}'
     dev touchpad $'tap\nsleep 400\nscroll 30'
     grep -q "^button" <<< "$new" && bad "stuknięcie mimo wyłączenia: $new" || ok "gładzik: stuknięcie wyłączone"
