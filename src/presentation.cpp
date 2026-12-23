@@ -1,3 +1,4 @@
+#include "framequeue.h"
 #include "presentation.h"
 
 #ifdef KAFEL_HAVE_KMS
@@ -14,7 +15,6 @@
 #include <QtWaylandCompositor/QWaylandQuickItem>
 #include <QtWaylandCompositor/QWaylandView>
 
-#include <cstring>
 #include <time.h>
 #include <wayland-server-core.h>
 
@@ -46,7 +46,6 @@ Presentation::~Presentation()
 #ifdef KAFEL_HAVE_KMS
     Kms::setPageFlipHandler({});
 #endif
-    if (m_logger) wl_protocol_logger_destroy(m_logger);
     QMutexLocker lock(&m_lock);
     for (PresentationFeedback *f : std::as_const(m_feedbacks)) f->owner = nullptr;
     for (PresentationFeedback *f : std::as_const(m_doomed)) f->owner = nullptr;
@@ -59,7 +58,6 @@ void Presentation::initialize()
     auto *compositor = qobject_cast<QWaylandCompositor *>(extensionContainer());
     if (!compositor) { qWarning("kafel: Presentation bez kompozytora"); return; }
     init(compositor->display(), qMin(2, QtWaylandServer::wp_presentation::interfaceVersion()));
-    m_logger = wl_display_add_protocol_logger(compositor->display(), &Presentation::protocolLogger, this);
     g_instance = this;
 #ifdef KAFEL_HAVE_KMS
     Kms::setPageFlipHandler([](QScreen *screen, unsigned sequence, unsigned sec, unsigned usec) {
@@ -113,7 +111,7 @@ void Presentation::feedbackGone(PresentationFeedback *f)
 
 void Presentation::discard(PresentationFeedback *f)
 {
-    // Zniszczenie później – rejestrator protokołu woła nas w trakcie obsługi żądań libwayland. Obiekt czeka w
+    // Zniszczenie później – commit woła nas w trakcie obsługi żądań libwayland. Obiekt czeka w
     // m_doomed: gdy program się zamknie wcześniej, libwayland zniszczy go sam (feedbackGone zdejmie go z listy) –
     // dawniej odłożone wl_resource_destroy trafiało wtedy w zwolnioną pamięć (Kafel padał przy zamykaniu mpv).
     f->send_discarded();
@@ -138,28 +136,31 @@ void Presentation::flushDoomed()
     for (PresentationFeedback *f : std::as_const(doomed)) wl_resource_destroy(f->resource()->handle);
 }
 
-// Rejestrator protokołu: wl_surface.commit widać przed obsługą przez Qt (prośba feedback przyszła wcześniej)
-void Presentation::protocolLogger(void *data, wl_protocol_logger_type type, const wl_protocol_logger_message *msg)
+void Presentation::commitRequested(wl_resource *surface, quint64 number)
 {
-    if (type != WL_PROTOCOL_LOGGER_REQUEST || !msg->resource || std::strcmp(msg->message->name, "commit") != 0)
-        return;
-    if (std::strcmp(wl_resource_get_class(msg->resource), "wl_surface") != 0) return;
-    static_cast<Presentation *>(data)->surfaceCommitted(msg->resource);
+    if (!g_instance) return;
+    QMutexLocker lock(&g_instance->m_lock);
+    for (PresentationFeedback *f : std::as_const(g_instance->m_feedbacks))
+        if (f->surfaceResource == surface && f->state == PresentationFeedback::Pending) {
+            f->state = PresentationFeedback::Queued;
+            f->commit = number;
+        }
 }
 
-void Presentation::surfaceCommitted(wl_resource *surface)
+void Presentation::commitApplied(wl_resource *surface, quint64 number)
 {
+    if (!g_instance) return;
     QList<PresentationFeedback *> replaced;
     {
-        QMutexLocker lock(&m_lock);
-        for (PresentationFeedback *f : std::as_const(m_feedbacks)) {
+        QMutexLocker lock(&g_instance->m_lock);
+        for (PresentationFeedback *f : std::as_const(g_instance->m_feedbacks)) {
             if (f->surfaceResource != surface) continue;
             if (f->state == PresentationFeedback::Committed) replaced << f;      // nowsza treść przed wyświetleniem
-            else if (f->state == PresentationFeedback::Pending) f->state = PresentationFeedback::Committed;
+            else if (f->state == PresentationFeedback::Queued && f->commit <= number) f->state = PresentationFeedback::Committed;
         }
-        for (PresentationFeedback *f : std::as_const(replaced)) m_feedbacks.removeAll(f);
+        for (PresentationFeedback *f : std::as_const(replaced)) g_instance->m_feedbacks.removeAll(f);
     }
-    for (PresentationFeedback *f : std::as_const(replaced)) discard(f);
+    for (PresentationFeedback *f : std::as_const(replaced)) g_instance->discard(f);
 }
 
 void Presentation::hookWindows()
@@ -246,6 +247,7 @@ void Presentation::pageFlipped(QScreen *screen, unsigned sequence, unsigned sec,
         if (!w) return;
         const quint32 refresh = screen && QGuiApplication::screens().contains(screen) && screen->refreshRate() > 0
                                     ? quint32(1e9 / screen->refreshRate()) : 0;
+        FrameQueue::flipped(w, qint64(sec) * 1000000000 + qint64(usec) * 1000, refresh);
         // czas i numer vblank od sterownika, klatka na ekranie po zakończeniu page flip
         present(w, frame, sec, usec * 1000, refresh, sequence,
                 QtWaylandServer::wp_presentation_feedback::kind_vsync | QtWaylandServer::wp_presentation_feedback::kind_hw_clock

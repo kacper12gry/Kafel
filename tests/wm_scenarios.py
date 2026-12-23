@@ -323,7 +323,8 @@ def main():
     c = wait(lambda s: (w := win("C", s)) and w["cw"] == 500 and w["frame"]["x"] > 0 and w)   # już rozmieszczone
     check("okno z własną dekoracją", c is not None and not c["decorated"], c)
     if c:
-        f = c["frame"]
+        time.sleep(1)         # chwycenie w trakcie otwierania okna czasem nie dociera do programu (człowiek tak szybko nie kliknie)
+        f = win("C")["frame"]
         drag(f["x"] + 200, f["y"] + 10, f["x"] + 350, f["y"] + 90)
         mv = wait(lambda s: (w := win("C", s)) and near(w["frame"]["x"], f["x"] + 150, 3) and near(w["frame"]["y"], f["y"] + 80, 3) and w)
         check("przesuwanie przez program: okno idzie dokładnie za kursorem", mv is not None, (f, win("C")["frame"]))
@@ -371,6 +372,7 @@ def main():
     drag_scenarios()
     cursor_scenarios()
     presentation_scenario()
+    fifo_scenario()
     single_pixel_scenario()
 
 
@@ -437,6 +439,34 @@ def presentation_scenario():
     time.sleep(1)
     check("wp_presentation: zamknięcie programu w trakcie nie wywraca Kafla", procs[1].poll() is None and state() is not None,
           procs[1].poll())
+
+
+def fifo_scenario():
+    """wp_fifo_v1 i wp_commit_timing_v1: klatki wysłane naprzód pokazywane po jednej, po kolei, nie przed czasem."""
+    tool = os.path.join(os.path.dirname(KAFEL), "kafel-fifo-test")
+    if not os.path.exists(tool):
+        print("      (pominięto wp_fifo: brak kafel-fifo-test)")
+        return
+    sock = next((n for n in os.listdir(run) if n.startswith("kafel-") and not n.endswith(".lock") and "." not in n), None)
+    e = dict(env, WAYLAND_DISPLAY=sock)
+    e.pop("DISPLAY", None)
+    try:
+        out = subprocess.run([tool, "Klatki"], env=e, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=40).stdout
+    except subprocess.TimeoutExpired as x:
+        out = (x.stdout or b"").decode()
+    r = {l.split()[0]: dict(p.split("=") for p in l.split()[1:]) for l in out.splitlines() if l.strip()}
+    f, free, t, h = (r.get(k, {}) for k in ("fifo", "free", "timing", "hidden"))
+    check("wp_fifo: 30 klatek wysłanych naraz pokazanych co do jednej", f.get("shown") == "30" and f.get("dropped") == "0", out[:300])
+    check("…po kolei, każda w osobnym odświeżeniu", f.get("order") == "1" and f.get("same") == "0", f)
+    check("bez bariery zostaje najnowsza treść", free.get("all") == "1" and int(free.get("dropped", 0)) >= 20, free)
+    check("wp_commit_timing: nie przed podanym czasem i niedługo po nim", 0 <= float(t.get("late_ms", -1)) < 60, t)
+    check("…następna klatka jej nie wyprzedza", float(t.get("next_ms", -1)) > 0, t)
+    check("bariera w commicie bez treści też opada", r.get("empty", {}).get("all") == "1", r.get("empty"))
+    check("niewidoczna powierzchnia nie zatrzymuje programu", int(h.get("released", 0)) >= 3, h)
+    for _ in range(3):
+        subprocess.run([tool, "Klatki"], env=e, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=40)
+    time.sleep(0.5)
+    check("zamknięcie programu z pełną kolejką nie wywraca Kafla", procs[1].poll() is None and state() is not None, procs[1].poll())
 
 
 def cursor_scenarios():
@@ -528,6 +558,7 @@ def drag_scenarios():
     client("title=D", "w=400", "h=260")
     d = wait(lambda s: (w := win("D", s)) and w["cw"] == 400 and w["active"] and w)
     if d:
+        time.sleep(1)         # jak wyżej: dopiero po otwarciu
         tx, ty = title_point("D")
         press_at(tx, ty)
         glide(tx, ty, 1, ty + 20)

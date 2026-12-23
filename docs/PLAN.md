@@ -85,7 +85,7 @@ Wielkość pracy: **M** mała, **Ś** średnia, **D** duża. Zrobione pozycje za
 
 Protokoły Wayland:
 
-- [ ] `wp_fifo_v1` i `wp_commit_timing_v1` (Ś) – równe tempo klatek.
+- [x] `wp_fifo_v1` i `wp_commit_timing_v1` (Ś) – równe tempo klatek: kolejka commitów powierzchni (`src/framequeue.*`, 2026-12-23).
 - [ ] `xdg_foreign` i `xdg_dialog` (M) – okna portali przypięte do programu.
 - [ ] `content_type`, `tearing_control` (M) – gry i wideo.
 - [ ] `input_method_v2` (D) – fcitx5/IBus: chiński, japoński, koreański.
@@ -115,7 +115,7 @@ Do tego czasu wystarczą programy KDE lub GNOME.
 ## 8. Stabilność i wydawanie
 
 - [ ] Podział `qml/ShellWindow.qml` (2119 wierszy) przed większymi zmianami (Ś).
-- [ ] Dwa niestabilne scenariusze w `scripts/test-windows.sh` (M).
+- [x] Dwa niestabilne scenariusze w `scripts/test-windows.sh` (M) – test chwytał okno w trakcie otwierania (2026-12-23).
 - [ ] Automatyczne budowanie i testy (CI) (Ś).
 - [ ] Paczka COPR, potem AUR (Ś).
 - [ ] Przywracanie okien po zalogowaniu (Ś).

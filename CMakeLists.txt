@@ -63,6 +63,7 @@ qt_add_executable(kafel
     src/cursorshape.h src/cursorshape.cpp
     src/tabletinput.h src/tablet.h src/tablet.cpp
     src/presentation.h src/presentation.cpp
+    src/framequeue.h src/framequeue.cpp
     src/idlenotify.h src/idlenotify.cpp
     src/systembell.h src/systembell.cpp
     src/topleveltag.h
@@ -321,7 +322,9 @@ qt6_generate_wayland_protocol_server_sources(kafel
           "${WAYLAND_PROTOCOLS_DIR}/staging/cursor-shape/cursor-shape-v1.xml")
 # Czas wyświetlenia klatek dla programów (wideo, gry): wp_presentation
 qt6_generate_wayland_protocol_server_sources(kafel
-    FILES "${WAYLAND_PROTOCOLS_DIR}/stable/presentation-time/presentation-time.xml")
+    FILES "${WAYLAND_PROTOCOLS_DIR}/stable/presentation-time/presentation-time.xml"
+          "${WAYLAND_PROTOCOLS_DIR}/staging/fifo/fifo-v1.xml"
+          "${WAYLAND_PROTOCOLS_DIR}/staging/commit-timing/commit-timing-v1.xml")
 # Bezczynność dla programów, dzwonek, ikony okien od programów, narzędzia schowka (wl-clipboard, cliphist)
 qt6_generate_wayland_protocol_server_sources(kafel
     FILES "${WAYLAND_PROTOCOLS_DIR}/staging/ext-idle-notify/ext-idle-notify-v1.xml"
@@ -502,7 +505,7 @@ if(WAYLAND_SCANNER_BIN AND EXISTS "${WAYLAND_PROTOCOLS_DIR}/stable/xdg-shell/xdg
             "staging/ext-idle-notify/ext-idle-notify-v1" "staging/xdg-system-bell/xdg-system-bell-v1"
             "staging/xdg-toplevel-icon/xdg-toplevel-icon-v1" "staging/ext-data-control/ext-data-control-v1"
             "staging/security-context/security-context-v1" "stable/presentation-time/presentation-time"
-            "staging/single-pixel-buffer/single-pixel-buffer-v1")
+            "staging/single-pixel-buffer/single-pixel-buffer-v1" "staging/fifo/fifo-v1" "staging/commit-timing/commit-timing-v1")
         get_filename_component(_n "${_x}" NAME)
         add_custom_command(
             OUTPUT "${II_GEN}/${_n}-client-protocol.h" "${II_GEN}/${_n}-client.c"
@@ -546,6 +549,14 @@ if(WAYLAND_SCANNER_BIN AND EXISTS "${WAYLAND_PROTOCOLS_DIR}/stable/xdg-shell/xdg
         "${II_GEN}/presentation-time-client-protocol.h" "${II_GEN}/presentation-time-client.c")
     target_include_directories(kafel-presentation-test PRIVATE "${II_GEN}")
     target_link_libraries(kafel-presentation-test PRIVATE PkgConfig::WAYLAND_CLIENT)
+
+    # wp_fifo i wp_commit_timing: klatki wysłane naprzód pokazywane po jednej albo o czasie
+    add_executable(kafel-fifo-test tools/fifo-test.c "${II_GEN}/xdg-shell-client-protocol.h" "${II_GEN}/xdg-shell-client.c"
+        "${II_GEN}/presentation-time-client-protocol.h" "${II_GEN}/presentation-time-client.c"
+        "${II_GEN}/fifo-v1-client-protocol.h" "${II_GEN}/fifo-v1-client.c"
+        "${II_GEN}/commit-timing-v1-client-protocol.h" "${II_GEN}/commit-timing-v1-client.c")
+    target_include_directories(kafel-fifo-test PRIVATE "${II_GEN}")
+    target_link_libraries(kafel-fifo-test PRIVATE PkgConfig::WAYLAND_CLIENT)
 
     add_executable(kafel-proto-test tools/proto-test.c "${II_GEN}/xdg-shell-client-protocol.h" "${II_GEN}/xdg-shell-client.c"
         "${II_GEN}/primary-selection-unstable-v1-client-protocol.h" "${II_GEN}/primary-selection-unstable-v1-client.c"

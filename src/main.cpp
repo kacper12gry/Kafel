@@ -75,6 +75,7 @@ Q_IMPORT_QML_PLUGIN(Kafel_UiPlugin)
 #include "fractionalscale.h"
 #include "cursorshape.h"
 #include "tablet.h"
+#include "framequeue.h"
 #include "presentation.h"
 #include "idlenotify.h"
 #include "systembell.h"
@@ -201,6 +202,12 @@ int main(int argc, char *argv[])
     // Kilka ekranów = kilka okien powłoki, każde z własnym kontekstem GL. Tekstury okien programów muszą być
     // wspólne – okno przeniesione na inny ekran rysuje się tą samą teksturą (atrybut tylko przed aplikacją).
     QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
+    // Qt wypisuje „Not implemented” przy każdym otwartym menu, choć xdg_popup.grab obsługuje PopupGrab
+    static QtMessageHandler defaultHandler = nullptr;
+    defaultHandler = qInstallMessageHandler([](QtMsgType type, const QMessageLogContext &context, const QString &text) {
+        if (type == QtWarningMsg && text.contains(QLatin1String("xdg_popup_grab")) && text.endsWith(QLatin1String("Not implemented"))) return;
+        if (defaultHandler) defaultHandler(type, context, text);
+    });
     QGuiApplication app(argc, argv);
 
     // Bufory klientów spoza wl_shm: kafel-dmabuf (linux-dmabuf v4), kafel-pixel (bufory jednopikselowe), zapasowo
@@ -375,6 +382,7 @@ int main(int argc, char *argv[])
     qmlRegisterType<CursorShape>("Kafel.Core", 1, 0, "CursorShape");
     qmlRegisterType<TabletManager>("Kafel.Core", 1, 0, "TabletManager");
     qmlRegisterType<Presentation>("Kafel.Core", 1, 0, "Presentation");
+    qmlRegisterType<FrameQueue>("Kafel.Core", 1, 0, "FrameQueue");
     qmlRegisterType<IdleNotify>("Kafel.Core", 1, 0, "IdleNotify");
     qmlRegisterType<SystemBell>("Kafel.Core", 1, 0, "SystemBell");
     qmlRegisterType<ToplevelTagManager>("Kafel.Core", 1, 0, "ToplevelTagManager");

@@ -190,6 +190,8 @@ KafelCompositor {
 
     // czas wyświetlenia klatek (wp_presentation): wideo i gry dopasowują tempo do ekranu
     Presentation {}
+    // równe tempo klatek: wp_fifo_v1 (po jednej na odświeżenie) i wp_commit_timing_v1 (o podanym czasie)
+    FrameQueue {}
 
     // rysik z naciskiem i nachyleniem dla programów (Xournal++, Rnote, GIMP, Inkscape…); poza nimi – jak mysz
     TabletManager {

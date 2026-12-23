@@ -1271,6 +1271,21 @@ presentation() {
          END{ exit bad > 0 }' <<< "$r" && ok "odstęp czasu = krok numeru vblank × okres odświeżania (czas z karty)" \
         || bad "czas niezgodny z numerem vblank"
     ok "tempo w tej maszynie: $(awk '/^presented/{ t = $2 * 1e9 + $3; if (!n) f = t; l = t; n++ } END{ printf "%.1f", (n - 1) * 1e9 / (l - f) }' <<< "$r") kl./s przy $(awk '/^presented/{ r = $4 } END{ printf "%.1f", 1e9 / r }' <<< "$r") Hz"
+    # klatki wysłane naprzód (wp_fifo_v1, wp_commit_timing_v1): po jednej na vblank, nie przed czasem
+    vssh "cat > /opt/kafel/kafel-fifo-test && chmod +x /opt/kafel/kafel-fifo-test" < build-host/kafel-fifo-test
+    vssh 'K=$(pgrep -x kafel); eval $(tr "\0" "\n" < /proc/$K/environ | grep -E "^XDG_RUNTIME_DIR=" | sed "s/^/export /")
+          export WAYLAND_DISPLAY=$(grep -o "gniazdo Wayland kafel-[0-9]*" ~/.local/state/kafel/session.log | tail -1 | cut -d" " -f3)
+          timeout 40 /opt/kafel/kafel-fifo-test Klatki > /tmp/fifo.out 2>&1'
+    r="$(vssh 'cat /tmp/fifo.out')"; echo "$r" > "$out/fifo.txt"
+    local v; v() { grep "^$1 " <<< "$r" | grep -o " $2=[^ ]*" | cut -d= -f2; }
+    [ "$(v fifo shown)/$(v fifo dropped)/$(v fifo order)/$(v fifo same)" = 30/0/1/0 ] && ok "wp_fifo: 30 klatek naraz pokazanych po kolei, każda osobno" \
+        || bad "wp_fifo: $(grep '^fifo' <<< "$r")"
+    awk "BEGIN{ exit !($(v fifo seq || echo 0)+0 >= 29) }" && ok "…najwyżej jedna na vblank (29 przejść w $(v fifo seq) vblankach)" || bad "…vblanki: $(v fifo seq)"
+    awk "BEGIN{ exit !($(v timing late_ms)+0 >= -1 && $(v timing late_ms)+0 < 60 && $(v timing next_ms)+0 > 0) }" \
+        && ok "wp_commit_timing: $(v timing late_ms) ms po podanym czasie, następna po niej" || bad "wp_commit_timing: $(grep '^timing' <<< "$r")"
+    [ "$(v empty all)" = 1 ] && [ "$(v hidden released)" -ge 3 ] && ok "pusty commit i niewidoczna powierzchnia nie zatrzymują programu" \
+        || bad "postęp: $(grep -E '^(empty|hidden)' <<< "$r" | tr '\n' ' ')"
+    sleep 1
     vssh 'pgrep -x kafel >/dev/null' && ok "Kafel działa" || bad "Kafel padł"
     vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel"; sleep 3
     return $fail

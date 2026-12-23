@@ -18,13 +18,14 @@ class QScreen;
 class PresentationFeedback : public QtWaylandServer::wp_presentation_feedback
 {
 public:
-    enum State { Pending, Committed, Latched };
+    enum State { Pending, Queued, Committed, Latched };
     PresentationFeedback(Presentation *owner, QWaylandSurface *surface, wl_client *client, uint32_t id, int version);
 
     Presentation *owner;
     QPointer<QWaylandSurface> surface;
     wl_resource *surfaceResource;
     State state = Pending;
+    quint64 commit = 0;                  // numer commitu powierzchni (Queued)
     QQuickWindow *window = nullptr;      // okno (ekran), w którego klatce treść jest (Latched)
     quint64 frame = 0;                   // numer synchronizacji tego okna
 
@@ -34,8 +35,8 @@ protected:
 
 // Serwer wp_presentation: kiedy klatka z treścią programu naprawdę pojawiła się na ekranie. Programy (mpv, Firefox,
 // gry, GStreamer) dopasowują do tego tempo wideo i mierzą opóźnienie.
-//  - commit powierzchni (rejestrator protokołu) – prośby czekające na commit stają się „Committed”; poprzednia,
-//    jeszcze niewyświetlona treść tej powierzchni – discarded,
+//  - commit powierzchni – prośby czekające na commit dostają jego numer („Queued”); gdy jego treść zostaje zastosowana
+//    (od razu albo z kolejki wp_fifo) – „Committed”, a poprzednia, jeszcze niewyświetlona treść – discarded,
 //  - synchronizacja sceny okna (beforeSynchronizing, wątek renderowania przy wstrzymanym wątku GUI) – treść
 //    widocznych powierzchni wchodzi do klatki tego okna („Latched”, numer klatki),
 //  - zamiana buforów (frameSwapped): w trybie KMS czekamy na zakończenie page flip – czas i numer vblank od
@@ -52,6 +53,9 @@ public:
     static QByteArray interfaceName() { return QtWaylandServer::wp_presentation::interfaceName(); }
 
     void feedbackGone(PresentationFeedback *f);
+    // z kolejki klatek (src/framequeue.*): commit przyszedł / jego treść została zastosowana (może później)
+    static void commitRequested(wl_resource *surface, quint64 number);
+    static void commitApplied(wl_resource *surface, quint64 number);
 
 protected:
     void wp_presentation_bind_resource(Resource *resource) override;
@@ -60,8 +64,6 @@ protected:
 
 private:
     struct Frame { QQuickWindow *window; quint64 frame; };
-    static void protocolLogger(void *data, enum wl_protocol_logger_type type, const struct wl_protocol_logger_message *msg);
-    void surfaceCommitted(wl_resource *surface);
     void hookWindows();
     void hookWindow(QQuickWindow *window);
     void latch(QQuickWindow *window);                     // wątek renderowania
@@ -73,7 +75,6 @@ private:
     void flushDoomed();
     bool shownIn(QWaylandSurface *surface, QQuickWindow *window) const;
 
-    wl_protocol_logger *m_logger = nullptr;
     QMutex m_lock;                                        // prośby, liczniki klatek, kolejki page flip
     QList<PresentationFeedback *> m_feedbacks;
     QHash<QQuickWindow *, quint64> m_syncs;               // liczba synchronizacji okna (numer klatki)
