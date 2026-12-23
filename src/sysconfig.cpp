@@ -65,7 +65,7 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
     if (QFile::exists(path())) m_watcher.addPath(path());
     auto reload = [this] {
         const auto oldLayouts = m_layouts; const auto oldToggle = m_toggle, oldCaps = m_capsLock, oldCompose = m_compose; const bool oldNum = m_numLock;
-        const int oldDelay = m_repeatDelay, oldRate = m_repeatRate; const QVariantMap oldMouse = m_mouse, oldPad = m_touchpad, oldClock = m_clock;
+        const int oldDelay = m_repeatDelay, oldRate = m_repeatRate; const QVariantMap oldMouse = m_mouse, oldPad = m_touchpad, oldClock = m_clock, oldAccess = m_accessibility;
         const QStringList oldLook { m_scheme, m_qtStyle, m_gtkTheme, m_iconTheme, m_accent };
         const QVariantMap oldPower = m_power, oldFonts = m_look;
         const int oldLock = m_lockMinutes, oldBlank = m_blankMinutes; const bool oldSleep = m_lockOnSleep, oldMount = m_autoMount;
@@ -84,6 +84,7 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
         if (oldDelay != m_repeatDelay || oldRate != m_repeatRate) emit keyRepeatChanged();
         if (oldMouse != m_mouse || oldPad != m_touchpad) emit pointerChanged();
         if (oldClock != m_clock) emit clockChanged();
+        if (oldAccess != m_accessibility) emit accessibilityChanged();
         if (oldLocation != m_location || oldLocationApps != m_locationApps) emit locationChanged();
         if (oldFonts != m_look || oldLook != QStringList { m_scheme, m_qtStyle, m_gtkTheme, m_iconTheme, m_accent }) emit appearanceChanged();
         if (oldLock != m_lockMinutes || oldSleep != m_lockOnSleep || oldBlank != m_blankMinutes || oldPower != m_power) emit powerChanged();
@@ -264,6 +265,33 @@ void SystemConfig::setClock(const QString &key, const QVariant &value)
     emit clockChanged();
 }
 
+QVariantMap SystemConfig::normalizeAccessibility(const QVariantMap &in)
+{
+    const auto on = [&](const char *key) { return in.value(QLatin1String(key), false).toBool(); };
+    const double zoom = in.value(QStringLiteral("zoom"), 1.0).toDouble();
+    return { { "zoom", zoom >= 1 ? qMin(zoom, 8.0) : 1.0 }, { "contrast", on("contrast") }, { "reduceMotion", on("reduceMotion") },
+             { "stickyKeys", on("stickyKeys") }, { "mouseKeys", on("mouseKeys") },
+             { "mouseKeysSpeed", qBound(200, in.value(QStringLiteral("mouseKeysSpeed"), 800).toInt(), 2000) } };
+}
+
+void SystemConfig::setAccessibility(const QString &key, const QVariant &value)
+{
+    QVariantMap m = m_accessibility;
+    m.insert(key, value);
+    m = normalizeAccessibility(m);
+    if (m == m_accessibility) return;
+    m_accessibility = m;
+    save();
+    emit accessibilityChanged();
+}
+
+QVariantMap SystemConfig::savedAccessibility()
+{
+    QFile f(path());
+    return normalizeAccessibility(f.open(QIODevice::ReadOnly)
+        ? QJsonDocument::fromJson(f.readAll()).object().value(QStringLiteral("accessibility")).toObject().toVariantMap() : QVariantMap());
+}
+
 void SystemConfig::setCapsLock(const QString &mode)
 {
     if (normalizeCaps(mode) == m_capsLock) return;
@@ -344,6 +372,7 @@ void SystemConfig::load()
     m_mouse = normalizePointer(root.value(QStringLiteral("mouse")).toMap(), false);
     m_touchpad = normalizePointer(root.value(QStringLiteral("touchpad")).toMap(), true);
     m_clock = normalizeClock(root.value(QStringLiteral("clock")).toMap());
+    m_accessibility = normalizeAccessibility(root.value(QStringLiteral("accessibility")).toMap());
     m_language = root.value(QStringLiteral("language"), QStringLiteral("auto")).toString();
     m_workspaces = qBound(1, root.value(QStringLiteral("workspaces"), 4).toInt(), 8);
     m_tablet = root.value(QStringLiteral("tablet")).toMap().value(QStringLiteral("mode"), QStringLiteral("auto")).toString();
@@ -422,6 +451,7 @@ void SystemConfig::save() const
         appearance.insert(QLatin1String(key), value);
     QJsonObject root{ { "keyboard", kb }, { "mouse", QJsonObject::fromVariantMap(m_mouse) }, { "touchpad", QJsonObject::fromVariantMap(m_touchpad) },
                       { "clock", QJsonObject::fromVariantMap(m_clock) },
+                      { "accessibility", QJsonObject::fromVariantMap(m_accessibility) },
                       { "shortcuts", QJsonObject::fromVariantMap(m_shortcuts) },
                       { "notifications", QJsonObject::fromVariantMap(m_notifications) },
                       { "location", QJsonObject{ { "enabled", m_location }, { "apps", QJsonObject::fromVariantMap(m_locationApps) } } },
@@ -876,6 +906,7 @@ void SystemConfig::applySessionAppearance()
     const QVariantMap look = normalizeLook(ap.toVariantMap());
     applyFonts(look);
     applyCursor(look);
+    applyAccessibility();
 }
 
 // ---------- motyw ----------
@@ -929,6 +960,9 @@ namespace {
 struct Pal { QString bg, panel, hover, text, sub, line; };
 Pal palette(bool dark)
 {
+    if (SystemConfig::savedAccessibility().value(QStringLiteral("contrast")).toBool())
+        return dark ? Pal { "#000000", "#000000", "#333333", "#ffffff", "#e6e6e6", "#ffffff" }
+                    : Pal { "#ffffff", "#ffffff", "#d0d0d0", "#000000", "#262626", "#000000" };
     return dark ? Pal { "#1c1c20", "#27272c", "#34343b", "#f2f2f4", "#a9a9b2", "#3b3b44" }
                 : Pal { "#f3f3f6", "#ffffff", "#e9e9ee", "#1a1a1d", "#62626c", "#d9d9e0" };
 }
@@ -1373,6 +1407,27 @@ void SystemConfig::applyIconTheme(const QString &requested)
     if (!kw.isEmpty())
         runQuiet(kw, { QStringLiteral("--file"), cfg + QStringLiteral("/kdeglobals"), QStringLiteral("--group"), QStringLiteral("Icons"),
                        QStringLiteral("--key"), QStringLiteral("Theme"), theme });
+}
+
+// ---------- dostępność w programach ----------
+// Wyłączone = jak przed sesją Kafla (ktoś może mieć to włączone w innym pulpicie).
+void SystemConfig::applyAccessibility()
+{
+    const QVariantMap a = savedAccessibility();
+    const QString cfg = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation), kde = cfg + QStringLiteral("/kdeglobals");
+    const QString contrast = QStringLiteral("org.gnome.desktop.a11y.interface high-contrast");
+    if (a.value(QStringLiteral("contrast")).toBool())
+        runQuiet(QStringLiteral("gsettings"), { QStringLiteral("set"), QStringLiteral("org.gnome.desktop.a11y.interface"), QStringLiteral("high-contrast"), QStringLiteral("true") });
+    else SharedConfig::revert({ contrast }, {}, {}, {}, {});
+    const QString animations = QStringLiteral("enable-animations"), gtk = QStringLiteral("gtk-enable-animations"), factor = QStringLiteral("AnimationDurationFactor");
+    if (!a.value(QStringLiteral("reduceMotion")).toBool()) {
+        SharedConfig::revert({ animations }, kde, QStringLiteral("KDE"), { factor }, { gtk });
+        return;
+    }
+    runQuiet(QStringLiteral("gsettings"), { QStringLiteral("set"), QStringLiteral("org.gnome.desktop.interface"), animations, QStringLiteral("false") });
+    for (const QString &ver : { QStringLiteral("gtk-3.0"), QStringLiteral("gtk-4.0") })
+        SharedConfig::iniSet(cfg + QLatin1Char('/') + ver + QStringLiteral("/settings.ini"), QStringLiteral("Settings"), gtk, QStringLiteral("0"));
+    SharedConfig::iniSet(kde, QStringLiteral("KDE"), factor, QStringLiteral("0"));
 }
 
 // ---------- czcionki i kursor w programach ----------

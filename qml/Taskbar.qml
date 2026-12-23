@@ -1,5 +1,6 @@
 import QtQuick
 import Kafel.Core
+import Kafel.Ui
 
 // Pasek zadań pulpitu: przycisk Start, uruchomione okna, zegar, „pokaż pulpit”.
 Rectangle {
@@ -9,13 +10,13 @@ Rectangle {
     readonly property alias privacyText: tray.privacyText
     readonly property var clockTexts: [clock.timeText, clock.dateText]        // testy
 
-    color: Qt.rgba(KTheme.accentDark.r * 0.6, KTheme.accentDark.g * 0.6, KTheme.accentDark.b * 0.6, 0.92)
+    color: Style.highContrast ? "black" : Qt.rgba(KTheme.accentDark.r * 0.6, KTheme.accentDark.g * 0.6, KTheme.accentDark.b * 0.6, 0.92)
 
     Rectangle {
         anchors.top: parent.top
         width: parent.width
         height: 1
-        color: Qt.rgba(1, 1, 1, 0.12)
+        color: Qt.rgba(1, 1, 1, Style.highContrast ? 1 : 0.12)
     }
 
     // przeciąganie przycisków: indeks przeciąganego, miejsce docelowe i przesunięcie myszy
@@ -38,7 +39,7 @@ Rectangle {
                 anchors.centerIn: parent
                 width: 20; height: 20
                 color: startArea.containsMouse ? KTheme.accentLight : "white"
-                Behavior on color { ColorAnimation { duration: 120 } }
+                Behavior on color { ColorAnimation { duration: Style.ms(120) } }
             }
             MouseArea {
                 id: startArea
@@ -94,7 +95,7 @@ Rectangle {
                 z: dragged ? 10 : 0
                 transform: Translate {
                     x: task.shiftX
-                    Behavior on x { enabled: !task.dragged; NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                    Behavior on x { enabled: !task.dragged; NumberAnimation { duration: Style.ms(140); easing.type: Easing.OutCubic } }
                 }
                 opacity: dragged ? 0.85 : 1
                 readonly property var ws: modelData.windows
@@ -170,14 +171,14 @@ Rectangle {
                     onPressAndHold: {
                         if (moved || containsPress === false) return
                         suppressNextClick = true
-                        bar.shell.showTaskMenu(task.modelData, task.mapToItem(null, task.width / 2, 0).x)
+                        bar.shell.showTaskMenu(task.modelData, task.mapToItem(bar.shell.contentRoot, task.width / 2, 0).x)
                     }
                     property bool suppressNextClick: false
                     onClicked: (mouse) => {
                         if (suppressNextClick) { suppressNextClick = false; return }
                         if (moved) return
                         if (mouse.button === Qt.RightButton) {
-                            bar.shell.showTaskMenu(task.modelData, task.mapToItem(null, task.width / 2, 0).x)
+                            bar.shell.showTaskMenu(task.modelData, task.mapToItem(bar.shell.contentRoot, task.width / 2, 0).x)
                         } else if (mouse.button === Qt.MiddleButton) {
                             bar.shell.newInstance(task.modelData)
                         } else {
@@ -289,7 +290,7 @@ Rectangle {
             onClicked: {
                 if (bar.shell.trayPanel === "calendar") { bar.shell.hideTrayPanel(); return }
                 var d = new Date(); bar.shell.calYear = d.getFullYear(); bar.shell.calMonth = d.getMonth()
-                bar.shell.showTrayPanel("calendar", clock.mapToItem(null, clock.width / 2, 0).x)
+                bar.shell.showTrayPanel("calendar", clock.mapToItem(bar.shell.contentRoot, clock.width / 2, 0).x)
             }
         }
         Column {

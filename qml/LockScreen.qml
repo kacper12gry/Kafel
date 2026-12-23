@@ -1,5 +1,6 @@
 import QtQuick
 import Kafel.Core
+import Kafel.Ui
 
 // Ekran blokady w dwóch warstwach (jak w Windows 8.1):
 //  - kurtyna: tapeta, duży zegar, data, stan (bateria, sieć, liczba powiadomień – bez treści);
@@ -78,7 +79,7 @@ Rectangle {
         anchors.fill: parent
         color: "black"
         opacity: lock.raised ? 0.55 : 0.25
-        Behavior on opacity { NumberAnimation { duration: 250 } }
+        Behavior on opacity { NumberAnimation { duration: Style.ms(250) } }
     }
 
     // klawisze, zanim kurtyna się podniesie
@@ -123,8 +124,8 @@ Rectangle {
         property real drag: 0
         y: lock.raised ? -height : drag
         opacity: lock.raised ? 0 : 1
-        Behavior on y { enabled: curtain.drag === 0; NumberAnimation { duration: 320; easing.type: Easing.OutCubic } }
-        Behavior on opacity { NumberAnimation { duration: 320 } }
+        Behavior on y { enabled: curtain.drag === 0; NumberAnimation { duration: Style.ms(320); easing.type: Easing.OutCubic } }
+        Behavior on opacity { NumberAnimation { duration: Style.ms(320) } }
 
         Column {
             anchors.left: parent.left
@@ -178,7 +179,7 @@ Rectangle {
         opacity: lock.raised ? 1 : 0
         visible: opacity > 0
         enabled: lock.raised
-        Behavior on opacity { NumberAnimation { duration: 250 } }
+        Behavior on opacity { NumberAnimation { duration: Style.ms(250) } }
 
         Column {
             id: box
@@ -188,7 +189,7 @@ Rectangle {
             anchors.verticalCenterOffset: lock.shell.oskShown
                                           ? Math.min(-30, (lock.height - lock.shell.oskHeight) / 2 - lock.height / 2)
                                           : -30
-            Behavior on anchors.verticalCenterOffset { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+            Behavior on anchors.verticalCenterOffset { NumberAnimation { duration: Style.ms(180); easing.type: Easing.OutCubic } }
             spacing: 14
             width: 340
 
@@ -263,10 +264,10 @@ Rectangle {
                 SequentialAnimation on x {
                     id: shake
                     running: false
-                    NumberAnimation { to: -12; duration: 50 }
-                    NumberAnimation { to: 12; duration: 70 }
-                    NumberAnimation { to: -8; duration: 60 }
-                    NumberAnimation { to: 0; duration: 50 }
+                    NumberAnimation { to: -12; duration: Style.ms(50) }
+                    NumberAnimation { to: 12; duration: Style.ms(70) }
+                    NumberAnimation { to: -8; duration: Style.ms(60) }
+                    NumberAnimation { to: 0; duration: Style.ms(50) }
                 }
             }
             Text {

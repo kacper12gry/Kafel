@@ -1,4 +1,5 @@
 import QtQuick
+import Kafel.Ui
 import QtCore
 import Kafel.Core
 import "layout.js" as L
@@ -26,8 +27,8 @@ FocusScope {
     enabled: shown
     opacity: shown ? 1 : 0
     scale: shown ? 1 : 1.06
-    Behavior on opacity { NumberAnimation { duration: 220 } }
-    Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+    Behavior on opacity { NumberAnimation { duration: Style.ms(220) } }
+    Behavior on scale { NumberAnimation { duration: Style.ms(260); easing.type: Easing.OutCubic } }
 
     onShownChanged: {
         if (shown) {
@@ -321,17 +322,17 @@ FocusScope {
     // --- tło ---
     Rectangle {
         anchors.fill: parent
-        color: KTheme.accent
+        color: Style.highContrast ? "black" : KTheme.accent
     }
     Wallpaper {
         anchors.fill: parent
-        visible: screen.shell.settings.startBackground === 3
+        visible: screen.shell.settings.startBackground === 3 && !Style.highContrast
         image: screen.shell.settings.wallpaper || ""
     }
     // własny obraz tła ekranu Start (przyciemniony, żeby kafelki były czytelne)
     Wallpaper {
         anchors.fill: parent
-        visible: screen.shell.settings.startBackground === 4
+        visible: screen.shell.settings.startBackground === 4 && !Style.highContrast
         image: screen.shell.settings.startImage || ""
         Rectangle { anchors.fill: parent; color: Qt.rgba(0, 0, 0, 0.25) }
     }
@@ -339,6 +340,7 @@ FocusScope {
         id: pattern
         anchors.fill: parent
         opacity: 0.18
+        visible: !Style.highContrast
         property int kind: screen.shell.settings.startBackground
         property color c: KTheme.accentLight
         onKindChanged: requestPaint()
@@ -494,7 +496,7 @@ FocusScope {
         interactive: !screen.dragInfo
         opacity: screen.allApps ? 0 : 1
         visible: opacity > 0
-        Behavior on opacity { NumberAnimation { duration: 200 } }
+        Behavior on opacity { NumberAnimation { duration: Style.ms(200) } }
 
         readonly property int maxRows: Math.max(4, Math.floor((height - 34 + KTheme.gap) / (KTheme.unit + KTheme.gap)))
 
@@ -504,7 +506,7 @@ FocusScope {
             height: tilesView.height
             y: (tilesView.height - height * screen.zoomScale) / 2 * (screen.zoomedOut ? 1 : 0)
             transform: Scale { xScale: screen.zoomScale; yScale: screen.zoomScale }
-            Behavior on y { NumberAnimation { duration: 250; easing.type: Easing.OutCubic } }
+            Behavior on y { NumberAnimation { duration: Style.ms(250); easing.type: Easing.OutCubic } }
 
             Repeater {
                 id: groupRepeater
@@ -570,7 +572,7 @@ FocusScope {
                         y: 34
                         width: KTheme.span(Math.max(group.packed.width, 2))
                         height: tilesView.height - 34
-                        Behavior on width { enabled: screen.dragInfo !== null; NumberAnimation { duration: 180 } }
+                        Behavior on width { enabled: screen.dragInfo !== null; NumberAnimation { duration: Style.ms(180) } }
 
                         Rectangle {
                             visible: group.placeholderRect !== null
@@ -696,7 +698,7 @@ FocusScope {
         width: 40; height: 40
         opacity: !screen.allApps && !screen.selection && !screen.startBar && !screen.customizing ? 1 : 0
         visible: opacity > 0
-        Behavior on opacity { NumberAnimation { duration: 150 } }
+        Behavior on opacity { NumberAnimation { duration: Style.ms(150) } }
         RoundButton { icon: "down"; diameter: 36; onClicked: screen.allApps = true }
     }
 
@@ -707,7 +709,7 @@ FocusScope {
         height: parent.height
         y: screen.allApps ? 0 : parent.height
         visible: y < parent.height
-        Behavior on y { NumberAnimation { duration: 350; easing.type: Easing.OutCubic } }
+        Behavior on y { NumberAnimation { duration: Style.ms(350); easing.type: Easing.OutCubic } }
     }
 
     AppBar {
@@ -717,7 +719,7 @@ FocusScope {
         anchors.right: parent.right
         y: screen.selection || screen.startBar || screen.customizing ? parent.height - height : parent.height
         visible: y < parent.height
-        Behavior on y { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+        Behavior on y { NumberAnimation { duration: Style.ms(180); easing.type: Easing.OutCubic } }
     }
 
     PersonalizePane {

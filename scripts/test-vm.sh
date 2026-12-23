@@ -19,6 +19,7 @@
 #   scripts/test-vm.sh screenshot   zrzuty w sesji KMS: Print (cały ekran w natywnej rozdzielczości), Shift+Print (obszar)
 #   scripts/test-vm.sh pointer      gra w sesji KMS: zablokowany wskaźnik i ruch względny myszy (libinput)
 #   scripts/test-vm.sh input        ustawienia myszy, gładzika i klawiatury na żywo (wirtualne urządzenia uinput)
+#   scripts/test-vm.sh access       dostępność: lupa, klawisze trwałe, mysz z klawiatury, wysoki kontrast
 #   scripts/test-vm.sh time         data i czas: zmiana strefy i skok zegara widoczne od razu, zmiana z Ustawień (polkit)
 #   scripts/test-vm.sh audio        dźwięk: urządzenia, programy, profile, klawisze
 #   scripts/test-vm.sh notes        dźwięki powiadomień (nagranie z wyjścia karty)
@@ -1206,6 +1207,74 @@ input() {
     return $fail
 }
 
+# Dostępność: lupa (klik trafia tam, gdzie widać), klawisze trwałe, mysz z klawiatury, wysoki kontrast – prawdziwy libinput
+access() {
+    setup; start; push
+    tar -C build-host -cf - kafel-pointer-test kafel-uinput-input | vssh "tar -C /opt/kafel -xf -"
+    vssh "printf 'export KAFEL_WM_STATE=/tmp/kafel-wm.json\n' | sudo tee /etc/profile.d/00-kafel-test.sh >/dev/null; ls /dev/uinput >/dev/null 2>&1 || sudo modprobe uinput"
+    session "" '{"accessibility":{"stickyKeys":true,"mouseKeys":true}}'
+    local out="$V/access"; mkdir -p "$out"; rm -f "$out"/*.png
+    local fail=0 new="" mark=0
+    ok() { echo "OK    $1"; }
+    bad() { echo "BŁĄD  $1"; fail=1; }
+    is() { [ "$2" = "$3" ] && ok "$1" || bad "$1 (jest: $2, oczekiwano: $3)"; }
+    st() { sleep 0.4; vssh "python3 -c 'import json; s=json.load(open(\"/tmp/kafel-wm.json\")); l=s[\"lens\"]; print($1)'"; }
+    conf() { vssh "cd ~/.config/kafel && cat > n.json && mv n.json system.json" <<< "$1"; sleep 0.8; }
+    dev() { mark="$(vssh "wc -l < /tmp/in.out")"; vssh "sudo /opt/kafel/kafel-uinput-input $1" <<< "$2"; sleep 0.3; new="$(vssh "tail -n +$(( mark + 1 )) /tmp/in.out")"; }
+    tapkeys() { for k in "$@"; do printf 'key %s 1\nsleep 40\nkey %s 0\nsleep 40\n' "$k" "$k"; done; }
+    at() { mark="$(vssh "wc -l < /tmp/in.out")"; click "$1" "$2"; sleep 0.4; vssh "tail -n +$(( mark + 1 )) /tmp/in.out" | grep '^motion' | tail -1; }
+    key esc; sleep 1
+    vssh 'K=$(pgrep -x kafel); eval $(tr "\0" "\n" < /proc/$K/environ | grep -E "^XDG_RUNTIME_DIR=" | sed "s/^/export /")
+          export WAYLAND_DISPLAY=$(grep -o "gniazdo Wayland kafel-[0-9]*" ~/.local/state/kafel/session.log | tail -1 | cut -d" " -f3)
+          nohup /opt/kafel/kafel-pointer-test free Dostep 150 > /tmp/in.out 2>&1 &'
+    sleep 2
+
+    # klawisze trwałe
+    local X=$(( W / 2 + 60 )) Y=$(( H / 2 + 40 )) plain zoomed
+    plain="$(at $X $Y)"
+    dev keyboard "$(tapkeys 42)"
+    is "Shift po puszczeniu czeka" "$(st '[h["name"] for h in l["held"]]')" "['Shift']"
+    grep -qx "mods 1 0" <<< "$new" && ok "program ma wciśnięty Shift" || bad "mods po Shift: $new"
+    shot "$out/1-trwale.png"
+    dev keyboard "$(tapkeys 30)"
+    is "następny klawisz go zużywa" "$(st 'l["held"]')" "[]"
+    grep -qx "mods 0 0" <<< "$new" && ok "program dostał puszczenie" || bad "mods po literze: $new"
+    dev keyboard "$(tapkeys 125 125)"
+    is "dwa razy Super: ekran Start" "$(st 's["start"]')" True
+    dev keyboard "$(tapkeys 125 125)"
+
+    # lupa
+    dev keyboard "$(tapkeys 125 13 125 13 125 13)"
+    is "Super i + trzy razy: powiększenie" "$(st 'round(l["level"],2)')" 1.95
+    zoomed="$(at $X $Y)"
+    is "klik przy powiększeniu w to samo miejsce programu" "$zoomed" "$plain"
+    click $(( X - 150 )) $(( Y - 90 )); shot "$out/2-lupa.png"
+    is "środek lupy pod wskaźnikiem" "$(st '(round(l["x"]), round(l["y"]))')" "($(( X - 150 )), $(( Y - 90 )))"
+    sleep 0.6; is "powiększenie zapisane" "$(vssh 'python3 -c "import json,os; print(json.load(open(os.path.expanduser(\"~/.config/kafel/system.json\")))[\"accessibility\"][\"zoom\"])"')" 1.95
+    vssh "sudo /opt/kafel/kafel-uinput-input mouse" <<< $'rel 5 5\nsleep 50'
+    dev keyboard "$(tapkeys 125 11)"
+    is "Super i 0 wyłącza" "$(st 'l["level"]')" 1
+
+    # mysz z klawiatury
+    click $X $Y; sleep 0.3
+    dev keyboard $'key 77 1\nsleep 700\nkey 77 0\nsleep 50\nkey 76 1\nsleep 60\nkey 76 0'
+    [ "$(grep -c '^motion' <<< "$new")" -gt 20 ] && ok "6 na klawiaturze numerycznej rusza wskaźnikiem ($(grep -c '^motion' <<< "$new") kroków)" || bad "ruch z klawiatury: $new"
+    { grep -qx "button 272 1" <<< "$new" && grep -qx "button 272 0" <<< "$new"; } && ok "5 klika" || bad "klik z klawiatury: $new"
+    dev keyboard "$(tapkeys 125 50 111 1)"
+    grep -qx "button 273 1" <<< "$new" && ok "Super i M, Delete: prawy przycisk" || bad "tryb wskaźnika: $new"
+    is "Esc kończy tryb wskaźnika" "$(st 'l["pointerMode"]')" False
+
+    # wygląd
+    conf '{"accessibility":{"contrast":true,"reduceMotion":true},"appearance":{"scheme":"dark"}}'; shot "$out/3-kontrast.png"
+    key meta_l; sleep 1; shot "$out/4-kontrast-start.png"; key esc
+    conf '{"accessibility":{"contrast":true},"appearance":{"scheme":"light"}}'
+    vssh "pkill -f kafel-pointer-test"; key meta_l-r; sleep 1.5; typetext "/opt/kafel/kafel-settings --page accessibility"; key ret; sleep 5; shot "$out/5-ustawienia.png"
+    vssh "cat ~/.local/state/kafel/session.log" > "$out/session.log"
+    grep -aE 'ReferenceError|TypeError|Unable to assign|is not defined|Binding loop' "$out/session.log" && bad "błędy w dzienniku" || ok "dziennik bez błędów"
+    vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel; sudo rm -f /etc/profile.d/00-kafel-test.sh"; sleep 2
+    echo "zrzuty: $out/"; return $fail
+}
+
 pointer() {
     setup; start; push
     vssh "cat > /opt/kafel/kafel-pointer-test && chmod +x /opt/kafel/kafel-pointer-test" < build-host/kafel-pointer-test
@@ -2206,7 +2275,7 @@ PY
 case "${1:-}" in
     setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;  sleep) sleep_lock ;;  poweroff) poweroff_lock ;;  power) power_buttons ;;  users) users ;;  wallet) wallet ;;  keys) keys ;;  printers) printers ;;  privacy) privacy ;;  system) system_pages ;;  resolution) resolution ;;  record) record ;;
     stop) "$ENGINE" rm -f kafel-vm >/dev/null ;;
-    screencast) screencast ;;  rotate) rotate ;;  scanout) scanout ;;  share-screen) share_screen ;;  pointer) pointer ;;  input) input ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  bluetooth) bluetooth ;;  audio) audio ;;  notes) notes ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  layout) screens_layout ;;  mirror) mirror ;;  global-shortcuts) global_shortcuts ;;  portal-parent) portal_parent "${2:-}" ;;  screen-scale) screen_scale ;;  scale) live_scale ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
+    screencast) screencast ;;  rotate) rotate ;;  scanout) scanout ;;  share-screen) share_screen ;;  pointer) pointer ;;  input) input ;;  access) access ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  bluetooth) bluetooth ;;  audio) audio ;;  notes) notes ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  layout) screens_layout ;;  mirror) mirror ;;  global-shortcuts) global_shortcuts ;;  portal-parent) portal_parent "${2:-}" ;;  screen-scale) screen_scale ;;  scale) live_scale ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
     wheel) for _ in $(seq "${4:-1}"); do click "$2" "$3" wheel-down; done ;;
     shot) shot "$2" ;;  key) key "$2" ;;  type) typetext "$2" ;;  click) click "$2" "$3" ;;  rclick) click "$2" "$3" right ;;
     ssh) shift; vssh "$@" ;;  log) vssh "cat ~/.local/state/kafel/session.log" ;;

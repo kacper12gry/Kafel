@@ -57,6 +57,7 @@ private:
     void sendKey(uint32_t code, bool pressed, bool autoRepeat);
     void newState();                       // nowy stan klawiatury: nic nie wciśnięte, blokady i układ zostają
     void updateLeds();
+    void pressButton(Qt::MouseButton b, bool pressed);
     QString composed(uint32_t sym, const QString &text, bool autoRepeat);
     QString feedCompose(uint32_t sym, const QString &text);
     void handlePointerMotion(const PointerInput::Motion &m);

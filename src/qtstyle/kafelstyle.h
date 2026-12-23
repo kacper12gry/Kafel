@@ -32,11 +32,11 @@ public:
 
 private:
     struct Colors {
-        bool dark = false;
+        bool dark = false, still = false;     // still: bez animacji
         QString font;               // puste = domyślna
         int fontSize = 10;
         QColor accent, accentStroke, bg, panel, hover, text, subtext, line, accentText;   // accentStroke: akcent czytelny jako cienka linia/tekst na tle
-        bool operator==(const Colors &o) const { return dark == o.dark && accent == o.accent && bg == o.bg && text == o.text; }
+        bool operator==(const Colors &o) const { return dark == o.dark && accent == o.accent && bg == o.bg && text == o.text && still == o.still; }
     };
     // Zmiana ustawień Kafla (jasny/ciemny, akcent) w trakcie działania programu: nowa paleta bez ponownego uruchamiania
     void watchSettings();

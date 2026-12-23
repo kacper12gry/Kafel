@@ -30,7 +30,7 @@ Rectangle {
     y: edge === "bottom" ? parent.height - size : 0
     width: (edge === "left" || edge === "right") ? size : parent.width
     height: (edge === "top" || edge === "bottom") ? size : parent.height
-    NumberAnimation { id: fadeOut; target: edgeHint; property: "opacity"; to: 0; duration: 160
+    NumberAnimation { id: fadeOut; target: edgeHint; property: "opacity"; to: 0; duration: Style.ms(160)
                       onFinished: edgeHint.visible = false }
     Text {
         anchors.centerIn: parent

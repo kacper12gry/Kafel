@@ -29,6 +29,7 @@ Item {
     property var oskControl
     property var idleControl
 
+    readonly property var lensState: ({ level: shell.magnifier.level, x: shell.lensOrigin.x, y: shell.lensOrigin.y, held: KeyAssist.held, pointerMode: KeyAssist.pointerMode })
     function wmState() {
         // x, y – w oknie ekranu; gx, gy – globalnie (wszystkie ekrany)
         function rect(it) { var p = it.mapToItem(null, 0, 0), g = it.mapToGlobal(0, 0)
@@ -45,7 +46,7 @@ Item {
                                 taskbarVisible: taskbar.visible, fullscreenActive: shell.fullscreenActive, grab: popupGrab.active,
                                 taskItems: shell.taskItems.length, workspace: shell.currentWorkspace,
                                 tablet: { on: shell.tabletMode, front: shell.tabletFront ? shell.tabletFront.title : "", list: shell.windowListOpen }, start: shell.startOpen,
-                                windowMenu: shell.windowMenuChrome !== null, media: Media.available,
+                                lens: lensState, windowMenu: shell.windowMenuChrome !== null, media: Media.available,
                                 snapPreview: shell.snapPreviewZone, picker: screenPicker.mode, record: { state: Recorder.state, seconds: Recorder.seconds, open: recordPanel.opened, count: recordPanel.count, kind: recordPanel.kind, options: recordPanel.options, rect: rect(recordPanel.card), available: Recorder.available }, idleInhibitors: shell.idleInhibitors, locked: shell.locked, runDialog: runDialog.opened, power: { menu: powerMenu.opened, current: powerMenu.current, items: powerMenu.actions.map(a => a.id), rect: rect(powerMenu.card), lid: PowerControl.lidClosed, docked: PowerControl.docked, hibernate: PowerControl.canHibernate, minutes: idleControl.sleepMinutes, sleepApps: ScreenSaver.sleepApps },
                                 battery: { level: batteryWatch.level, percent: SysStatus.batteryPercent, shown: batteryWatch.visible, left: batteryWatch.secondsLeft,
                                            rect: rect(batteryWatch) }, unread: shell.unread, auth: { shown: authDialog.opened, asking: authDialog.asking, focused: authDialog.fieldFocused, action: PolkitAgent.actionId, program: PolkitAgent.program,

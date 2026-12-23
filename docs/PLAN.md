@@ -109,8 +109,8 @@ Portale:
 ## 6. Dostępność i języki
 
 - [ ] **Czytnik ekranu** (D) – w QML nie ma ani jednego opisu `Accessible`.
-- [ ] **Lupa, wysoki kontrast, mniej animacji** (Ś).
-- [ ] **Klawisze trwałe i mysz z klawiatury** (Ś).
+- [x] **Lupa, wysoki kontrast, mniej animacji** (Ś, 2026-12-23) – `qml/Magnifier.qml`, `Style.highContrast` i `Style.ms()`; kontrast i animacje także w programach GTK, Qt i KDE.
+- [x] **Klawisze trwałe i mysz z klawiatury** (Ś, 2026-12-23) – `src/keyassist.*`; tylko w sesji KMS.
 - [x] **Tłumaczenia** (D) – polski i angielski, własny mechanizm (`Translator` w Kafel-Ui, `i18n/*.json`), wybór języka w Ustawieniach, test pilnuje braków. Kafel-Pliki też.
 
 ## 7. Własne programy

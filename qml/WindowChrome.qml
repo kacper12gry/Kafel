@@ -1,4 +1,5 @@
 import QtQuick
+import Kafel.Ui
 import QtWayland.Compositor
 import QtWayland.Compositor.XdgShell
 import Kafel.Core
@@ -611,12 +612,12 @@ Item {
         anchors.fill: parent
         visible: chrome.decorated
         // nieaktywne okno: stonowany pasek zgodny z trybem (w jasnym jasny z ciemnym tytułem)
-        readonly property color inactiveBar: KTheme.dark ? "#3b3b40" : "#e9e9ed"
-        readonly property color inactiveInk: KTheme.dark ? "#b4b4bc" : "#6a6a73"
+        readonly property color inactiveBar: Style.highContrast ? Style.bg : KTheme.dark ? "#3b3b40" : "#e9e9ed"
+        readonly property color inactiveInk: Style.highContrast ? Style.text : KTheme.dark ? "#b4b4bc" : "#6a6a73"
         color: chrome.active ? KTheme.accent : inactiveBar
         border.width: chrome.border
-        border.color: chrome.active ? KTheme.accentLight : (KTheme.dark ? "#55555c" : "#c4c4cc")
-        Behavior on color { ColorAnimation { duration: 150 } }
+        border.color: Style.highContrast ? Style.text : chrome.active ? KTheme.accentLight : (KTheme.dark ? "#55555c" : "#c4c4cc")
+        Behavior on color { ColorAnimation { duration: Style.ms(150) } }
 
         Item {
             id: titleBar
@@ -643,7 +644,7 @@ Item {
                 onPressed: (mouse) => {
                     chrome.shell.activate(chrome)
                     if (mouse.button === Qt.RightButton) {
-                        var sp = mapToItem(null, mouse.x, mouse.y)
+                        var sp = mapToItem((chrome.host || chrome.shell).contentRoot, mouse.x, mouse.y)
                         chrome.shell.showWindowMenu(chrome, sp.x, sp.y)
                         return
                     }

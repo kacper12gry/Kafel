@@ -34,6 +34,6 @@ Modal {
         width: parent.width; height: 6
         color: Style.control
         Rectangle { height: parent.height; color: Style.accent; width: parent.width * (dlg.complete ? 1 : Fingerprint.stage / Math.max(1, Fingerprint.stages))
-                    Behavior on width { NumberAnimation { duration: 200 } } }
+                    Behavior on width { NumberAnimation { duration: Style.ms(200) } } }
     }
 }

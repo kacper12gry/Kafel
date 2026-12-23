@@ -9,17 +9,20 @@ Rectangle {
     z: 260001
     visible: opacity > 0
     opacity: shell.osdKind !== "" ? 1 : 0
-    Behavior on opacity { NumberAnimation { duration: 150 } }
+    Behavior on opacity { NumberAnimation { duration: Style.ms(150) } }
     anchors.horizontalCenter: parent.horizontalCenter
     y: parent.height - KTheme.taskbarHeight - height - 60
     width: 260; height: 64
     color: KTheme.overlay
     border.color: KTheme.accent; border.width: 2
     readonly property bool profile: shell.osdKind === "profile"
+    readonly property bool zoom: shell.osdKind === "zoom"
+    readonly property bool pointerMode: shell.osdKind === "pointerMode"
     readonly property bool media: shell.osdKind === "media"
     readonly property int profileIndex: PowerProfiles.profiles.indexOf(PowerProfiles.active)
     readonly property real level: profile ? (profileIndex + 1) / Math.max(1, PowerProfiles.profiles.length)
                                   : shell.osdKind === "brightness" ? SysStatus.brightness : shell.osdKind === "dnd" ? (shell.dnd ? 1 : 0)
+                                  : zoom ? (shell.magnifier.target - 1) / (shell.magnifier.maximum - 1) : pointerMode ? (KeyAssist.pointerMode ? 1 : 0)
                                   : shell.osdKind === "mic" ? (Audio.micMuted ? 0 : (Audio.items[Audio.source] || {}).volume || 0)
                                   : Audio.muted ? 0 : Audio.volume
     // odtwarzacz: stan i tytuł zamiast paska
@@ -40,13 +43,13 @@ Rectangle {
     Text {
         visible: !osd.media
         x: 14; y: 8
-        text: osd.profile ? qsTr("Tryb zasilania") : shell.osdKind === "dnd" ? qsTr("Nie przeszkadzaj") : shell.osdKind === "brightness" ? qsTr("Jasność") : shell.osdKind === "mic" ? (Audio.micMuted ? qsTr("Mikrofon wyłączony") : qsTr("Mikrofon włączony")) : Audio.muted ? qsTr("Głośność: wyciszona") : qsTr("Głośność")
+        text: osd.zoom ? qsTr("Lupa") : osd.pointerMode ? qsTr("Wskaźnik na strzałkach") : osd.profile ? qsTr("Tryb zasilania") : shell.osdKind === "dnd" ? qsTr("Nie przeszkadzaj") : shell.osdKind === "brightness" ? qsTr("Jasność") : shell.osdKind === "mic" ? (Audio.micMuted ? qsTr("Mikrofon wyłączony") : qsTr("Mikrofon włączony")) : Audio.muted ? qsTr("Głośność: wyciszona") : qsTr("Głośność")
         color: KTheme.text; font.family: KTheme.font; font.pixelSize: 13
     }
     Text {
         visible: !osd.media
         anchors.right: parent.right; anchors.rightMargin: 14; y: 8
-        text: osd.profile ? PowerProfiles.label(PowerProfiles.active) : shell.osdKind === "dnd" ? (shell.dnd ? qsTr("włączone") : qsTr("wyłączone")) : Math.round(osd.level * 100) + "%"
+        text: osd.zoom ? (shell.magnifier.target > 1 ? Math.round(shell.magnifier.target * 100) + "%" : qsTr("wyłączona")) : osd.pointerMode ? (KeyAssist.pointerMode ? qsTr("włączony") : qsTr("wyłączony")) : osd.profile ? PowerProfiles.label(PowerProfiles.active) : shell.osdKind === "dnd" ? (shell.dnd ? qsTr("włączone") : qsTr("wyłączone")) : Math.round(osd.level * 100) + "%"
         color: KTheme.text; font.family: KTheme.font; font.pixelSize: 13
     }
     Rectangle { visible: !osd.media; x: 14; y: 40; width: parent.width - 28; height: 6; color: KTheme.track }

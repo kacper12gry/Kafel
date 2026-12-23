@@ -1,5 +1,6 @@
 import QtQuick
 import Kafel.Core
+import Kafel.Ui
 
 // Tryb tabletu: lista otwartych okien z boku ekranu (jak „ostatnie aplikacje” w telefonie). Najnowsze na górze;
 // stuknięcie przełącza na okno, × albo przesunięcie karty w bok zamyka program. Otwiera ją przeciągnięcie od
@@ -23,7 +24,7 @@ Item {
         anchors.fill: parent
         color: KTheme.scrim
         opacity: list.opened ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 180 } }
+        Behavior on opacity { NumberAnimation { duration: Style.ms(180) } }
         MouseArea { anchors.fill: parent; enabled: list.opened; onClicked: list.shell.windowListOpen = false }
     }
 
@@ -32,7 +33,7 @@ Item {
         width: Math.min(380, Math.max(260, list.width * 0.34))
         height: parent.height
         x: list.opened ? 0 : -width - 8
-        Behavior on x { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+        Behavior on x { NumberAnimation { duration: Style.ms(200); easing.type: Easing.OutCubic } }
         color: KTheme.surface
         MouseArea { anchors.fill: parent }        // stuknięcia w tło panelu go nie zamykają
 
@@ -67,7 +68,7 @@ Item {
                     color: KTheme.surfaceAlt
                     border.color: card.front ? KTheme.accent : KTheme.line
                     border.width: card.front ? 3 : 1
-                    Behavior on x { enabled: !swipe.drag.active; NumberAnimation { duration: 150 } }
+                    Behavior on x { enabled: !swipe.drag.active; NumberAnimation { duration: Style.ms(150) } }
 
                     Row {
                         id: titleRow

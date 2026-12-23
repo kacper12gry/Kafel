@@ -84,7 +84,7 @@ qt_add_executable(kafel
     src/nightlight.h src/nightlight.cpp
     src/clipboard.h src/clipboard.cpp
     src/osk.h src/osk.cpp
-    src/keyfilter.h src/keyfilter.cpp
+    src/keyfilter.h src/keyfilter.cpp src/keyassist.h src/keyassist.cpp
     src/shortcuts.h src/shortcuts.cpp
     src/cursortheme.h src/cursortheme.cpp
     src/autostart.h src/autostart.cpp
@@ -114,6 +114,7 @@ qt_add_qml_module(kafel
         qml/ShortcutActions.qml
         qml/SelfTest.qml
         qml/WmState.qml
+        qml/Magnifier.qml
         qml/ShareDialog.qml
         qml/KTheme.qml
         qml/Wallpaper.qml
@@ -455,6 +456,7 @@ qt_add_qml_module(kafel-settings
         qml/settings/KeyboardPage.qml
         qml/settings/AppearancePage.qml
         qml/settings/LanguagePage.qml
+        qml/settings/AccessibilityPage.qml
         qml/settings/SoundPage.qml
         qml/settings/NotificationsPage.qml
         qml/settings/MousePage.qml
@@ -720,6 +722,9 @@ if(TARGET Qt6::Test)
         src/sharedconfig.h src/sharedconfig.cpp)
     target_link_libraries(tst_shortcuts PRIVATE kafeluibase Qt6::Core Qt6::Gui Qt6::Test)
     add_test(NAME shortcuts COMMAND tst_shortcuts)
+    qt_add_executable(tst_keyassist tests/tst_keyassist.cpp src/keyassist.h src/keyassist.cpp)
+    target_link_libraries(tst_keyassist PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME keyassist COMMAND tst_keyassist)
     qt_add_executable(tst_accounts tests/tst_accounts.cpp src/accounts.h src/accounts.cpp src/passwordchange.h src/passwordchange.cpp
         src/fingerprint.h src/fingerprint.cpp)
     target_link_libraries(tst_accounts PRIVATE kafeluibase Qt6::Core Qt6::Gui Qt6::DBus Qt6::Test)

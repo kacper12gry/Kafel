@@ -202,6 +202,9 @@ Window {
     readonly property bool desktopCovered: locked || (startOpen && startScreen.opacity >= 1 && startScreen.scale <= 1)
     // pulpity wirtualne: każde okno należy do jednego; widoczne i aktywne są tylko okna bieżącego
     property int currentWorkspace: 0
+    property point lensOrigin             // środek lupy (Magnifier)
+    readonly property alias magnifier: magnifier
+    Magnifier { id: magnifier; shell: shell }
     readonly property int workspaceCount: SystemConfig.workspaces
     // Kolor akcentu: ustawienia systemu (system.json) – ten sam dla powłoki, Ustawień, GTK, Qt i KDE.
     // Zmienia go panel Personalizuj albo aplikacja Ustawienia; powłoka tylko podąża.
@@ -210,6 +213,8 @@ Window {
     Binding { target: Style; property: "font"; value: SystemConfig.look.font || "Noto Sans" }
     Binding { target: KTheme; property: "iconTheme"; value: SystemConfig.iconTheme }
     Binding { target: Style; property: "dark"; value: SystemConfig.scheme === "dark" }
+    Binding { target: Style; property: "highContrast"; value: SystemConfig.accessibility.contrast }
+    Binding { target: Style; property: "reduceMotion"; value: SystemConfig.accessibility.reduceMotion }
     function setAccent(color) {
         if (Qt.colorEqual(color, SystemConfig.accent)) return
         SystemConfig.setAccent(color)
@@ -477,7 +482,7 @@ Window {
     function toggleStart() {
         startOpen = !startOpen
     }
-    onLockedChanged: if (locked) { popupGrab.dismissAll(); takeKeyboard() }
+    onLockedChanged: if (locked) { KeyAssist.pointerMode = false; popupGrab.dismissAll(); takeKeyboard() }
     function openSearch() {
         startScreen.openSearch()
     }
@@ -891,8 +896,8 @@ Window {
         property int dir: 1
         ScriptAction { script: { wsShift.x = wsSlide.dir * 160; primaryLayer.opacity = 0.2 } }
         ParallelAnimation {
-            NumberAnimation { target: wsShift; property: "x"; to: 0; duration: 220; easing.type: Easing.OutCubic }
-            NumberAnimation { target: primaryLayer; property: "opacity"; to: 1; duration: 220 }
+            NumberAnimation { target: wsShift; property: "x"; to: 0; duration: Style.ms(220); easing.type: Easing.OutCubic }
+            NumberAnimation { target: primaryLayer; property: "opacity"; to: 1; duration: Style.ms(220) }
         }
     }
 
@@ -1032,6 +1037,7 @@ Window {
         id: root
         anchors.fill: parent
         readonly property var shellWindow: shell      // w ShareFrame „shell” to jego własna właściwość
+        transform: Scale { origin.x: shell.lensOrigin.x; origin.y: shell.lensOrigin.y; xScale: magnifier.level; yScale: magnifier.level }
 
         WaylandMouseTracker {
             id: mouseTracker
@@ -1096,11 +1102,11 @@ Window {
                     border.width: 2
                     opacity: shell.snapPreviewZone ? 1 : 0
                     visible: opacity > 0
-                    Behavior on opacity { NumberAnimation { duration: 120 } }
-                    Behavior on x { enabled: snapPreview.visible; NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
-                    Behavior on y { enabled: snapPreview.visible; NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
-                    Behavior on width { enabled: snapPreview.visible; NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
-                    Behavior on height { enabled: snapPreview.visible; NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                    Behavior on opacity { NumberAnimation { duration: Style.ms(120) } }
+                    Behavior on x { enabled: snapPreview.visible; NumberAnimation { duration: Style.ms(140); easing.type: Easing.OutCubic } }
+                    Behavior on y { enabled: snapPreview.visible; NumberAnimation { duration: Style.ms(140); easing.type: Easing.OutCubic } }
+                    Behavior on width { enabled: snapPreview.visible; NumberAnimation { duration: Style.ms(140); easing.type: Easing.OutCubic } }
+                    Behavior on height { enabled: snapPreview.visible; NumberAnimation { duration: Style.ms(140); easing.type: Easing.OutCubic } }
                 }
             }
 

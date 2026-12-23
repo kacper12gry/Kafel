@@ -27,7 +27,7 @@ plasma_config() {   # stan „jak w Plasmie”
     cp "$C/gtk-3.0/settings.ini" "$C/gtk-4.0/settings.ini"
     printf "@import 'colors.css';\n" > "$C/gtk-4.0/gtk.css"
     printf '[General]\nColorScheme=BreezeDark\n' > "$C/kdeglobals"
-    printf '{ "appearance": { "scheme": "light", "gtkTheme": "Kafel", "qtStyle": "kafel" } }\n' > "$C/kafel/system.json"
+    printf '{ "appearance": { "scheme": "light", "gtkTheme": "Kafel", "qtStyle": "kafel" }, "accessibility": { "contrast": true, "reduceMotion": true } }\n' > "$C/kafel/system.json"
     dbus-run-session -- gsettings set org.gnome.desktop.interface gtk-theme Breeze
     dbus-run-session -- gsettings set org.gnome.desktop.interface color-scheme prefer-dark
     sha1sum "$C/gtk-3.0/settings.ini" "$C/gtk-4.0/gtk.css" > "$RUN/before.sum"
@@ -41,6 +41,8 @@ check_restored() {   # $1 = opis
     [ "$(dbus-run-session -- gsettings get org.gnome.desktop.interface gtk-theme)" = "'Breeze'" ] && ok "$1: gsettings gtk-theme = Breeze" || bad "$1: gsettings gtk-theme nie wrócił"
     [ "$(dbus-run-session -- gsettings get org.gnome.desktop.interface color-scheme)" = "'prefer-dark'" ] && ok "$1: gsettings color-scheme = prefer-dark" || bad "$1: color-scheme nie wrócił"
     grep -q "^ColorScheme=BreezeDark$" "$C/kdeglobals" && ok "$1: schemat kolorów KDE = BreezeDark" || bad "$1: kdeglobals ColorScheme = $(grep ^ColorScheme "$C/kdeglobals")"
+    [ "$(dbus-run-session -- bash -c 'gsettings get org.gnome.desktop.interface enable-animations; gsettings get org.gnome.desktop.a11y.interface high-contrast' | tr '\n' ' ')" = "true false " ] \
+        && ! grep -q AnimationDurationFactor "$C/kdeglobals" && ok "$1: animacje i kontrast jak przed sesją" || bad "$1: animacje albo kontrast nie wróciły"
     [ ! -e "$HOME/.local/state/kafel/shared-appearance.json" ] && ok "$1: migawka usunięta" || bad "$1: migawka została"
 }
 
@@ -53,6 +55,9 @@ dbus-run-session -- bash -c '
     gsettings get org.gnome.desktop.interface color-scheme > "$XDG_RUNTIME_DIR/during.scheme"
     cp "$HOME/.config/gtk-4.0/gtk.css" "$XDG_RUNTIME_DIR/during.css" 2>/dev/null
     cp "$HOME/.config/gtk-3.0/settings.ini" "$XDG_RUNTIME_DIR/during.ini"
+    gsettings get org.gnome.desktop.interface enable-animations > "$XDG_RUNTIME_DIR/during.access"
+    gsettings get org.gnome.desktop.a11y.interface high-contrast >> "$XDG_RUNTIME_DIR/during.access"
+    grep "^AnimationDurationFactor=" "$HOME/.config/kdeglobals" >> "$XDG_RUNTIME_DIR/during.access"
     grep "^ColorScheme=" "$HOME/.config/kdeglobals" > "$XDG_RUNTIME_DIR/during.kde"
     pkill -TERM -f "^$PWD/build-host/kafel\$"      # wylogowanie: Kafel kończy się, host i skrypt za nim
     wait
@@ -65,6 +70,8 @@ grep -q "^gtk-font-name=Noto Sans,  10$" "$RUN/during.ini" && grep -q "^gtk-them
 if command -v plasma-apply-colorscheme >/dev/null; then
     grep -q "^ColorScheme=Kafel$" "$RUN/during.kde" && ok "w sesji: schemat kolorów KDE = Kafel" || bad "w sesji: kdeglobals $(cat "$RUN/during.kde")"
 fi
+[ "$(tr '\n' ' ' < "$RUN/during.access")" = "false true AnimationDurationFactor=0 " ] && ok "w sesji: programy dostają wysoki kontrast i mniej animacji" || bad "w sesji: dostępność = $(tr '\n' ' ' < "$RUN/during.access")"
+grep -q "theme_bg_color #ffffff" "$RUN/during.css" && ok "w sesji: kolory GTK w wysokim kontraście" || bad "w sesji: gtk.css bez kontrastu"
 check_restored "po wylogowaniu"
 grep -q "przywrócono ustawienia sprzed sesji" "$HOME/.local/state/kafel/session.log" || bad "brak wpisu o przywróceniu w session.log"
 

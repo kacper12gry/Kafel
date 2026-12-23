@@ -25,6 +25,9 @@ Item {
         target: ShellKeys
         function onSuperTapped() { if (Shortcuts.superStart && !shell.locked && !shell.passwordShown) shell.toggleStart() }
         function onTriggered(action) {
+            if (action === "zoomIn") { shell.magnifier.step(1); return }        // lupa także na ekranie blokady
+            if (action === "zoomOut") { shell.magnifier.step(-1); return }
+            if (action === "zoomOff") { shell.magnifier.off(); return }
             if (shell.locked || (shell.passwordShown && action !== "lock")) return
             if (action.startsWith("custom:")) { runCustom(action.slice(7)); return }
             switch (action) {
@@ -52,6 +55,9 @@ Item {
             case "shotScreen": shell.screenshot(false); break
             case "shotWindow": shell.screenshot(true); break
             case "shotRegion": Screenshots.captureRegionToFile(); break
+            case "pointerMode":
+                if (KeyAssist.available) { KeyAssist.pointerMode = !KeyAssist.pointerMode; shell.showOsd("pointerMode") }
+                break
             case "record": recordPanel.toggle(); break
             }
         }

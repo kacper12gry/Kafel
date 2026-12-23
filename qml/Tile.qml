@@ -49,8 +49,8 @@ Item {
     property real slotY
     x: slotX
     y: slotY
-    Behavior on x { enabled: !tile.dragging && tile.start.dragInfo !== null; NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
-    Behavior on y { enabled: !tile.dragging && tile.start.dragInfo !== null; NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+    Behavior on x { enabled: !tile.dragging && tile.start.dragInfo !== null; NumberAnimation { duration: Style.ms(200); easing.type: Easing.OutCubic } }
+    Behavior on y { enabled: !tile.dragging && tile.start.dragInfo !== null; NumberAnimation { duration: Style.ms(200); easing.type: Easing.OutCubic } }
 
     width: KTheme.span(dims.w)
     height: KTheme.span(dims.h)
@@ -70,7 +70,7 @@ Item {
             origin.y: tile.height / 2
             axis { x: -tile.tiltY; y: tile.tiltX; z: 0 }
             angle: tile.tilted && (tile.tiltX !== 0 || tile.tiltY !== 0) ? (tile.dims.w >= 4 ? 4 : 8) : 0
-            Behavior on angle { NumberAnimation { duration: 90 } }
+            Behavior on angle { NumberAnimation { duration: Style.ms(90) } }
         }
     ]
     function playEnter() {
@@ -81,20 +81,21 @@ Item {
     }
     SequentialAnimation {
         id: enterAnim
-        PauseAnimation { duration: tile.enterDelay }
+        PauseAnimation { duration: Style.ms(tile.enterDelay) }
         ParallelAnimation {
-            NumberAnimation { target: shift; property: "x"; to: 0; duration: 420; easing.type: Easing.OutCubic }
-            NumberAnimation { target: tile; property: "opacity"; to: 1; duration: 300 }
+            NumberAnimation { target: shift; property: "x"; to: 0; duration: Style.ms(420); easing.type: Easing.OutCubic }
+            NumberAnimation { target: tile; property: "opacity"; to: 1; duration: Style.ms(300) }
         }
     }
 
     Rectangle {
         id: face
         anchors.fill: parent
-        color: tile.tileColor
+        color: Style.highContrast ? "black" : tile.tileColor
+        border.color: "white"; border.width: Style.highContrast ? 2 : 0
         scale: tile.dragging ? 1.05 : tile.tilted ? 0.97 : tile.start.customizing ? 0.94 : 1
         opacity: tile.dragging ? 0.85 : 1
-        Behavior on scale { NumberAnimation { duration: 90 } }
+        Behavior on scale { NumberAnimation { duration: Style.ms(90) } }
 
         // delikatny gradient dla głębi
         Rectangle {
@@ -162,7 +163,7 @@ Item {
                 width: parent.width
                 height: parent.height * 2
                 y: -tile.page * parent.height
-                Behavior on y { NumberAnimation { duration: 600; easing.type: Easing.OutCubic } }
+                Behavior on y { NumberAnimation { duration: Style.ms(600); easing.type: Easing.OutCubic } }
 
                 // strona 1: ikona
                 Item {
@@ -236,7 +237,7 @@ Item {
             border.color: Qt.rgba(1, 1, 1, 0.4)
             opacity: face.hovered ? 1 : 0
             visible: opacity > 0
-            Behavior on opacity { NumberAnimation { duration: 120 } }
+            Behavior on opacity { NumberAnimation { duration: Style.ms(120) } }
         }
         // ramka zaznaczenia
         Rectangle {

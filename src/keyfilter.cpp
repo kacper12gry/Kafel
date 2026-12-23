@@ -42,6 +42,7 @@ bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
         if (me->source() != Qt::MouseEventNotSynthesized && m_touchId >= 0)
             return false;
         m_pointer = me->globalPosition();         // globalnie: okna powłoki są na kilku ekranach
+        if (m_follow) emit pointerAt(m_pointer.x(), m_pointer.y(), false);
         if (m_track && event->type() != QEvent::MouseButtonPress) {
             if (event->type() == QEvent::MouseMove && me->buttons() != Qt::NoButton) emit pointerMoved(m_pointer.x(), m_pointer.y());
             else if (event->type() == QEvent::MouseButtonRelease ? me->buttons() == Qt::NoButton : m_touchId < 0)
@@ -62,6 +63,7 @@ bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
             if (m_touchId < 0 && p.state() == QEventPoint::Pressed) m_touchId = p.id();
             if (p.id() != m_touchId) continue;
             m_pointer = p.globalPosition();
+            if (m_follow && p.state() != QEventPoint::Released) emit pointerAt(m_pointer.x(), m_pointer.y(), true);
             if (p.state() == QEventPoint::Released) {
                 m_touchId = -1;
                 if (m_track) emit pointerReleased(m_pointer.x(), m_pointer.y());
@@ -70,6 +72,15 @@ bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
             }
         }
         return false;
+    }
+
+    if (event->type() == QEvent::Wheel && m_superDown && !m_inhibited && !m_capture) {        // Super + kółko: lupa
+        const int turn = static_cast<QWheelEvent *>(event)->angleDelta().y();
+        m_superUsed = true;
+        if (turn && (turn > 0) != (m_zoomWheel > 0)) m_zoomWheel = 0;
+        for (m_zoomWheel += turn; qAbs(m_zoomWheel) >= 120; m_zoomWheel += m_zoomWheel > 0 ? -120 : 120)
+            emit triggered(m_zoomWheel > 0 ? QStringLiteral("zoomIn") : QStringLiteral("zoomOut"));
+        return true;
     }
 
     if (event->type() == QEvent::KeyPress) {
@@ -186,7 +197,8 @@ bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
         }
         if (!action.isEmpty()) {
             // przytrzymany skrót powtarza się tylko tam, gdzie to przewijanie (inaczej Super+D migałby pulpitem)
-            if (!ke->isAutoRepeat() || action == QLatin1String("workspacePrevious") || action == QLatin1String("workspaceNext")) emit triggered(action);
+            if (!ke->isAutoRepeat() || action == QLatin1String("workspacePrevious") || action == QLatin1String("workspaceNext")
+                || action == QLatin1String("zoomIn") || action == QLatin1String("zoomOut")) emit triggered(action);
             return true;
         }
         if (super && !combo.isEmpty()) return true;      // Super+X bez działania nie trafia do aplikacji

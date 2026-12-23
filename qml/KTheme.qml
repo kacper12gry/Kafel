@@ -28,7 +28,7 @@ QtObject {
     readonly property color danger: Style.danger                           // tekst „Zamknij”, błędy
     readonly property color dangerFill: Style.dangerFill                   // przyciski „Zakończ” (biały tekst)
     readonly property color dangerFillHover: Qt.lighter(Style.dangerFill, 1.12)
-    readonly property color overlay: dark ? Qt.rgba(0.11, 0.11, 0.125, 0.96) : Qt.rgba(0.97, 0.97, 0.98, 0.97)   // Alt+Tab, powiadomienia, OSD
+    readonly property color overlay: Style.highContrast ? Style.surface : dark ? Qt.rgba(0.11, 0.11, 0.125, 0.96) : Qt.rgba(0.97, 0.97, 0.98, 0.97)   // Alt+Tab, powiadomienia, OSD
     readonly property color scrim: Style.scrim                             // przyciemnienie pod oknem dialogowym
     // akcent jako tekst lub cienka linia na powierzchni (na ciemnym jaśniejszy, żeby był czytelny)
     readonly property color accentInk: Style.accentInk

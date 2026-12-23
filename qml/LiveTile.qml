@@ -1,5 +1,6 @@
 import QtQuick
 import Kafel.Core
+import Kafel.Ui
 
 // Zawartość żywego kafelka: dwie „strony”, które co kilka sekund przesuwają się w górę.
 Item {
@@ -41,7 +42,7 @@ Item {
         id: pages
         width: parent.width
         y: -live.page * live.height
-        Behavior on y { NumberAnimation { duration: 600; easing.type: Easing.OutCubic } }
+        Behavior on y { NumberAnimation { duration: Style.ms(600); easing.type: Easing.OutCubic } }
 
         // --- strona 1 ---
         Item {

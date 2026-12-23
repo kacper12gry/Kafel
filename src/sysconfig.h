@@ -78,6 +78,8 @@ class SystemConfig : public QObject
     Q_PROPERTY(QString iconTheme READ iconTheme NOTIFY appearanceChanged)              // "" = automatycznie | nazwa motywu ikon
     Q_PROPERTY(QString gtkTheme READ gtkTheme NOTIFY appearanceChanged)                // "" = automatycznie (Kafel) | nazwa motywu GTK
     Q_PROPERTY(QString accent READ accent NOTIFY appearanceChanged)                    // kolor akcentu #rrggbb (Kafel, GTK, Qt, KDE)
+    // Dostępność: zoom 1..8 (lupa, 1 = wyłączona), contrast, reduceMotion, stickyKeys, mouseKeys, mouseKeysSpeed (piksele/s)
+    Q_PROPERTY(QVariantMap accessibility READ accessibility NOTIFY accessibilityChanged)
     Q_PROPERTY(bool applying READ applying NOTIFY applyingChanged)                     // wygląd jest właśnie stosowany w tle
 
 public:
@@ -117,6 +119,11 @@ public:
     // Komplet pól z wartościami w dozwolonym zakresie (nieznane pola znikają, brakujące – domyślne)
     static QVariantMap normalizePointer(const QVariantMap &in, bool touchpad);
     QVariantMap clock() const { return m_clock; }
+    QVariantMap accessibility() const { return m_accessibility; }
+    Q_INVOKABLE void setAccessibility(const QString &key, const QVariant &value);      // contrast, reduceMotion: potem applyAppearance()
+    static QVariantMap normalizeAccessibility(const QVariantMap &in);
+    static QVariantMap savedAccessibility();                                          // z pliku – dla funkcji bez obiektu
+    static void applyAccessibility();
     Q_INVOKABLE void setClock(const QString &key, const QVariant &value);
     QString timeFormat() const { return timeFormatFor(m_clock.value(QStringLiteral("hours24")).toBool(), false); }
     QString barTimeFormat() const { return timeFormatFor(m_clock.value(QStringLiteral("hours24")).toBool(), m_clock.value(QStringLiteral("seconds")).toBool()); }
@@ -244,6 +251,7 @@ signals:
     void keyRepeatChanged();
     void pointerChanged();
     void clockChanged();
+    void accessibilityChanged();
     void mediaChanged();
     void notificationsChanged();
     void shortcutsChanged();
@@ -272,7 +280,7 @@ private:
     bool m_numLock = false, m_location = false;
     QVariantMap m_locationApps, m_look;
     int m_repeatDelay = 400, m_repeatRate = 40;      // jak dotąd w programach (domyślne Qt)
-    QVariantMap m_mouse, m_touchpad, m_clock;
+    QVariantMap m_mouse, m_touchpad, m_clock, m_accessibility;
     QString m_scheme = QStringLiteral("light");
     QString m_qtStyle;
     QString m_gtkTheme;

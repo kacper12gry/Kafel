@@ -293,7 +293,7 @@ Rectangle {
                        ? Qt.rgba(1, 1, 1, 0.15) : isDefault ? Qt.rgba(1, 1, 1, 0.1) : "transparent"
                 border.width: isDefault ? 1 : 0
                 border.color: Qt.rgba(1, 1, 1, 0.45)
-                Behavior on color { ColorAnimation { duration: 90 } }
+                Behavior on color { ColorAnimation { duration: Style.ms(90) } }
                 readonly property bool isApp: entry.modelData.kind === "app"
                 Rectangle {
                     id: iconBox

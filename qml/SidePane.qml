@@ -14,7 +14,7 @@ Rectangle {
     x: shown ? parent.width - width : parent.width
     visible: x < parent.width
     color: Style.surface
-    Behavior on x { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+    Behavior on x { NumberAnimation { duration: Style.ms(220); easing.type: Easing.OutCubic } }
 
     Rectangle { width: 3; height: parent.height; color: Style.accent }
 

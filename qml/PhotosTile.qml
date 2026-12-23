@@ -36,14 +36,14 @@ Item {
             source = "file://" + pt.images[pt.index].path
         }
         onStatusChanged: if (status === Image.Ready) fadeIn.restart()
-        NumberAnimation on opacity { id: fadeIn; running: false; to: 1; duration: 900 }
+        NumberAnimation on opacity { id: fadeIn; running: false; to: 1; duration: Style.ms(900) }
         transform: Scale {
             origin.x: front.width / 2; origin.y: front.height / 2
             xScale: zoom.v; yScale: zoom.v
         }
         QtObject { id: zoom; property real v: 1.0 }
     }
-    NumberAnimation { target: zoom; property: "v"; from: 1.0; to: 1.08; duration: 9000; running: pt.running; loops: Animation.Infinite }
+    NumberAnimation { target: zoom; property: "v"; from: 1.0; to: 1.08; duration: 9000; running: pt.running && !Style.reduceMotion; loops: Animation.Infinite }
     Rectangle {
         anchors.fill: parent
         visible: pt.images.length > 0 && !pt.compact

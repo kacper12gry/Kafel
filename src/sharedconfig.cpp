@@ -12,10 +12,17 @@
 namespace {
 
 const char *const kMarker = "/* kafel-theme */";      // nakładka Kafla w ~/.config/gtk-4.0/gtk.css
-const char *const kGsettingsKeys[] = { "gtk-theme", "icon-theme", "color-scheme", "font-name", "document-font-name", "monospace-font-name", "cursor-theme", "cursor-size" };
+const char *const kGsettingsKeys[] = { "gtk-theme", "icon-theme", "color-scheme", "font-name", "document-font-name", "monospace-font-name", "cursor-theme", "cursor-size",
+                                       "enable-animations", "org.gnome.desktop.a11y.interface high-contrast" };     // bez schematu: org.gnome.desktop.interface
+QStringList gsArgs(const QString &command, const QString &key)
+{
+    const qsizetype space = key.indexOf(QLatin1Char(' '));
+    return { command, space < 0 ? QStringLiteral("org.gnome.desktop.interface") : key.left(space), key.mid(space + 1) };
+}
 struct KdeKey { const char *file, *group, *key; };
 const KdeKey kKdeKeys[] = { { "kdeglobals", "General", "font" }, { "kdeglobals", "General", "menuFont" }, { "kdeglobals", "General", "toolBarFont" }, { "kdeglobals", "General", "fixed" },
-                            { "kcminputrc", "Mouse", "cursorTheme" }, { "kcminputrc", "Mouse", "cursorSize" } };
+                            { "kcminputrc", "Mouse", "cursorTheme" }, { "kcminputrc", "Mouse", "cursorSize" },
+                            { "kdeglobals", "KDE", "AnimationDurationFactor" } };
 QString kdeId(const QString &file, const QString &group, const QString &key) { return file + QLatin1Char('|') + group + QLatin1Char('|') + key; }
 
 QString configDir() { return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation); }
@@ -88,7 +95,7 @@ bool begin()
     const QString fallback = fallbackGtkTheme();
     for (const char *key : kGsettingsKeys) {
         bool ok = false;
-        QString v = run(QStringLiteral("gsettings"), { QStringLiteral("get"), QStringLiteral("org.gnome.desktop.interface"), QLatin1String(key) }, &ok);
+        QString v = run(QStringLiteral("gsettings"), gsArgs(QStringLiteral("get"), QLatin1String(key)), &ok);
         if (!ok) continue;
         if (qstrcmp(key, "gtk-theme") == 0 && v == QLatin1String("'Kafel'"))
             v = QLatin1Char('\'') + fallback + QLatin1Char('\'');
@@ -146,7 +153,7 @@ bool restore()
     }
     const QJsonObject gs = root.value(QStringLiteral("gsettings")).toObject();
     for (auto it = gs.begin(); it != gs.end(); ++it)
-        run(QStringLiteral("gsettings"), { QStringLiteral("set"), QStringLiteral("org.gnome.desktop.interface"), it.key(), it.value().toString() });
+        run(QStringLiteral("gsettings"), gsArgs(QStringLiteral("set"), it.key()) << it.value().toString());
 
     const QJsonObject kde = root.value(QStringLiteral("kde")).toObject();
     if (!kde.isEmpty()) {
@@ -256,13 +263,13 @@ void revert(const QStringList &gsettings, const QString &kdeFile, const QString 
     const QJsonObject root = QJsonDocument::fromJson(f.readAll()).object(), keys = root.value(QStringLiteral("keys")).toObject(),
                       gs = root.value(QStringLiteral("gsettings")).toObject(), files = root.value(QStringLiteral("files")).toObject();
     const auto before = [&](const QString &key) { return keys.value(kdeId(QFileInfo(kdeFile).fileName(), kdeGroup, key)); };
-    if (keys.isEmpty() || iniGet(kdeFile, kdeGroup, kdeKeys.value(0)) == before(kdeKeys.value(0)).toString()) return;
+    if (!kdeKeys.isEmpty() && (keys.isEmpty() || iniGet(kdeFile, kdeGroup, kdeKeys.value(0)) == before(kdeKeys.value(0)).toString())) return;
     for (const QString &k : kdeKeys) {
         if (before(k).isString()) iniSet(kdeFile, kdeGroup, k, before(k).toString());
         else iniRemove(kdeFile, kdeGroup, k);
     }
     for (const QString &k : gsettings)
-        if (gs.contains(k)) run(QStringLiteral("gsettings"), { QStringLiteral("set"), QStringLiteral("org.gnome.desktop.interface"), k, gs.value(k).toString() });
+        if (gs.contains(k)) run(QStringLiteral("gsettings"), gsArgs(QStringLiteral("set"), k) << gs.value(k).toString());
     const QString group = QStringLiteral("Settings");
     for (auto it = files.begin(); it != files.end(); ++it) {
         if (!it.key().endsWith(QLatin1String(".ini"))) continue;

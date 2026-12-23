@@ -31,6 +31,8 @@ class KeyFilter : public QObject
     Q_PROPERTY(bool capture MEMBER m_capture)
     // sesja: przyciski zasilania i uśpienia obsługuje Kafel (PowerControl), nie programy
     Q_PROPERTY(bool powerKeys MEMBER m_powerKeys)
+    // lupa: każde położenie wskaźnika przez pointerAt(), zanim zdarzenie trafi do okna (powiększenie ma już wtedy nowy środek)
+    Q_PROPERTY(bool followPointer MEMBER m_follow)
     // Caps Lock włączony (ostrzeżenie przy haśle). KMS i X11: dokładnie ze stanu klawiatury przy każdym klawiszu,
     // inaczej z wielkości wpisanych liter.
     Q_PROPERTY(bool capsLock READ capsLock NOTIFY capsLockChanged)
@@ -64,6 +66,7 @@ public:
     void setTrackPointer(bool on) { if (on != m_track) { m_track = on; emit trackPointerChanged(); } }
     QPointF pointer() const { return m_pointer; }
     bool capsLock() const { return m_caps; }
+    Q_INVOKABLE bool touchHeld() const { return m_touchId >= 0; }
     // Czy użytkownik właśnie coś „trzyma”: wciśnięty przycisk myszy albo palec na ekranie dotykowym
     Q_INVOKABLE bool pointerHeld() const;
     // Skrót przełączania układu (alt_shift | ctrl_shift | win_space | caps | none) – zgodnie z opcją xkb grp:*_toggle;
@@ -79,6 +82,7 @@ signals:
     void programKey(const QString &action, bool down);
     void captured(const QString &combo);
     void powerKey(const QString &name);        // "power" | "sleep" | "hibernate"
+    void pointerAt(qreal x, qreal y, bool touch);
     void pointerMoved(qreal x, qreal y);
     void pointerReleased(qreal x, qreal y);
     void trackPointerChanged();
@@ -104,7 +108,8 @@ private:
     std::function<bool(const QString &)> m_programActive;
     struct Held { quint32 scan; QString action; Qt::KeyboardModifiers mods; bool down; };
     QList<Held> m_held;          // wciśnięte klawisze skrótów programów – puszczenia też nie widzi żadne okno
-    bool m_caps = false;
+    bool m_caps = false, m_follow = false;
+    int m_zoomWheel = 0;         // Super + kółko: reszta poniżej jednego ząbka
     void trackCapsLock(const QKeyEvent *ke);
     QPointF m_pointer;
     int m_touchId = -1;          // palec, za którym idzie pointer (pierwszy dotyk); -1 = brak dotyku

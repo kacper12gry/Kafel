@@ -1,5 +1,6 @@
 import QtQuick
 import Kafel.Core
+import Kafel.Ui
 
 // Klawiatura ekranowa (styl Windows 8): zadokowana na dole ekranu, ciemna, duże klawisze do pisania kciukami.
 // Polskie znaki: przytrzymaj literę (a→ą, c→ć, e→ę, l→ł, n→ń, o→ó, s→ś, z→ż, x→ź). Shift: raz – jedna wielka
@@ -108,7 +109,7 @@ Item {
     width: parent ? parent.width : 0
     height: Math.round(Math.min(parent.height * 0.4, 380, Math.max(230, parent.width * 0.26)))
     y: shown ? parent.height - height : parent.height
-    Behavior on y { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+    Behavior on y { NumberAnimation { duration: Style.ms(180); easing.type: Easing.OutCubic } }
     onShownChanged: if (!shown) { shift = false; caps = false; ctrl = false; page = "abc" }
 
     Rectangle { anchors.fill: parent; color: "#151518" }

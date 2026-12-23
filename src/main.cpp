@@ -35,6 +35,7 @@ Q_IMPORT_PLUGIN(KafelPixelPlugin)
 #include "icontheme.h"
 #include "translator.h"      // Kafel-Ui
 #include "keyfilter.h"
+#include "keyassist.h"
 #include "shortcuts.h"
 #include "launcher.h"
 #include "startlayout.h"
@@ -473,6 +474,7 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "OutputControl", &outputControl);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "ShellKeys", &keys);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Shortcuts", &shortcuts);
+    qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "KeyAssist", KeyAssist::instance());       // klawisze trwałe, mysz z klawiatury
     ScreenCastPortal screenCastPortal;      // portal udostępniania ekranu (D-Bus + PipeWire)
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "ScreenCastPortal", &screenCastPortal);
     // skróty programów działające w tle (bez magistrali obiekt istnieje, ale nikt go nie zawoła)

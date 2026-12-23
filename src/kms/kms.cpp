@@ -1,5 +1,6 @@
 #include "kms.h"
 #include "kmsinput.h"
+#include "../keyassist.h"
 #include "seat.h"
 #include "../displays.h"
 #include "../gestures.h"
@@ -236,6 +237,9 @@ void start(Gestures *gestures, SystemConfig *config)
     applyPointer();
     QObject::connect(config, &SystemConfig::keyRepeatChanged, input, applyRepeat);
     QObject::connect(config, &SystemConfig::pointerChanged, input, applyPointer);
+    auto applyAssist = [config] { KeyAssist::instance()->configure(config->accessibility()); };
+    applyAssist();
+    QObject::connect(config, &SystemConfig::accessibilityChanged, input, applyAssist);
     if (input->start() && gestures) gestures->setExternalTouchpad();
     Seat::instance()->startNotifier();
 

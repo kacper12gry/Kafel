@@ -10,7 +10,7 @@ Rectangle {
     visible: false
     property string icon
     function play(item, c, ic) {
-        var p = item.mapToItem(null, 0, 0)
+        var p = item.mapToItem(shell.contentRoot, 0, 0)
         hideAnim.stop()
         x = p.x; y = p.y; width = item.width; height = item.height
         color = c; icon = ic; opacity = 1; visible = true
@@ -26,15 +26,15 @@ Rectangle {
     }
     ParallelAnimation {
         id: growAnim
-        NumberAnimation { target: splash; property: "x"; to: 0; duration: 260; easing.type: Easing.OutCubic }
-        NumberAnimation { target: splash; property: "y"; to: 0; duration: 260; easing.type: Easing.OutCubic }
-        NumberAnimation { target: splash; property: "width"; to: shell.width; duration: 260; easing.type: Easing.OutCubic }
-        NumberAnimation { target: splash; property: "height"; to: shell.height; duration: 260; easing.type: Easing.OutCubic }
+        NumberAnimation { target: splash; property: "x"; to: 0; duration: Style.ms(260); easing.type: Easing.OutCubic }
+        NumberAnimation { target: splash; property: "y"; to: 0; duration: Style.ms(260); easing.type: Easing.OutCubic }
+        NumberAnimation { target: splash; property: "width"; to: shell.width; duration: Style.ms(260); easing.type: Easing.OutCubic }
+        NumberAnimation { target: splash; property: "height"; to: shell.height; duration: Style.ms(260); easing.type: Easing.OutCubic }
     }
     SequentialAnimation {
         id: hideAnim
-        PauseAnimation { duration: 120 }
-        NumberAnimation { target: splash; property: "opacity"; to: 0; duration: 220 }
+        PauseAnimation { duration: Style.ms(120) }
+        NumberAnimation { target: splash; property: "opacity"; to: 0; duration: Style.ms(220) }
         ScriptAction { script: splash.visible = false }
     }
     // aplikacja nie otworzyła okna (np. działa w tle) – nie zasłaniamy ekranu w nieskończoność

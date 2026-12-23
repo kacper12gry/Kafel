@@ -27,12 +27,12 @@ Item {
     readonly property real oskMaxPan: oskShown ? Math.max(0, shell.workArea.y + shell.workArea.height - oskTop) : 0
     property real oskPan: 0
     property bool oskPanManual: false      // przesunięte uchwytem – nie poprawiamy samo, dopóki klawiatura jest
-    Behavior on oskPan { enabled: !oskHandle.dragging; NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+    Behavior on oskPan { enabled: !oskHandle.dragging; NumberAnimation { duration: Style.ms(220); easing.type: Easing.OutCubic } }
     function setOskPan(v) { oskPan = Math.max(0, Math.min(oskMaxPan, v)) }
     function oskFitPan() {
         if (!oskShown) { oskPan = 0; oskPanManual = false; return }
         if (oskPanManual || shellFieldFocused) return          // pola powłoki (Start, Uruchom) są wysoko
-        var r = Qt.inputMethod.cursorRectangle
+        var r = shell.contentRoot.mapFromItem(null, Qt.inputMethod.cursorRectangle)      // bez lupy
         // prostokąt wysłany przy innym rozmiarze okna jest nieaktualny (Qt w programie nie ponawia go po zmianie
         // rozmiaru, np. maksymalizacji w trybie tabletu) – wtedy ekran jedzie o całą klawiaturę
         var w = shell.activeWindow
@@ -56,8 +56,8 @@ Item {
         target: Qt.inputMethod
         function onCursorRectangleChanged() {
             var w = shell.activeWindow
-            var origin = w && w.clientItem ? w.clientItem.mapToItem(null, 0, 0) : Qt.point(0, -oskPan)
-            var local = Qt.inputMethod.cursorRectangle.y - origin.y
+            var origin = w && w.clientItem ? w.clientItem.mapToItem(shell.contentRoot, 0, 0) : Qt.point(0, -oskPan)
+            var local = shell.contentRoot.mapFromItem(null, Qt.inputMethod.cursorRectangle).y - origin.y
             if (Math.abs(local - oskRectLocalY) > 0.5) {
                 oskRectLocalY = local
                 // razem z nowym rozmiarem okna program wysyła jeszcze położenie pola sprzed nowego układu (Qt ze

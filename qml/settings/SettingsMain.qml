@@ -15,6 +15,8 @@ Window {
 
     // styl Kafel.Ui: tryb i akcent z ustawień systemu (zmiana od razu)
     Binding { target: Style; property: "dark"; value: SystemConfig.scheme === "dark" }
+    Binding { target: Style; property: "highContrast"; value: SystemConfig.accessibility.contrast }
+    Binding { target: Style; property: "reduceMotion"; value: SystemConfig.accessibility.reduceMotion }
     Binding { target: Style; property: "accent"; value: SystemConfig.accent }
     Binding { target: Style; property: "font"; value: SystemConfig.look.font || "Noto Sans" }
 
@@ -25,6 +27,7 @@ Window {
         { id: "mouse",      label: qsTr("Mysz i gładzik"),    icon: "mouse",       comp: "MousePage.qml",       keys: qsTr("touchpad wskaźnik kursor szybkość przewijanie stuknięcie leworęczny") },
         { id: "appearance", label: qsTr("Wygląd"),            icon: "appearance",  comp: "AppearancePage.qml",  keys: qsTr("ciemny jasny akcent kolor pulpity wirtualne") },
         { id: "language",   label: qsTr("Język i region"),    icon: "language",    comp: "LanguagePage.qml",    keys: "locale" },
+        { id: "accessibility", label: qsTr("Dostępność"),    icon: "accessibility", comp: "AccessibilityPage.qml", keys: qsTr("lupa powiększenie kontrast animacje klawisze trwałe mysz z klawiatury wzrok") },
         { id: "datetime",   label: qsTr("Data i czas"),       icon: "clock",       comp: "DateTimePage.qml",    keys: qsTr("zegar godzina strefa czasowa synchronizacja ntp format sekundy kalendarz tydzień") },
         { id: "themes",     label: qsTr("Motywy aplikacji"),  icon: "themes",      comp: "ThemesPage.qml",      keys: qsTr("gtk qt kde ikony styl kursor wskaźnik strzałka") },
         { id: "fonts",      label: qsTr("Czcionki"),          icon: "fonts",       comp: "FontsPage.qml",       keys: qsTr("font krój pisma rozmiar tekst litery") },

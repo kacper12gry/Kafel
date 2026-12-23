@@ -1,4 +1,5 @@
 import QtQuick
+import Kafel.Ui
 import QtQuick.Window
 import QtWayland.Compositor
 import Kafel.Core
@@ -24,6 +25,7 @@ Window {
     // obszar dla okien (bez paska zadań – ten jest tylko na ekranie głównym)
     readonly property rect workArea: Qt.rect(0, 0, width, height)
     readonly property alias windowLayer: layer
+    property point lensOrigin             // środek lupy (Magnifier)
     readonly property alias contentRoot: root
 
     // podgląd przyciągnięcia okna przeciąganego na tym ekranie
@@ -41,6 +43,7 @@ Window {
         id: root
         readonly property var hostWindow: host       // w ShareFrame „host” to jego własna właściwość
         anchors.fill: parent
+        transform: Scale { origin.x: host.lensOrigin.x; origin.y: host.lensOrigin.y; xScale: host.shell ? host.shell.magnifier.level : 1; yScale: xScale }
 
         WaylandMouseTracker {
             id: mouseTracker
@@ -99,7 +102,7 @@ Window {
                     border.width: 2
                     opacity: host.snapPreviewZone ? 1 : 0
                     visible: opacity > 0
-                    Behavior on opacity { NumberAnimation { duration: 120 } }
+                    Behavior on opacity { NumberAnimation { duration: Style.ms(120) } }
                 }
             }
         }

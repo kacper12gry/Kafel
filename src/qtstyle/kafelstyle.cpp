@@ -73,6 +73,15 @@ KafelStyle::Colors KafelStyle::loadColors()
         k.bg = QColor("#f3f3f6"); k.panel = QColor("#ffffff"); k.hover = QColor("#e9e9ee");
         k.text = QColor("#1a1a1d"); k.subtext = QColor("#62626c"); k.line = QColor("#d9d9e0");
     }
+    const QJsonObject access = readJson(QStringLiteral("system.json")).value(QStringLiteral("accessibility")).toObject();
+    k.still = access.value(QStringLiteral("reduceMotion")).toBool();
+    if (access.value(QStringLiteral("contrast")).toBool()) {
+        k.bg = k.panel = k.dark ? Qt::black : Qt::white;
+        k.text = k.line = k.dark ? Qt::white : Qt::black;
+        k.hover = QColor(k.dark ? "#333333" : "#d0d0d0");
+        k.subtext = QColor(k.dark ? "#e6e6e6" : "#262626");
+        k.accentStroke = mix(k.accent, k.text, 0.6);
+    }
     return k;
 }
 
@@ -335,6 +344,7 @@ int KafelStyle::styleHint(StyleHint sh, const QStyleOption *opt, const QWidget *
     case SH_ComboBox_Popup: return 0;                // lista pod polem, bez „wyskakującego” układu
     case SH_Table_GridLineColor: return int(c.line.rgb());
     case SH_ScrollBar_Transient: return 0;
+    case SH_Widget_Animation_Duration: return c.still ? 0 : QProxyStyle::styleHint(sh, opt, w, ret);
     default: return QProxyStyle::styleHint(sh, opt, w, ret);
     }
 }

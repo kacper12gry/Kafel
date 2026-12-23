@@ -30,8 +30,34 @@ Row {
             hoverEnabled: true
             onClicked: {
                 if (tray.shell.trayPanel === slot.panel) { tray.shell.hideTrayPanel(); return }
-                tray.shell.showTrayPanel(slot.panel, slot.mapToItem(null, slot.width / 2, 0).x)
+                tray.shell.showTrayPanel(slot.panel, slot.mapToItem(tray.shell.contentRoot, slot.width / 2, 0).x)
             }
+        }
+    }
+
+    // klawisze trwałe, które czekają (wypełnione = zatrzaśnięte), i wskaźnik na strzałkach
+    Row {
+        id: assist
+        height: tray.height
+        visible: KeyAssist.held.length > 0 || KeyAssist.pointerMode
+        spacing: 4
+        rightPadding: 6
+        Repeater {
+            model: KeyAssist.held
+            Rectangle {
+                required property var modelData
+                anchors.verticalCenter: parent.verticalCenter
+                width: heldName.implicitWidth + 12; height: 22
+                color: modelData.locked ? "white" : "transparent"; border.color: "white"; border.width: 1
+                Text { id: heldName; anchors.centerIn: parent; text: parent.modelData.name; color: parent.modelData.locked ? "black" : "white"
+                       font.family: KTheme.font; font.pixelSize: 12; font.bold: true }
+            }
+        }
+        Item {
+            visible: KeyAssist.pointerMode
+            width: 26; height: parent.height
+            Icon { anchors.centerIn: parent; name: "mouse"; size: 18; color: "white" }
+            MouseArea { anchors.fill: parent; onClicked: KeyAssist.pointerMode = false }
         }
     }
 
@@ -164,7 +190,7 @@ Row {
                 hoverEnabled: true
                 acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
                 onClicked: (m) => {
-                    var p = ti.mapToItem(null, ti.width / 2, 0)
+                    var p = ti.mapToItem(tray.shell.contentRoot, ti.width / 2, 0)
                     var gy = tray.shell.height - 20
                     tray.shell.hideTrayPanel()
                     if (m.button === Qt.RightButton) {

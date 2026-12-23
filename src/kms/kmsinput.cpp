@@ -7,6 +7,7 @@
 #include "../displays.h"
 #include "../gestures.h"
 #include "../keyfilter.h"
+#include "../keyassist.h"
 
 #include <QGuiApplication>
 #include <cmath>
@@ -24,6 +25,7 @@
 
 #include <cerrno>
 #include <clocale>
+#include <ctime>
 #include <libinput.h>
 #include <libudev.h>
 #include <linux/input-event-codes.h>
@@ -60,11 +62,27 @@ KmsInput::KmsInput(Gestures *gestures, QObject *parent) : QObject(parent), m_ges
     // podpowiedź położenia po odblokowaniu wskaźnika przez program (src/pointerconstraints.*)
     KeyFilter::setTextFilter([this](quint32 sym, const QString &text, bool repeat) { return composed(sym, text, repeat); });
     PointerInput::setWarp([this](const QPointF &p) { warp(p); });
+    // klawisze trwałe i mysz z klawiatury (Dostępność)
+    KeyAssist::instance()->setOutput({
+        [this](uint code, bool pressed) { sendKey(code, pressed, false); },
+        [this](const QPointF &d) {
+            timespec now {};
+            clock_gettime(CLOCK_MONOTONIC, &now);
+            handlePointerMotion({ d, d, quint64(now.tv_sec) * 1000000 + quint64(now.tv_nsec) / 1000 });
+        },
+        [this](Qt::MouseButton b, bool pressed) { pressButton(b, pressed); },
+        [this](int steps) {
+            if (QWindow *w = targetWindow(m_pos))
+                QWindowSystemInterface::handleWheelEvent(w, QHighDpi::toNativeLocalPosition(m_pos - QPointF(w->geometry().topLeft()), w),
+                                                         QHighDpi::toNativeGlobalPosition(m_pos, w), QPoint(), QPoint(0, steps * 120), modifiers());
+        },
+        [this] { return m_state && xkb_state_led_name_is_active(m_state, XKB_LED_NAME_NUM) > 0; } });
 }
 
 KmsInput::~KmsInput()
 {
     PointerInput::setWarp({});
+    KeyAssist::instance()->setOutput({});
     KeyFilter::setTextFilter({});
     if (m_compose) xkb_compose_state_unref(m_compose);
     if (m_composeTable) xkb_compose_table_unref(m_composeTable);
@@ -102,6 +120,7 @@ void KmsInput::newState()
     m_state = xkb_state_new(m_keymap);
     xkb_state_update_mask(m_state, 0, 0, locked, 0, 0, layout);
     if (m_compose) xkb_compose_state_reset(m_compose);
+    KeyAssist::instance()->reset();
 }
 
 void KmsInput::updateLeds()
@@ -443,7 +462,7 @@ void KmsInput::handleKey(libinput_event *ev)
     const bool pressed = libinput_event_keyboard_get_key_state(k) == LIBINPUT_KEY_STATE_PRESSED;
     const uint32_t count = libinput_event_keyboard_get_seat_key_count(k);
     if ((pressed && count != 1) || (!pressed && count != 0)) return;     // ten sam klawisz na dwóch klawiaturach
-    sendKey(code, pressed, false);
+    KeyAssist::instance()->key(code, pressed);
 }
 
 void KmsInput::sendKey(uint32_t code, bool pressed, bool autoRepeat)
@@ -584,6 +603,13 @@ void KmsInput::handleButton(libinput_event *ev)
     default: return;
     }
     const bool pressed = libinput_event_pointer_get_button_state(p) == LIBINPUT_BUTTON_STATE_PRESSED;
+    if (pressed) KeyAssist::instance()->mouseButton(true);
+    pressButton(b, pressed);
+    if (!pressed) KeyAssist::instance()->mouseButton(false);
+}
+
+void KmsInput::pressButton(Qt::MouseButton b, bool pressed)
+{
     m_buttons.setFlag(b, pressed);
     sendMouse(b, pressed ? QEvent::MouseButtonPress : QEvent::MouseButtonRelease);
 }

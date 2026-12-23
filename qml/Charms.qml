@@ -1,5 +1,6 @@
 import QtQuick
 import Kafel.Core
+import Kafel.Ui
 
 // Pasek „charms” przy prawej krawędzi: Wyszukaj, Udostępnij, Start, Urządzenia, Ustawienia.
 // Najechanie na prawy górny/dolny róg pokazuje ikony, ruch wzdłuż krawędzi rozwija czarny pasek.
@@ -45,7 +46,7 @@ Item {
         color: KTheme.surface
         opacity: charms.opened ? 1 : 0
         visible: opacity > 0
-        Behavior on opacity { NumberAnimation { duration: 150 } }
+        Behavior on opacity { NumberAnimation { duration: Style.ms(150) } }
     }
 
     Column {
@@ -56,9 +57,9 @@ Item {
         spacing: 18
         opacity: charms.hint || charms.opened ? 1 : 0
         visible: opacity > 0
-        Behavior on opacity { NumberAnimation { duration: 150 } }
+        Behavior on opacity { NumberAnimation { duration: Style.ms(150) } }
 
-        transform: Translate { x: charms.hint || charms.opened ? 0 : 40; Behavior on x { NumberAnimation { duration: 180 } } }
+        transform: Translate { x: charms.hint || charms.opened ? 0 : 40; Behavior on x { NumberAnimation { duration: Style.ms(180) } } }
 
         Repeater {
             model: [
@@ -136,7 +137,7 @@ Item {
         color: KTheme.overlay
         opacity: charms.opened ? 1 : 0
         visible: opacity > 0
-        Behavior on opacity { NumberAnimation { duration: 150 } }
+        Behavior on opacity { NumberAnimation { duration: Style.ms(150) } }
         readonly property date now: charmsClock.now
         MinuteClock { id: charmsClock; active: clockBox.visible }
         Row {
@@ -323,7 +324,7 @@ Item {
                 width: 10; height: 20
                 x: tg.checked ? parent.width - width : 0
                 color: tg.checked ? "white" : KTheme.text
-                Behavior on x { NumberAnimation { duration: 120 } }
+                Behavior on x { NumberAnimation { duration: Style.ms(120) } }
             }
             MouseArea { anchors.fill: parent; onClicked: tg.toggled(!tg.checked) }
         }

@@ -72,10 +72,10 @@ Item {
         onRejected: PolkitAgent.cancel()
         SequentialAnimation {
             id: shake
-            NumberAnimation { target: dlg; property: "shift"; to: -12; duration: 50 }
-            NumberAnimation { target: dlg; property: "shift"; to: 12; duration: 70 }
-            NumberAnimation { target: dlg; property: "shift"; to: -8; duration: 60 }
-            NumberAnimation { target: dlg; property: "shift"; to: 0; duration: 50 }
+            NumberAnimation { target: dlg; property: "shift"; to: -12; duration: Style.ms(50) }
+            NumberAnimation { target: dlg; property: "shift"; to: 12; duration: Style.ms(70) }
+            NumberAnimation { target: dlg; property: "shift"; to: -8; duration: Style.ms(60) }
+            NumberAnimation { target: dlg; property: "shift"; to: 0; duration: Style.ms(50) }
         }
 
         // PlainText: treść pochodzi od programów – bez formatowania i odsyłaczy
