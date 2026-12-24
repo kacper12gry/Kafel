@@ -200,6 +200,18 @@ def main():
         xdo("key", "q")          # dialog wm-client zamyka się klawiszem Q
         check("dialog zamknięty, okno zostaje", wait(lambda s: win("B dialog", s) is None and win("B", s)["visible"], 3) is not None)
 
+    # --- miniatury na liście: zrzuty okien zostają w pamięci także po dłuższej chwili (sprzątanie pamięci QML) ---
+    time.sleep(38)               # Qt trzyma zwolnione obrazy do ok. 30 s – dopiero potem widać brak miniatury
+    click(76, H - 20)
+    wait(lambda s: s["tablet"]["list"])
+    time.sleep(0.8)
+    shot("02-lista-miniatury")
+    xdo("key", "Escape")
+    wait(lambda s: not s["tablet"]["list"])
+    with open(os.path.join(OUT, "kafel.log")) as f:
+        lost = [l.strip() for l in f if "itemgrabber" in l]
+    check("miniatury okien na liście wczytują się", not lost, f"{len(lost)}× {lost[:1]}")
+
     # --- przeciągnięcie od lewej krawędzi = lista okien (ekran dotykowy) – tu Esc zamyka listę ---
     click(76, H - 20)
     wait(lambda s: s["tablet"]["list"])
@@ -250,9 +262,12 @@ def edge_vs_drag():
     xdo("key", "super+Up")
     wait(lambda s: (w := win("G", s)) and w["mode"] == "maximized")
     # próba kontrolna (7,0–7,6 s): sam palec od górnej krawędzi – menu okna
-    while time.time() - t0 < 8.2: time.sleep(0.05)
-    st = state()
-    check("kontrola: przeciągnięcie od górnej krawędzi otwiera menu okna", st["windowMenu"], st["windowMenu"])
+    # Kafel odlicza kroki od chwili, gdy sam wstanie – dalszy czas liczymy od menu, nie od uruchomienia programu
+    st = wait(lambda s: s["windowMenu"] and s, 9, 0.03)
+    check("kontrola: przeciągnięcie od górnej krawędzi otwiera menu okna", st is not None, state()["windowMenu"])
+    late = time.time() - t0 - 7.6
+    print(f"      (kroki Kafla później o {late:.1f} s)")
+    t0 += max(0, late)
     xdo("key", "Escape"); time.sleep(0.5)
     # 11 s: palec na krawędzi; 11,3–12,3 s: mysz przesuwa okno za pasek tytułu; 12,6 s: palec dalej w dół; puszczenie
     while time.time() - t0 < 11.3: time.sleep(0.02)
@@ -272,6 +287,8 @@ try:
     for p in procs[1:]:          # Kafel i programy z pierwszej części
         p.terminate()
     time.sleep(1)
+    if os.path.exists(state_file):
+        os.remove(state_file)    # stan poprzedniego Kafla udawałby, że nowy już działa
     edge_vs_drag()
 except Exception:
     import traceback

@@ -1,8 +1,8 @@
 # Kafel – czego brakuje i plan rozwoju
 
-Porównanie z Plasmą, GNOME i Windows na podstawie przeglądu kodu (2026-12-22, wersja 0.3.0).
+Porównanie z Plasmą, GNOME i Windows na podstawie przeglądu kodu (2026-12-22, wersja 0.3.0; stan pozycji: 2026-12-24, wersja 0.5.0).
 Podstawy są gotowe: okna, pulpity, blokada, portal ekranu, schowek, rysik, `wp_presentation`.
-Brakuje głównie integracji z systemem, ustawień i dostępności.
+Brakuje głównie próby na prawdziwym sprzęcie (`docs/PROBA-NA-SPRZECIE.md`), przetrwania awarii, czytnika ekranu i paczek.
 
 Wielkość pracy: **M** mała, **Ś** średnia, **D** duża. Zrobione pozycje zaznaczaj `[x]`.
 
@@ -104,7 +104,8 @@ Portale:
 - [x] GlobalShortcuts (Ś) – np. „naciśnij i mów” w Discordzie (`src/portal/globalshortcutsportal.*`, `qml/ShortcutAsk.qml`); programy
   z menu i autostartu we własnych jednostkach systemd, żeby portal znał ich nazwy (2026-12-23).
 - [ ] RemoteDesktop i InputCapture (D) – zdalna pomoc, wspólna mysz.
-- [ ] Własny wybór plików (D) – teraz okno KDE lub GTK.
+- [x] Własny wybór plików (D, 2026-12-24) – okno z Kafel-Pliki (`kafel-pliki --portal`); gdy Plików nie ma, okno KDE lub GTK.
+  Z prawdziwym Firefoksem i Flatpakiem jeszcze niesprawdzone.
 
 ## 6. Dostępność i języki
 
@@ -115,11 +116,12 @@ Portale:
 
 ## 7. Własne programy
 
-- [ ] **Menedżer plików** (D) – jego kod posłuży też za okno wyboru plików.
+- [x] **Menedżer plików** (D, 2026-12-24) – Kafel-Pliki, osobne repozytorium: karty i dwa panele, kosz, archiwa (też z hasłem),
+  udziały sieciowe, własne ikony i wygląd katalogów, szybki podgląd, zmiana wielu nazw. Zostaje: lista w jego README.
 - [ ] Przeglądarka zdjęć (Ś), terminal (D), edytor tekstu (Ś).
 - [ ] Menedżer zadań: procesor, dysk i procesy (Ś).
 
-Do tego czasu wystarczą programy KDE lub GNOME.
+Zamiast brakujących wystarczą na razie programy KDE lub GNOME.
 
 ## 8. Stabilność i wydawanie
 
@@ -131,6 +133,9 @@ Do tego czasu wystarczą programy KDE lub GNOME.
 - [ ] Przetrwanie awarii (D) – kompozytor i powłoka to jeden proces, jego awaria kończy sesję.
 
 ## Proponowana kolejność
+
+Stan 2026-12-24: punkty 1–3 zrobione poza paskiem na każdym ekranie (odłożony), z punktu 4 zostają czytnik ekranu, COPR i CI (odłożone),
+z punktu 5 – HDR (pominięty). **Teraz:** próba na laptopie i poprawki po niej, potem przetrwanie awarii.
 
 1. **0.4, bezpieczeństwo i codzienność:** cała część 1, mysz i klawiatura, pendrive'y, agent polkit.
 2. **0.5, programy i gry:** fifo i commit-timing, `xdg_foreign`, GlobalShortcuts, głośność programów, własne skróty.

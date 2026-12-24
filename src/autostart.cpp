@@ -108,6 +108,32 @@ void setKey(QStringList &lines, const QString &key, const QString &value, bool r
     }
 }
 
+// Programy z jednostek, które włącza graphical-session(-pre).target. Sam klucz X-systemd-skip nie wystarcza: bywa we wpisach,
+// których jednostkę uruchamia tylko Plasma albo GNOME – w Kaflu nikt by ich nie włączył.
+QSet<QString> sessionUnitPrograms()
+{
+    const QStringList dirs = Autostart::unitDirs();
+    QSet<QString> units, out;
+    for (const QString &d : dirs)
+        for (const char *t : { "/graphical-session.target.wants", "/graphical-session-pre.target.wants" }) {
+            const QStringList l = QDir(d + QLatin1String(t)).entryList({ QStringLiteral("*.service") }, QDir::Files | QDir::System);
+            units += QSet<QString>(l.begin(), l.end());
+        }
+    for (const QString &u : std::as_const(units))
+        for (const QString &d : dirs) {
+            const QFileInfo fi(d + QLatin1Char('/') + u);
+            if (!fi.exists() && !fi.isSymLink()) continue;
+            for (const QString &line : readLines(fi.isFile() ? fi.filePath() : QString()))      // zamaskowana (→ /dev/null) = nic
+                if (line.trimmed().startsWith(QLatin1String("ExecStart="))) {
+                    QString program = QProcess::splitCommand(line.section(QLatin1Char('='), 1).trimmed()).value(0);
+                    while (!program.isEmpty() && QStringLiteral("-@:+!|").contains(program.front())) program.remove(0, 1);
+                    if (!program.isEmpty()) out.insert(QFileInfo(program).fileName());
+                }
+            break;                                           // ważniejszy katalog zasłania dalsze
+        }
+    return out;
+}
+
 } // namespace
 
 namespace Autostart {
@@ -129,8 +155,19 @@ QStringList systemDirs()
     return out;
 }
 
+QStringList unitDirs()
+{
+    QString config = qEnvironmentVariable("XDG_CONFIG_HOME"), data = qEnvironmentVariable("XDG_DATA_HOME"), dirs = qEnvironmentVariable("KAFEL_UNIT_DIRS");
+    if (!dirs.isEmpty()) return dirs.split(QLatin1Char(':'), Qt::SkipEmptyParts);                // testy
+    if (config.isEmpty()) config = QDir::homePath() + QStringLiteral("/.config");
+    if (data.isEmpty()) data = QDir::homePath() + QStringLiteral("/.local/share");
+    return { config + QStringLiteral("/systemd/user"), QStringLiteral("/etc/systemd/user"), data + QStringLiteral("/systemd/user"),
+             QStringLiteral("/usr/local/lib/systemd/user"), QStringLiteral("/usr/lib/systemd/user") };
+}
+
 QList<Entry> entries()
 {
+    const QSet<QString> units = sessionUnitPrograms();
     QList<Entry> out;
     QSet<QString> seen;
     const QStringList dirs = QStringList { userDir() } + systemDirs();
@@ -163,6 +200,7 @@ QList<Entry> entries()
             e.hiddenEverywhere = isTrue(kv.value(QStringLiteral("Hidden")))
                                  || kv.value(QStringLiteral("X-GNOME-Autostart-enabled")).compare(QLatin1String("false"), Qt::CaseInsensitive) == 0;
             e.enabled = !e.hiddenEverywhere && !list(kv.value(QStringLiteral("NotShowIn"))).contains(kDesktop);
+            e.systemd = isTrue(kv.value(QStringLiteral("X-systemd-skip"))) && units.contains(QFileInfo(parts.first()).fileName());
             e.userEntry = di == 0 && systemPath(e.file).isEmpty();
             out << e;
         }

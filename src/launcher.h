@@ -70,7 +70,7 @@ public:
     // Usługi zablokowane na prywatnej magistrali (nazwy D-Bus)
     static QStringList privateBusBlocked();
     // graphical-session.target na czas sesji (tylko jako jedyna sesja graficzna); stop także po awarii (kafel-session)
-    static void startSessionTarget();
+    static bool startSessionTarget();
     static void stopSessionTarget();
     // Menedżer dźwięku (WirePlumber) od nowa – Audio::repairWanted; nieuruchomionego nie włącza
     static void restartAudioManager();
@@ -82,7 +82,7 @@ signals:
     void powerFailed(const QString &message);   // logind odmówił (np. trwa aktualizacja, brak uprawnień)
 
 private:
-    void runAutostart();
+    void runAutostart(bool systemdSession);
     static void startKded();
     // activate: program uruchomiony przez użytkownika – dostaje token xdg-activation (jego okno wyjdzie na wierzch,
     // także okno już działającego programu z jedną instancją)

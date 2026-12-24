@@ -23,11 +23,13 @@ struct Entry {
     QString exec;            // polecenie bez kodów pól (%f, %U…)
     bool enabled = false;    // Kafel go uruchomi
     bool hiddenEverywhere = false;   // Hidden=true / X-GNOME-Autostart-enabled=false – wyłączony we wszystkich pulpitach
+    bool systemd = false;    // ten sam program uruchamia systemd razem z sesją graficzną (X-systemd-skip) – Kafel nie robi tego drugi raz
     bool userEntry = false;  // tylko w katalogu użytkownika (bez pliku systemowego)
 };
 
 QString userDir();           // $XDG_CONFIG_HOME/autostart
 QStringList systemDirs();    // $XDG_CONFIG_DIRS/*/autostart
+QStringList unitDirs();      // katalogi jednostek systemd użytkownika, od najważniejszego
 
 // Wpisy, które w Kaflu mają sens: bez programów tylko dla innych pulpitów (OnlyShowIn bez Kafla) i bez
 // niezainstalowanych (TryExec, program z Exec). Posortowane po nazwie.

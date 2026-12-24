@@ -85,6 +85,7 @@ Item {
                         color: KTheme.surface
                         clip: true
                         Image {
+                            id: preview
                             anchors.fill: parent
                             fillMode: Image.PreserveAspectFit
                             source: card.w.thumbnail
@@ -94,7 +95,7 @@ Item {
                         Image {
                             anchors.centerIn: parent
                             width: 64; height: 64; sourceSize: Qt.size(64, 64)
-                            visible: !card.w.thumbnail || card.w.thumbnail.toString() === ""
+                            visible: preview.status === Image.Null || preview.status === Image.Error
                             source: KTheme.icon(card.w.icon || "application-x-executable")
                         }
                         Text {

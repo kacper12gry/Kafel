@@ -89,7 +89,9 @@ Item {
     property string customIcon: ""
     readonly property string icon: customIcon || Apps.iconForAppId(appId)
     readonly property string desktopId: Apps.desktopIdForAppId(appId)
-    property url thumbnail      // miniatura dla żywego kafelka aplikacji
+    property url thumbnail      // miniatura dla żywego kafelka aplikacji i listy okien
+    // Adres „itemgrabber:” działa tylko, dopóki ktoś trzyma obraz – lista okien i kafelek tworzą swoje obrazki dużo później
+    Image { visible: false; source: chrome.thumbnail }
     function updateThumbnail() {
         if (minimized || width < 20 || height < 20)
             return

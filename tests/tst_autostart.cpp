@@ -104,6 +104,25 @@ private slots:
         QVERIFY(!e.hiddenEverywhere);
     }
 
+    void systemdStartsIt()
+    {
+        const QString etc = m_tmp.path() + "/u-etc", usr = m_tmp.path() + "/u-usr";
+        qputenv("KAFEL_UNIT_DIRS", (etc + ":" + usr).toUtf8());
+        const auto link = [&](const QString &dir, const QString &unit) { QDir().mkpath(dir); QVERIFY(QFile::link("../" + unit, dir + "/" + unit)); };
+        write(usr + "/push.service", "[Service]\nExecStart=-/usr/bin/true --x\n");
+        write(usr + "/inna.service", "[Service]\nExecStart=/bin/false\n");             // nikt jej nie włącza w Kaflu
+        link(usr + "/graphical-session.target.wants", "push.service");
+        write(sys() + "/push.desktop", "[Desktop Entry]\nType=Application\nName=P\nExec=true\nX-systemd-skip=true\n");
+        write(sys() + "/inna.desktop", "[Desktop Entry]\nType=Application\nName=I\nExec=/bin/false\nX-systemd-skip=true\n");
+        QVERIFY(find("push.desktop").systemd);
+        QVERIFY(!find("inna.desktop").systemd && find("inna.desktop").enabled);
+        QVERIFY(!find("zegar.desktop").systemd);                    // ten sam program, ale wpis bez X-systemd-skip
+        QDir().mkpath(etc);
+        QVERIFY(QFile::link("/dev/null", etc + "/push.service"));  // zamaskowana: systemd jej nie uruchomi
+        QVERIFY(!find("push.desktop").systemd);
+        qunsetenv("KAFEL_UNIT_DIRS");
+    }
+
     void rejectsBadNames()
     {
         QVERIFY(!Autostart::setEnabled("../zegar.desktop", false));

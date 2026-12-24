@@ -141,6 +141,7 @@ void Launcher::startSession()
     // własna magistrala Kafla (kafel-session obok innej sesji): środowisko aktywacji tylko na niej, bez systemd
     const bool privateBus = qEnvironmentVariableIntValue("KAFEL_PRIVATE_BUS") == 1;
     const bool shareEnv = privateBus || !otherGraphicalSession();
+    bool targetStarted = false;
     m_scopes = shareEnv && !privateBus;
     if (privateBus)
         qInfo("kafel: prywatna magistrala D-Bus (obok innej sesji graficznej) – własne portale Kafla");
@@ -191,7 +192,7 @@ void Launcher::startSession()
         QProcess upd;
         upd.start(QStringLiteral("dbus-update-activation-environment"), QStringList{ QStringLiteral("--systemd") } + allVars);
         upd.waitForFinished(3000);
-        startSessionTarget();
+        targetStarted = startSessionTarget();
     }
 
     // portfel uruchomiony przez PAM – przed wszystkim, co może zapytać o hasło. Obok innej sesji nie: tamta ma już swój
@@ -201,7 +202,7 @@ void Launcher::startSession()
     // Agent polkit (okna z prośbą o hasło administratora); KAFEL_SKIP_AGENT=1 – testy sesji na działającym pulpicie
     if (qEnvironmentVariableIntValue("KAFEL_SKIP_AGENT") != 1) emit polkitAgentWanted();
 
-    runAutostart();
+    runAutostart(targetStarted);
     if (shareEnv) startKded();      // na prywatnej magistrali i tak włączyłby go pierwszy otwarty plik
 }
 
@@ -255,7 +256,7 @@ QString Launcher::findPolkitAgent()
 }
 
 // XDG Autostart: ~/.config/autostart nadpisuje /etc/xdg/autostart. Pomijamy wpisy tylko dla innych środowisk.
-void Launcher::runAutostart()
+void Launcher::runAutostart(bool systemdSession)
 {
     // Programy, które bez XWaylanda tylko padają (xwaylandvideobridge: okna Wayland dla programów X11 –
     // udostępnianie ekranu robi i tak portal Kafla)
@@ -264,6 +265,10 @@ void Launcher::runAutostart()
     for (const Autostart::Entry &e : Autostart::entries()) {
         if (!e.enabled) {
             qInfo("kafel: autostart %s – wyłączony%s", qPrintable(e.file), e.hiddenEverywhere ? "" : " w Kaflu");
+            continue;
+        }
+        if (systemdSession && e.systemd) {
+            qInfo("kafel: autostart %s – uruchamia go systemd", qPrintable(e.file));
             continue;
         }
         const QString program = QFileInfo(QProcess::splitCommand(e.exec).value(0)).fileName();
@@ -720,13 +725,13 @@ static QString sessionTargetPath()
     return rt.isEmpty() ? QString() : rt + QStringLiteral("/systemd/user/kafel-session.target");
 }
 
-void Launcher::startSessionTarget()
+bool Launcher::startSessionTarget()
 {
     const QString unit = sessionTargetPath();
-    if (unit.isEmpty() || QStandardPaths::findExecutable(QStringLiteral("systemctl")).isEmpty()) return;
+    if (unit.isEmpty() || QStandardPaths::findExecutable(QStringLiteral("systemctl")).isEmpty()) return false;
     QDir().mkpath(QFileInfo(unit).absolutePath());
     QFile f(unit);
-    if (!f.open(QIODevice::WriteOnly)) return;
+    if (!f.open(QIODevice::WriteOnly)) return false;
     f.write("[Unit]\n"
             "Description=Sesja graficzna Kafel\n"
             "BindsTo=graphical-session.target\n"
@@ -736,9 +741,10 @@ void Launcher::startSessionTarget()
     QProcess p;
     p.start(QStringLiteral("systemctl"), { QStringLiteral("--user"), QStringLiteral("daemon-reload") });
     p.waitForFinished(5000);
-    QProcess::startDetached(QStringLiteral("systemctl"), { QStringLiteral("--user"), QStringLiteral("--no-block"),
-                                                           QStringLiteral("start"), QStringLiteral("kafel-session.target") });
+    const bool ok = QProcess::startDetached(QStringLiteral("systemctl"), { QStringLiteral("--user"), QStringLiteral("--no-block"),
+                                                                           QStringLiteral("start"), QStringLiteral("kafel-session.target") });
     qInfo("kafel: graphical-session.target przez kafel-session.target (portale i usługi sesji)");
+    return ok;
 }
 
 void Launcher::stopSessionTarget()

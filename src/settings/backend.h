@@ -73,7 +73,7 @@ public:
     Q_INVOKABLE QStringList accents() const;                   // kolory akcentu do wyboru (jak w Personalizuj)
 
     // --- autostart (wyłączenie dotyczy tylko Kafla) ---
-    Q_INVOKABLE QVariantList autostartEntries() const;      // [{file, name, comment, icon, exec, enabled, hiddenEverywhere, userEntry}]
+    Q_INVOKABLE QVariantList autostartEntries() const;      // [{file, name, comment, icon, exec, enabled, hiddenEverywhere, userEntry, systemd}]
     Q_INVOKABLE bool setAutostartEnabled(const QString &file, bool on);
 
     // --- udostępnianie ekranu ---

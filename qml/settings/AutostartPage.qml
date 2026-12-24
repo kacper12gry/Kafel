@@ -9,7 +9,7 @@ Page {
     description: qsTr("Programy uruchamiane razem z Kaflem. Wyłączenie dotyczy tylko Kafla – inne pulpity (np. Plasma) uruchamiają je dalej. Zmiany obowiązują od następnego logowania.")
     property var entries: []
     property string error: ""
-    readonly property int enabledCount: entries.filter(e => e.enabled).length
+    readonly property int enabledCount: entries.filter(e => e.enabled || e.systemd).length
     function refresh() { entries = Backend.autostartEntries() }
     Component.onCompleted: refresh()
 
@@ -37,13 +37,14 @@ Page {
                 id: row
                 required property var modelData
                 image: "image://icon/" + (modelData.icon || "application-x-executable")
-                dimmed: !modelData.enabled
+                dimmed: !modelData.enabled && !modelData.systemd
                 title: modelData.name
-                description: modelData.hiddenEverywhere ? qsTr("Wyłączony we wszystkich pulpitach") : (modelData.comment || modelData.exec)
-                clickable: true
+                description: modelData.systemd ? qsTr("Uruchamiany przez system razem z sesją – tutaj nie da się go wyłączyć") : modelData.hiddenEverywhere ? qsTr("Wyłączony we wszystkich pulpitach") : (modelData.comment || modelData.exec)
+                clickable: !modelData.systemd
                 onClicked: sw.toggled(!sw.checked)
                 Switch {
                     id: sw
+                    visible: !row.modelData.systemd
                     anchors.verticalCenter: parent.verticalCenter
                     checked: row.modelData.enabled
                     onToggled: value => {

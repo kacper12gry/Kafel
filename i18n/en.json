@@ -1205,6 +1205,7 @@
  "Wyłączony": "Off",
  "Wyłączony ekran budzi dowolny klawisz, ruch myszą albo dotyk – to pierwsze zdarzenie nie trafia do programów. Zablokowany ekran gaśnie po minucie bez ruchu.": "Any key, mouse movement or touch wakes the screen – that first event is not passed to programs. A locked screen turns off after a minute without activity.",
  "Wyłączony w ustawieniach KDE.": "Turned off in KDE settings.",
+ "Uruchamiany przez system razem z sesją – tutaj nie da się go wyłączyć": "Started by the system with the session – it cannot be turned off here",
  "Wyłączony we wszystkich pulpitach": "Disabled on all desktops",
  "Wyślij": "Send",
  "Wyświetlacz": "Display",

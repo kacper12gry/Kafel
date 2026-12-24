@@ -2,10 +2,10 @@
 
 **Kafel** to środowisko graficzne dla Linuksa z kafelkowym, pełnoekranowym ekranem Start, paskiem bocznym
 i gestami – w duchu Windows 8.1, ale z własną nazwą, logo i grafiką. To samodzielny **kompozytor Wayland**
-(Qt 6 + QML): sam rysuje na karcie graficznej, zarządza oknami i powłoką. Interfejs jest po polsku.
+(Qt 6 + QML): sam rysuje na karcie graficznej, zarządza oknami i powłoką. Interfejs jest po polsku i angielsku.
 
 *Kafel is a Wayland desktop environment for Linux with a full-screen tiled Start screen, inspired by the
-Windows 8.1 layout (own name, logo and artwork). Written in Qt 6/QML; the user interface is in Polish.*
+Windows 8.1 layout (own name, logo and artwork). Written in Qt 6/QML; the user interface is in Polish and English.*
 
 > **Stan: wczesna wersja (0.5).** Codziennie używany i testowany na Fedorze 44 (laptop AMD z ekranem dotykowym),
 > budowany też na Arch Linux, openSUSE Tumbleweed, Ubuntu 26.04 i Debianie 13. Spodziewaj się błędów –

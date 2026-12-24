@@ -530,7 +530,7 @@ QVariantList SettingsBackend::autostartEntries() const
                              { QStringLiteral("comment"), e.comment }, { QStringLiteral("icon"), e.icon },
                              { QStringLiteral("exec"), e.exec }, { QStringLiteral("enabled"), e.enabled },
                              { QStringLiteral("hiddenEverywhere"), e.hiddenEverywhere },
-                             { QStringLiteral("userEntry"), e.userEntry } };
+                             { QStringLiteral("userEntry"), e.userEntry }, { QStringLiteral("systemd"), e.systemd } };
     return out;
 }
 
