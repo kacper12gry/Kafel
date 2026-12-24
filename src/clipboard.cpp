@@ -10,6 +10,9 @@
 #include <QWaylandSeat>
 #include <QWaylandSurface>
 #include <QWaylandClient>
+#include <QtWaylandCompositor/private/qwaylandseat_p.h>
+#include <QtWaylandCompositor/private/qwldatadevice_p.h>
+#include <QtWaylandCompositor/private/qwldatasource_p.h>
 #include <QCryptographicHash>
 #include <QTimer>
 #include <cstring>
@@ -263,7 +266,28 @@ KafelCompositor::KafelCompositor(QObject *parent)
     ClipboardHistory::instance()->setCompositor(this);
 }
 
+// Dostęp do prywatnego QtWayland::DataDevice::m_selectionSource (jawna konkretyzacja szablonu pomija kontrolę dostępu)
 namespace {
+QtWayland::DataSource *&selectionSource(QtWayland::DataDevice *device);
+template <QtWayland::DataSource *QtWayland::DataDevice::*Member> struct SelectionSourceAccess {
+    friend QtWayland::DataSource *&selectionSource(QtWayland::DataDevice *device) { return device->*Member; }
+};
+template struct SelectionSourceAccess<&QtWayland::DataDevice::m_selectionSource>;
+
+// Firefox (GTK 3) ustawia przy jednym kopiowaniu dwa razy to samo źródło. Qt anuluje wtedy poprzednie, nie sprawdzając, że
+// to wciąż ono – program je niszczy i skopiowane dane przepadają. Qt dostanie prośbę tak, jakby poprzedniego nie było.
+bool repeatedSelection(wl_resource *source)
+{
+    QWaylandCompositor *compositor = ClipboardHistory::instance()->compositor();
+    QWaylandSeat *seat = compositor ? compositor->defaultSeat() : nullptr;
+    QtWayland::DataDevice *device = seat ? QWaylandSeatPrivate::get(seat)->dataDevice() : nullptr;
+    if (!source || !device) return false;
+    QtWayland::DataSource *&current = selectionSource(device);
+    if (!current || !current->resource() || current->resource()->handle != source) return false;
+    current = nullptr;
+    return true;
+}
+
 // Rejestrator protokołu libwayland: wl_data_device.set_selection widać od razu, zanim Qt odczyta dane
 void protocolLogger(void *, wl_protocol_logger_type type, const wl_protocol_logger_message *msg)
 {
@@ -271,7 +295,9 @@ void protocolLogger(void *, wl_protocol_logger_type type, const wl_protocol_logg
         return;
     if (std::strcmp(wl_resource_get_class(msg->resource), "wl_data_device") != 0)
         return;
-    ClipboardHistory::instance()->clientSetSelection(msg->arguments_count > 0 && msg->arguments[0].o);
+    auto *source = msg->arguments_count > 0 ? reinterpret_cast<wl_resource *>(msg->arguments[0].o) : nullptr;
+    if (repeatedSelection(source)) return;          // odczyt i przejęcie tego źródła już trwają
+    ClipboardHistory::instance()->clientSetSelection(source);
 }
 }
 
@@ -281,7 +307,7 @@ void KafelCompositor::create()
     Osk::instance()->setCompositor(this);         // klawiatura ekranowa: fokus, pola tekstowe, pisanie
     if (display()) {
         wl_display_add_protocol_logger(display(), protocolLogger, nullptr);
-        ProtocolCompat::install(display());       // wl_pointer.frame, akcje przeciągania (wl_seat 5, schowek 3)
+        ProtocolCompat::install(display(), this);       // wl_pointer.frame, akcje przeciągania (wl_seat 5, schowek 3)
         new DragTracker(this);                    // cel przeciągania między programami
     }
 }

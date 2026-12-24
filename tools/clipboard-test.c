@@ -1,7 +1,8 @@
 /* Narzędzie testowe schowka (wl_data_device) – okno xdg_toplevel, bez zewnętrznych programów (wl-clipboard).
  * Użycie:
- *   kafel-clipboard-test copy TEKST [sekundy] [secret]  – kopiuje (po otrzymaniu fokusu) i kończy się po czasie,
+ *   kafel-clipboard-test copy TEKST [sekundy] [secret|dwa] – kopiuje (po otrzymaniu fokusu) i kończy się po czasie,
  *                                                          źródło znika; secret = x-kde-passwordManagerHint
+ *                                                          dwa = to samo źródło ustawione dwa razy (jak Firefox)
  *   kafel-clipboard-test target PLIK [sekundy] [tekst]  – okno do wklejania: zapisuje do PLIKU „start: …” (schowek
  *                                                          zastany po otrzymaniu fokusu) i „wklejono: …” po Ctrl+V
  *                                                          lub Ctrl+Shift+V; z „tekst” – także pole tekstowe
@@ -38,7 +39,7 @@ static struct wl_display *dpy;
 static int configured, focused, done;
 static uint32_t enter_serial, mods;
 static const char *copy_text, *out_path;
-static int secret;
+static int secret, twice;
 static struct wl_data_offer *selection;
 static int start_written;
 
@@ -120,7 +121,7 @@ static void src_send(void *d, struct wl_data_source *s, const char *mime, int32_
 	else { (void)!write(fd, copy_text, strlen(copy_text)); }
 	close(fd);
 }
-static void src_cancelled(void *d, struct wl_data_source *s) {}
+static void src_cancelled(void *d, struct wl_data_source *s) { wl_data_source_destroy(s); }
 static const struct wl_data_source_listener src_l = { src_target, src_send, src_cancelled };
 
 /* --- pole tekstowe (zwp_text_input_v3) --- */
@@ -184,7 +185,7 @@ int main(int argc, char **argv)
 {
 	if (argc < 3) { fprintf(stderr, "użycie: %s copy TEKST [s] [secret] | target PLIK [s]\n", argv[0]); return 1; }
 	const int copy = !strcmp(argv[1], "copy");
-	if (copy) { copy_text = argv[2]; secret = argc > 4 && !strcmp(argv[4], "secret"); }
+	if (copy) { copy_text = argv[2]; secret = argc > 4 && !strcmp(argv[4], "secret"); twice = argc > 4 && !strcmp(argv[4], "dwa"); }
 	else { out_path = argv[2]; want_text = argc > 4 && !strcmp(argv[4], "tekst"); }
 	int seconds = argc > 3 ? atoi(argv[3]) : (copy ? 3 : 30);
 
@@ -229,6 +230,7 @@ int main(int argc, char **argv)
 			wl_data_source_offer(src, "text/plain");
 			if (secret) wl_data_source_offer(src, "x-kde-passwordManagerHint");
 			wl_data_device_set_selection(dd, src, enter_serial);
+			if (twice) wl_data_device_set_selection(dd, src, enter_serial);
 			copied = 1;
 			printf("skopiowano\n");
 			fflush(stdout);

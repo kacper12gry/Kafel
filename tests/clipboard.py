@@ -81,4 +81,10 @@ copy(zolw)
 wait("polskie znaki, emoji i wiele linii bez zmian", lambda: (clip().get("texts") or [None])[0] == zolw)
 check("…i po wklejeniu też", paste_now() == "Zażółć gęślą jaźń 🐢", "pierwsza linia")
 
+# Firefox ustawia przy jednym kopiowaniu dwa razy to samo źródło i niszczy je, gdy dostanie „cancelled”
+copy("z Firefoksa", ("dwa",))
+wait("to samo źródło ustawione dwa razy (Firefox): tekst w historii", lambda: (clip().get("texts") or [None])[0] == "z Firefoksa")
+got = paste_now()
+check("…i da się go wkleić", got == "z Firefoksa", repr(got))
+
 sys.exit(fail)

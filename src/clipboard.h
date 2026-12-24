@@ -29,6 +29,7 @@ public:
 
     static ClipboardHistory *instance();
     void setCompositor(QWaylandCompositor *compositor) { m_compositor = compositor; }
+    QWaylandCompositor *compositor() const { return m_compositor; }
 
     QVariantList entries() const;
     Q_INVOKABLE bool activate(int id);       // bieżący schowek = ten element (i na górę listy)
