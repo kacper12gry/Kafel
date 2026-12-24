@@ -20,6 +20,7 @@
 #include <QStandardPaths>
 #include <QPointer>
 
+#include <chrono>
 #include <condition_variable>
 #include <mutex>
 #include <thread>
@@ -1168,6 +1169,12 @@ window dialog.alert, window window.dialog.message, window .message-dialog { bord
     return css;
 }
 
+QByteArray readAll(const QString &path)
+{
+    QFile f(path);
+    return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+}
+
 bool writeFile(const QString &path, const QString &text)
 {
     QDir().mkpath(QFileInfo(path).absolutePath());
@@ -1203,17 +1210,31 @@ void SystemConfig::applyGtkTheme(const QString &requested, const QString &scheme
     const bool dark = scheme == QLatin1String("dark");
     const QString cfg = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
     QString theme = requested;
+    bool rewritten = false;                                                // motyw „Kafel” ma nową treść
     if (!theme.isEmpty() && !gtkThemeInstalled(theme)) theme.clear();      // zapisanego motywu już nie ma – wróć do domyślnego
     if (theme.isEmpty() || theme == QLatin1String("Kafel")) {
+        const QString css = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/themes/Kafel/gtk-3.0/")
+                            + (dark ? QStringLiteral("gtk-dark.css") : QStringLiteral("gtk.css"));
+        const QByteArray before = readAll(css);
         if (writeGtkTheme()) theme = QStringLiteral("Kafel");
         else theme.clear();
+        rewritten = !before.isEmpty() && before != readAll(css);
     }
     if (theme.isEmpty()) {       // zapas: Breeze/Adwaita jak dawniej
         auto exists = [](const QString &n) { return QFileInfo::exists(QStringLiteral("/usr/share/themes/") + n); };
         theme = dark ? (exists(QStringLiteral("Breeze-Dark")) ? QStringLiteral("Breeze-Dark") : QStringLiteral("Adwaita-dark"))
                      : (exists(QStringLiteral("Breeze")) ? QStringLiteral("Breeze") : QStringLiteral("Adwaita"));
     }
-    runQuiet(QStringLiteral("gsettings"), { QStringLiteral("set"), QStringLiteral("org.gnome.desktop.interface"), QStringLiteral("gtk-theme"), theme });
+    // Otwarte programy GTK wczytują motyw od nowa tylko po zmianie nazwy – przy nowym kontraście albo akcencie na chwilę inna.
+    // (libadwaita czyta gtk.css tylko przy starcie: te programy trzeba otworzyć jeszcze raz)
+    const auto setTheme = [](const QString &name) {
+        runQuiet(QStringLiteral("gsettings"), { QStringLiteral("set"), QStringLiteral("org.gnome.desktop.interface"), QStringLiteral("gtk-theme"), name });
+    };
+    if (rewritten && theme == QLatin1String("Kafel")) {
+        setTheme(dark ? QStringLiteral("Adwaita-dark") : QStringLiteral("Adwaita"));
+        std::this_thread::sleep_for(std::chrono::milliseconds(150));       // inaczej program zobaczy od razu nazwę końcową
+    }
+    setTheme(theme);
     for (const QString &ver : { QStringLiteral("gtk-3.0"), QStringLiteral("gtk-4.0") }) {
         const QString ini = cfg + QLatin1Char('/') + ver + QStringLiteral("/settings.ini");
         SharedConfig::iniSet(ini, QStringLiteral("Settings"), QStringLiteral("gtk-theme-name"), theme);
@@ -1353,7 +1374,8 @@ QString SystemConfig::kdeColorSchemeName(const QString &scheme)
     QFile f(path());
     if (f.open(QIODevice::ReadOnly))
         style = QJsonDocument::fromJson(f.readAll()).object().value(QStringLiteral("appearance")).toObject().value(QStringLiteral("qtStyle")).toString();
-    if (style == QLatin1String("kde"))      // wybrano wygląd KDE – zostają schematy Breeze
+    // wybrano wygląd KDE – zostają schematy Breeze; wysoki kontrast mają tylko schematy Kafla
+    if (style == QLatin1String("kde") && !savedAccessibility().value(QStringLiteral("contrast")).toBool())
         return dark ? QStringLiteral("BreezeDark") : QStringLiteral("BreezeLight");
     return dark ? QStringLiteral("KafelDark") : QStringLiteral("Kafel");
 }

@@ -45,6 +45,15 @@ if command -v plasma-apply-colorscheme >/dev/null; then
     sel=$(sed -n "/^\[Colors:Selection\]/,/^\[/p" "$C/kdeglobals" | grep "^BackgroundNormal=" | head -1)
     [ "$sel" = "BackgroundNormal=31,122,92" ] && echo "OK    kdeglobals: nowy akcent mimo niezmienionej nazwy schematu" || echo "BŁĄD  kdeglobals po zmianie akcentu: $sel"
     grep -q "^ColorScheme=KafelDark" "$C/kdeglobals" && echo "OK    kdeglobals: schemat dalej KafelDark" || echo "BŁĄD  kdeglobals: $(grep ^ColorScheme "$C/kdeglobals")"
+    # --- 2b. wysoki kontrast także przy wyglądzie programów „KDE” (schematy Breeze); po wyłączeniu wraca Breeze ---
+    look() { printf "{ \"appearance\": { \"scheme\": \"dark\", \"accent\": \"#1f7a5c\", \"gtkTheme\": \"Kafel\", \"qtStyle\": \"kde\" }, \"accessibility\": { \"contrast\": %s } }\n" "$1" > "$C/kafel/system.json"; $B/kafel-settings --set-scheme dark; }
+    window() { sed -n "/^\[Colors:Window\]/,/^\[/p" "$C/kdeglobals" | grep "^BackgroundNormal="; }
+    look false; gsettings monitor org.gnome.desktop.interface gtk-theme > "$HOME/gtk.log" & mon=$!; sleep 0.3
+    look true; sleep 0.3; kill $mon
+    grep -q "^ColorScheme=KafelDark" "$C/kdeglobals" && [ "$(window)" = "BackgroundNormal=0,0,0" ] && echo "OK    wygląd KDE: wysoki kontrast w kdeglobals" || echo "BŁĄD  wygląd KDE bez kontrastu: $(grep ^ColorScheme "$C/kdeglobals") $(window)"
+    grep -q Adwaita "$HOME/gtk.log" && tail -1 "$HOME/gtk.log" | grep -q Kafel && echo "OK    otwarte programy GTK wczytują motyw od nowa" || echo "BŁĄD  gtk-theme: $(tr "\n" " " < "$HOME/gtk.log")"
+    look false
+    grep -q "^ColorScheme=BreezeDark" "$C/kdeglobals" && [ "$(window)" != "BackgroundNormal=0,0,0" ] && echo "OK    wygląd KDE: po wyłączeniu wraca Breeze" || echo "BŁĄD  po wyłączeniu kontrastu: $(grep ^ColorScheme "$C/kdeglobals") $(window)"
 else
     echo "      (pominięto KDE: brak plasma-apply-colorscheme)"
 fi

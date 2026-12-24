@@ -102,6 +102,9 @@ private:
     QPointer<QWindow> m_touchWindow;       // okno, w którym zaczął się dotyk (do puszczenia wszystkich palców)
     QTimer m_repeat;
     uint32_t m_repeatCode = 0;
+    // przycisk zasilania: ostatnie naciśnięcie i urządzenie, którego powtórka jest pomijana
+    libinput_device *m_powerDevice = nullptr, *m_powerSkip = nullptr;       // tylko do porównań
+    uint32_t m_powerTime = 0;
     int m_repeatDelay = 400, m_repeatRate = 40;
     QVariantMap m_mouseConfig, m_touchpadConfig;
     QPointF m_scrollAngle, m_scrollPixel;  // reszty przewijania poniżej najmniejszego kroku

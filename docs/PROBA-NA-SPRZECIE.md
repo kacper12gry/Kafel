@@ -34,31 +34,31 @@ wszystkiego naraz. Część A (ok. 30 minut) wystarczy, żeby znaleźć najpowa�
 
 ## 1. Start i to, co wcześniej nie działało
 
-- [ ] 1.1 Kafel wstaje, obraz jest płynny, kursor nie zostawia śladów.
-- [ ] 1.2 `grep tryb ~/.local/state/kafel/session.log` pokazuje „tryb KMS (GPU)”, nie „tryb programowy”.
-- [ ] 1.3 Film w Firefoksie (YouTube) gra z obrazem i dźwiękiem.
+- [X] 1.1 Kafel wstaje, obraz jest płynny, kursor nie zostawia śladów.
+- [X] 1.2 `grep tryb ~/.local/state/kafel/session.log` pokazuje „tryb KMS (GPU)”, nie „tryb programowy”.
+- [X] 1.3 Film w Firefoksie (YouTube) gra z obrazem i dźwiękiem.
 - [ ] 1.4 Film z dysku w odtwarzaczu gra z obrazem i dźwiękiem.
-- [ ] 1.5 Dolphin otwiera plik (film, zdjęcie, PDF) bez długiego czekania, także za drugim razem.
-- [ ] 1.6 Plik tekstowy kliknięty w Dolphinie otwiera się w Kate.
-- [ ] 1.7 Blender: gesty gładzika (przesuwanie, zbliżanie) działają w Blenderze, a Kafel na nie nie reaguje.
-- [ ] 1.8 Spectacle robi zrzut obszaru i nie pada.
+- [ ] 1.5 Dolphin otwiera plik (film, zdjęcie, PDF) bez długiego czekania, także za drugim razem.(nie działa)
+- [X] 1.6 Plik tekstowy kliknięty w Dolphinie otwiera się w Kate.
+- [X] 1.7 Blender: gesty gładzika (przesuwanie, zbliżanie) działają w Blenderze, a Kafel na nie nie reaguje.
+- [X] 1.8 Spectacle robi zrzut obszaru i nie pada.(nie da się drugi raz zrobić zrzut ekranu trzeba go zamknąć i wtedy znóœ zrobić)
 
 ## 2. Dotyk, tablet i rysik
 
-- [ ] 2.1 Dotyk trafia w to, co wskazujesz; przeciągnięcia od krawędzi otwierają paski.
-- [ ] 2.2 Złożenie w tablet: okna na cały ekran, klawiatura ekranowa przy polu tekstowym. Rozłożenie: okna wracają.
-- [ ] 2.3 Obrót tabletu obraca obraz we właściwą stronę, w każdej z czterech pozycji.
-- [ ] 2.4 Po obrocie dotyk i rysik dalej trafiają w to samo miejsce.
-- [ ] 2.5 Blokada obrotu w zasobniku działa.
-- [ ] 2.6 Rysik: nacisk w programie do rysowania, dłoń na ekranie nie przeszkadza.
+- [X] 2.1 Dotyk trafia w to, co wskazujesz; przeciągnięcia od krawędzi otwierają paski.
+- [X] 2.2 Złożenie w tablet: okna na cały ekran, klawiatura ekranowa przy polu tekstowym. Rozłożenie: okna wracają.
+- [X] 2.3 Obrót tabletu obraca obraz we właściwą stronę, w każdej z czterech pozycji.
+- [X] 2.4 Po obrocie dotyk i rysik dalej trafiają w to samo miejsce.
+- [X] 2.5 Blokada obrotu w zasobniku działa.
+- [ ] 2.6 Rysik: nacisk w programie do rysowania, dłoń na ekranie nie przeszkadza.(laptop nie ma rysika)
 
 ## 3. Uśpienie i zasilanie
 
-- [ ] 3.1 Zamknięcie i otwarcie klapy: laptop zasypia, wstaje na ekranie blokady, pulpit nie miga.
-- [ ] 3.2 Po wybudzeniu działają Wi-Fi, dźwięk, dotyk i gładzik.
-- [ ] 3.3 Przycisk zasilania pokazuje menu zamiast wyłączać.
+- [X] 3.1 Zamknięcie i otwarcie klapy: laptop zasypia, wstaje na ekranie blokady, pulpit nie miga.
+- [X] 3.2 Po wybudzeniu działają Wi-Fi, dźwięk, dotyk i gładzik.
+- [X] 3.3 Przycisk zasilania pokazuje menu zamiast wyłączać. (fizyczny przycisk zasilania nic nie robi)
 - [ ] 3.4 Wygaszony po bezczynności ekran budzi się po ruchu myszy.
-- [ ] 3.5 Ctrl+Alt+F3 i powrót na konsolę Kafla: obraz i klawiatura działają.
+- [X] 3.5 Ctrl+Alt+F3 i powrót na konsolę Kafla: obraz i klawiatura działają.
 
 ## 4. Nowe: okna po zalogowaniu (Ustawienia → Autostart, włącz)
 
@@ -70,11 +70,11 @@ wszystkiego naraz. Część A (ok. 30 minut) wystarczy, żeby znaleźć najpowa�
 
 ## 5. Nowe: dostępność (Ustawienia → Dostępność)
 
-- [ ] 5.1 Lupa: Super i „+” kilka razy, potem klikaj w małe przyciski, menu i zasobnik. Klik trafia w to, co widać. Super i „0” wyłącza.
+- [X] 5.1 Lupa: Super i „+” kilka razy, potem klikaj w małe przyciski, menu i zasobnik. Klik trafia w to, co widać. Super i „0” wyłącza.
 - [ ] 5.2 Lupa na dotyku: palec przytrzymany przy brzegu przesuwa obraz.
-- [ ] 5.3 Super + M: strzałki ruszają wskaźnikiem, Enter klika, Esc kończy.
-- [ ] 5.4 Klawisze trwałe: Shift, potem litera – wychodzi wielka.
-- [ ] 5.5 Wysoki kontrast: Start, pasek, Ustawienia, Pliki, program GTK i KDE są czytelne. Po wyłączeniu wszystko wraca.
+- [X] 5.3 Super + M: strzałki ruszają wskaźnikiem, Enter klika, Esc kończy.
+- [X] 5.4 Klawisze trwałe: Shift, potem litera – wychodzi wielka.
+- [X] 5.5 Wysoki kontrast: Start, pasek, Ustawienia, Pliki, program GTK i KDE są czytelne. Po wyłączeniu wszystko wraca. (tylko na to reaguje pliki ustawienia i powłoka środowiska graficznego GTK i QT nic to nie zmienia)
 
 ---
 

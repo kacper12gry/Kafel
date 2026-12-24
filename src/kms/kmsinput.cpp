@@ -467,6 +467,20 @@ void KmsInput::handleKey(libinput_event *ev)
     const bool pressed = libinput_event_keyboard_get_key_state(k) == LIBINPUT_KEY_STATE_PRESSED;
     const uint32_t count = libinput_event_keyboard_get_seat_key_count(k);
     if ((pressed && count != 1) || (!pressed && count != 0)) return;     // ten sam klawisz na dwóch klawiaturach
+    if (code == KEY_POWER) {
+        // Laptopy zgłaszają jedno naciśnięcie z dwóch urządzeń (przycisk ACPI i klawiatura), a ACPI od razu z puszczeniem –
+        // drugie zgłoszenie zamknęłoby menu zasilania otwarte przez pierwsze.
+        libinput_device *dev = libinput_event_get_device(ev);
+        const uint32_t now = libinput_event_keyboard_get_time(k);
+        if (!pressed && dev == m_powerSkip) { m_powerSkip = nullptr; return; }
+        if (pressed) {
+            const bool echo = m_powerDevice && dev != m_powerDevice && now - m_powerTime < 1000;
+            qInfo("kafel: przycisk zasilania: %s%s", libinput_device_get_name(dev), echo ? " (powtórka – pominięta)" : "");
+            if (echo) { m_powerSkip = dev; return; }
+            m_powerDevice = dev;
+            m_powerTime = now;
+        }
+    }
     KeyAssist::instance()->key(code, pressed);
 }
 
