@@ -69,6 +69,9 @@ Zrzuty (poza ekranem Start) odtwarza `scripts/zrzuty.sh` – Kafel na Xvfb w kon
   prosi, a klawisze ustalasz Ty; zmienisz je w Ustawieniach → Skróty klawiszowe.
 - **Okna wracają po zalogowaniu** (Ustawienia → Autostart, domyślnie wyłączone) – Kafel uruchamia programy z poprzedniej sesji i ustawia
   ich okna na tych samych miejscach, pulpitach i ekranach, także po ponownym uruchomieniu komputera albo awarii.
+- **Awaria nie kończy sesji** – gdy Kafel padnie, w kilka sekund uruchamia się ponownie. Programy Qt i KDE działają dalej z niezapisaną
+  pracą; pozostałe (GTK, Firefox, programy X11) otwierają się od nowa na swoich miejscach, ale niezapisane zmiany w nich przepadają.
+  Zablokowany ekran zostaje zablokowany.
 - **Dostępność** (Ustawienia → Dostępność) – lupa na cały ekran (Super i „+”, „-”, „0” albo Super z kółkiem), wysoki kontrast
   i mniej animacji także w programach GTK, Qt i KDE, klawisze trwałe (Shift, Ctrl, Alt, Super po kolei zamiast naraz), wskaźnik
   sterowany klawiaturą numeryczną albo strzałkami (Super + M). Klawisze trwałe i wskaźnik z klawiatury: sesja na karcie graficznej.

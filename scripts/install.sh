@@ -8,7 +8,7 @@ echo
 sudo cmake --install build-host
 # kafel-host (host sesji na wlroots) został zastąpiony trybem programowym Kafla – usuń go z dawnej instalacji
 [ -e /usr/local/bin/kafel-host ] && sudo rm -fv /usr/local/bin/kafel-host
-for f in /usr/local/bin/kafel /usr/local/bin/kafel-session /usr/local/share/wayland-sessions/kafel.desktop; do
+for f in /usr/local/bin/kafel /usr/local/bin/kafel-guard /usr/local/bin/kafel-session /usr/local/share/wayland-sessions/kafel.desktop; do
     [ -s "$f" ] || { echo "BŁĄD: po instalacji brak $f albo plik jest pusty"; exit 1; }
 done
 cat <<MSG

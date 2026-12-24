@@ -67,7 +67,13 @@ class ScreenSaverService : public QObject
     // …a te wstrzymują tylko uśpienie (pobieranie pliku, nagrywanie płyty): ekran się blokuje, komputer nie zasypia
     Q_PROPERTY(QStringList sleepApps READ sleepApps NOTIFY appsChanged)
     Q_PROPERTY(bool locked READ locked WRITE setLocked NOTIFY lockedChanged)
+    // stan sesji dla programów, które go śledzą (portal CreateMonitor); ustawia qml/SessionEnd.qml
+    Q_PROPERTY(int sessionState READ sessionState WRITE setSessionState NOTIFY sessionStateChanged)
+    // koniec sesji zapowiedziany, a któryś z nich jeszcze nie odpowiedział (QueryEndResponse)
+    Q_PROPERTY(bool endAnswersPending READ endAnswersPending NOTIFY sessionStateChanged)
 public:
+    enum SessionState { Running = 1, QueryEnd = 2, Ending = 3 };       // wartości z opisu portalu
+    Q_ENUM(SessionState)
     // portalHost: obiekt /org/freedesktop/portal/desktop portalu Kafla (nullptr = bez portalu Inhibit)
     explicit ScreenSaverService(QObject *portalHost, QObject *parent = nullptr);
 
@@ -81,12 +87,21 @@ public:
     void uninhibit(const QString &owner, uint cookie);
     void portalInhibit(const QDBusObjectPath &handle, const QString &appId, uint flags, const QString &reason);
     void portalClose(const QString &handle);
+    int sessionState() const { return m_sessionState; }
+    void setSessionState(int state);
+    bool endAnswersPending() const;
+    bool createMonitor(const QString &session, const QString &owner, const QString &appId);
+    void closeMonitor(const QString &session);
+    void endAnswer(const QString &session, const QString &owner);
+    QVariantMap monitorState() const;
     uint activeSeconds() const;
     std::function<qint64()> idleMs;     // czas bezczynności użytkownika (ShellKeys)
 
 signals:
     void appsChanged();
     void lockedChanged();
+    void sessionStateChanged();
+    void monitorChanged(const QString &session);        // wyślij temu programowi bieżący stan
     void lockRequested();       // ScreenSaver.Lock
     void activity();            // ScreenSaver.SimulateUserActivity – jak ruch myszą
 
@@ -97,6 +112,10 @@ private:
     QStringList names(bool sleepOnly) const;
     QHash<uint, Entry> m_cookies;              // ScreenSaver.Inhibit
     QHash<QString, Entry> m_portal;            // ścieżka żądania portalu → wstrzymanie
+    struct Monitor { QString owner; QObject *host = nullptr; bool answered = true; };
+    QHash<QString, Monitor> m_monitors;        // ścieżka sesji portalu → program śledzący stan
+    void tellMonitors();
+    int m_sessionState = Running;
     uint m_next = 1;
     bool m_locked = false;
     qint64 m_lockedSince = 0;
@@ -159,6 +178,12 @@ public:
 public slots:
     void Inhibit(const QDBusObjectPath &handle, const QString &appId, const QString &window, uint flags,
                  const QVariantMap &options);
+    uint CreateMonitor(const QDBusObjectPath &handle, const QDBusObjectPath &session_handle, const QString &app_id,
+                       const QString &window, const QDBusMessage &message);
+    void QueryEndResponse(const QDBusObjectPath &session_handle, const QDBusMessage &message);
+
+signals:
+    void StateChanged(const QDBusObjectPath &session_handle, const QVariantMap &state);
 
 private:
     ScreenSaverService *m_service;

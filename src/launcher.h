@@ -1,11 +1,14 @@
 #pragma once
 
+#include <QHash>
 #include <QMutex>
 #include <atomic>
 #include <QObject>
+#include <QVariantList>
 
 class AppModel;
 class XWayland;
+class Recovery;
 
 // Uruchamianie aplikacji jako klientów kompozytora oraz akcje sesji.
 class Launcher : public QObject
@@ -28,6 +31,9 @@ public:
     QString x11Display() const;
     // Włącza XWayland (xwayland-satellite na żądanie): w sesji domyślnie, poza nią z KAFEL_XWAYLAND=1
     Q_INVOKABLE void startXWayland();
+
+    // Przetrwanie awarii: procesy uruchomione przez poprzednika dalej są nasze (koniec sesji ma je zamknąć)
+    void setRecovery(Recovery *recovery);
 
     // Tryb sesji: eksport zmiennych do D-Bus/systemd, agent polkit, autostart XDG.
     Q_INVOKABLE void startSession();
@@ -83,12 +89,14 @@ signals:
 
 private:
     void runAutostart(bool systemdSession);
+    void resumeAutostart();            // po awarii: programy z autostartu, które padły razem z Kaflem
+    QVariantList processes() const;
     static void startKded();
     // activate: program uruchomiony przez użytkownika – dostaje token xdg-activation (jego okno wyjdzie na wierzch,
     // także okno już działającego programu z jedną instancją)
     // appId: nazwa pliku .desktop – program dostaje własną jednostkę systemd
-    bool start(const QString &program, const QStringList &args, bool activate = false, const QString &appId = {});
-    bool runAs(const QString &commandLine, const QString &appId);
+    bool start(const QString &program, const QStringList &args, bool activate = false, const QString &appId = {}, const QString &autostart = {});
+    bool runAs(const QString &commandLine, const QString &appId, const QString &autostart = {});
     static void moveToScope(const QString &appId, qint64 pid);
     static QString pickSocketName();
     static QString findPolkitAgent();
@@ -106,5 +114,8 @@ private:
     mutable QMutex m_childrenMutex;
     XWayland *m_xwayland = nullptr;
     std::atomic<qint64> m_xwaylandPid { 0 };   // dla strażnika w osobnym wątku
+    Recovery *m_recovery = nullptr;
+    struct Child { double start; QString autostart; };
+    QHash<qint64, Child> m_childInfo;  // chwila startu i wpis autostartu – stan na wypadek awarii
     QList<qint64> m_children;   // procesy uruchomione przez Kafel – kończone przy wylogowaniu
 };

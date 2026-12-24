@@ -25,6 +25,10 @@ if [ -z "$DBUS_SESSION_BUS_ADDRESS" ] && command -v dbus-run-session >/dev/null;
 fi
 
 KAFEL_BIN="@KAFEL_BIN@"
+# Strażnik (kafel-guard) trzyma gniazdo Wayland i po awarii uruchamia Kafla ponownie, więc sesja trwa dalej.
+# Bez niego (albo z KAFEL_NO_RECOVERY=1) awaria kończy sesję.
+GUARD="${KAFEL_BIN%/*}/kafel-guard"
+[ -x "$GUARD" ] || GUARD=
 
 # Kafel obok innej sesji graficznej tego konta (np. z konsoli, gdy działa Plasma): magistrala D-Bus konta jest
 # wspólna, a z nią portale – udostępnianie ekranu czy okna plików z programów w Kaflu trafiałyby do Plasmy.
@@ -100,6 +104,8 @@ end_session() {
 }
 trap end_session EXIT
 trap 'exit 143' TERM HUP INT
+# sesja z konsoli: Ctrl+Z między awarią a wznowieniem nie może zatrzymać skryptu i odsłonić powłoki
+trap '' TSTP QUIT
 
 # Tryb KMS (domyślny): Kafel jest jedynym kompozytorem – sam rysuje na karcie graficznej (KMS/GBM) i czyta
 # wejście (libinput), sprzęt dostaje przez logind (libseat). Gdy padnie zaraz po starcie (np. nietypowy sterownik),
@@ -115,7 +121,7 @@ if [ "$KAFEL_SESSION_MODE" = headless ]; then
     cfg="${XDG_RUNTIME_DIR:-/tmp}/kafel-headless.json"
     printf '{"screens":[{"name":"KAFEL-1","x":0,"y":0,"width":%s,"height":%s,"logicalDpi":96,"logicalBaseDpi":96,"dpr":1}]}\n' \
         "${size%x*}" "${size#*x}" > "$cfg"
-    QT_QPA_PLATFORM="offscreen:configfile=$cfg" QT_QUICK_BACKEND=software "$KAFEL_BIN" "$@"
+    QT_QPA_PLATFORM="offscreen:configfile=$cfg" QT_QUICK_BACKEND=software ${GUARD:+"$GUARD"} "$KAFEL_BIN" "$@"
     exit $?
 fi
 if ! "$KAFEL_BIN" --has-kms; then
@@ -125,12 +131,12 @@ fi
 if [ "${KAFEL_SESSION_MODE:-kms}" != software ]; then
     echo "kafel-session: tryb KMS (GPU)"
     started=$(date +%s)
-    KAFEL_KMS=1 "$KAFEL_BIN" "$@"
+    KAFEL_KMS=1 ${GUARD:+"$GUARD"} "$KAFEL_BIN" "$@"
     rc=$?
     if [ "$rc" -eq 0 ] || [ $(( $(date +%s) - started )) -ge 5 ]; then exit "$rc"; fi
     echo "kafel-session: tryb KMS zakończył się kodem $rc po <5 s – tryb programowy"
 fi
 
 echo "kafel-session: tryb programowy (obraz liczy procesor)"
-KAFEL_KMS=1 KAFEL_KMS_SOFTWARE=1 "$KAFEL_BIN" "$@"
+KAFEL_KMS=1 KAFEL_KMS_SOFTWARE=1 ${GUARD:+"$GUARD"} "$KAFEL_BIN" "$@"
 exit $?

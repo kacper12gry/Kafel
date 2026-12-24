@@ -40,6 +40,7 @@ Q_IMPORT_PLUGIN(KafelPixelPlugin)
 #include "launcher.h"
 #include "startlayout.h"
 #include "sessionstore.h"
+#include "recovery.h"
 #include "sysinfo.h"
 #include "sysstatus.h"
 #include "powerprofiles.h"
@@ -190,6 +191,7 @@ int main(int argc, char *argv[])
             return n ? 0 : 1;
         }
     }
+    Recovery::init();                       // gniazdo i zmienne od strażnika sesji (kafel-guard), zanim powstanie cokolwiek innego
     // Skalowanie interfejsu Kafla (Ustawienia → Wyświetlacz): tylko powłoka; aplikacje dostają skalę z wl_output
     if (!qEnvironmentVariableIsSet("QT_SCALE_FACTOR") && !qEnvironmentVariableIsEmpty("KAFEL_SCALE")
         && qEnvironmentVariable("KAFEL_SCALE").toDouble() > 1.0)
@@ -245,6 +247,8 @@ int main(int argc, char *argv[])
     Launcher launcher(&apps);
     StartLayout layout;
     SessionStore sessionStore;
+    Recovery recovery;                      // stan dla następcy, gdyby Kafel padł
+    launcher.setRecovery(&recovery);
     SysInfo sysinfo;
     SysStatus sysstatus;
     PowerProfiles powerProfiles;
@@ -327,6 +331,7 @@ int main(int argc, char *argv[])
     // na nieistniejący kompozytor), SIGALRM po 3 s zakończy proces.
     auto endSession = [&launcher](const char *reason) {
         qInfo("kafel: %s – koniec sesji", reason);
+        Recovery::ending();                 // od tej chwili nawet awaria nie wznawia sesji
         ::alarm(3);
         launcher.terminateChildren();
         Launcher::stopSessionTarget();
@@ -447,6 +452,7 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Launcher", &launcher);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "StartLayout", &layout);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "SessionStore", &sessionStore);
+    qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Recovery", &recovery);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "SysInfo", &sysinfo);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "SysStatus", &sysstatus);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "PowerProfiles", &powerProfiles);
@@ -495,6 +501,7 @@ int main(int argc, char *argv[])
     if (screenCastPortal.available()) new ScreenshotPortalAdaptor(screenCastPortal.dbusHost());
     Recorder recorder;                      // nagrywanie ekranu do pliku (ffmpeg)
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Recorder", &recorder);
+    QObject::connect(&screenSaver, &ScreenSaverService::lockedChanged, &recovery, [&] { recovery.setLocked(screenSaver.locked()); });
     screenSaver.idleMs = [&keys] { return keys.idleMs(); };
     QObject::connect(&screenSaver, &ScreenSaverService::activity, &keys, &KeyFilter::resetIdle);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "ScreenSaver", &screenSaver);

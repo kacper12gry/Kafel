@@ -1052,6 +1052,8 @@ Window {
         selfTest.startSelftest()
         loadState()
         startOpen = !settings.bootToDesktop
+        // Kafel padł przy zablokowanym ekranie: wraca zablokowany, zanim pokaże pierwszą klatkę. Bez PAM nie da się – koniec sesji.
+        if (Recovery.active && Recovery.wasLocked) { lock(); if (!locked) Launcher.power("logout") }
     }
 
     // --- warstwy ---

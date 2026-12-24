@@ -22,6 +22,7 @@ qt_add_executable(kafel
     src/globalversion.cpp
     src/startlayout.h src/startlayout.cpp
     src/sessionstore.h src/sessionstore.cpp
+    src/recovery.h src/recovery.cpp
     src/sysinfo.h src/sysinfo.cpp
     src/sysstatus.h src/sysstatus.cpp
     src/powerprofiles.h src/powerprofiles.cpp
@@ -395,7 +396,11 @@ set(KAFEL_SESSION_BIN "${CMAKE_INSTALL_FULL_BINDIR}/kafel-session")
 configure_file(data/kafel-session.in kafel-session @ONLY)
 configure_file(data/kafel.desktop.in kafel.desktop @ONLY)
 
-install(TARGETS kafel RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+# strażnik sesji: trzyma gniazdo Wayland i po awarii uruchamia Kafla ponownie (bez Qt)
+add_executable(kafel-guard src/guard/main.cpp)
+set_target_properties(kafel-guard PROPERTIES AUTOMOC OFF)
+
+install(TARGETS kafel kafel-guard RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(PROGRAMS ${CMAKE_CURRENT_BINARY_DIR}/kafel-session DESTINATION ${CMAKE_INSTALL_BINDIR})
 # SDDM i GDM czytają sesje także z /usr/local/share/wayland-sessions
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/kafel.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/wayland-sessions)

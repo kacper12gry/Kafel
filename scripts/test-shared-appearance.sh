@@ -75,10 +75,10 @@ grep -q "theme_bg_color #ffffff" "$RUN/during.css" && ok "w sesji: kolory GTK w 
 check_restored "po wylogowaniu"
 grep -q "przywrócono ustawienia sprzed sesji" "$HOME/.local/state/kafel/session.log" || bad "brak wpisu o przywróceniu w session.log"
 
-# --- 2. awaria Kafla (SIGKILL) – przywraca skrypt sesji ---
+# --- 2. awaria, której strażnik nie naprawia (SIGKILL; wznawianie: test-crash.sh) – przywraca skrypt sesji ---
 plasma_config
 dbus-run-session -- bash -c '
-    "$XDG_RUNTIME_DIR/kafel-session" &
+    KAFEL_NO_RECOVERY=1 "$XDG_RUNTIME_DIR/kafel-session" &
     sleep 7
     gsettings get org.gnome.desktop.interface gtk-theme > "$XDG_RUNTIME_DIR/during2.gtk"
     pkill -KILL -f "^$PWD/build-host/kafel\$"

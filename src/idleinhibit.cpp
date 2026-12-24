@@ -1,10 +1,14 @@
 #include "idleinhibit.h"
+#include "portal/screencastportal.h"
+
+#include <algorithm>
 
 #include <QDateTime>
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
 #include <QDBusMessage>
 #include <QDBusServiceWatcher>
+#include <QTimer>
 #include <QtWaylandCompositor/QWaylandCompositor>
 
 // ================= Wayland: zwp_idle_inhibit_manager_v1 =================
@@ -109,6 +113,69 @@ void ScreenSaverService::setLocked(bool l)
     m_locked = l;
     m_lockedSince = l ? QDateTime::currentMSecsSinceEpoch() : 0;
     emit lockedChanged();
+    tellMonitors();
+}
+
+// ---------- programy śledzące stan sesji (portal: CreateMonitor) ----------
+QVariantMap ScreenSaverService::monitorState() const
+{
+    return { { QStringLiteral("screensaver-active"), m_locked }, { QStringLiteral("session-state"), uint(m_sessionState) } };
+}
+
+void ScreenSaverService::tellMonitors()
+{
+    const QStringList sessions = m_monitors.keys();
+    for (const QString &session : sessions) emit monitorChanged(session);
+}
+
+void ScreenSaverService::setSessionState(int state)
+{
+    if (state == m_sessionState || state < Running || state > Ending) return;
+    m_sessionState = state;
+    for (Monitor &m : m_monitors) m.answered = state != QueryEnd;
+    tellMonitors();
+    emit sessionStateChanged();
+}
+
+bool ScreenSaverService::endAnswersPending() const
+{
+    return m_sessionState == QueryEnd && std::any_of(m_monitors.begin(), m_monitors.end(), [](const Monitor &m) { return !m.answered; });
+}
+
+bool ScreenSaverService::createMonitor(const QString &session, const QString &owner, const QString &appId)
+{
+    if (m_monitors.contains(session)) return false;
+    auto *host = new QObject(this);
+    new PortalSessionAdaptor(host, this, [this, session] { closeMonitor(session); });
+    if (!QDBusConnection::sessionBus().registerObject(session, host, QDBusConnection::ExportAdaptors)) {
+        delete host;
+        return false;
+    }
+    m_monitors.insert(session, { owner, host, true });
+    if (m_watcher && !owner.isEmpty()) m_watcher->addWatchedService(owner);
+    qInfo("kafel: %s śledzi stan sesji przez portal", qUtf8Printable(appId.isEmpty() ? QStringLiteral("program") : appId));
+    // stan początkowy: dopiero gdy portal odbierze odpowiedź i zna już tę sesję – wcześniejszy by przepadł
+    QTimer::singleShot(200, this, [this, session] { if (m_monitors.contains(session)) emit monitorChanged(session); });
+    return true;
+}
+
+void ScreenSaverService::closeMonitor(const QString &session)
+{
+    const auto it = m_monitors.find(session);
+    if (it == m_monitors.end()) return;
+    QObject *host = it->host;
+    m_monitors.erase(it);
+    QDBusConnection::sessionBus().unregisterObject(session);
+    host->deleteLater();
+    emit sessionStateChanged();         // na jego odpowiedź już nie czekamy
+}
+
+void ScreenSaverService::endAnswer(const QString &session, const QString &owner)
+{
+    const auto it = m_monitors.find(session);
+    if (it == m_monitors.end() || it->owner != owner || it->answered) return;
+    it->answered = true;
+    emit sessionStateChanged();
 }
 
 uint ScreenSaverService::activeSeconds() const
@@ -141,6 +208,9 @@ void ScreenSaverService::ownerGone(const QString &owner)
         if (it->owner == owner) { it = m_cookies.erase(it); changed = true; }
         else ++it;
     }
+    const QStringList sessions = m_monitors.keys();
+    for (const QString &session : sessions)
+        if (m_monitors.value(session).owner == owner) closeMonitor(session);        // portal uruchomił się od nowa
     if (m_watcher) m_watcher->removeWatchedService(owner);
     if (changed) emit appsChanged();
 }
@@ -217,7 +287,22 @@ void PowerManagementAdaptor::UnInhibit(uint cookie, const QDBusMessage &message)
 bool PowerManagementAdaptor::HasInhibit() { return !m_service->sleepApps().isEmpty() || !m_service->apps().isEmpty(); }
 
 InhibitPortalAdaptor::InhibitPortalAdaptor(QObject *host, ScreenSaverService *service)
-    : QDBusAbstractAdaptor(host), m_service(service) {}
+    : QDBusAbstractAdaptor(host), m_service(service)
+{
+    connect(service, &ScreenSaverService::monitorChanged, this,
+            [this](const QString &session) { emit StateChanged(QDBusObjectPath(session), m_service->monitorState()); });
+}
+
+uint InhibitPortalAdaptor::CreateMonitor(const QDBusObjectPath &, const QDBusObjectPath &session_handle, const QString &app_id,
+                                         const QString &, const QDBusMessage &message)
+{
+    return m_service->createMonitor(session_handle.path(), message.service(), app_id) ? 0 : 2;     // 2 = błąd
+}
+
+void InhibitPortalAdaptor::QueryEndResponse(const QDBusObjectPath &session_handle, const QDBusMessage &message)
+{
+    m_service->endAnswer(session_handle.path(), message.service());
+}
 
 void InhibitPortalAdaptor::Inhibit(const QDBusObjectPath &handle, const QString &appId, const QString &,
                                    uint flags, const QVariantMap &options)

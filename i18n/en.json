@@ -1486,6 +1486,9 @@
  "„%1” dostaje wszystkie skróty, także Super i Alt+Tab. Super+Esc przywraca skróty Kafla.": "“%1” receives all shortcuts, including Super and Alt+Tab. Super+Esc gives them back to Kafel.",
  "„%1” nie odpowiada.": "“%1” is not responding.",
  "„%1” przestał reagować. Możesz poczekać albo zakończyć program (niezapisane dane zostaną utracone).": "“%1” has stopped responding. You can wait or end the program (unsaved data will be lost).",
+ "Kafel uruchomił się ponownie po awarii": "Kafel restarted after a crash",
+ "Otwarte programy wracają na swoje miejsca. W tych, które trzeba było uruchomić od nowa, niezapisane zmiany mogły przepaść.": "Your open programs are returning to their places. Unsaved changes may be lost in those that had to be started again.",
+ "Awaria powtórzyła się zaraz po poprzedniej, więc zamknięte programy nie zostały uruchomione ponownie.": "It crashed again right after the previous crash, so the closed programs were not started again.",
  "„Nie przeszkadzaj”": "“Do not disturb”",
  "…i jeszcze %1": "…and %1 more",
  "★ – zalecana przez monitor": "★ – recommended by the monitor"

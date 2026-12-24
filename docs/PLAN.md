@@ -2,7 +2,7 @@
 
 Porównanie z Plasmą, GNOME i Windows na podstawie przeglądu kodu (2026-12-22, wersja 0.3.0; stan pozycji: 2026-12-24, wersja 0.5.0).
 Podstawy są gotowe: okna, pulpity, blokada, portal ekranu, schowek, rysik, `wp_presentation`.
-Brakuje głównie próby na prawdziwym sprzęcie (`docs/PROBA-NA-SPRZECIE.md`), przetrwania awarii, czytnika ekranu i paczek.
+Brakuje głównie próby na prawdziwym sprzęcie (`docs/PROBA-NA-SPRZECIE.md`), czytnika ekranu i paczek.
 
 Wielkość pracy: **M** mała, **Ś** średnia, **D** duża. Zrobione pozycje zaznaczaj `[x]`.
 
@@ -130,12 +130,14 @@ Zamiast brakujących wystarczą na razie programy KDE lub GNOME.
 - [ ] Automatyczne budowanie i testy (CI) (Ś) – odłożone (2026-12-23).
 - [ ] Paczka COPR, potem AUR (Ś).
 - [x] Przywracanie okien po zalogowaniu (Ś, 2026-12-23) – `qml/WindowRestore.qml`, `src/sessionstore.*`; do włączenia w Ustawieniach → Autostart. Bez protokołu `xdg-session-management` (programy z kilkoma oknami w jednym procesie odtwarzają je same).
-- [ ] Przetrwanie awarii (D) – kompozytor i powłoka to jeden proces, jego awaria kończy sesję.
+- [x] Przetrwanie awarii (D, 2026-12-25) – `kafel-guard` trzyma gniazdo Wayland i uruchamia Kafla ponownie; programy Qt zostają, resztę
+  Kafel otwiera od nowa na dawnych miejscach, zablokowany ekran zostaje zablokowany. Nie obejmuje zawieszenia (proces działa, ale nie odpowiada).
+- [x] Portal `Inhibit.CreateMonitor` (M, 2026-12-25) – programy z Flatpaka dowiadują się o blokadzie ekranu i końcu sesji.
 
 ## Proponowana kolejność
 
 Stan 2026-12-24: punkty 1–3 zrobione poza paskiem na każdym ekranie (odłożony), z punktu 4 zostają czytnik ekranu, COPR i CI (odłożone),
-z punktu 5 – HDR (pominięty). **Teraz:** próba na laptopie i poprawki po niej, potem przetrwanie awarii.
+z punktu 5 – HDR (pominięty). **Teraz:** próba na laptopie i poprawki po niej.
 
 1. **0.4, bezpieczeństwo i codzienność:** cała część 1, mysz i klawiatura, pendrive'y, agent polkit.
 2. **0.5, programy i gry:** fifo i commit-timing, `xdg_foreign`, GlobalShortcuts, głośność programów, własne skróty.

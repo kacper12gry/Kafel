@@ -35,11 +35,14 @@ Dialog {
         emptyAt = 0
         var list = remaining.slice()
         pids = list.map(w => w.pid).filter((p, i, a) => p > 0 && a.indexOf(p) === i)
+        ScreenSaver.sessionState = 2      // programy śledzące stan sesji (portal) mają sekundę na odpowiedź
         list.forEach(w => w.close())
-        if (list.length === 0) finish()
+        if (list.length === 0 && !answersPending()) finish()
     }
-    function cancel() { action = ""; asked = false; shell.restorer.release() }
+    function cancel() { action = ""; asked = false; ScreenSaver.sessionState = 1; shell.restorer.release() }
+    function answersPending() { return ScreenSaver.endAnswersPending && Date.now() - startedAt < 1000 }
     function finish() {
+        ScreenSaver.sessionState = 3
         var a = action
         action = ""
         asked = false
@@ -53,10 +56,19 @@ Dialog {
             else if (now - startedAt > askMs) asked = true
             return
         }
+        if (answersPending()) return
         if (emptyAt === 0) emptyAt = now
         if (now - emptyAt > settleMs || !pids.some(p => Launcher.processMemory(p) > 0)) finish()
     }
     Timer { interval: 100; repeat: true; running: end.active; onTriggered: end.tick() }
+    Connections {
+        target: Launcher
+        function onPowerFailed(message) { if (!end.active) ScreenSaver.sessionState = 1 }
+    }
+    Connections {       // koniec zlecony poza Kaflem (systemctl poweroff)
+        target: SessionStore
+        function onShutdownStarting(active) { ScreenSaver.sessionState = active ? 3 : 1 }
+    }
     onAskedChanged: if (asked) { shell.startOpen = false; shell.closeOverlays() }
 
     visible: asked && remaining.length > 0 && !shell.locked

@@ -113,11 +113,51 @@ expect("portal Inhibit wstrzymuje blokadę", "idleInhibitors", ["org.videolan.VL
 call(xdp, PORTAL, H, "org.freedesktop.impl.portal.Request", "Close")
 expect("portal Request.Close kończy wstrzymanie", "idleInhibitors", [])
 
+# 3a. portal CreateMonitor: program śledzi stan sesji
+PATH, INHIBIT = "/org/freedesktop/portal/desktop", "org.freedesktop.impl.portal.Inhibit"
+S1, S2 = "/org/freedesktop/portal/desktop/session/1_1/a", "/org/freedesktop/portal/desktop/session/1_1/b"
+states = []
+xdp.signal_subscribe(None, INHIBIT, "StateChanged", PATH, None, Gio.DBusSignalFlags.NONE,
+                     lambda c, s, p, i, n, args: states.append(args.unpack()))
+
+
+def got(desc, want, timeout=2.0):
+    """Czeka na sygnały StateChanged i porównuje je (kolejność sesji dowolna), potem czyści listę."""
+    end = time.time() + timeout
+    while time.time() < end and len(states) < max(1, len(want)):
+        GLib.MainContext.default().iteration(False)
+        time.sleep(0.01)
+    seen = sorted((s, v.get("screensaver-active"), v.get("session-state")) for s, v in states)
+    check(f"{desc}" + ("" if seen == sorted(want) else f" (jest: {seen})"), seen == sorted(want))
+    states.clear()
+
+
+def monitor(session):
+    return call(xdp, PORTAL, PATH, INHIBIT, "CreateMonitor", "(ooss)", (H, session, "org.test.Stan", ""))[0]
+
+
+check("CreateMonitor: odpowiedź 0", monitor(S1) == 0)
+got("…i stan początkowy: odblokowany, sesja trwa", [(S1, False, 1)])
+check("CreateMonitor drugi raz na tej samej ścieżce: błąd", monitor(S1) != 0)
+check("druga sesja", monitor(S2) == 0)
+got("…ma własny stan początkowy", [(S2, False, 1)])
+call(xdp, PORTAL, S2, "org.freedesktop.impl.portal.Session", "Close")
+time.sleep(0.3)
+call(xdp, PORTAL, PATH, INHIBIT, "QueryEndResponse", "(o)", (S1,))
+gone = conn()
+call(gone, PORTAL, PATH, INHIBIT, "CreateMonitor", "(ooss)", (H, S2, "org.test.Portal", ""))
+gone.close_sync(None)
+time.sleep(0.5)
+states.clear()
+
 # 4. ScreenSaver.Lock / GetActive (KDE używa ścieżki /ScreenSaver)
 c = conn()
 check("GetActive: odblokowany", call(c, *SS, "GetActive") == (False,))
 call(c, SS[0], "/ScreenSaver", SS[2], "Lock")
 expect("ScreenSaver.Lock blokuje ekran", "locked", True)
 check("GetActive: zablokowany", call(c, *SS, "GetActive") == (True,))
+got("blokada: dowiaduje się tylko otwarta sesja (nie zamknięta i nie po zniknięciu portalu)", [(S1, True, 1)])
+check("po zniknięciu portalu ścieżka jest wolna", monitor(S2) == 0)
+got("nowa sesja od razu zna blokadę", [(S2, True, 1)])
 
 sys.exit(fail)

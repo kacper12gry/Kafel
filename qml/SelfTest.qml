@@ -27,7 +27,7 @@ Item {
     }
     function startSelftest() {
         var s = Launcher.environment("KAFEL_SELFTEST")
-        if (!s) return
+        if (!s || Recovery.active) return          // po awarii kroki testu się nie powtarzają
         s.split(";").forEach(function (item) {
             var at = item.lastIndexOf("@")
             var t = Qt.createQmlObject('import QtQuick; Timer { property string step }', shell)

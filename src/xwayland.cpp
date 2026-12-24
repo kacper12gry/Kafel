@@ -1,9 +1,11 @@
 #include "xwayland.h"
 #include "distro.h"
+#include "recovery.h"
 
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QProcess>
 #include <QSocketNotifier>
 #include <QStandardPaths>
@@ -58,14 +60,30 @@ static int listenSocket(const QByteArray &path)
     std::memcpy(addr.sun_path, path.constData(), path.size());
     const socklen_t len = socklen_t(offsetof(sockaddr_un, sun_path) + path.size() + (path.startsWith('\0') ? 0 : 1));
     if (::bind(fd, reinterpret_cast<sockaddr *>(&addr), len) != 0 || ::listen(fd, 1) != 0) {
+        const int error = errno;
         ::close(fd);
+        errno = error;
         return -1;
     }
     return fd;
 }
 
+// Ekran po Kaflu, który przed chwilą padł w tej sesji: blokada z jego PID i gniazdo są do zabrania, żeby programy, które
+// przeżyły, dalej miały dobry DISPLAY. Cudzych blokad nie oceniamy – PID z innej przestrzeni procesów (kontener) wyglądałby na martwy.
+static bool dropStaleDisplay(int n)
+{
+    const qint64 previous = Recovery::previousPid();
+    QFile lock(lockPath(n));
+    if (previous <= 0 || !lock.open(QIODevice::ReadOnly) || QFileInfo(lock).ownerId() != ::getuid()
+        || lock.readAll().trimmed().toLongLong() != previous)
+        return false;
+    QFile::remove(socketPath(n));
+    return lock.remove();
+}
+
 bool XWayland::reserveDisplay(int n)
 {
+    const bool stale = dropStaleDisplay(n);
     if (QFile::exists(socketPath(n)))
         return false;
     // Plik blokady jak w serwerze X: PID w 10 znakach + '\n'; O_EXCL – nie nadpisujemy cudzej blokady.
@@ -84,6 +102,11 @@ bool XWayland::reserveDisplay(int n)
     ::mkdir("/tmp/.X11-unix", 01777);
     const QByteArray path = QFile::encodeName(socketPath(n));
     m_fdAbstract = listenSocket(QByteArray(1, '\0') + path);
+    // xwayland-satellite po poprzednim Kaflu kończy się dopiero, gdy zauważy zerwane połączenie – trzyma gniazdo jeszcze chwilę
+    for (int i = 0; stale && m_fdAbstract < 0 && errno == EADDRINUSE && i < 20; ++i) {
+        ::usleep(50000);
+        m_fdAbstract = listenSocket(QByteArray(1, '\0') + path);
+    }
     m_fdUnix = listenSocket(path);
     if (m_fdUnix < 0 || m_fdAbstract < 0) {
         if (m_fdUnix >= 0) {

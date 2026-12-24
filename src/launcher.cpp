@@ -6,12 +6,14 @@
 #include "search.h"
 #include <QDateTime>
 #include <unistd.h>
+#include <algorithm>
 #include <csignal>
 #include "appmodel.h"
 #include "sysconfig.h"
 #include "xwayland.h"
 #include "distro.h"
 #include "autostart.h"
+#include "recovery.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -40,6 +42,34 @@ Launcher::Launcher(AppModel *apps, QObject *parent)
     , m_socketName(pickSocketName())
 {
     connect(qApp, &QCoreApplication::aboutToQuit, this, &Launcher::terminateChildren);
+}
+
+void Launcher::setRecovery(Recovery *recovery)
+{
+    m_recovery = recovery;
+    recovery->processes = [this] { return processes(); };
+    if (!Recovery::active()) return;
+    QMutexLocker lock(&m_childrenMutex);
+    for (const QVariant &v : recovery->saved().value(QStringLiteral("processes")).toList()) {
+        const QVariantMap p = v.toMap();
+        const qint64 pid = p.value(QStringLiteral("pid")).toLongLong();
+        const double start = p.value(QStringLiteral("start")).toDouble();
+        if (!Recovery::alive(pid, start)) continue;
+        m_children.append(pid);
+        m_childInfo.insert(pid, { start, p.value(QStringLiteral("autostart")).toString() });
+    }
+}
+
+QVariantList Launcher::processes() const
+{
+    QVariantList out;
+    QMutexLocker lock(&m_childrenMutex);
+    for (qint64 pid : m_children) {
+        const Child c = m_childInfo.value(pid);
+        if (Recovery::alive(pid, c.start))
+            out << QVariantMap { { QStringLiteral("pid"), double(pid) }, { QStringLiteral("start"), c.start }, { QStringLiteral("autostart"), c.autostart } };
+    }
+    return out;
 }
 
 void Launcher::terminateChildren()
@@ -84,6 +114,7 @@ void Launcher::startXWayland()
 // Nazwa gniazda Wayland: nie może kolidować z sesją, w której ewentualnie działamy (tryb zagnieżdżony).
 QString Launcher::pickSocketName()
 {
+    if (Recovery::guarded()) return Recovery::socketName();
     const QString runtime = qEnvironmentVariable("XDG_RUNTIME_DIR", QDir::tempPath());
     for (int i = 0; i < 32; ++i) {
         const QString name = QStringLiteral("kafel-%1").arg(i);
@@ -162,6 +193,7 @@ void Launcher::startSession()
     const QString qtTheme = qEnvironmentVariable("KAFEL_APP_QT_PLATFORMTHEME");
     if (!qtTheme.isEmpty())
         allVars << QStringLiteral("QT_QPA_PLATFORMTHEME=") + qtTheme;
+    if (Recovery::guarded()) allVars << QStringLiteral("QT_WAYLAND_RECONNECT=1");       // także portal okien plików przeżywa awarię
     if (privateBus && !QStandardPaths::findExecutable("dbus-update-activation-environment").isEmpty()) {
         // bez --systemd: systemd jest wspólny. Synchronicznie – agent polkit i autostart (programy Qt/GTK pytają
         // portal o ustawienia) zaraz uruchomią xdg-desktop-portal, który musi już widzieć XDG_CURRENT_DESKTOP=Kafel
@@ -171,9 +203,11 @@ void Launcher::startSession()
         restartForeignPortal();
     } else if (shareEnv && !QStandardPaths::findExecutable("dbus-update-activation-environment").isEmpty()) {
         // zapamiętaj poprzednie wartości (przywrócenie przy końcu sesji, także po awarii przez kafel-session)
+        // (po awarii Kafla w tej sesji: migawka już jest, a środowisko wskazuje na nas)
         QProcess show;
-        show.start(QStringLiteral("systemctl"), { QStringLiteral("--user"), QStringLiteral("show-environment") });
-        if (show.waitForFinished(3000) && show.exitCode() == 0) {
+        const bool saved = Recovery::active() && QFile::exists(activationSnapshotPath());
+        if (!saved) show.start(QStringLiteral("systemctl"), { QStringLiteral("--user"), QStringLiteral("show-environment") });
+        if (!saved && show.waitForFinished(3000) && show.exitCode() == 0) {
             QJsonObject before;
             const QString out = QString::fromUtf8(show.readAllStandardOutput());
             for (const QString &v : allVars) {
@@ -197,12 +231,13 @@ void Launcher::startSession()
 
     // portfel uruchomiony przez PAM – przed wszystkim, co może zapytać o hasło. Obok innej sesji nie: tamta ma już swój
     // portfel, a dwa zapisywałyby ten sam plik
-    if (shareEnv && !privateBus) Wallet::sendEnvironment(allVars);
+    if (shareEnv && !privateBus && !Recovery::active()) Wallet::sendEnvironment(allVars);
 
     // Agent polkit (okna z prośbą o hasło administratora); KAFEL_SKIP_AGENT=1 – testy sesji na działającym pulpicie
     if (qEnvironmentVariableIntValue("KAFEL_SKIP_AGENT") != 1) emit polkitAgentWanted();
 
-    runAutostart(targetStarted);
+    if (Recovery::active()) resumeAutostart();
+    else runAutostart(targetStarted);
     if (shareEnv) startKded();      // na prywatnej magistrali i tak włączyłby go pierwszy otwarty plik
 }
 
@@ -280,8 +315,32 @@ void Launcher::runAutostart(bool systemdSession)
         if (e.file == QLatin1String("geoclue-demo-agent.desktop")) continue;      // o położenie pyta Kafel (LocationAgent); dwóch agentów by się wypierało
         qInfo("kafel: autostart %s", qPrintable(e.file));
         const QString id = m_apps->idForAutostart(e.file, program);
-        if (runAs(e.exec, id) && !id.isEmpty()) m_autostarted << id;
+        if (runAs(e.exec, id, e.file) && !id.isEmpty()) m_autostarted << id;
     }
+}
+
+void Launcher::resumeAutostart()
+{
+    if (!m_recovery->relaunch()) return;
+    // te programy uruchamiamy tutaj, a nie przy przywracaniu okien (WindowRestore pyta o autostarted)
+    const auto idOf = [this](const Autostart::Entry &e) { return m_apps->idForAutostart(e.file, QFileInfo(QProcess::splitCommand(e.exec).value(0)).fileName()); };
+    const QList<Autostart::Entry> entries = Autostart::entries();
+    for (const QVariant &v : m_recovery->saved().value(QStringLiteral("processes")).toList())
+        for (const Autostart::Entry &e : entries)
+            if (e.enabled && e.file == v.toMap().value(QStringLiteral("autostart")).toString())
+                if (const QString id = idOf(e); !id.isEmpty()) m_autostarted << id;
+    // Programy GTK i Electron kończą się dopiero, gdy zauważą zerwane połączenie – chwila zwłoki, żeby ich nie przeoczyć
+    QTimer::singleShot(2000, this, [this, entries, idOf] {
+        for (const QVariant &v : m_recovery->saved().value(QStringLiteral("processes")).toList()) {
+            const QVariantMap p = v.toMap();
+            const QString file = p.value(QStringLiteral("autostart")).toString();
+            if (file.isEmpty() || Recovery::alive(p.value(QStringLiteral("pid")).toLongLong(), p.value(QStringLiteral("start")).toDouble())) continue;
+            const auto e = std::find_if(entries.begin(), entries.end(), [&](const Autostart::Entry &x) { return x.file == file && x.enabled; });
+            if (e == entries.end()) continue;
+            qInfo("kafel: autostart %s – ponownie po awarii", qPrintable(file));
+            runAs(e->exec, idOf(*e), file);
+        }
+    });
 }
 
 // Jednostka „app-Kafel-<program>-<PID>.scope” (jak w GNOME i Plazmie). Po jej nazwie xdg-desktop-portal rozpoznaje programy
@@ -342,7 +401,7 @@ void Launcher::moveToScope(const QString &appId, qint64 pid)
     });
 }
 
-bool Launcher::start(const QString &program, const QStringList &args, bool activate, const QString &appId)
+bool Launcher::start(const QString &program, const QStringList &args, bool activate, const QString &appId, const QString &autostart)
 {
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
     env.remove("XDG_ACTIVATION_TOKEN");
@@ -358,6 +417,8 @@ bool Launcher::start(const QString &program, const QStringList &args, bool activ
     env.insert("XDG_SESSION_TYPE", "wayland");
     env.insert("XDG_CURRENT_DESKTOP", "Kafel");
     env.insert("QT_QPA_PLATFORM", "wayland");
+    // po awarii Kafla programy Qt łączą się z następnym (kafel-guard trzyma gniazdo) zamiast się kończyć
+    if (Recovery::guarded()) env.insert("QT_WAYLAND_RECONNECT", "1");
     env.insert("GDK_BACKEND", "wayland");
     env.insert("MOZ_ENABLE_WAYLAND", "1");
     env.insert("SDL_VIDEODRIVER", "wayland");
@@ -400,7 +461,10 @@ bool Launcher::start(const QString &program, const QStringList &args, bool activ
     if (ok) {
         QMutexLocker lock(&m_childrenMutex);
         m_children.append(pid);
+        m_childInfo.insert(pid, { Recovery::startTime(pid), autostart });
         if (scope) moveToScope(appId, pid);
+        lock.unlock();
+        if (m_recovery) m_recovery->processesChanged();
     }
     else
         qWarning("kafel: nie udało się uruchomić %s", qPrintable(program));
@@ -444,7 +508,7 @@ bool Launcher::openFile(const QString &path)
 
 bool Launcher::run(const QString &commandLine) { return runAs(commandLine, {}); }
 
-bool Launcher::runAs(const QString &commandLine, const QString &appId)
+bool Launcher::runAs(const QString &commandLine, const QString &appId, const QString &autostart)
 {
     // jak w powłoce (także 'apostrofy': sh -c '…'); QProcess::splitCommand zna tylko cudzysłowy
     QStringList parts = Search::splitWords(commandLine);
@@ -457,7 +521,7 @@ bool Launcher::runAs(const QString &commandLine, const QString &appId)
         if (program.startsWith(QLatin1String("kafel")) && QFileInfo(local).isExecutable())
             program = local;       // programy Kafla: ta sama wersja co uruchomiony Kafel (także z build-host/)
     }
-    return start(program, parts, true, appId);
+    return start(program, parts, true, appId, autostart);
 }
 
 void Launcher::writeWmState(const QString &json) const
