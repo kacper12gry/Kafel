@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Kafel
+Comment=Desktop environment with a tiled Start screen
+Comment[pl]=Środowisko z kafelkowym ekranem Start
+Exec=@KAFEL_SESSION_BIN@
+TryExec=@KAFEL_BIN@
+DesktopNames=Kafel

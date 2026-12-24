@@ -2,8 +2,16 @@
 
 #include <QCoreApplication>
 #include <QHash>
+#include <QPointer>
 #include <QSet>
 #include <QWheelEvent>
+#include <QtWaylandCompositor/QWaylandClient>
+#include <QtWaylandCompositor/QWaylandCompositor>
+#include <QtWaylandCompositor/QWaylandKeyboard>
+#include <QtWaylandCompositor/QWaylandQuickItem>
+#include <QtWaylandCompositor/QWaylandSeat>
+#include <QtWaylandCompositor/QWaylandSurface>
+#include <QtWaylandCompositor/QWaylandView>
 
 #include <cstring>
 #include <wayland-server-core.h>
@@ -26,8 +34,21 @@ wl_resource *g_dragSource = nullptr;                   // źródło bieżącego 
 int g_axisSource = -1;                                 // wl_pointer.axis_source; -1 = nieznane
 int g_axisSteps[2] = { 0, 0 };                         // pełne ząbki kółka [pion, poziom]
 QSet<wl_resource *> g_sourceSent;                      // axis_source najwyżej raz na ramkę
-struct Scrolled { uint32_t axes = 0, time = 0; };
-QHash<wl_resource *, Scrolled> g_scrolled;             // wskaźniki przewijane gładzikiem – czekają na axis_stop
+QHash<wl_resource *, uint32_t> g_scrolled;             // wskaźniki przewijane gładzikiem (bity osi) – czekają na axis_stop
+qint64 g_clockOffset = 0;                              // zegar kompozytora − czas zdarzeń Qt
+bool g_clockKnown = false;
+
+// Palce leżące według programów na ekranie (wl_touch → numery). Gdy okno albo menu zniknie pod palcem, Qt nie ma komu
+// wysłać „up”, a program (GTK) gubi przez to następne stuknięcie – dosyłamy je sami.
+QHash<wl_resource *, QSet<int>> g_touches;
+uint32_t g_touchTime = 0;
+bool g_touchEnded = false;
+
+// Klawiatury programów: powierzchnia, o której fokusie wiedzą. Qt pisze tylko do jednej (g_keyboard), reszta dostaje kopie.
+QHash<wl_resource *, wl_resource *> g_entered;
+wl_resource *g_keyboard = nullptr;
+QPointer<QWaylandCompositor> g_compositor;
+void refocusKeyboard();
 
 struct Watch { wl_listener listener; wl_resource *resource; };
 QHash<wl_resource *, Watch *> g_watched;
@@ -37,6 +58,13 @@ void forget(wl_resource *r)
     g_pointersNeedingFrame.remove(r);
     g_sourceSent.remove(r);
     g_scrolled.remove(r);
+    g_touches.remove(r);
+    g_entered.remove(r);
+    for (auto it = g_entered.begin(); it != g_entered.end();) it = it.value() == r ? g_entered.erase(it) : std::next(it);
+    if (g_keyboard == r) {
+        g_keyboard = nullptr;
+        QMetaObject::invokeMethod(QCoreApplication::instance(), refocusKeyboard, Qt::QueuedConnection);
+    }
     g_sourceActions.remove(r);
     g_offerSource.remove(r);
     g_deviceOffer.remove(r);
@@ -63,6 +91,64 @@ void watch(wl_resource *r)
 
 bool is(wl_resource *r, const char *cls) { return r && std::strcmp(wl_resource_get_class(r), cls) == 0; }
 
+// --- kilka wl_keyboard / wl_touch jednego programu ---
+QList<wl_resource *> siblingsOf(wl_resource *r)
+{
+    struct Data { const char *cls; wl_resource *self; QList<wl_resource *> list; } data { wl_resource_get_class(r), r, {} };
+    wl_client_for_each_resource(wl_resource_get_client(r), [](wl_resource *o, void *p) {
+        auto *d = static_cast<Data *>(p);
+        if (o != d->self && is(o, d->cls)) d->list << o;
+        return WL_ITERATOR_CONTINUE;
+    }, &data);
+    return data.list;
+}
+
+void keyboardEvent(wl_resource *r, const wl_protocol_logger_message *msg)
+{
+    const char *name = msg->message->name;
+    const auto *a = msg->arguments;
+    const bool enter = std::strcmp(name, "enter") == 0, leave = std::strcmp(name, "leave") == 0,
+               key = std::strcmp(name, "key") == 0, mods = std::strcmp(name, "modifiers") == 0;
+    if (!enter && !leave && !key && !mods) return;            // keymap i repeat_info Qt wysyła każdej
+    const auto others = siblingsOf(r);
+    auto *surface = enter || leave ? reinterpret_cast<wl_resource *>(a[1].o) : nullptr;
+    if (enter && !surface) return;
+    if (enter) { watch(r); watch(surface); g_entered.insert(r, surface); g_keyboard = r; }
+    if (leave) g_entered.remove(r);
+    g_sending = true;
+    for (wl_resource *o : others) {
+        wl_resource *current = g_entered.value(o);
+        if (enter && current != surface) {
+            watch(o);
+            if (current) wl_keyboard_send_leave(o, a[0].u, current);
+            wl_keyboard_send_enter(o, a[0].u, surface, a[2].a);
+            g_entered.insert(o, surface);
+        } else if (leave && current) {
+            wl_keyboard_send_leave(o, a[0].u, current);
+            g_entered.remove(o);
+        } else if (key && current) {
+            wl_keyboard_send_key(o, a[0].u, a[1].u, a[2].u, a[3].u);
+        } else if (mods) {
+            wl_keyboard_send_modifiers(o, a[0].u, a[1].u, a[2].u, a[3].u, a[4].u);
+        }
+    }
+    g_sending = false;
+}
+
+// Program usunął klawiaturę, do której pisał Qt, a ma inne: Qt sam nie wybierze następnej, dopóki okno ma fokus
+void refocusKeyboard()
+{
+    QWaylandSeat *seat = g_compositor ? g_compositor->defaultSeat() : nullptr;
+    QWaylandSurface *surface = seat ? seat->keyboardFocus() : nullptr;
+    if (g_keyboard || !surface || !surface->client() || !surface->resource() || !seat->keyboard()) return;
+    const auto entered = g_entered;
+    g_entered.clear();
+    g_sending = true;
+    for (auto it = entered.begin(); it != entered.end(); ++it) wl_keyboard_send_leave(it.key(), wl_display_next_serial(g_display), it.value());
+    g_sending = false;
+    seat->keyboard()->setFocus(surface);
+}
+
 // --- wl_pointer.frame (wl_seat 5) ---
 void flushFrames()
 {
@@ -85,7 +171,7 @@ void sendAxisSource(wl_resource *r)
 }
 
 // przed wl_pointer.axis (rejestrator działa przed wysłaniem): w tej samej ramce skąd ruch i ile ząbków
-void describeAxis(wl_resource *r, uint32_t time, uint32_t axis)
+void describeAxis(wl_resource *r, uint32_t axis)
 {
     if (axis > 1) return;
     g_sending = true;
@@ -93,9 +179,7 @@ void describeAxis(wl_resource *r, uint32_t time, uint32_t axis)
     if (g_axisSource == WL_POINTER_AXIS_SOURCE_WHEEL && g_axisSteps[axis]) wl_pointer_send_axis_discrete(r, axis, g_axisSteps[axis]);
     g_sending = false;
     if (g_axisSource == WL_POINTER_AXIS_SOURCE_FINGER || g_axisSource == WL_POINTER_AXIS_SOURCE_CONTINUOUS) {
-        Scrolled &s = g_scrolled[r];
-        s.axes |= 1u << axis;
-        s.time = time;
+        g_scrolled[r] |= 1u << axis;
     }
 }
 
@@ -105,7 +189,7 @@ void pointerEvent(wl_resource *r, const wl_protocol_logger_message *msg)
     if (std::strcmp(name, "frame") == 0) { g_pointersNeedingFrame.remove(r); g_sourceSent.remove(r); return; }   // Qt wysłał sam
     if (wl_resource_get_version(r) < WL_POINTER_FRAME_SINCE_VERSION) return;
     watch(r);
-    if (std::strcmp(name, "axis") == 0) describeAxis(r, msg->arguments[0].u, msg->arguments[1].u);
+    if (std::strcmp(name, "axis") == 0) describeAxis(r, msg->arguments[1].u);
     g_pointersNeedingFrame.insert(r);
     if (!g_flushScheduled) {
         // po bieżącej obsłudze wejścia (Qt właśnie wysyła zdarzenia tej ramki), przed powrotem do pętli
@@ -113,6 +197,69 @@ void pointerEvent(wl_resource *r, const wl_protocol_logger_message *msg)
         QMetaObject::invokeMethod(QCoreApplication::instance(), &flushFrames, Qt::QueuedConnection);
     }
 }
+
+void touchEvent(wl_resource *r, const wl_protocol_logger_message *msg)
+{
+    const char *name = msg->message->name;
+    const auto *a = msg->arguments;
+    g_sending = true;
+    for (wl_resource *o : siblingsOf(r)) {
+        if (std::strcmp(name, "down") == 0) wl_touch_send_down(o, a[0].u, a[1].u, reinterpret_cast<wl_resource *>(a[2].o), a[3].i, a[4].f, a[5].f);
+        else if (std::strcmp(name, "up") == 0) wl_touch_send_up(o, a[0].u, a[1].u, a[2].i);
+        else if (std::strcmp(name, "motion") == 0) wl_touch_send_motion(o, a[0].u, a[1].i, a[2].f, a[3].f);
+        else if (std::strcmp(name, "frame") == 0) wl_touch_send_frame(o);
+        else if (std::strcmp(name, "cancel") == 0) wl_touch_send_cancel(o);
+    }
+    g_sending = false;
+    if (std::strcmp(name, "down") == 0) {
+        watch(r);
+        g_touchTime = msg->arguments[1].u;
+        g_touches[r].insert(msg->arguments[3].i);
+    } else if (std::strcmp(name, "up") == 0) {
+        g_touchTime = msg->arguments[1].u;
+        if (auto it = g_touches.find(r); it != g_touches.end()) it->remove(msg->arguments[2].i);
+    } else if (std::strcmp(name, "motion") == 0) {
+        g_touchTime = msg->arguments[0].u;
+    } else if (std::strcmp(name, "cancel") == 0) {
+        g_touches.remove(r);
+    }
+}
+
+// Wszystkie palce podniesione, a program o którymś nie wie
+void releaseLostTouches()
+{
+    g_touchEnded = false;
+    const auto touches = g_touches;
+    g_touches.clear();
+    g_sending = true;
+    for (auto it = touches.begin(); it != touches.end(); ++it) {
+        if (it->isEmpty()) continue;
+        for (wl_resource *r : siblingsOf(it.key()) << it.key()) {
+            for (int id : *it) wl_touch_send_up(r, wl_display_next_serial(g_display), g_touchTime, id);
+            wl_touch_send_frame(r);
+        }
+    }
+    g_sending = false;
+}
+
+class TouchFilter : public QObject
+{
+public:
+    using QObject::QObject;
+
+protected:
+    bool eventFilter(QObject *obj, QEvent *event) override
+    {
+        if (!obj->isWindowType()) return false;
+        if (event->type() == QEvent::TouchBegin) {
+            if (g_touchEnded) releaseLostTouches();          // następny dotyk w tej samej porcji zdarzeń
+        } else if (event->type() == QEvent::TouchEnd || event->type() == QEvent::TouchCancel) {
+            g_touchEnded = true;                             // po dostarczeniu tego zdarzenia
+            QMetaObject::invokeMethod(this, [] { if (g_touchEnded) releaseLostTouches(); }, Qt::QueuedConnection);
+        }
+        return false;
+    }
+};
 
 class ScrollFilter : public QObject
 {
@@ -122,14 +269,18 @@ public:
 protected:
     bool eventFilter(QObject *obj, QEvent *event) override
     {
-        if (event->type() != QEvent::Wheel || !obj->isWindowType()) return false;
+        if (event->type() != QEvent::Wheel) return false;
+        if (!obj->isWindowType()) {
+            auto *item = qobject_cast<QWaylandQuickItem *>(obj);
+            return item && g_axisSource >= 0 && g_axisSource != WL_POINTER_AXIS_SOURCE_WHEEL && smooth(item, static_cast<QWheelEvent *>(event));
+        }
         flushFrames();                       // poprzednie przewinięcie jako osobna ramka
         auto *e = static_cast<QWheelEvent *>(event);
         const bool end = e->phase() == Qt::ScrollEnd && e->angleDelta().isNull() && e->pixelDelta().isNull();
         g_axisSource = e->pixelDelta().isNull() && !end ? WL_POINTER_AXIS_SOURCE_WHEEL
                      : e->source() == Qt::MouseEventNotSynthesized ? WL_POINTER_AXIS_SOURCE_FINGER : WL_POINTER_AXIS_SOURCE_CONTINUOUS;
         if (end) {
-            stop();
+            stop(uint32_t(qint64(e->timestamp()) + g_clockOffset));
             return true;
         }
         // Tylko pełne ząbki: programy, które dostaną axis_discrete, pomijają zwykłą wartość, więc ułamek (szybkość
@@ -141,7 +292,35 @@ protected:
     }
 
 private:
-    static void stop()
+    // Gładzik: QWaylandPointer zaokrągla ruch do całych jednostek i podaje czas wysłania zamiast czasu ruchu palców –
+    // powolne przewijanie skacze, a rozpęd liczony przez program z tych czasów szarpie. Wysyłamy sami, jak KWin.
+    static bool smooth(QWaylandQuickItem *item, QWheelEvent *e)
+    {
+        QWaylandSurface *surface = item->surface();
+        QWaylandCompositor *compositor = item->compositor();
+        QWaylandSeat *seat = compositor ? compositor->seatFor(e) : nullptr;
+        if (!surface || !surface->client() || !seat || !item->inputEventsEnabled() || !item->inputRegionContains(e->position())) return false;
+        QWaylandView *focus = seat->mouseFocus();
+        if (!focus || !focus->surface() || focus->surface()->client() != surface->client()) return false;
+        // oba zegary idą równo, więc najmniejsza różnica to ta bez opóźnienia w obsłudze; skok = inne źródło czasu
+        const qint64 offset = qint64(compositor->currentTimeMsecs()) - qint64(e->timestamp());
+        if (!g_clockKnown || offset < g_clockOffset || offset > g_clockOffset + 1000) g_clockOffset = offset;
+        g_clockKnown = true;
+        struct Data { uint32_t time; QPoint angle; } data { uint32_t(qint64(e->timestamp()) + g_clockOffset), e->angleDelta() };
+        wl_client_for_each_resource(surface->client()->client(), [](wl_resource *r, void *p) {
+            const auto *d = static_cast<const Data *>(p);
+            if (!is(r, "wl_pointer")) return WL_ITERATOR_CONTINUE;
+            // ta sama skala co w Qt: 12 jednostek kąta = 1 punkt
+            if (d->angle.x()) wl_pointer_send_axis(r, d->time, WL_POINTER_AXIS_HORIZONTAL_SCROLL, wl_fixed_from_double(-d->angle.x() / 12.0));
+            if (d->angle.y()) wl_pointer_send_axis(r, d->time, WL_POINTER_AXIS_VERTICAL_SCROLL, wl_fixed_from_double(-d->angle.y() / 12.0));
+            return WL_ITERATOR_CONTINUE;
+        }, &data);
+        e->accept();
+        return true;
+    }
+
+    // Czas podniesienia palców, nie ostatniego ruchu: po zatrzymaniu palców na chwilę program nie może rozpędzić strony
+    static void stop(uint32_t time)
     {
         const auto scrolled = g_scrolled;
         g_scrolled.clear();
@@ -149,7 +328,7 @@ private:
         for (auto it = scrolled.begin(); it != scrolled.end(); ++it) {
             sendAxisSource(it.key());
             for (uint32_t axis : { 0u, 1u })
-                if (it->axes & (1u << axis)) wl_pointer_send_axis_stop(it.key(), it->time, axis);
+                if (it.value() & (1u << axis)) wl_pointer_send_axis_stop(it.key(), time, axis);
             g_pointersNeedingFrame.insert(it.key());
         }
         g_sending = false;
@@ -216,6 +395,8 @@ void onEvent(const wl_protocol_logger_message *msg)
     wl_resource *r = msg->resource;
     const char *name = msg->message->name;
     if (is(r, "wl_pointer")) { pointerEvent(r, msg); return; }
+    if (is(r, "wl_keyboard")) { keyboardEvent(r, msg); return; }
+    if (is(r, "wl_touch")) { touchEvent(r, msg); return; }
     if (!is(r, "wl_data_device")) return;
     if (std::strcmp(name, "enter") == 0 && msg->arguments_count >= 5) {
         auto *offer = reinterpret_cast<wl_resource *>(msg->arguments[4].o);
@@ -252,12 +433,14 @@ void logger(void *, wl_protocol_logger_type type, const wl_protocol_logger_messa
 
 namespace ProtocolCompat {
 
-void install(wl_display *display)
+void install(wl_display *display, QWaylandCompositor *compositor)
 {
     if (!display || g_display) return;
     g_display = display;
+    g_compositor = compositor;
     wl_display_add_protocol_logger(display, logger, nullptr);
     QCoreApplication::instance()->installEventFilter(new ScrollFilter(QCoreApplication::instance()));
+    QCoreApplication::instance()->installEventFilter(new TouchFilter(QCoreApplication::instance()));
 }
 
 } // namespace ProtocolCompat

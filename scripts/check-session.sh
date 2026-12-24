@@ -58,10 +58,13 @@ else fail "tryb KMS niezbudowany – bez niego sesja na sprzęcie nie wstanie (l
     || warn "brak wtyczki Qt linuxfb – gdy tryb KMS na GPU się nie uruchomi, nie będzie trybu zapasowego"
 [ -x build-host/kafel ] && ok "build-host/kafel zbudowany" || fail "build-host/kafel – uruchom scripts/build-host.sh"
 [ -x build-host/kafel-settings ] && ok "build-host/kafel-settings (aplikacja Ustawienia)" || fail "build-host/kafel-settings – uruchom scripts/build-host.sh"
+# bez Name i Exec menedżer logowania pokazuje sesję bez nazwy i nie umie jej uruchomić
+if grep -q '^Name=.' build-host/kafel.desktop 2>/dev/null && grep -q '^Exec=/.' build-host/kafel.desktop; then ok "wpis sesji build-host/kafel.desktop (nazwa i polecenie)"
+else fail "build-host/kafel.desktop pusty albo bez Name/Exec – sprawdź data/kafel.desktop.in i uruchom scripts/build-host.sh"; fi
 if [ -x /usr/local/bin/kafel ] && [ -x /usr/local/bin/kafel-session ]; then ok "zainstalowano w /usr/local/bin"; else warn "jeszcze nie zainstalowano – scripts/install.sh"; fi
-if [ -f /usr/local/share/wayland-sessions/kafel.desktop ] || [ -f /usr/share/wayland-sessions/kafel.desktop ]; then
+if grep -qs '^Exec=/.' /usr/local/share/wayland-sessions/kafel.desktop /usr/share/wayland-sessions/kafel.desktop; then
     ok "sesja „Kafel” widoczna dla menedżera logowania"
-else warn "brak kafel.desktop w wayland-sessions (instalacja go dodaje)"; fi
+else warn "brak poprawnego kafel.desktop w wayland-sessions (instalacja go dodaje)"; fi
 
 dm=$(systemctl status display-manager 2>/dev/null | sed -n 's/.*Main PID.*(\(.*\)).*/\1/p' | head -1)
 [ -n "$dm" ] && ok "menedżer logowania: $dm" || warn "nie wykryto menedżera logowania (sesję można uruchomić z TTY: kafel-session)"

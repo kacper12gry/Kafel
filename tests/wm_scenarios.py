@@ -307,6 +307,28 @@ def main():
         xdo("mousemove", 60, 60); xdo("click", 1)
         gone = wait(lambda s: not s["popups"] and not s["grab"])
         check("kliknięcie obok zamyka menu", gone is not None, state()["popups"])
+        # menu nie może zniknąć, zanim program dostanie kliknięcie (GTK: „O programie”, Dolphin: „Otwórz terminal”)
+        client("title=Menu", "w=420", "h=300")
+        wait(lambda s: (w := win("Menu", s)) and w["active"] and w["cw"] == 420 and w)
+        xdo("key", "p")
+        pp = wait(lambda s: s["popups"] and s["popups"][0]["h"] > 40 and s)
+        if pp:
+            p = pp["popups"][0]
+            xdo("mousemove", p["x"] + p["w"] // 2, p["y"] + 20); time.sleep(0.2); xdo("click", 1)
+        chosen = wait(lambda s: win("Menu wybrane", s) and not s["popups"])
+        check("kliknięcie w pozycję menu ją wybiera", chosen is not None, [w["title"] for w in state()["windows"]])
+        if win("Menu wybrane") or win("Menu"):
+            xdo("key", "q"); wait(lambda s: win("Menu wybrane", s) is None and win("Menu", s) is None)
+
+    # --- 9b. klawiatura wraca do okna po Starcie i oknie Uruchom (sprawdza klawisz M w programie: maksymalizacja) ---
+    client("title=Pisanie", "w=420", "h=300")
+    wait(lambda s: (w := win("Pisanie", s)) and w["active"] and w["cw"] == 420 and w)
+    for name, opening, closing in (("Starcie zamkniętym Super", "super", "super"), ("Starcie zamkniętym Esc", "super", "Escape"),
+                                   ("oknie Uruchom zamkniętym Esc", "super+r", "Escape")):
+        before = win("Pisanie")["mode"]
+        xdo("key", opening); time.sleep(0.8); xdo("key", closing); time.sleep(0.8); xdo("key", "m")
+        check("po " + name + " klawisze trafiają do okna", wait(lambda s: win("Pisanie", s)["mode"] != before) is not None, win("Pisanie"))
+    xdo("key", "q"); wait(lambda s: win("Pisanie", s) is None)
 
     # --- 10. okno o stałym rozmiarze ---
     client("title=B", "w=420", "h=300", "fixed")

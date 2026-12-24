@@ -178,20 +178,16 @@ bool PopupGrab::eventFilter(QObject *watched, QEvent *event)
 {
     const auto t = event->type();
     if (t != QEvent::MouseButtonPress && t != QEvent::TouchBegin) return false;
-    const quint64 stamp = static_cast<QInputEvent *>(event)->timestamp() * 4 + (t == QEvent::TouchBegin ? 1 : 0);
     if (qobject_cast<QWindow *>(watched)) {
-        // Kliknięcie dochodzi najpierw do okna. Gdy nie przejmie go żaden element programu z menu (np. tapeta
-        // nie przyjmuje lewego przycisku i Qt nie dostarcza go nikomu), menu zamykamy po obsłużeniu zdarzenia.
+        // Kliknięcie dochodzi najpierw do okna, potem do kolejnych elementów od góry, aż któryś je przyjmie. Dostają je też
+        // elementy, które go nie chcą (MouseArea z enabled: false, np. nakładka paska bocznego), więc dopiero po obsłużeniu
+        // całego zdarzenia wiadomo, czy trafiło do programu z menu. Jeśli nie – menu się zamyka.
         m_pendingDismiss = true;
         QMetaObject::invokeMethod(this, [this] { if (m_pendingDismiss) { m_pendingDismiss = false; dismissAll(); } },
                                   Qt::QueuedConnection);
-        return false;
+    } else if (pressOnGrabClient(watched)) {
+        m_pendingDismiss = false;                                  // klik w menu albo okno tego programu
     }
-    if (!qobject_cast<QQuickItem *>(watched)) return false;
-    if (stamp == m_decidedPress) return false;                     // to samo kliknięcie przekazywane niżej
-    m_decidedPress = stamp;
-    if (pressOnGrabClient(watched)) m_pendingDismiss = false;      // klik w menu albo okno tego programu
-    else { m_pendingDismiss = false; dismissAll(); }                // klik gdzie indziej
     return false;
 }
 

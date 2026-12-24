@@ -6,6 +6,7 @@
  * "locked", "unlocked", "confined", "unconfined",
  * "source źródło", "discrete oś ząbki", "stop oś", "swipe-begin palce", "swipe dx dy", "swipe-end anulowany",
  * "pinch-begin palce", "pinch skala obrót", "pinch-end anulowany", "hold-begin palce", "hold-end anulowany",
+ * "touch-down palec", "touch-up palec", "touch-cancel",
  * "button kod stan", "axis oś wartość", "repeat tempo opóźnienie", "mods wciśnięte zablokowane". Kod wyjścia: 2 = brak protokołów, 1 = błąd. */
 #define _GNU_SOURCE
 #include <poll.h>
@@ -90,6 +91,13 @@ static void p_axis_discrete(void *d, struct wl_pointer *p, uint32_t a, int32_t v
 static const struct wl_pointer_listener p_l = { p_enter, p_leave, p_motion, p_button, p_axis,
                                                 p_frame, p_axis_source, p_axis_stop, p_axis_discrete };
 
+static void t_down(void *d, struct wl_touch *t, uint32_t s, uint32_t tm, struct wl_surface *u, int32_t id, wl_fixed_t x, wl_fixed_t y) { out("touch-down %d", id); }
+static void t_up(void *d, struct wl_touch *t, uint32_t s, uint32_t tm, int32_t id) { out("touch-up %d", id); }
+static void t_motion(void *d, struct wl_touch *t, uint32_t tm, int32_t id, wl_fixed_t x, wl_fixed_t y) {}
+static void t_frame(void *d, struct wl_touch *t) {}
+static void t_cancel(void *d, struct wl_touch *t) { out("touch-cancel"); }
+static const struct wl_touch_listener t_l = { t_down, t_up, t_motion, t_frame, t_cancel };
+
 static void k_keymap(void *d, struct wl_keyboard *k, uint32_t f, int32_t fd, uint32_t size) { close(fd); out("keymap"); }
 static void k_enter(void *d, struct wl_keyboard *k, uint32_t s, struct wl_surface *u, struct wl_array *a) { out("focus"); }
 static void k_leave(void *d, struct wl_keyboard *k, uint32_t s, struct wl_surface *u) {}
@@ -100,6 +108,19 @@ static void k_mods(void *d, struct wl_keyboard *k, uint32_t s, uint32_t dep, uin
 }
 static void k_repeat(void *d, struct wl_keyboard *k, int32_t rate, int32_t delay) { out("repeat %d %d", rate, delay); }
 static const struct wl_keyboard_listener k_l = { k_keymap, k_enter, k_leave, k_key, k_mods, k_repeat };
+
+/* druga klawiatura tego samego programu (jak w Firefoksie), usuwana po klawiszu B: "key2 kod stan" */
+static struct wl_keyboard *kb2;
+static void k2_keymap(void *d, struct wl_keyboard *k, uint32_t f, int32_t fd, uint32_t size) { close(fd); }
+static void k2_mods(void *d, struct wl_keyboard *k, uint32_t s, uint32_t dep, uint32_t lat, uint32_t lock, uint32_t grp) {}
+static void k2_repeat(void *d, struct wl_keyboard *k, int32_t rate, int32_t delay) {}
+static void k2_enter(void *d, struct wl_keyboard *k, uint32_t s, struct wl_surface *u, struct wl_array *a) {}
+static void k2_key(void *d, struct wl_keyboard *k, uint32_t s, uint32_t t, uint32_t key, uint32_t st)
+{
+	out("key2 %u %u", key, st);
+	if (key == 48 && !st) { wl_keyboard_release(kb2); kb2 = NULL; }
+}
+static const struct wl_keyboard_listener k2_l = { k2_keymap, k2_enter, k_leave, k2_key, k2_mods, k2_repeat };
 
 static void rel_motion(void *d, struct zwp_relative_pointer_v1 *r, uint32_t hi, uint32_t lo,
                        wl_fixed_t dx, wl_fixed_t dy, wl_fixed_t udx, wl_fixed_t udy)
@@ -173,6 +194,8 @@ int main(int argc, char **argv)
 	}
 
 	wl_keyboard_add_listener(wl_seat_get_keyboard(seat), &k_l, NULL);
+	wl_touch_add_listener(wl_seat_get_touch(seat), &t_l, NULL);
+	if (getenv("KAFEL_TEST_KEYBOARDS")) { kb2 = wl_seat_get_keyboard(seat); wl_keyboard_add_listener(kb2, &k2_l, NULL); }
 
 	struct wl_surface *surf = wl_compositor_create_surface(comp);
 	struct xdg_surface *xs = xdg_wm_base_get_xdg_surface(wm, surf);

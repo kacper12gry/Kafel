@@ -79,6 +79,5 @@ private:
     QList<QPointer<QWaylandXdgPopup>> m_stack;                      // menu z grab, najwyższe na końcu
     wl_client *m_grabClient = nullptr;
     bool m_filterInstalled = false;
-    quint64 m_decidedPress = 0;
     bool m_pendingDismiss = false;     // kliknięcie w oknie powłoki, którego nie przejął żaden element programu
 };

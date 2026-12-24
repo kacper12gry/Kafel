@@ -1,10 +1,11 @@
 /* Narzędzie testowe: wirtualna mysz, gładzik i klawiatura (uinput) – scripts/test-vm.sh input. Wymaga /dev/uinput (root).
- * Użycie: kafel-uinput-input mouse|touchpad|keyboard < polecenia (po jednym w wierszu):
+ * Użycie: kafel-uinput-input mouse|touchpad|keyboard|touchscreen < polecenia (po jednym w wierszu):
  *   rel dx dy | wheel ząbki | button left|right 0|1     mysz (button także gładzik)
  *   tap                                                 gładzik: krótkie dotknięcie jednym palcem
  *   scroll mm                                           gładzik: dwa palce w dół o tyle milimetrów
  *   pinch ile | swipe3 mm                              gładzik: dwa palce rozsuwane (ile > 1) albo zsuwane; trzy palce w prawo
  *   key kod 0|1                                         klawiatura
+ *   down slot x y | up slot                             ekran dotykowy: palec, położenie w promilach ekranu
  *   sleep ms
  * Po utworzeniu urządzenia czeka 1 s (udev, libinput). */
 #include <fcntl.h>
@@ -55,22 +56,24 @@ static void finger(int slot, int id, int x, int y)
 int main(int argc, char **argv)
 {
 	const char *kind = argc > 1 ? argv[1] : "mouse";
-	const int pad = !strcmp(kind, "touchpad"), kbd = !strcmp(kind, "keyboard");
+	const int pad = !strcmp(kind, "touchpad"), kbd = !strcmp(kind, "keyboard"), ts = !strcmp(kind, "touchscreen");
 	fd = open("/dev/uinput", O_WRONLY);
 	if (fd < 0) { perror("/dev/uinput"); return 1; }
 	ioctl(fd, UI_SET_EVBIT, EV_KEY);
 	if (kbd) {
 		for (int k = 1; k < 128; ++k) ioctl(fd, UI_SET_KEYBIT, k);
-	} else {
+	} else if (!ts) {
 		ioctl(fd, UI_SET_KEYBIT, BTN_LEFT);
 		ioctl(fd, UI_SET_KEYBIT, BTN_RIGHT);
 	}
-	if (pad) {
+	if (pad || ts) {
 		ioctl(fd, UI_SET_KEYBIT, BTN_TOUCH);
-		ioctl(fd, UI_SET_KEYBIT, BTN_TOOL_FINGER);
-		ioctl(fd, UI_SET_KEYBIT, BTN_TOOL_DOUBLETAP);
-		ioctl(fd, UI_SET_KEYBIT, BTN_TOOL_TRIPLETAP);
-		ioctl(fd, UI_SET_PROPBIT, INPUT_PROP_POINTER);
+		if (pad) {
+			ioctl(fd, UI_SET_KEYBIT, BTN_TOOL_FINGER);
+			ioctl(fd, UI_SET_KEYBIT, BTN_TOOL_DOUBLETAP);
+			ioctl(fd, UI_SET_KEYBIT, BTN_TOOL_TRIPLETAP);
+		}
+		ioctl(fd, UI_SET_PROPBIT, pad ? INPUT_PROP_POINTER : INPUT_PROP_DIRECT);
 		ioctl(fd, UI_SET_EVBIT, EV_ABS);
 		abs_setup(ABS_X, PADW, RES);
 		abs_setup(ABS_Y, PADH, RES);
@@ -89,19 +92,21 @@ int main(int argc, char **argv)
 	memset(&us, 0, sizeof us);
 	us.id.bustype = BUS_USB;
 	us.id.vendor = 0x1209;
-	us.id.product = pad ? 2 : kbd ? 3 : 1;
+	us.id.product = pad ? 2 : kbd ? 3 : ts ? 4 : 1;
 	snprintf(us.name, sizeof us.name, "Kafel test %s", kind);
 	if (ioctl(fd, UI_DEV_SETUP, &us) || ioctl(fd, UI_DEV_CREATE)) { perror("uinput"); return 1; }
 	sleep(1);
 
 	char line[128], b[16];
-	int x, y, id = 1;
+	int x, y, slot, fingers = 0, id = 1;
 	float mm;
 	while (fgets(line, sizeof line, stdin)) {
 		if (sscanf(line, "rel %d %d", &x, &y) == 2) { emit(EV_REL, REL_X, x); emit(EV_REL, REL_Y, y); syn(); }
 		else if (sscanf(line, "wheel %d", &x) == 1) { emit(EV_REL, REL_WHEEL, x); emit(EV_REL, REL_WHEEL_HI_RES, 120 * x); syn(); }
 		else if (sscanf(line, "button %15s %d", b, &x) == 2) { emit(EV_KEY, !strcmp(b, "right") ? BTN_RIGHT : BTN_LEFT, x); syn(); }
 		else if (sscanf(line, "key %d %d", &x, &y) == 2) { emit(EV_KEY, x, y); syn(); }
+		else if (sscanf(line, "down %d %d %d", &slot, &x, &y) == 3) { finger(slot, id++, PADW * x / 1000, PADH * y / 1000); if (!fingers++) emit(EV_KEY, BTN_TOUCH, 1); syn(); }
+		else if (sscanf(line, "up %d", &slot) == 1) { finger(slot, -1, 0, 0); if (!--fingers) emit(EV_KEY, BTN_TOUCH, 0); syn(); }
 		else if (sscanf(line, "sleep %d", &x) == 1) usleep(x * 1000);
 		else if (!strncmp(line, "tap", 3)) {
 			finger(0, id++, PADW / 2, PADH / 2);

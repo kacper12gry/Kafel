@@ -19,6 +19,7 @@
 #   scripts/test-vm.sh screenshot   zrzuty w sesji KMS: Print (cały ekran w natywnej rozdzielczości), Shift+Print (obszar)
 #   scripts/test-vm.sh pointer      gra w sesji KMS: zablokowany wskaźnik i ruch względny myszy (libinput)
 #   scripts/test-vm.sh input        ustawienia myszy, gładzika i klawiatury na żywo (wirtualne urządzenia uinput)
+#   scripts/test-vm.sh touch        ekran dotykowy: palce na ekranie przy wygaszeniu i zmianie konsoli nie psują dalszego dotyku
 #   scripts/test-vm.sh access       dostępność: lupa, klawisze trwałe, mysz z klawiatury, wysoki kontrast
 #   scripts/test-vm.sh restore      przywracanie okien po wylogowaniu, awarii i ponownym uruchomieniu maszyny (ok. 3 min)
 #   scripts/test-vm.sh restore-screens  to samo na dwóch ekranach (vkms) i po odłączeniu drugiego
@@ -1146,7 +1147,7 @@ input() {
     key esc; sleep 1
     vssh 'K=$(pgrep -x kafel); eval $(tr "\0" "\n" < /proc/$K/environ | grep -E "^XDG_RUNTIME_DIR=" | sed "s/^/export /")
           export WAYLAND_DISPLAY=$(grep -o "gniazdo Wayland kafel-[0-9]*" ~/.local/state/kafel/session.log | tail -1 | cut -d" " -f3)
-          nohup /opt/kafel/kafel-pointer-test free Wejscie 150 > /tmp/in.out 2>&1 &'
+          KAFEL_TEST_KEYBOARDS=1 nohup /opt/kafel/kafel-pointer-test free Wejscie 150 > /tmp/in.out 2>&1 &'
     sleep 2; click $(( W / 2 )) $(( H / 2 )); sleep 0.5
     vssh "grep -qx 'repeat 30 300' /tmp/in.out" && ok "nowy program dostaje powtarzanie z Ustawień (30/s po 300 ms)" || bad "powtarzanie na starcie: $(vssh 'grep repeat /tmp/in.out' | tr '\n' ' ')"
 
@@ -1170,6 +1171,7 @@ input() {
     grep -qx "button 272 1" <<< "$new" && ok "gładzik: stuknięcie klika" || bad "stuknięcie: $new"
     local full; full="$(sum '^axis 0' 3)"
     [ "${full#-}" -gt 20 ] && ok "gładzik: przewijanie dwoma palcami ($full)" || bad "przewijanie gładzikiem: $full"
+    awk '/^axis 0/ && $3 != int($3) {f=1} END{exit !f}' <<< "$new" && ok "gładzik: ruch z ułamkiem, bez zaokrąglania do całych jednostek" || bad "gładzik: same liczby całkowite"
     { grep -qx "source 1" <<< "$new" && grep -qx "stop 0" <<< "$new" && ! grep -q "^discrete" <<< "$new"; } \
         && ok "gładzik: źródło „palce” i koniec przewijania" || bad "opis przewijania gładzikiem: $new"
     dev touchpad $'pinch 2.0\nsleep 300'
@@ -1191,6 +1193,10 @@ input() {
     local slow; slow="$(sum '^axis 0' 3)"
     within "gładzik: naturalne × 0,25 (pełne: $full) – nic nie ginie w zaokrągleniach" "$(( -slow * 100 / full ))" 20 30
 
+    dev keyboard $'key 30 1\nsleep 50\nkey 30 0\nsleep 50\nkey 48 1\nsleep 50\nkey 48 0'
+    { grep -qx "key 30 1" <<< "$new" && grep -qx "key2 30 1" <<< "$new"; } && ok "program z dwiema klawiaturami (Firefox): klawisze do obu" || bad "dwie klawiatury: $new"
+    dev keyboard $'key 46 1\nsleep 50\nkey 46 0'
+    { grep -qx "key 46 1" <<< "$new" && ! grep -q "^key2" <<< "$new"; } && ok "…po usunięciu jednej pisze druga" || bad "po usunięciu klawiatury: $new"
     dev keyboard $'key 58 1\nsleep 50\nkey 58 0'
     grep -qx "mods 0 2" <<< "$new" && ok "Caps Lock domyślnie" || bad "Caps Lock: $new"
     dev keyboard $'key 58 1\nsleep 50\nkey 58 0'
@@ -1206,6 +1212,38 @@ input() {
     vssh "sudo /opt/kafel/kafel-uinput-input keyboard" <<< $'key 48 1\nsleep 1000\nkey 48 0'; shot "$out/bez-powtarzania.png"
     vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel"; sleep 2
     echo "zrzuty (w polu wyszukiwania: ok. 6–7 liter „a”, potem jedno „b”): $out/"
+    return $fail
+}
+
+# Ekran dotykowy: stuknięcie, dwa palce, palce leżące w chwili wygaszenia ekranu i zmiany konsoli. Po każdym program ma
+# dostawać zwykłe stuknięcia jednym palcem (dawniej został w nim palec-widmo i dotyk przestawał działać).
+touch_screen() {
+    setup; start; push
+    tar -C build-host -cf - kafel-pointer-test kafel-uinput-input | vssh "tar -C /opt/kafel -xf -"
+    vssh "echo 'export KAFEL_TEST_MINUTE_MS=1500' | sudo tee /etc/profile.d/kafel-test.sh >/dev/null"
+    session "" '{"power":{"lockMinutes":0,"blankMinutes":3}}'
+    vssh "sudo rm -f /etc/profile.d/kafel-test.sh; ls /dev/uinput >/dev/null 2>&1 || sudo modprobe uinput"
+    local fail=0 new="" mark=0
+    ok() { echo "OK    $1"; }
+    bad() { echo "BŁĄD  $1"; fail=1; }
+    log() { vssh "cat ~/.local/state/kafel/session.log" 2>/dev/null; }
+    # ostatnie stuknięcie ma być całe i jednym palcem
+    tapped() { [ "$(tail -2 <<< "$new" | cut -d' ' -f1 | tr '\n' ' ')" = "touch-down touch-up " ] && [ "$(tail -3 <<< "$new" | grep -c touch-down)" = 1 ] && ok "$1" || bad "$1: $(tr '\n' ' ' <<< "$new")"; }
+    dev() { mark="$(vssh "wc -l < /tmp/in.out")"; vssh "sudo /opt/kafel/kafel-uinput-input touchscreen" <<< "$1"; sleep 0.3; new="$(vssh "tail -n +$(( mark + 1 )) /tmp/in.out | grep ^touch")"; }
+    local tap=$'down 0 500 500\nsleep 100\nup 0\nsleep 300' two=$'down 0 480 500\ndown 1 520 500\nsleep 100'
+    key esc; sleep 1
+    vssh 'K=$(pgrep -x kafel); eval $(tr "\0" "\n" < /proc/$K/environ | grep -E "^XDG_RUNTIME_DIR=" | sed "s/^/export /")
+          export WAYLAND_DISPLAY=$(grep -o "gniazdo Wayland kafel-[0-9]*" ~/.local/state/kafel/session.log | tail -1 | cut -d" " -f3)
+          nohup /opt/kafel/kafel-pointer-test free Dotyk 90 > /tmp/in.out 2>&1 &'
+    sleep 2
+    dev "$tap"; tapped "stuknięcie dociera do programu"
+    dev "$two"$'\nup 1\nup 0\nsleep 200\n'"$tap"; tapped "po dwóch palcach"
+    dev "$two"$'\nsleep 7000\nup 0\nup 1\nsleep 300\n'"$tap"$'\nsleep 700\n'"$tap"
+    log | grep -q "kafel: ekran wygaszony" && ok "ekran zgasł z palcami na ekranie" || bad "ekran nie zgasł"
+    tapped "po wygaszeniu z dwoma palcami na ekranie"
+    vssh "(sleep 1.8; sudo chvt 2; sleep 1.2; sudo chvt 1) >/dev/null 2>&1 &"
+    dev "$two"$'\nsleep 1500\nup 0\nup 1\nsleep 2000\n'"$tap"$'\nsleep 700\n'"$tap"; tapped "po zmianie konsoli z dwoma palcami na ekranie"
+    vssh "pkill -x kafel-pointer-t; touch /tmp/kafel-stop; pkill -TERM -x kafel"; sleep 2
     return $fail
 }
 
@@ -2358,7 +2396,7 @@ PY
 case "${1:-}" in
     setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;  sleep) sleep_lock ;;  poweroff) poweroff_lock ;;  power) power_buttons ;;  users) users ;;  wallet) wallet ;;  keys) keys ;;  printers) printers ;;  privacy) privacy ;;  system) system_pages ;;  resolution) resolution ;;  record) record ;;
     stop) "$ENGINE" rm -f kafel-vm >/dev/null ;;
-    screencast) screencast ;;  rotate) rotate ;;  scanout) scanout ;;  share-screen) share_screen ;;  pointer) pointer ;;  input) input ;;  access) access ;;  restore) restore ;;  restore-screens) restore_screens ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  bluetooth) bluetooth ;;  audio) audio ;;  notes) notes ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  layout) screens_layout ;;  mirror) mirror ;;  global-shortcuts) global_shortcuts ;;  portal-parent) portal_parent "${2:-}" ;;  screen-scale) screen_scale ;;  scale) live_scale ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
+    screencast) screencast ;;  rotate) rotate ;;  scanout) scanout ;;  share-screen) share_screen ;;  pointer) pointer ;;  input) input ;;  touch) touch_screen ;;  access) access ;;  restore) restore ;;  restore-screens) restore_screens ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  bluetooth) bluetooth ;;  audio) audio ;;  notes) notes ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  layout) screens_layout ;;  mirror) mirror ;;  global-shortcuts) global_shortcuts ;;  portal-parent) portal_parent "${2:-}" ;;  screen-scale) screen_scale ;;  scale) live_scale ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
     wheel) for _ in $(seq "${4:-1}"); do click "$2" "$3" wheel-down; done ;;
     shot) shot "$2" ;;  key) key "$2" ;;  type) typetext "$2" ;;  click) click "$2" "$3" ;;  rclick) click "$2" "$3" right ;;
     ssh) shift; vssh "$@" ;;  log) vssh "cat ~/.local/state/kafel/session.log" ;;

@@ -5,7 +5,7 @@
 //   latemove (frameless: prośba o przesuwanie dopiero po puszczeniu przycisku – spóźniony klient)
 // Skróty okna głównego tylko bez otwartego dialogu (w Qt działają też w jego dialogach).
 // Klawisze: M maksymalizacja, F pełny ekran (prośby programu), D dialog, S dialog modalny,
-//           P menu (xdg_popup) w prawym dolnym rogu okna, Q zamknięcie
+//           P menu (xdg_popup) w prawym dolnym rogu okna (pierwsza pozycja dopisuje „wybrane” do tytułu), Q zamknięcie
 import QtQuick
 import QtQuick.Controls
 
@@ -102,7 +102,7 @@ Window {
     Menu {
         id: menu
         popupType: Popup.Window
-        MenuItem { text: "Pierwsza pozycja menu" }
+        MenuItem { text: "Pierwsza pozycja menu"; onTriggered: main.title += " wybrane" }
         MenuItem { text: "Druga pozycja" }
         MenuItem { text: "Trzecia pozycja" }
         MenuItem { text: "Czwarta pozycja" }

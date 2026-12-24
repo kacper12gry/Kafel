@@ -124,6 +124,18 @@ Window {
 
     // Klawiatura dla pól powłoki (Start, Uruchom, blokada…) – okno powłoki musi być oknem z fokusem
     function takeKeyboard() { if (!shell.active) shell.requestActivate() }
+    // Zamknięty Start, okno Uruchom, schowek, menu zasilania…: gdy nic w powłoce nie trzyma klawiatury, wraca ona do
+    // aktywnego okna (inaczej wygląda ono na aktywne, a pisanie zaczyna działać dopiero po kliknięciu).
+    function returnKeyboard() {
+        var w = activeWindow
+        if (locked || startOpen || popupGrab.active || passwordShown || !w || w.minimized) return
+        var idle = !activeFocusItem || activeFocusItem === contentItem
+        for (var i = activeFocusItem; i && !idle; i = i.parent) idle = i === startScreen
+        if (!idle) return
+        if (w.host && !w.host.active) w.host.requestActivate()
+        w.takeFocus()
+    }
+    onActiveFocusItemChanged: Qt.callLater(returnKeyboard)
 
     // Kursor okna powłoki (Qt::CursorShape; -1 = strzałka) ustawiany przez uchwyty zmiany rozmiaru itp.
     property int shellCursor: -1
@@ -656,7 +668,7 @@ Window {
             windows[i].updateThumbnail()
     }
     // indeks plików do wyszukiwania: przy otwarciu Startu, jeśli starszy niż 5 minut (budowany w tle)
-    onStartOpenChanged: if (startOpen) { popupGrab.dismissAll(); refreshThumbnails(); takeKeyboard(); Search.refreshFiles(300) }
+    onStartOpenChanged: if (startOpen) { popupGrab.dismissAll(); refreshThumbnails(); takeKeyboard(); Search.refreshFiles(300) } else Qt.callLater(returnKeyboard)
     Timer { interval: 15000; running: true; onTriggered: Search.refreshFiles(0) }      // pierwszy indeks po starcie sesji
 
     // --- hasło administratora (AuthDialog) ---

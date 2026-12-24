@@ -22,6 +22,7 @@
 #include <QtGui/private/qxkbcommon_p.h>
 #include "kms.h"
 #include <qpa/qwindowsysteminterface.h>
+#include <qpa/qwindowsysteminterface_p.h>
 
 #include <cerrno>
 #include <clocale>
@@ -255,6 +256,7 @@ void KmsInput::suspend()
     m_repeatCode = 0;
     m_buttons = Qt::NoButton;
     if (PointerGestures *app = PointerGestures::instance()) app->end(true);
+    cancelTouch();
     if (m_li) libinput_suspend(m_li);
     // wciśnięte klawisze po powrocie zaczynają się od zera (puszczone Ctrl/Alt z kombinacji przełączania)
     if (m_keymap) newState();
@@ -296,6 +298,9 @@ void KmsInput::handle(libinput_event *ev)
             wakes = libinput_event_pointer_get_button_state(libinput_event_get_pointer_event(ev)) == LIBINPUT_BUTTON_STATE_PRESSED;
         else if (type == LIBINPUT_EVENT_TOUCH_UP || type == LIBINPUT_EVENT_TOUCH_FRAME || type == LIBINPUT_EVENT_TOUCH_CANCEL)
             wakes = false;
+        // Palce sprzed wygaszenia: ich podniesienia programy już nie zobaczą. Zapamiętane zostałyby na zawsze i każde
+        // następne stuknięcie dochodziłoby jako dwa palce.
+        if (type >= LIBINPUT_EVENT_TOUCH_DOWN && type <= LIBINPUT_EVENT_TOUCH_FRAME) cancelTouch();
         if (wakes) Kms::wake();
         return;
     }
@@ -621,8 +626,8 @@ void KmsInput::handleScroll(libinput_event *ev)
     const double speed = (isTouchpad(libinput_event_get_device(ev)) ? m_touchpadConfig : m_mouseConfig)
                              .value(QStringLiteral("scrollSpeed"), 1.0).toDouble();
     QPoint angle, pixel;
-    // Reszty przechodzą na następne zdarzenie. Qt wysyła programom kąt / 12 jako liczbę całkowitą, więc krok to 12:
-    // bez tego powolne przewijanie gładzikiem (i mała szybkość) znikałoby w zaokrągleniach.
+    // Reszty przechodzą na następne zdarzenie. Kółko: Qt wysyła programom kąt / 12 jako liczbę całkowitą, więc krok to 12.
+    // Gładzik: kąt to 12 × ruch, a ProtocolCompat wysyła go programom dokładnie (z ułamkiem) – krok 1/12 punktu.
     auto step = [](double &rest, double v, int unit) {
         if (v == 0 || (rest > 0) != (v > 0)) rest = 0;       // koniec gestu (0) albo zmiana kierunku
         rest += v;
@@ -642,7 +647,7 @@ void KmsInput::handleScroll(libinput_event *ev)
             const bool vertical = axis == LIBINPUT_POINTER_AXIS_SCROLL_VERTICAL;
             const double v = -libinput_event_pointer_get_scroll_value(p, axis) * speed;
             px = step(vertical ? m_scrollPixel.ry() : m_scrollPixel.rx(), v, 1);
-            a = step(vertical ? m_scrollAngle.ry() : m_scrollAngle.rx(), v * 8, 12);
+            a = step(vertical ? m_scrollAngle.ry() : m_scrollAngle.rx(), v * 12, 1);
         }
         if (axis == LIBINPUT_POINTER_AXIS_SCROLL_VERTICAL) { angle.setY(a); pixel.setY(px); }
         else { angle.setX(a); pixel.setX(px); }
@@ -655,7 +660,12 @@ void KmsInput::handleScroll(libinput_event *ev)
     QWindow *w = targetWindow(m_pos);
     if (!w) return;
     const bool finger = libinput_event_get_type(ev) == LIBINPUT_EVENT_POINTER_SCROLL_FINGER;
-    QWindowSystemInterface::handleWheelEvent(w, QHighDpi::toNativeLocalPosition(m_pos - QPointF(w->geometry().topLeft()), w), QHighDpi::toNativeGlobalPosition(m_pos, w),
+    // czas ruchu palców, nie chwili obsługi: zajęta powłoka obsługuje kilka zdarzeń naraz, a z odstępów programy liczą rozpęd
+    timespec now {};
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    const qint64 age = qint64(now.tv_sec) * 1000 + now.tv_nsec / 1000000 - qint64(libinput_event_pointer_get_time(p));
+    const ulong time = ulong(qMax<qint64>(0, QWindowSystemInterfacePrivate::eventTime.elapsed() - qBound(qint64(0), age, qint64(1000))));
+    QWindowSystemInterface::handleWheelEvent(w, time, QHighDpi::toNativeLocalPosition(m_pos - QPointF(w->geometry().topLeft()), w), QHighDpi::toNativeGlobalPosition(m_pos, w),
                                              wheel ? QPoint() : pixel, angle, modifiers(),
                                              stop ? Qt::ScrollEnd : Qt::NoScrollPhase,
                                              finger || wheel ? Qt::MouseEventNotSynthesized : Qt::MouseEventSynthesizedBySystem);
@@ -693,6 +703,15 @@ void KmsInput::handleGesture(libinput_event *ev)
 }
 
 // ---------- ekran dotykowy ----------
+// Dotyk przerwany (rysik w zasięgu, wygaszony ekran, zmiana konsoli): żaden palec nie zostaje zapamiętany
+void KmsInput::cancelTouch()
+{
+    if (m_touch.isEmpty()) return;
+    if (QWindow *w = m_touchWindow ? m_touchWindow.data() : targetWindow(m_pos)) QWindowSystemInterface::handleTouchCancelEvent(w, m_touchDevice, modifiers());
+    m_touch.clear();
+    m_touchWindow = nullptr;
+}
+
 void KmsInput::handleTouch(libinput_event *ev)
 {
     const auto type = libinput_event_get_type(ev);
@@ -700,13 +719,13 @@ void KmsInput::handleTouch(libinput_event *ev)
     const QScreen *ts = touchTarget();
     const QRectF g = ts ? QRectF(ts->geometry()) : screenGeometry();
     if (type == LIBINPUT_EVENT_TOUCH_CANCEL) {
-        if (QWindow *w = m_touchWindow ? m_touchWindow.data() : targetWindow(m_pos)) QWindowSystemInterface::handleTouchCancelEvent(w, m_touchDevice, modifiers());
-        m_touch.clear();
-        m_touchWindow = nullptr;
+        cancelTouch();
         return;
     }
     if (type != LIBINPUT_EVENT_TOUCH_FRAME) {
         const int slot = libinput_event_touch_get_seat_slot(t);
+        // palec, którego położenia nikt nie widział (obudził ekran albo dotyk przerwano) – pomijamy do podniesienia
+        if (type != LIBINPUT_EVENT_TOUCH_DOWN && !m_touch.contains(slot)) return;
         TouchSlot &s = m_touch[slot];
         if (type == LIBINPUT_EVENT_TOUCH_UP) {
             s.state = int(QEventPoint::State::Released);

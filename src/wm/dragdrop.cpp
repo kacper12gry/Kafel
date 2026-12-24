@@ -40,17 +40,25 @@ QQuickItem *DragTracker::surfaceItemAt(QQuickItem *item, const QPointF &scenePos
 bool DragTracker::eventFilter(QObject *obj, QEvent *event)
 {
     if (!m_active || !obj->isWindowType()) return false;
-    if (event->type() == QEvent::MouseButtonRelease) {
+    if (event->type() == QEvent::MouseButtonRelease || event->type() == QEvent::TouchEnd || event->type() == QEvent::TouchCancel) {
         // upuszczenie robi element źródła (Qt) – po nim koniec śledzenia
         m_active = false;
         qApp->removeEventFilter(this);
         return false;
     }
-    if (event->type() != QEvent::MouseMove) return false;
+    QPointF scenePos;
+    if (event->type() == QEvent::MouseMove) {
+        scenePos = static_cast<QMouseEvent *>(event)->scenePosition();
+    } else if (event->type() == QEvent::TouchUpdate) {       // przeciąganie palcem
+        const auto *touch = static_cast<QTouchEvent *>(event);
+        if (touch->points().isEmpty()) return false;
+        scenePos = touch->points().constFirst().scenePosition();
+    } else {
+        return false;
+    }
     auto *window = qobject_cast<QQuickWindow *>(obj);
     QWaylandSeat *seat = m_compositor ? m_compositor->defaultSeat() : nullptr;
     if (!window || !seat || !seat->drag()) return false;
-    const QPointF scenePos = static_cast<QMouseEvent *>(event)->scenePosition();
     auto *target = qobject_cast<QWaylandQuickItem *>(surfaceItemAt(window->contentItem(), scenePos));
     if (target) seat->drag()->dragMove(target->surface(), target->mapToSurface(target->mapFromScene(scenePos)));
     else seat->drag()->dragMove(nullptr, QPointF());          // poza oknami: cel opuszczony (leave)
