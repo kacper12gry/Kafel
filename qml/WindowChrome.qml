@@ -68,7 +68,7 @@ Item {
     readonly property bool modal: toplevel && toplevel.modal !== undefined ? toplevel.modal : false
     readonly property bool isResizable: toplevel ? WindowGeometry.resizable(toplevel.minSize, toplevel.maxSize) : true
 
-    // „nie odpowiada”: ping xdg-shell bez pong w ciągu kilku sekund (ustawia ShellWindow.pingWindows)
+    // „nie odpowiada”: ping xdg-shell bez pong przez kilkanaście sekund (ustawia ShellWindow.pingWindows)
     property bool unresponsive: false
     // program prosi o uwagę (xdg-activation bez ważnego tokenu): przycisk na pasku zadań wyróżniony do aktywacji
     property bool attention: false

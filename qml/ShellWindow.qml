@@ -879,7 +879,7 @@ Window {
             if (!w.client) continue
             if (resumed) { w.pingSerial = 0; continue }
             if (w.pingSerial !== 0) {
-                if (now - w.pingSent > 6000 && !w.unresponsive) { w.unresponsive = true; w.hungDismissed = false }
+                if (now - w.pingSent > 12000 && !w.unresponsive) { w.unresponsive = true; w.hungDismissed = false }
                 continue
             }
             w.pingSerial = xdgShell.ping(w.client)
