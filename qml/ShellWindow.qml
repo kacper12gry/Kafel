@@ -331,6 +331,7 @@ Window {
     // --- przywracanie okien po zalogowaniu ---
     readonly property alias restorer: windowRestore
     WindowRestore { id: windowRestore; shell: shell }
+    BackgroundApps { shell: shell }
 
     // --- okna ---
     Component { id: chromeComponent; WindowChrome {} }

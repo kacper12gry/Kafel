@@ -39,6 +39,7 @@ qt_add_executable(kafel
     src/screencast.h src/screencast.cpp
     src/portal/screencastportal.h src/portal/screencastportal.cpp
     src/portal/globalshortcutsportal.h src/portal/globalshortcutsportal.cpp
+    src/portal/backgroundportal.h src/portal/backgroundportal.cpp
     src/portal/pipewirestream.h src/portal/pipewirestream.cpp
     src/portal/framegrabber.h src/portal/framegrabber.cpp
     src/sessionevents.h src/sessionevents.cpp
@@ -135,6 +136,7 @@ qt_add_qml_module(kafel
         qml/LockScreen.qml
         qml/SessionEnd.qml
         qml/WindowRestore.qml
+        qml/BackgroundApps.qml
         qml/BatteryWatch.qml
         qml/PowerMenu.qml
         qml/RecordPanel.qml

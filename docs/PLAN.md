@@ -103,6 +103,8 @@ Portale:
 
 - [x] GlobalShortcuts (Ś) – np. „naciśnij i mów” w Discordzie (`src/portal/globalshortcutsportal.*`, `qml/ShortcutAsk.qml`); programy
   z menu i autostartu we własnych jednostkach systemd, żeby portal znał ich nazwy (2026-12-23).
+- [x] Background (M, 2026-12-25) – programy z Flatpaka bez okna: Kafel mówi portalowi, kto ma okna, i pyta w powiadomieniu
+  (`src/portal/backgroundportal.*`, `qml/BackgroundApps.qml`).
 - [ ] RemoteDesktop i InputCapture (D) – zdalna pomoc, wspólna mysz.
 - [x] Własny wybór plików (D, 2026-12-24) – okno z Kafel-Pliki (`kafel-pliki --portal`); gdy Plików nie ma, okno KDE lub GTK.
   Z prawdziwym Firefoksem i Flatpakiem jeszcze niesprawdzone.

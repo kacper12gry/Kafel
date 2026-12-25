@@ -1489,6 +1489,10 @@
  "Kafel uruchomił się ponownie po awarii": "Kafel restarted after a crash",
  "Otwarte programy wracają na swoje miejsca. W tych, które trzeba było uruchomić od nowa, niezapisane zmiany mogły przepaść.": "Your open programs are returning to their places. Unsaved changes may be lost in those that had to be started again.",
  "Awaria powtórzyła się zaraz po poprzedniej, więc zamknięte programy nie zostały uruchomione ponownie.": "It crashed again right after the previous crash, so the closed programs were not started again.",
+ "Program działa w tle": "App running in the background",
+ "„%1” działa bez okna. „Nie pozwalaj” zakończy go teraz i za każdym razem, gdy zamkniesz jego okna. Zmienisz to w Ustawieniach.": "“%1” is running without a window. “Don't allow” will quit it now and every time you close its windows. You can change this in Settings.",
+ "Zawsze pozwalaj": "Always allow",
+ "Nie pozwalaj": "Don't allow",
  "„Nie przeszkadzaj”": "“Do not disturb”",
  "…i jeszcze %1": "…and %1 more",
  "★ – zalecana przez monitor": "★ – recommended by the monitor"

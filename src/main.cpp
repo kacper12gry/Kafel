@@ -103,6 +103,7 @@ Q_IMPORT_QML_PLUGIN(Kafel_UiPlugin)
 #include "clipboard.h"
 #include "osk.h"
 #include "portal/screencastportal.h"
+#include "portal/backgroundportal.h"
 #include "portal/globalshortcutsportal.h"
 #include "wm/windowgeometry.h"
 #include "wm/popupgrab.h"
@@ -490,6 +491,9 @@ int main(int argc, char *argv[])
     QObject noBus;
     GlobalShortcutsPortal globalShortcuts(&shortcuts, &keys, screenCastPortal.available() ? screenCastPortal.dbusHost() : &noBus);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "GlobalShortcuts", &globalShortcuts);
+    // programy z Flatpaka bez okna
+    BackgroundPortal backgroundPortal(screenCastPortal.available() ? screenCastPortal.dbusHost() : &noBus);
+    qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "BackgroundPortal", &backgroundPortal);
     QObject::connect(&app, &QGuiApplication::applicationStateChanged, &keys, [&keys](Qt::ApplicationState s) { if (s != Qt::ApplicationActive) keys.releaseHeld(); });
 #ifdef KAFEL_HAVE_KMS
     if (Kms::requested()) QObject::connect(Seat::instance(), &Seat::paused, &keys, &KeyFilter::releaseHeld);     // inna konsola: puszczenia klawisza nie zobaczymy
