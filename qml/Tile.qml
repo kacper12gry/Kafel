@@ -228,6 +228,14 @@ Item {
             }
         }
 
+        // nieprzeczytane (liczbę podaje program)
+        CountBadge {
+            readonly property var badge: tile.isLive ? null : tile.start.shell.badges[tile.tileData.id] || null
+            anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 6
+            size: 20
+            count: badge ? badge.count : 0
+        }
+
         // podświetlenie pod kursorem: lekkie rozjaśnienie i ramka, wchodzą płynnie
         readonly property bool hovered: mouse.containsMouse && !tile.start.dragInfo && !tile.selected
         Rectangle {

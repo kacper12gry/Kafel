@@ -10,6 +10,15 @@ Item {
     property var taskOrder: []          // kolejność kluczy na pasku (przypięte i uruchomione)
     readonly property var taskItems: buildTaskItems(shell.windows.filter(w => w.workspace === shell.currentWorkspace && !w.parentChrome && w.mapped), shell.settings.taskbarPins || [], taskOrder)
     function appKey(w) { return w.desktopId || ("app:" + w.appId) }
+    // Licznik, postęp i prośba o uwagę od programów (LauncherEntries): klucz przycisku → { app, count, progress, urgent }
+    readonly property var badges: {
+        Apps.count          // lista programów bywa wczytana później
+        const out = {}
+        LauncherEntries.entries.forEach(e => out[Apps.desktopIdForAppId(e.app) || ("app:" + e.app)] = e)
+        return out
+    }
+    readonly property var activeBadge: shell.activeWindow && !shell.activeWindow.minimized && !shell.locked ? badges[appKey(shell.activeWindow)] || null : null
+    onActiveBadgeChanged: if (activeBadge && activeBadge.urgent) Qt.callLater(LauncherEntries.seen, activeBadge.app)
     function buildTaskItems(ws, pins, order) {
         var items = [], byKey = {}
         for (var i = 0; i < pins.length; ++i) {

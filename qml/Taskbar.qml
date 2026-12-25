@@ -102,7 +102,8 @@ Rectangle {
                 readonly property bool running: ws.length > 0
                 readonly property bool isActive: ws.indexOf(bar.shell.activeWindow) >= 0 && !bar.shell.activeWindow.minimized
                 readonly property bool allMinimized: ws.length > 0 && ws.every(w => w.minimized)
-                readonly property bool attention: ws.some(w => w.attention)
+                readonly property var badge: bar.shell.badges[modelData.key] || null
+                readonly property bool attention: ws.some(w => w.attention) || (badge !== null && badge.urgent)
                 width: 60
                 height: bar.height
                 color: attention ? KTheme.accent
@@ -111,6 +112,20 @@ Rectangle {
                 border.width: isActive ? 1 : 0
                 border.color: Qt.rgba(1, 1, 1, 0.25)
 
+                // postęp (pobieranie, odliczanie do zrzutu): przycisk wypełnia się od lewej
+                Rectangle {
+                    visible: task.badge !== null && task.badge.progress >= 0
+                    anchors.fill: parent
+                    anchors.margins: task.border.width
+                    color: Qt.rgba(1, 1, 1, 0.12)
+                    Rectangle {
+                        height: parent.height
+                        width: parent.visible ? parent.width * task.badge.progress : 0
+                        color: Style.highContrast ? "white" : KTheme.accentLight
+                        opacity: Style.highContrast ? 0.5 : 0.6
+                        Behavior on width { NumberAnimation { duration: Style.ms(120) } }
+                    }
+                }
                 Image {
                     anchors.centerIn: parent
                     width: 24; height: 24
@@ -118,6 +133,7 @@ Rectangle {
                     source: KTheme.icon(task.modelData.icon || "application-x-executable")
                     opacity: task.running ? 1 : 0.85
                 }
+                CountBadge { anchors.right: parent.right; anchors.rightMargin: 6; y: 5; count: task.badge ? task.badge.count : 0 }
                 // podkreślenie uruchomionej aplikacji (podwójne, gdy ma kilka okien)
                 Rectangle {
                     visible: task.running

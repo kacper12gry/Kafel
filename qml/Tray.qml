@@ -155,13 +155,7 @@ Row {
                 if (dnd) { c.beginPath(); c.moveTo(2, 16); c.lineTo(16, 2); c.stroke() }
             }
         }
-        Rectangle {
-            visible: tray.shell.unread > 0
-            x: 18; y: 8; width: Math.max(14, badge.implicitWidth + 6); height: 14; radius: 7
-            color: "#e0453d"
-            Text { id: badge; anchors.centerIn: parent; text: tray.shell.unread > 9 ? "9+" : tray.shell.unread
-                   color: "white"; font.pixelSize: 10; font.bold: true }
-        }
+        CountBadge { x: 18; y: 8; count: tray.shell.unread; limit: 9 }
     }
 
     // ikony aplikacji (StatusNotifierItem)

@@ -64,6 +64,7 @@ Q_IMPORT_PLUGIN(KafelPixelPlugin)
 #include "screenmirror.h"
 #include "screenrotation.h"
 #include "search.h"
+#include "launcherentries.h"
 #include "media.h"
 #include <QtQml/qqmlextensionplugin.h>
 
@@ -415,6 +416,8 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Screenshots", Screenshots::instance());
     static Media media;                       // odtwarzacze MPRIS (żywy kafelek „Multimedia”)
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Media", &media);
+    static LauncherEntries launcherEntries;   // liczniki i postęp na ikonach programów
+    qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "LauncherEntries", &launcherEntries);
     static Search search;                     // wyszukiwanie na ekranie Start: kalkulator, ustawienia, pliki, polecenia
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Search", &search);
     ActiveScreens::setOff(sysconfig.displayOff());

@@ -39,6 +39,8 @@ wszystkiego naraz. Część A (ok. 30 minut) wystarczy, żeby znaleźć najpowa�
 - [X] 1.3 Film w Firefoksie (YouTube) gra z obrazem i dźwiękiem.
 - [ ] 1.4 Film z dysku w odtwarzaczu gra z obrazem i dźwiękiem.
 - [ ] 1.5 Dolphin otwiera plik (film, zdjęcie, PDF) bez długiego czekania, także za drugim razem.(nie działa)
+  2026-12-25: PDF-y nie otwierały się przy stylu programów „Kafel”, bo domyślny Okular dla telefonów jest programem Qt Quick – naprawione.
+  Zdjęcia w obecnej sesji się otwierają. Do sprawdzenia po instalacji: PDF i film (czy naprawdę gra).
 - [X] 1.6 Plik tekstowy kliknięty w Dolphinie otwiera się w Kate.
 - [X] 1.7 Blender: gesty gładzika (przesuwanie, zbliżanie) działają w Blenderze, a Kafel na nie nie reaguje.
 - [X] 1.8 Spectacle robi zrzut obszaru i nie pada.(nie da się drugi raz zrobić zrzut ekranu trzeba go zamknąć i wtedy znóœ zrobić)

@@ -136,7 +136,9 @@ Zamiast brakujących wystarczą na razie programy KDE lub GNOME.
   Kafel otwiera od nowa na dawnych miejscach, zablokowany ekran zostaje zablokowany. Nie obejmuje zawieszenia (proces działa, ale nie odpowiada).
 - [x] Programy Qt Quick przy stylu „Kafel” i Fusion (M, 2026-12-25) – Spectacle i Okular dla telefonów nie otwierały okna, bo
   `QT_STYLE_OVERRIDE` jest dla nich nazwą modułu QML. Styl podaje teraz wtyczka motywu platformy (`src/qtstyle/kafeltheme.cpp`).
-- [ ] Postęp i licznik na ikonie paska zadań (M) – `com.canonical.Unity.LauncherEntry` (odliczanie w Spectacle, pobieranie, nieprzeczytane).
+- [x] Postęp i licznik na ikonie paska zadań (M, 2026-12-25) – `com.canonical.Unity.LauncherEntry` (odliczanie w Spectacle, pobieranie,
+  nieprzeczytane); licznik także na kafelku (`src/launcherentries.*`, `qml/CountBadge.qml`). Kafel-Pliki pokazują tak kopiowanie.
+- [ ] Postęp kopiowania z Dolphina i innych programów KDE (`org.kde.JobViewServerV2`) (Ś) – teraz pokazują własne okienko.
 - [x] Portal `Inhibit.CreateMonitor` (M, 2026-12-25) – programy z Flatpaka dowiadują się o blokadzie ekranu i końcu sesji.
 
 ## Proponowana kolejność

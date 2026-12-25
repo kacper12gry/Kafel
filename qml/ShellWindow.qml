@@ -294,6 +294,7 @@ Window {
     // --- pasek zadań (TaskItems) ---
     TaskItems { id: tasks; shell: shell }
     readonly property alias taskItems: tasks.taskItems
+    readonly property alias badges: tasks.badges
     function isTaskPinned(id) { return tasks.isTaskPinned(id) }
     function pinToTaskbar(id) { tasks.pinToTaskbar(id) }
     function unpinFromTaskbar(id) { tasks.unpinFromTaskbar(id) }
