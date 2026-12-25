@@ -101,7 +101,7 @@ QStringList CameraWatch::holders(const QString &proc, const QString &device)
         const QString comm = text(dir + QStringLiteral("/comm")).trimmed();
         if (comm == QLatin1String("pipewire") || comm == QLatin1String("wireplumber")) continue;    // pośrednik – właściwy program zna PipeWire
         const QString app = appFromCgroup(text(dir + QStringLiteral("/cgroup")));
-        const QString exe = QFileInfo(QFile::symLinkTarget(dir + QStringLiteral("/exe"))).fileName();
+        const QString exe = QFileInfo(QFile::symLinkTarget(dir + QStringLiteral("/exe")).remove(QLatin1String(" (deleted)"))).fileName();
         // program uruchomiony z terminala jest w grupie terminala – wtedy ważniejsze polecenie
         const bool terminal = app.contains(QLatin1String("terminal"), Qt::CaseInsensitive) || app.contains(QLatin1String("konsole"), Qt::CaseInsensitive) || app.contains(QLatin1String("ptyxis"), Qt::CaseInsensitive);
         out << (!app.isEmpty() && !terminal ? app : !exe.isEmpty() ? exe : comm);

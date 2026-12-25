@@ -151,7 +151,15 @@ Item {
     onToplevelChanged: if (!toplevel && placed !== undefined) gone()
     onXdgSurfaceChanged: if (!xdgSurface) gone()
 
-    function takeFocus() { surfaceItem.takeFocus() }
+    function takeFocus() { if (!shell.locked) surfaceItem.takeFocus() }       // za blokadą klawiatura należy do ekranu hasła
+    // Okno zminimalizowane albo na innym pulpicie nie może dalej dostawać tego, co się pisze
+    readonly property bool present: !minimized && (workspace === shell.currentWorkspace || interactiveMove)
+    onPresentChanged: if (!present) releaseFocus()
+    function releaseFocus() {
+        if (surfaceItem.activeFocus) (host || shell).contentRoot.forceActiveFocus()
+        const seat = shell.compositor.defaultSeat
+        if (xdgSurface && seat.keyboardFocus && seat.keyboardFocus === xdgSurface.surface) seat.keyboardFocus = null
+    }
     function close() { toplevel.sendClose() }
 
     // ---------- konfiguracja klienta ----------
@@ -692,6 +700,7 @@ Item {
                 width: parent.width - 2 * captionButtons.width - 40
                 horizontalAlignment: Text.AlignHCenter
                 elide: Text.ElideRight
+                textFormat: Text.PlainText
                 text: chrome.title + (chrome.unresponsive ? "  (" + qsTr("nie odpowiada") + ")" : "")
                 color: chrome.unresponsive ? (chrome.active || KTheme.dark ? "#ffb3a8" : KTheme.danger) : chrome.active ? "white" : frame.inactiveInk
                 font.family: KTheme.font

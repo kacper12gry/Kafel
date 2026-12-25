@@ -5,18 +5,19 @@ Kafel na Xvfb, programy testowe tests/wm-client.qml, xdotool. Tryb tabletu włą
 pracy (jak z Ustawień) – jedno okno na raz, zmaksymalizowane; lista okien z boku; powrót do Startu po zamknięciu
 ostatniego okna; po wyłączeniu okna wracają do stanu sprzed trybu tabletu.
 """
-import json, os, subprocess, sys, tempfile, time
+import atexit, json, os, shutil, subprocess, sys, tempfile, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KAFEL = os.environ.get("KAFEL_BIN", os.path.join(ROOT, "build", "kafel"))
 CLIENT = os.path.join(ROOT, "tests", "wm-client.qml")
 OUT = sys.argv[1] if len(sys.argv) > 1 else tempfile.mkdtemp(prefix="kafel-tablet-")
 W, H = 1366, 768
-DISPLAY = ":95"
+DISPLAY = ":92"
 
 run = tempfile.mkdtemp(prefix="kafel-tablet-run-")
 os.chmod(run, 0o700)
 home = tempfile.mkdtemp(prefix="kafel-tablet-home-")
+atexit.register(lambda: [shutil.rmtree(d, ignore_errors=True) for d in (run, home)])      # /tmp bywa w pamięci RAM
 state_file = os.path.join(run, "wm.json")
 cfg = os.path.join(home, ".config", "kafel", "system.json")
 env = dict(os.environ, DISPLAY=DISPLAY, XDG_RUNTIME_DIR=run, HOME=home, LIBGL_ALWAYS_SOFTWARE="1",

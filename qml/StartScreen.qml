@@ -64,7 +64,7 @@ FocusScope {
             if (t.id === "live:media") {
                 if (Media.available) { Media.raise(); shell.startOpen = false }
             }
-            if (t.id === "live:photos") Launcher.openFile(StandardPaths.writableLocation(StandardPaths.PicturesLocation).toString().replace("file://", ""))
+            if (t.id === "live:photos") Launcher.openFile(decodeURIComponent(StandardPaths.writableLocation(StandardPaths.PicturesLocation).toString().replace("file://", "")))
             return
         }
         shell.launch(t.id, item)
@@ -80,7 +80,8 @@ FocusScope {
             selection = { g: g, t: t }
     }
     function selectedTile() {
-        return selection ? shell.groups[selection.g].tiles[selection.t] : null
+        const g = selection ? shell.groups[selection.g] : null          // układ mógł się zmienić, gdy kafelek był zaznaczony
+        return g && g.tiles[selection.t] || null
     }
     function editGroups(fn) {
         var g = L.clone(shell.groups)
@@ -196,6 +197,7 @@ FocusScope {
     }
     function endDrag() {
         var d = dragInfo
+        dragItem.settle()                 // miejsce mogło się nie zmienić – wtedy lista kafelków nie powstaje od nowa
         dragInfo = null
         dragItem = null
         editGroups(g => {
@@ -207,6 +209,11 @@ FocusScope {
             else
                 g[d.toG].tiles.splice(d.toT, 0, t)
         })
+    }
+    // Start zniknął w trakcie (Super, okno z hasłem): kafelek wraca na miejsce
+    function cancelDrag() {
+        if (dragInfo) dragInfo = { g: dragInfo.g, t: dragInfo.t, toG: dragInfo.g, toT: dragInfo.t }
+        endDrag()
     }
     // przewijanie przy krawędzi podczas przeciągania
     Timer {
@@ -281,6 +288,7 @@ FocusScope {
                                           Math.min(grp.x - 0, tilesRow.width - tilesView.width + tilesView.rightMargin))
     }
 
+    readonly property alias searchText: allAppsView.query
     function openSearch() {
         shell.startOpen = true
         allApps = true
@@ -404,11 +412,13 @@ FocusScope {
             anchors.verticalCenter: parent.verticalCenter
             Text {
                 anchors.right: parent.right
+                textFormat: Text.PlainText
                 text: Accounts.me.title
                 color: "white"; font.family: KTheme.font; font.pixelSize: 20; font.weight: Font.Light
             }
             Text {
                 anchors.right: parent.right
+                textFormat: Text.PlainText
                 text: SysInfo.hostName
                 color: Qt.rgba(1, 1, 1, 0.7); font.family: KTheme.font; font.pixelSize: 11
             }

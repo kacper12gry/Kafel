@@ -39,6 +39,7 @@ public:
     static constexpr const char *InvalidWindow = "InvalidWindow";
 
     static Screenshots *instance();
+    static QString newFile();           // ~/Obrazy/Zrzuty ekranu/Zrzut ekranu RRRR-MM-DD GG-MM-SS.png; zajęta nazwa dostaje „ (2)”
     QObject *shell() const { return m_shell; }
     void setShell(QObject *s) { m_shell = s; }
 

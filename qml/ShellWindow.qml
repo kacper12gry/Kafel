@@ -186,7 +186,7 @@ Window {
     property var settings: ({ accent: KTheme.accent + "", startBackground: 1, bootToDesktop: false,
                               wallpaper: "", startImage: "", avatar: "", usage: ({}), taskbarPins: [] })
     // obraz konta: wspólny dla systemu (Accounts); settings.avatar – wybrany tylko w Kaflu, gdy nie ma usługi kont
-    readonly property string avatarSource: settings.avatar ? "file://" + settings.avatar : Accounts.me.icon
+    readonly property string avatarSource: settings.avatar ? KTheme.fileUrl(settings.avatar) : Accounts.me.icon
     Connections {
         target: Accounts
         function onIconChanged() { if (shell.settings.avatar) shell.setSetting("avatar", "") }
@@ -413,6 +413,7 @@ Window {
         var wasActive = activeWindow === chrome
         windows = windows.filter(w => w !== chrome)
         focusHistory = focusHistory.filter(w => w !== chrome)
+        if (taskMenuEntry && taskMenuEntry.windows.indexOf(chrome) >= 0) hideTaskMenu()      // menu wskazuje okna, których już nie ma
         if (wasActive) { focusNext(); tabletHomeIfEmpty() }
     }
     // Następne okno do aktywacji na bieżącym pulpicie – nigdy zminimalizowane (zamknięcie okna nie przywraca innych)
@@ -447,7 +448,8 @@ Window {
         childrenOf(chrome).forEach(w => w.minimized = false)
         raise(chrome)
         popupGrab.dismissUnlessClientOf(chrome.xdgSurface)
-        if (!passwordOwnsKeyboard() && !pairingDialog.ownsKeyboard() && !locationDialog.ownsKeyboard() && !shortcutAsk.ownsKeyboard()) {      // klawiatura zostaje przy oknie hasła albo parowania
+        // klawiatura zostaje przy oknie hasła albo parowania; za blokadą okno dostanie ją dopiero po odblokowaniu
+        if (!locked && !passwordOwnsKeyboard() && !pairingDialog.ownsKeyboard() && !locationDialog.ownsKeyboard() && !shortcutAsk.ownsKeyboard()) {
             // klawiatura trafia do okna Qt z fokusem: okno programu na innym ekranie – fokus na tamto okno powłoki
             if (chrome.host && !chrome.host.active) chrome.host.requestActivate()
             chrome.takeFocus()
@@ -466,6 +468,7 @@ Window {
     }
     function showDesktop() {
         startOpen = false
+        popupGrab.dismissAll()
         for (var i = 0; i < windows.length; ++i)
             if (windows[i].workspace === currentWorkspace) windows[i].minimized = true
     }
@@ -602,7 +605,7 @@ Window {
 
     // --- stan dla testów ---
     WmState {
-        shell: shell; authDialog: authDialog; batteryWatch: batteryWatch; clientCursor: clientCursor; clipboardPanel: clipboardPanel; diskPrompt: diskPrompt; locationDialog: locationDialog
+        shell: shell; authDialog: authDialog; batteryWatch: batteryWatch; clientCursor: clientCursor; clipboardPanel: clipboardPanel; consentDialog: consentDialog; diskPrompt: diskPrompt; locationDialog: locationDialog
         mouseTracker: mouseTracker; osk: osk; pairingDialog: pairingDialog; popupGrab: popupGrab; powerMenu: powerMenu; recordPanel: recordPanel; runDialog: runDialog
         screenPicker: screenPicker; sessionEnd: sessionEnd; shortcutAsk: shortcutAsk; startScreen: startScreen; taskbar: taskbar; trayFlyout: trayFlyout
         notes: notes; oskControl: oskControl; idleControl: idleControl
@@ -659,7 +662,7 @@ Window {
             splash.play(fromItem, Apps.iconColor(app.icon || "") || KTheme.tileColor(id), app.icon || "")
         startOpen = false
         recordLaunch(id)
-        Launcher.launch(id)
+        if (!Launcher.launch(id)) splash.finish()       // powód pokaże powiadomienie (Launcher.launchFailed)
     }
     function recordLaunch(id) {
         var u = Object.assign({}, settings.usage || {})
@@ -672,7 +675,7 @@ Window {
             windows[i].updateThumbnail()
     }
     // indeks plików do wyszukiwania: przy otwarciu Startu, jeśli starszy niż 5 minut (budowany w tle)
-    onStartOpenChanged: if (startOpen) { popupGrab.dismissAll(); refreshThumbnails(); takeKeyboard(); Search.refreshFiles(300) } else Qt.callLater(returnKeyboard)
+    onStartOpenChanged: if (startOpen) { popupGrab.dismissAll(); windowListOpen = false; refreshThumbnails(); takeKeyboard(); Search.refreshFiles(300) } else Qt.callLater(returnKeyboard)
     Timer { interval: 15000; running: true; onTriggered: Search.refreshFiles(0) }      // pierwszy indeks po starcie sesji
 
     // --- hasło administratora (AuthDialog) ---
@@ -708,16 +711,28 @@ Window {
         clipboardPanel.close()
         oskHide()
         taskManager.close()
+        screenPicker.cancel(); windowListOpen = false
         locked = true
         lockedAt = Date.now()
         // żadne okno nie dostaje klawiszy, dopóki ekran jest zablokowany
         compositor.defaultSeat.keyboardFocus = null
     }
+    // Ostatnia zapora: skądkolwiek okno dostałoby klawiaturę za blokadą (nowe okno, menu, zamknięcie innego), od razu ją
+    // traci – inaczej hasło z ekranu blokady trafiłoby do programu. Fokus w powłoce trzyma LockScreen.holdKeyboard().
+    Connections {
+        target: shell.compositor.defaultSeat
+        function onKeyboardFocusChanged() {
+            const seat = shell.compositor.defaultSeat
+            if (!shell.locked || !seat.keyboardFocus) return
+            console.warn("kafel: okno za blokadą próbowało przejąć klawiaturę")
+            seat.keyboardFocus = null
+        }
+    }
     function unlock() {
         if (!locked) return
         locked = false
         ShellKeys.resetIdle()
-        if (activeWindow) activate(activeWindow)
+        if (activeWindow && !activeWindow.minimized) activate(activeWindow)      // zminimalizowane zostaje zminimalizowane
     }
     // Historia schowka: wybrany wpis staje się schowkiem i trafia do okna aktywnego przed otwarciem (Ctrl+V;
     // terminale wklejają Ctrl+Shift+V)
@@ -839,14 +854,14 @@ Window {
     property string consentExe: ""
     Connections {
         target: shell.screencast
-        function onConsentRequested(exe) { shell.consentExe = exe || "portal"; consentDialog.open = true }
+        function onConsentRequested(exe) { shell.consentExe = exe; consentDialog.open = true }
         function onCaptureDenied(exe) {
             shell.toast(qsTr("Zablokowano przechwytywanie ekranu"),
                         qsTr("Program „%1” próbował nagrać ekran. Zezwól w Ustawieniach → Udostępnianie ekranu.").arg(exe))
         }
     }
     readonly property bool screenSharing: (screencast ? screencast.capturing : false) || ScreenCastPortal.capturing
-    readonly property string screenSharingBy: ScreenCastPortal.capturingBy
+    readonly property string screenSharingBy: [screencast ? screencast.capturingBy : "", ScreenCastPortal.capturingBy].filter(n => n !== "").join(", ")
 
     // udostępnianie ekranu z kursorem w obrazie (cursor_mode=embedded): monitor, pozycja i kształt dla portalu
     property var castPointer: null               // { host, tracker } – gdzie mysz ruszyła się ostatnio
@@ -1007,13 +1022,14 @@ Window {
                                          ? SystemConfig.layoutCodes[layoutIndex % SystemConfig.layoutCodes.length].toUpperCase() : ""
     Binding { target: ShellKeys; property: "layoutToggle"; value: SystemConfig.layoutToggle }
     Binding { target: ShellKeys; property: "mediaKeys"; value: Media.available }
-    // Esc zamyka nakładki powłoki (klawiatura zostaje przy programie, więc same jej nie dostają)
+    // Esc zamyka nakładki powłoki (klawiatura zostaje przy programie, więc same jej nie dostają); okno hasła obsługuje go samo
     Binding { target: ShellKeys; property: "escapeCloses"
-              value: !shell.locked && (charms.opened || charms.pane !== "" || shell.trayPanel !== "" || shell.taskMenuEntry !== null
+              value: !shell.locked && !shell.passwordShown && (charms.opened || charms.pane !== "" || shell.trayPanel !== "" || shell.taskMenuEntry !== null
                                        || shell.desktopMenuOpen || shell.windowMenuChrome !== null || shell.windowListOpen
-                                       || screenPicker.active || recordPanel.count > 0) }
+                                       || screenPicker.active || recordPanel.count > 0
+                                       || shareDialog.visible || consentDialog.visible || hungDialog.visible) }
     function closeOverlays() {
-        charms.close(); charms.pane = ""
+        charms.close(); charms.pane = ""; windowListOpen = false
         hideTrayPanel(); hideTaskMenu(); hideDesktopMenu(); hideWindowMenu()
     }
     Connections {
@@ -1045,7 +1061,8 @@ Window {
         osdHide.restart()
     }
 
-    ShortcutActions { shell: shell; charms: charms; runDialog: runDialog; clipboardPanel: clipboardPanel; taskbar: taskbar; taskManager: taskManager; recordPanel: recordPanel; screenPicker: screenPicker }
+    ShortcutActions { shell: shell; charms: charms; runDialog: runDialog; clipboardPanel: clipboardPanel; taskbar: taskbar; taskManager: taskManager; recordPanel: recordPanel; screenPicker: screenPicker
+                      dialogs: [shareDialog, consentDialog, hungDialog] }
 
     SelfTest { id: selfTest; shell: shell; consentDialog: consentDialog; runDialog: runDialog }
 
@@ -1151,7 +1168,7 @@ Window {
                 x: (parent.width - width) / 2
                 y: parent.height * 0.28
                 title: qsTr("Udostępnianie ekranu")
-                text: qsTr("Program zażądał nagrywania lub udostępniania całego ekranu (np. OBS, przeglądarka, komunikator). Cokolwiek jest widoczne na ekranie – także powiadomienia i hasła – zobaczy odbiorca. Zezwolić?")
+                text: qsTr("Program „%1” chce nagrywać lub udostępniać cały ekran. Cokolwiek jest na nim widoczne – także powiadomienia i hasła – zobaczy odbiorca. Zezwolić?").arg(shell.consentExe)
                 buttons: [{ id: "allow", label: qsTr("Zezwól"), kind: "accent" }, { id: "deny", label: qsTr("Odmów") }]
                 onClicked: (id) => { consentDialog.open = false; shell.screencast.consent(id === "allow") }
                 onRejected: { consentDialog.open = false; shell.screencast.consent(false) }
@@ -1176,6 +1193,7 @@ Window {
                 buttons: [{ id: "kill", label: qsTr("Zakończ program"), kind: "danger" }, { id: "wait", label: qsTr("Czekaj") }]
                 onClicked: (id) => { var w = hungDialog.w; if (!w) return
                                      if (id === "kill") Launcher.killPid(w.pid); else w.hungDismissed = true }
+                onRejected: if (w) w.hungDismissed = true
             }
 
             AuthDialog {

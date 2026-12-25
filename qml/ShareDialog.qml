@@ -64,15 +64,27 @@ Dialog {
         }
     }
     Label { visible: shareDialog.allowWindows && shareDialog.candidates.length > 0; text: qsTr("Jedno okno"); secondary: true; topPadding: Style.s1 }
-    Column {
+    Item {
         visible: shareDialog.allowWindows
-        width: parent.width; spacing: Style.s1
-        Repeater {
-            model: shareDialog.open ? shareDialog.candidates : []
-            delegate: Choice { required property var modelData
-                               target: modelData; label: modelData.title
-                               iconName: modelData.icon || "application-x-executable" }
+        width: parent.width; height: list.height
+        Flickable {
+            id: list
+            width: parent.width; height: Math.min(contentHeight, Math.max(144, shareDialog.parent.height * 0.4))
+            contentHeight: windowColumn.height
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            Column {
+                id: windowColumn
+                width: list.width - (bar.visible ? bar.width : 0); spacing: Style.s1
+                Repeater {
+                    model: shareDialog.open ? shareDialog.candidates : []
+                    delegate: Choice { required property var modelData
+                                       target: modelData; label: modelData.title
+                                       iconName: modelData.icon || "application-x-executable" }
+                }
+            }
         }
+        ScrollBar { id: bar; flickable: list }
     }
     InfoBar {
         visible: shareDialog.selected !== undefined

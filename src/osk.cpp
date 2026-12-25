@@ -5,8 +5,11 @@
 #include <QInputDevice>
 #include <QKeyEvent>
 #include <QMouseEvent>
+#include <QQuickItem>
+#include <QQuickWindow>
 #include <QWaylandCompositor>
 #include <QWaylandKeyboard>
+#include <QWaylandQuickItem>
 #include <QWaylandSeat>
 #include <QWaylandSurface>
 
@@ -132,12 +135,13 @@ bool Osk::eventFilter(QObject *watched, QEvent *event)
     switch (event->type()) {
     case QEvent::TouchBegin:
         setLastTouch(true);
+        if (auto *window = qobject_cast<QWindow *>(watched)) emit touched(window, static_cast<QTouchEvent *>(event)->points().constFirst().position());
         break;
     case QEvent::MouseButtonPress:
         if (static_cast<QMouseEvent *>(event)->source() == Qt::MouseEventNotSynthesized) setLastTouch(false);
         break;
     case QEvent::KeyPress:
-        setLastTouch(false);                 // fizyczna klawiatura (nasze klawisze idą prosto do programu)
+        if (watched->isWindowType()) setLastTouch(false);        // fizyczna klawiatura (nasze klawisze omijają okno powłoki)
         break;
     default:
         break;
@@ -145,17 +149,37 @@ bool Osk::eventFilter(QObject *watched, QEvent *event)
     return QObject::eventFilter(watched, event);
 }
 
+// Element powłoki z fokusem dostaje zwykłe zdarzenie klawisza, tak samo jak z prawdziwej klawiatury (pole wstawia znak, Tab
+// przechodzi dalej, Start zaczyna szukać). false = klawiaturę ma program albo nikt.
+bool Osk::toShell(int key, Qt::KeyboardModifiers mods, const QString &text)
+{
+    const QPointer<QQuickWindow> window = qobject_cast<QQuickWindow *>(QGuiApplication::focusWindow());
+    const QPointer<QQuickItem> focus = window ? window->activeFocusItem() : nullptr;
+    if (!focus || focus == window->contentItem() || qobject_cast<QWaylandQuickItem *>(focus.data())) return false;
+    for (const QEvent::Type type : { QEvent::KeyPress, QEvent::KeyRelease }) {
+        if (!window || !focus || window->activeFocusItem() != focus) break;      // naciśnięcie przeniosło fokus
+        QKeyEvent event(type, key, mods, text);
+        for (QPointer<QQuickItem> item = focus; item; item = item->parentItem()) {
+            event.accept();
+            QCoreApplication::sendEvent(item, &event);
+            if (event.isAccepted() || !item) break;
+        }
+    }
+    return true;
+}
+
 bool Osk::typeText(const QString &text)
 {
     QWaylandSeat *seat = m_compositor ? m_compositor->defaultSeat() : nullptr;
-    if (!seat || !seat->keyboardFocus()) return false;
     const bool im = m_textField;
     for (const QChar c : text) {
+        const int hint = plainKey(c.toLower()) ? plainKey(c.toLower()) : int(Qt::Key_unknown);
+        if (toShell(hint, {}, QString(c))) continue;
+        if (!seat || !seat->keyboardFocus()) return false;
         int key = 0;
         Qt::KeyboardModifiers mods;
         if (im) {
-            // text-input: liczy się tekst; klawisz tylko informacyjnie
-            key = plainKey(c.toLower()) ? plainKey(c.toLower()) : Qt::Key_unknown;
+            key = hint;          // text-input: liczy się tekst; klawisz tylko informacyjnie
         } else if (const int k = plainKey(c)) {
             key = k;
         } else if (c.isUpper() && plainKey(c.toLower())) {
@@ -181,6 +205,7 @@ bool Osk::typeText(const QString &text)
 
 bool Osk::pressKey(int qtKey, bool ctrl)
 {
+    if (toShell(qtKey, ctrl ? Qt::ControlModifier : Qt::NoModifier, {})) return true;
     QWaylandSeat *seat = m_compositor ? m_compositor->defaultSeat() : nullptr;
     if (!seat || !seat->keyboardFocus() || !seat->keyboard()) return false;
     const uint code = seat->keyboard()->keyToScanCode(qtKey);

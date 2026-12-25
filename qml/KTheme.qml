@@ -57,6 +57,8 @@ QtObject {
     // z pamięci podręcznej (dostawca image://icon pomija część po „?”).
     property string iconTheme: ""
     function icon(name) { return "image://icon/" + name + (iconTheme ? "?" + iconTheme : "") }
+    // ścieżka z dysku jako adres: „#”, „?” i „%” w nazwie pliku nie mogą stać się częścią adresu
+    function fileUrl(path) { return path ? "file://" + encodeURI(path).replace(/#/g, "%23").replace(/\?/g, "%3F") : "" }
     readonly property int taskbarHeight: 40
     readonly property int titleBarHeight: 30
     readonly property int borderWidth: 1

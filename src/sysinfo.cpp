@@ -1,5 +1,6 @@
 #include "sysinfo.h"
 
+#include <QDateTime>
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
@@ -8,6 +9,8 @@
 #include <QLocale>
 #include <QSysInfo>
 #include <QThread>
+
+#include <algorithm>
 
 #include <pwd.h>
 #include <unistd.h>
@@ -96,26 +99,27 @@ QVariantList SysInfo::images() const
 {
     QVariantList out;
     QStringList seen;
-    const QStringList filters { "*.jpg", "*.jpeg", "*.png", "*.webp", "*.JPG", "*.PNG" };
+    const QStringList filters { "*.jpg", "*.jpeg", "*.png", "*.webp" };      // wielkość liter bez znaczenia
     auto add = [&](const QString &path) {
-        if (out.size() >= 120 || seen.contains(path))
+        if (out.size() >= 160 || seen.contains(path))
             return;
         seen << path;
         out << QVariantMap { { "path", path }, { "name", QFileInfo(path).completeBaseName() } };
     };
-    // obrazy użytkownika (płasko + jeden poziom podkatalogów)
+    // obrazy użytkownika (płasko + jeden poziom podkatalogów), od najnowszych – przy wielu zrzutach ekranu nowy obraz
+    // nie może wypaść poza listę
     QStringList userDirs { QStandardPaths::writableLocation(QStandardPaths::PicturesLocation),
                            QDir::homePath() + "/Obrazy", QDir::homePath() + "/Pictures" };
     userDirs.removeDuplicates();
-    for (const QString &d : userDirs) {
-        QDirIterator it(d, filters, QDir::Files, QDirIterator::Subdirectories);
-        int n = 0;
-        while (it.hasNext() && n++ < 60) {
-            const QString p = it.next();
-            if (p.count('/') - d.count('/') <= 2)
-                add(p);
-        }
+    QFileInfoList own;
+    for (const QString &d : std::as_const(userDirs)) {
+        const QDir dir(d);
+        own << dir.entryInfoList(filters, QDir::Files);
+        for (const QFileInfo &sub : dir.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot))
+            own << QDir(sub.absoluteFilePath()).entryInfoList(filters, QDir::Files);
     }
+    std::stable_sort(own.begin(), own.end(), [](const QFileInfo &a, const QFileInfo &b) { return a.lastModified() > b.lastModified(); });
+    for (const QFileInfo &f : std::as_const(own).first(std::min<qsizetype>(own.size(), 100))) add(f.absoluteFilePath());
     // tapety KDE: /usr/share/wallpapers/<nazwa>/contents/images/<rozdzielczość>.jpg – po jednej, największej
     for (const QFileInfo &theme : QDir("/usr/share/wallpapers").entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot)) {
         QFileInfoList imgs = QDir(theme.absoluteFilePath() + "/contents/images").entryInfoList(filters, QDir::Files, QDir::Size);

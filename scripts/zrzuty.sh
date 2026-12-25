@@ -6,7 +6,7 @@ set -uo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
 DEST="$(readlink -f "${1:-docs/zrzuty}")"; mkdir -p "$DEST"
 [ -x build/kafel ] && [ -x build/kafel-settings ] || scripts/build.sh >/dev/null
-TMP=$(mktemp -d)
+TMP=$(mktemp -d) || exit 1
 # programy na pasku zadań z ikonami: pliki .desktop dla Ustawień i demo stylu (katalog widoczny w kontenerze)
 APPS="$PWD/build/zrzuty-apps"; mkdir -p "$APPS"
 sed "s|^Exec=.*|Exec=$PWD/build/kafel-settings|" build/kafel-settings.desktop > "$APPS/kafel-settings.desktop"

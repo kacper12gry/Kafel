@@ -113,6 +113,7 @@ Item {
     Connections {
         target: Launcher
         function onPowerFailed(message) { shell.toast(qsTr("Nie udało się wykonać polecenia zasilania"), message) }
+        function onLaunchFailed(name, reason) { shell.toast(qsTr("Nie udało się uruchomić: %1").arg(name), reason) }
     }
     Connections {
         target: ScreenSaver

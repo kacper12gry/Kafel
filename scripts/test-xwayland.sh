@@ -8,12 +8,15 @@ set -uo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
 OUT="$(readlink -f "${1:-/tmp/kafel-xwayland-test.png}")"
 [ -x build-host/kafel ] || { echo "brak build-host/kafel – uruchom scripts/build-host.sh"; exit 1; }
-RUN="$(mktemp -d "${XDG_CACHE_HOME:-$HOME/.cache}/kafel-xwayland-test.XXXXXX")"; mkdir -p "$RUN/home"; chmod 700 "$RUN"
+RUN="$(mktemp -d "${XDG_CACHE_HOME:-$HOME/.cache}/kafel-xwayland-test.XXXXXX")" || exit 1; mkdir -p "$RUN/home"; chmod 700 "$RUN"
 ours() { for p in $(pgrep -u "$(id -u)"); do
              { tr "\0" "\n" < /proc/$p/environ; } 2>/dev/null | grep -q "^XDG_RUNTIME_DIR=$RUN$" && echo "$p"; done; }
+# tylko Kafel tego testu (po XDG_RUNTIME_DIR) – obok mogą iść inne zestawy z tym samym plikiem programu
+stop_kafel() { for p in $(pgrep -u "$(id -u)" -f "^$PWD/build-host/kafel\$"); do
+                   { tr "\0" "\n" < /proc/$p/environ; } 2>/dev/null | grep -qx "XDG_RUNTIME_DIR=$RUN" && kill "-$1" "$p"; done; }
 stop_all() {
     # najpierw łagodnie – Kafel usuwa wtedy blokadę i gniazdo ekranu X
-    pkill -TERM -f "^$PWD/build-host/kafel\$" 2>/dev/null; sleep 2
+    stop_kafel TERM 2>/dev/null; sleep 2
     kill $(ours) 2>/dev/null; sleep 1; kill -9 $(ours) 2>/dev/null
 }
 trap 'stop_all; rm -rf "$RUN"' EXIT

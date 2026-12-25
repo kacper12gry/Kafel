@@ -99,7 +99,8 @@ Item {
                     anchors.bottomMargin: charm.modelData.icon === "start" ? 10 : 4
                     visible: charms.opened
                     text: charm.modelData.label
-                    color: charm.modelData.icon === "start" ? "white" : KTheme.text      // podpis Start leży na akcencie; font.family: KTheme.font; font.pixelSize: 12
+                    color: charm.modelData.icon === "start" ? "white" : KTheme.text      // podpis Start leży na akcencie
+                    font.family: KTheme.font; font.pixelSize: 12
                 }
             }
         }
@@ -298,7 +299,7 @@ Item {
         property string value
         width: parent ? parent.width : 0
         Text { text: parent.label; color: KTheme.faint; font.family: KTheme.font; font.pixelSize: 11 }
-        Text { text: parent.value; width: parent.width; wrapMode: Text.WrapAnywhere; color: KTheme.text; font.family: KTheme.font; font.pixelSize: 13 }
+        Text { textFormat: Text.PlainText; text: parent.value; width: parent.width; wrapMode: Text.WrapAnywhere; color: KTheme.text; font.family: KTheme.font; font.pixelSize: 13 }
     }
     component Toggle: Item {
         id: tg

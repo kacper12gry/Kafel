@@ -13,6 +13,7 @@ struct AppEntry {
     QString comment;
     QString icon;
     QString exec;
+    QString file;        // plik .desktop
     QString wmClass;     // StartupWMClass
     QStringList categories;
     QStringList keywords;  // Keywords (zlokalizowane) – do wyszukiwania

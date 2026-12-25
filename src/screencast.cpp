@@ -1,12 +1,13 @@
 #include "screencast.h"
+#include "commandline.h"
 #include "kms/kms.h"
 
-#include <QFileInfo>
 #include <QImage>
 #include <QQuickWindow>
 #include <QWaylandCompositor>
 
 #include <cstring>
+#include <utility>
 #include <time.h>
 #include <wayland-server-core.h>
 #include <wayland-server-protocol.h>
@@ -16,8 +17,10 @@ QString exeOfClient(wl_client *client)
 {
     pid_t pid = 0; uid_t uid = 0; gid_t gid = 0;
     wl_client_get_credentials(client, &pid, &uid, &gid);
-    return QFileInfo(QStringLiteral("/proc/%1/exe").arg(pid)).symLinkTarget().section('/', -1);
+    const QString name = CommandLine::programName(pid);
+    return name.isEmpty() ? QStringLiteral("pid %1").arg(pid) : name;       // proces cudzy albo już zakończony
 }
+constexpr qint64 consentGap = 5000;      // ms bez obrazu, po których zgoda wygasa
 }
 
 // ---------- klatka ----------
@@ -52,6 +55,17 @@ ScreenCastFrame::~ScreenCastFrame()
 {
     m_owner->frameGone(this);
     QObject::disconnect(m_swapConn);
+    setBuffer(nullptr);
+}
+
+void ScreenCastFrame::setBuffer(wl_resource *buffer)
+{
+    if (m_buffer) wl_list_remove(&m_bufferGone.link);
+    m_buffer = buffer;
+    if (!buffer) return;
+    m_bufferGone.frame = this;
+    m_bufferGone.notify = [](wl_listener *l, void *) { static_cast<BufferGone *>(l)->frame->setBuffer(nullptr); };
+    wl_resource_add_destroy_listener(buffer, &m_bufferGone);
 }
 
 void ScreenCastFrame::fail()
@@ -69,7 +83,7 @@ void ScreenCastFrame::zwlr_screencopy_frame_v1_destroy_resource(Resource *) { de
 
 void ScreenCastFrame::begin(wl_resource *buffer, bool withDamage)
 {
-    if (m_failed || m_done || m_buffer) {
+    if (m_failed || m_done || m_used) {
         if (!m_failed) wl_resource_post_error(resource()->handle, ZWLR_SCREENCOPY_FRAME_V1_ERROR_ALREADY_USED, "bufor już przekazany");
         return;
     }
@@ -80,22 +94,25 @@ void ScreenCastFrame::begin(wl_resource *buffer, bool withDamage)
         wl_resource_post_error(resource()->handle, ZWLR_SCREENCOPY_FRAME_V1_ERROR_INVALID_BUFFER, "nieprawidłowy bufor");
         return;
     }
-    m_buffer = buffer;
+    setBuffer(buffer);
+    m_used = true;
     m_withDamage = withDamage;
 
     // zgoda użytkownika / lista dozwolonych programów
     const auto auth = m_owner->authorize(this, m_exe);
     if (auth == ScreenCast::Denied) { fail(); return; }
     if (auth == ScreenCast::Wait) { m_waitingConsent = true; return; }      // wznowimy po decyzji (resume)
-    if (withDamage) {
-        // czekamy na następną klatkę kompozytora (zmiana obrazu) albo 0,5 s
-        m_waitingDamage = true;
-        auto *win = qobject_cast<QQuickWindow *>(m_output->window());
-        m_swapConn = connect(win, &QQuickWindow::frameSwapped, this, [this] { if (m_waitingDamage) capture(); }, Qt::QueuedConnection);
-        m_damageTimeout.start();
-    } else {
-        capture();
-    }
+    captureOrWait();
+}
+
+void ScreenCastFrame::captureOrWait()
+{
+    auto *win = m_output ? qobject_cast<QQuickWindow *>(m_output->window()) : nullptr;      // monitor mógł zostać odłączony
+    if (!m_withDamage || !win) { capture(); return; }
+    // czekamy na następną klatkę kompozytora (zmiana obrazu) albo 0,5 s
+    m_waitingDamage = true;
+    m_swapConn = connect(win, &QQuickWindow::frameSwapped, this, [this] { if (m_waitingDamage) capture(); }, Qt::QueuedConnection);
+    m_damageTimeout.start();
 }
 
 void ScreenCastFrame::resume(bool allowed)
@@ -103,14 +120,7 @@ void ScreenCastFrame::resume(bool allowed)
     if (!m_waitingConsent) return;
     m_waitingConsent = false;
     if (!allowed) { fail(); return; }
-    if (m_withDamage) {
-        m_waitingDamage = true;
-        auto *win = qobject_cast<QQuickWindow *>(m_output->window());
-        m_swapConn = connect(win, &QQuickWindow::frameSwapped, this, [this] { if (m_waitingDamage) capture(); }, Qt::QueuedConnection);
-        m_damageTimeout.start();
-    } else {
-        capture();
-    }
+    captureOrWait();
 }
 
 void ScreenCastFrame::capture()
@@ -154,18 +164,17 @@ ScreenCast::ScreenCast(QWaylandObject *container) : QWaylandCompositorExtensionT
     // przełącznik deweloperski (testy): pozwól każdemu programowi i zgódź się automatycznie
     // KAFEL_SCREENCAST_ALLOW_ANY=1: dowolny program + automatyczna zgoda; =2: dowolny program, ale zgoda jak zwykle
     const int dev = qEnvironmentVariableIntValue("KAFEL_SCREENCAST_ALLOW_ANY");
-    if (dev == 1) { m_allowAny = true; m_consented = true; m_dev = true; }
-    else if (dev == 2) { m_allowAny = true; m_dev = true; }
+    m_dev = m_allowAny = dev == 1 || dev == 2;
+    m_alwaysConsent = dev == 1;
     m_idleTimer.setInterval(1000);
     connect(&m_idleTimer, &QTimer::timeout, this, [this] {
-        if (m_lastCopy.isValid() && m_lastCopy.elapsed() > 2500 && m_capturing) {
-            m_capturing = false; m_by.clear(); emit capturingChanged();
-        }
-        // przerwa w udostępnianiu kończy sesję – następna wymaga nowej zgody
-        if (m_lastCopy.isValid() && m_lastCopy.elapsed() > 5000 && qEnvironmentVariableIntValue("KAFEL_SCREENCAST_ALLOW_ANY") != 1)
-            m_consented = false;
+        if (m_capturing && m_lastCopy.elapsed() > 2500) { m_capturing = false; m_by.clear(); emit capturingChanged(); }
+        m_consents.removeIf([](auto it) { return it.value().elapsed() > consentGap; });
+        if (!m_capturing && m_consents.isEmpty()) m_idleTimer.stop();
     });
-    m_idleTimer.start();
+    m_nextQuestion.setSingleShot(true);
+    m_nextQuestion.setInterval(700);         // drugie kliknięcie w to samo miejsce nie może zatwierdzić następnego pytania
+    connect(&m_nextQuestion, &QTimer::timeout, this, &ScreenCast::ask);
 }
 
 void ScreenCast::initialize()
@@ -176,38 +185,48 @@ void ScreenCast::initialize()
     init(compositor->display(), 3);
 }
 
-bool ScreenCast::isAllowedExe(const QString &exe) const
+ScreenCast::Auth ScreenCast::authorize(ScreenCastFrame *frame, const QString &exe)
 {
     // portal Kafla nie używa wlr-screencopy (src/portal/) – ten serwer jest tylko dla programów spoza portalu
     // (grim, wf-recorder), gdy użytkownik na to pozwoli w Ustawieniach
-    return m_allowAny;
-}
-
-ScreenCast::Auth ScreenCast::authorize(ScreenCastFrame *frame, const QString &exe)
-{
-    if (!isAllowedExe(exe)) {
-        emit captureDenied(exe);
+    if (!m_allowAny) {
+        QElapsedTimer &told = m_denied[exe];             // program, który próbuje w kółko: jedno powiadomienie na minutę
+        if (!told.isValid() || told.elapsed() > 60000) { told.start(); emit captureDenied(exe); }
         return Denied;
     }
-    if (m_consented) return Allowed;
+    if (m_alwaysConsent || m_consents.contains(exe)) return Allowed;
     m_waiting.append(frame);
-    if (!m_asking) { m_asking = true; emit consentRequested(exe); }
+    if (!m_nextQuestion.isActive()) ask();
     return Wait;
+}
+
+void ScreenCast::ask()
+{
+    if (!m_asked.isEmpty() || m_waiting.isEmpty()) return;
+    m_asked = m_waiting.constFirst()->exe();
+    emit consentRequested(m_asked);
 }
 
 void ScreenCast::consent(bool allow)
 {
-    m_asking = false;
-    m_consented = allow;
-    const auto waiting = m_waiting;
-    m_waiting.clear();
-    for (ScreenCastFrame *f : waiting) f->resume(allow);
-    emit consentGiven(allow);
+    // odpowiedź jest tylko dla programu z pytania; inne czekające dostaną własne
+    const QString exe = std::exchange(m_asked, QString());
+    QList<ScreenCastFrame *> answered;
+    for (ScreenCastFrame *f : std::as_const(m_waiting)) if (f->exe() == exe) answered << f;
+    for (ScreenCastFrame *f : std::as_const(answered)) m_waiting.removeAll(f);
+    if (allow && !answered.isEmpty()) {                  // program, o który pytaliśmy, mógł się już skończyć
+        m_consents[exe].start();
+        if (!m_idleTimer.isActive()) m_idleTimer.start();
+    }
+    for (ScreenCastFrame *f : std::as_const(answered)) f->resume(allow);
+    m_nextQuestion.start();
 }
 
 void ScreenCast::noteCopy(const QString &exe)
 {
+    if (const auto it = m_consents.find(exe); it != m_consents.end()) it->start();
     m_lastCopy.restart();
+    if (!m_idleTimer.isActive()) m_idleTimer.start();
     if (!m_capturing) { m_capturing = true; m_by = exe; emit capturingChanged(); }
 }
 

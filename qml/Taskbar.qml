@@ -182,6 +182,7 @@ Rectangle {
                             if (from >= 0 && to !== from) bar.shell.reorderTask(task.modelData.key, to)
                         }
                     }
+                    onCanceled: if (moved) { moved = false; bar.dragFrom = -1; bar.dragTo = -1; bar.dragDx = 0 }
                     // przytrzymanie palca = menu kontekstowe (odpowiednik prawego przycisku)
                     pressAndHoldInterval: 500
                     onPressAndHold: {
@@ -265,6 +266,7 @@ Rectangle {
                                 }
                                 Text {
                                     width: preview.tw; elide: Text.ElideRight; horizontalAlignment: Text.AlignHCenter
+                                    textFormat: Text.PlainText
                                     text: pv.modelData.title; color: KTheme.text; font.family: KTheme.font; font.pixelSize: 12
                                 }
                             }
@@ -347,6 +349,7 @@ Rectangle {
         Text {
             id: tipText
             anchors.centerIn: parent
+            textFormat: Text.PlainText                 // nazwa programu, a dla okna bez wpisu w menu – jego tytuł
             width: parent.width - 16
             elide: Text.ElideRight
             font.family: KTheme.font

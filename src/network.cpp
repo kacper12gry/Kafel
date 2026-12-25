@@ -92,6 +92,8 @@ void Network::start()
 
 void Network::onOwnerChanged(const QString &, const QString &, const QString &newOwner)
 {
+    ++m_service;                                // odpowiedzi poprzedniej usługi już się nie liczą
+    m_refreshing = m_again = false;
     m_objects.clear(); m_connections.clear(); m_reading.clear(); m_stale.clear();
     if (!m_busy.isEmpty()) end(false, tl("Usługa sieci została zatrzymana."));
     if (newOwner.isEmpty()) { m_state = {}; emit changed(); }
@@ -115,7 +117,8 @@ void Network::refresh()
 {
     if (m_refreshing) { m_again = true; return; }
     m_refreshing = true;
-    call(QStringLiteral("/org/freedesktop"), kManager, QStringLiteral("GetManagedObjects"), {}, [this](const QDBusMessage &r) {
+    call(QStringLiteral("/org/freedesktop"), kManager, QStringLiteral("GetManagedObjects"), {}, [this, service = m_service](const QDBusMessage &r) {
+        if (service != m_service) return;
         m_objects = r.type() == QDBusMessage::ErrorMessage ? NmObjects() : qdbus_cast<NmObjects>(r.arguments().value(0));
         for (auto it = m_connections.begin(); it != m_connections.end();)
             it = m_objects.contains(QDBusObjectPath(it.key())) ? std::next(it) : m_connections.erase(it);
@@ -126,7 +129,8 @@ void Network::refresh()
         if (m_reading.isEmpty()) { publish(); return; }
         const QSet<QString> paths = m_reading;
         for (const QString &p : paths)
-            call(p, kConnection, QStringLiteral("GetSettings"), {}, [this, p](const QDBusMessage &r) {
+            call(p, kConnection, QStringLiteral("GetSettings"), {}, [this, p, service](const QDBusMessage &r) {
+                if (service != m_service) return;
                 if (r.type() != QDBusMessage::ErrorMessage) m_connections.insert(p, qdbus_cast<NmSettings>(r.arguments().value(0)));    // błąd: cudze połączenie
                 if (m_reading.remove(p) && m_reading.isEmpty()) publish();
             });

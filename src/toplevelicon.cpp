@@ -70,7 +70,7 @@ void ToplevelIconManager::xdg_toplevel_icon_manager_v1_set_icon(Resource *, wl_r
 {
     QWaylandXdgToplevel *t = QWaylandXdgToplevel::fromResource(toplevel);
     if (!t) return;
-    QString result;
+    QString result, image;
     if (icon) {
         auto *r = QtWaylandServer::xdg_toplevel_icon_v1::Resource::fromResource(icon);
         auto *ic = r ? static_cast<ToplevelIcon *>(r->xdg_toplevel_icon_v1_object) : nullptr;
@@ -82,12 +82,22 @@ void ToplevelIconManager::xdg_toplevel_icon_manager_v1_set_icon(Resource *, wl_r
             } else if (!ic->pixels.isNull()) {
                 result = QStringLiteral("toplevel-icon:%1").arg(s_next++);
                 s_icons.insert(result, ic->pixels);
+                image = result;
             } else if (!ic->name.isEmpty()) {
                 result = ic->name;
             }
         }
     }
     emit iconChanged(t, result);
+    use(t, image);
+}
+
+void ToplevelIconManager::use(QWaylandXdgToplevel *toplevel, const QString &id)
+{
+    if (!m_used.contains(toplevel))
+        connect(toplevel, &QObject::destroyed, this, [this](QObject *t) { s_icons.remove(m_used.take(t)); });
+    s_icons.remove(m_used.value(toplevel));
+    m_used.insert(toplevel, id);
 }
 
 QPixmap ToplevelIconManager::pixmap(const QString &id, int size)

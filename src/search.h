@@ -31,9 +31,6 @@ public:
     Q_INVOKABLE QVariantList files(const QString &query, int limit = 8) const;
     // ścieżka programu, gdy pierwsze słowo zapytania to program z PATH; "" w przeciwnym razie
     Q_INVOKABLE static QString command(const QString &query);
-    // Podział wiersza polecenia jak w powłoce: 'apostrofy' (dosłownie), "cudzysłowy" (\" \\ \$ \` w środku),
-    // \ przed znakiem poza cudzysłowami. Bez rozwijania zmiennych – to robi sh -c. Niedomknięty cudzysłów: pusta lista.
-    static QStringList splitWords(const QString &commandLine);
     // przebuduj indeks plików, jeśli jest starszy niż maxAgeSec (0 = zawsze)
     Q_INVOKABLE void refreshFiles(int maxAgeSec = 300);
 
@@ -42,7 +39,7 @@ public:
 
     // dla testów: katalog główny indeksu (domyślnie katalog domowy)
     void setRoot(const QString &root) { m_root = root; }
-    struct FileEntry { QString name, folded, path; qint64 recent = 0; };
+    struct FileEntry { QString name, folded, path; qint64 recent = 0; bool dir = false; };
     static QVector<FileEntry> scan(const QString &root, int maxFiles);
 
 signals:

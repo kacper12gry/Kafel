@@ -10,6 +10,7 @@ Item {
     property var batteryWatch
     property var clientCursor
     property var clipboardPanel
+    property var consentDialog
     property var diskPrompt
     property var locationDialog
     property var mouseTracker
@@ -45,7 +46,7 @@ Item {
                                 screens: shell.hosts.map(h => ({ name: h.screenName, primary: h.isPrimary, w: h.width, h: h.height })),
                                 taskbarVisible: taskbar.visible, fullscreenActive: shell.fullscreenActive, grab: popupGrab.active,
                                 taskItems: shell.taskItems.length, badges: shell.badges, workspace: shell.currentWorkspace,
-                                tablet: { on: shell.tabletMode, front: shell.tabletFront ? shell.tabletFront.title : "", list: shell.windowListOpen }, start: shell.startOpen,
+                                tablet: { on: shell.tabletMode, front: shell.tabletFront ? shell.tabletFront.title : "", list: shell.windowListOpen }, start: shell.startOpen, search: startScreen.searchText,
                                 lens: lensState, windowMenu: shell.windowMenuChrome !== null, media: Media.available,
                                 snapPreview: shell.snapPreviewZone, picker: screenPicker.mode, record: { state: Recorder.state, seconds: Recorder.seconds, open: recordPanel.opened, count: recordPanel.count, kind: recordPanel.kind, options: recordPanel.options, rect: rect(recordPanel.card), available: Recorder.available }, idleInhibitors: shell.idleInhibitors, locked: shell.locked, runDialog: runDialog.opened, power: { menu: powerMenu.opened, current: powerMenu.current, items: powerMenu.actions.map(a => a.id), rect: rect(powerMenu.card), lid: PowerControl.lidClosed, docked: PowerControl.docked, hibernate: PowerControl.canHibernate, minutes: idleControl.sleepMinutes, sleepApps: ScreenSaver.sleepApps },
                                 battery: { level: batteryWatch.level, percent: SysStatus.batteryPercent, shown: batteryWatch.visible, left: batteryWatch.secondsLeft,
@@ -57,6 +58,7 @@ Item {
                                 shortcutAsk: { shown: shortcutAsk.opened, app: GlobalShortcuts.app, combos: shortcutAsk.combos, errors: shortcutAsk.errors, active: shortcutAsk.active, fields: shortcutAsk.fields.map(rect), rect: rect(shortcutAsk.card) },
                                 location: { shown: locationDialog.opened, app: LocationAgent.app, inUse: LocationAgent.inUse, rect: rect(locationDialog.card) }, privacyTip: taskbar.privacyText,
                                 pairing: { shown: pairingDialog.opened, kind: BluetoothAgent.kind, device: BluetoothAgent.device, code: BluetoothAgent.code, entered: BluetoothAgent.entered, focused: pairingDialog.fieldFocused, rect: rect(pairingDialog.card) },
+                                consent: { shown: consentDialog.visible, app: shell.consentExe, rect: rect(consentDialog) }, sharing: { on: shell.screenSharing, by: shell.screenSharingBy },
                                 ending: { action: sessionEnd.action, shown: sessionEnd.visible, remaining: sessionEnd.remaining.length, rect: rect(sessionEnd) },
                                 blanked: ScreenPower.blanked, pointerOp: shell.pointerOp !== null, cursor: shell.shellCursor, applied: ShellKeys.appliedCursor(), clientShape: shell.clientShape, clientCursor: shell.clientCursorShown, cursorPid: clientCursor.surface && clientCursor.surface.client ? clientCursor.surface.client.processId : 0, pointerFocus: shell.compositor.defaultSeat.mouseFocus !== null, mouseInside: !!mouseTracker.mouseInside, shortcutsInhibited: ShellKeys.shortcutsInhibited, osk: { shown: shell.oskShown, auto: oskControl.oskAuto, pan: Math.round(shell.oskPan), maxPan: Math.round(oskControl.oskMaxPan), manual: oskControl.oskPanManual,
                                        cursor: [Math.round(Qt.inputMethod.cursorRectangle.y), Math.round(Qt.inputMethod.cursorRectangle.height)], tablet: Osk.tabletMode, textField: Osk.textFieldFocused, shellField: shell.shellFieldFocused, height: Math.round(osk.height) }, clipboard: { open: clipboardPanel.opened, texts: Clipboard.entries.map(e => e.kind === "image" ? "[obraz " + e.size + "]" : e.text) }, nightLight: { temperature: NightLight.temperature, wanted: NightLight.wanted, available: NightLight.available }, accent: KTheme.accent + "", startScale: startScreen.k, startSize: [Math.round(startScreen.width), Math.round(startScreen.height)], windows: ws, popups: pops })

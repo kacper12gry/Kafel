@@ -123,6 +123,16 @@ private slots:
         qunsetenv("KAFEL_UNIT_DIRS");
     }
 
+    // polecenie do uruchomienia: cudzysłowy, %% i nazwa jak w specyfikacji (wcześniej ginęły odstępy w cudzysłowach)
+    void commandWords()
+    {
+        write(sys() + "/slowa.desktop", "[Desktop Entry]\nType=Application\nName=Moje słowa\nExec=/bin/sh -c \"echo  'a  b' 5%%\" %c %U\n");
+        const Autostart::Entry e = find("slowa.desktop");
+        QCOMPARE(e.command, QStringList({ "/bin/sh", "-c", "echo  'a  b' 5%", "Moje słowa" }));
+        write(sys() + "/slowa.desktop", "[Desktop Entry]\nType=Application\nName=W\nExec=\"/bin/true\" x\n");
+        QCOMPARE(find("slowa.desktop").command.value(0), QStringLiteral("/bin/true"));
+    }
+
     void rejectsBadNames()
     {
         QVERIFY(!Autostart::setEnabled("../zegar.desktop", false));

@@ -20,7 +20,8 @@ struct Entry {
     QString name;            // nazwa w języku systemu
     QString comment;
     QString icon;
-    QString exec;            // polecenie bez kodów pól (%f, %U…)
+    QString exec;            // polecenie bez kodów pól (%f, %U…) – do pokazania
+    QStringList command;     // program i argumenty – do uruchomienia
     bool enabled = false;    // Kafel go uruchomi
     bool hiddenEverywhere = false;   // Hidden=true / X-GNOME-Autostart-enabled=false – wyłączony we wszystkich pulpitach
     bool systemd = false;    // ten sam program uruchamia systemd razem z sesją graficzną (X-systemd-skip) – Kafel nie robi tego drugi raz

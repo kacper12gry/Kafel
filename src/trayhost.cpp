@@ -10,8 +10,12 @@
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 #include <QDBusVariant>
+#include <QDir>
 #include <QFile>
 #include <QDebug>
+#include <QIcon>
+
+#include <algorithm>
 
 static const char kItemIface[] = "org.kde.StatusNotifierItem";
 static const char kMenuIface[] = "com.canonical.dbusmenu";
@@ -43,7 +47,7 @@ void StatusNotifierWatcher::RegisterStatusNotifierItem(const QString &arg)
     const QString key = service + path;
     if (m_items.contains(key)) return;
     m_items << key;
-    m_host->addItem(service, path);
+    m_host->addItem(service, path, message().service());
     emit StatusNotifierItemRegistered(key);
 }
 
@@ -100,16 +104,35 @@ QVariant TrayHost::data(const QModelIndex &index, int role) const
     return {};
 }
 
+// Ikona z katalogu podanego przez program (IconThemePath): wprost albo w układzie motywu, np. hicolor/22x22/status/nazwa.png
+// (największa) – ale jeśli ma ją motyw użytkownika, to on jest pierwszy. Pusty = szukać w motywie.
+static QString iconIn(const QString &dir, const QString &name)
+{
+    const auto file = [&name](const QString &in) -> QString {
+        for (const char *ext : { ".png", ".svg" })
+            if (const QString f = in + QLatin1Char('/') + name + QLatin1String(ext); QFile::exists(f)) return f;
+        return {};
+    };
+    if (const QString f = file(dir); !f.isEmpty() || QIcon::hasThemeIcon(name)) return f;
+    QString best;
+    int bestSize = -1;
+    const QDir theme(dir + QStringLiteral("/hicolor"));
+    for (const QString &size : theme.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+        const int px = size == QLatin1String("scalable") ? 1024 : size.section(QLatin1Char('x'), 0, 0).toInt();
+        if (px <= bestSize) continue;
+        for (const QString &context : QDir(theme.filePath(size)).entryList(QDir::Dirs | QDir::NoDotAndDotDot))
+            if (const QString f = file(theme.filePath(size) + QLatin1Char('/') + context); !f.isEmpty()) { best = f; bestSize = px; break; }
+    }
+    return best;
+}
+
 QString TrayHost::iconSource(const Item &it) const
 {
     if (!it.pixId.isEmpty())
         return QStringLiteral("image://traypix/") + it.pixId;
     if (!it.iconName.isEmpty()) {
         if (!it.themePath.isEmpty())
-            for (const char *ext : { ".png", ".svg" }) {
-                const QString f = it.themePath + QLatin1Char('/') + it.iconName + QLatin1String(ext);
-                if (QFile::exists(f)) return QStringLiteral("image://icon/") + f;
-            }
+            if (const QString f = iconIn(it.themePath, it.iconName); !f.isEmpty()) return QStringLiteral("image://icon/") + f;
         return QStringLiteral("image://icon/") + it.iconName;
     }
     return QStringLiteral("image://icon/application-x-executable");
@@ -122,13 +145,13 @@ int TrayHost::rowOf(const QString &key) const
     return -1;
 }
 
-void TrayHost::addItem(const QString &service, const QString &path)
+void TrayHost::addItem(const QString &service, const QString &path, const QString &owner)
 {
     const QString key = service + path;
     if (rowOf(key) >= 0) return;
     beginInsertRows({}, m_items.size(), m_items.size());
     Item it;
-    it.key = key; it.service = service; it.path = path;
+    it.key = key; it.service = service; it.path = path; it.owner = owner;
     m_items << it;
     endInsertRows();
 
@@ -140,7 +163,8 @@ void TrayHost::addItem(const QString &service, const QString &path)
     fetch(key);
 }
 
-void TrayHost::removeItem(const QString &key)
+// Klucz przez wartość: wywołujący podaje pole wpisu, który tu znika.
+void TrayHost::removeItem(QString key)
 {
     const int r = rowOf(key);
     if (r < 0) return;
@@ -158,8 +182,12 @@ void TrayHost::removeItem(const QString &key)
 void TrayHost::onItemSignal()
 {
     if (!calledFromDBus()) return;
+    // nadawca to nazwa unikalna (:1.42); ikonę mógł zgłosić ktoś inny niż jej program – wtedy pytamy wszystkie z tą ścieżką
+    const QString path = message().path(), sender = message().service();
+    const auto from = [&](const Item &it) { return it.path == path && (it.owner == sender || it.service == sender); };
+    const bool known = std::any_of(m_items.cbegin(), m_items.cend(), from);
     for (const Item &it : std::as_const(m_items))
-        if (it.path == message().path()) fetch(it.key);
+        if (known ? from(it) : it.path == path) fetch(it.key);
 }
 void TrayHost::onItemSignalStr(const QString &) { onItemSignal(); }
 
@@ -174,12 +202,42 @@ void TrayHost::fetch(const QString &key)
     connect(w, &QDBusPendingCallWatcher::finished, this, [this, key](QDBusPendingCallWatcher *w) {
         w->deleteLater();
         const QDBusMessage reply = w->reply();
-        if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty()) {
-            removeItem(key);    // aplikacja nie implementuje interfejsu
-            return;
-        }
-        applyProps(key, qdbus_cast<QVariantMap>(reply.arguments().first()));
+        const QDBusError::ErrorType e = QDBusError(reply).type();
+        if (reply.type() == QDBusMessage::ReplyMessage && reply.signature() == QLatin1String("a{sv}"))
+            applyProps(key, qdbus_cast<QVariantMap>(reply.arguments().first()));
+        else if (e != QDBusError::NoReply && e != QDBusError::Timeout && e != QDBusError::TimedOut)
+            removeItem(key);    // program nie ma tego interfejsu; zajęty i spóźniony zachowuje ikonę
     });
+}
+
+// Rozpakowanie innego typu niż oczekiwany kończy proces w libdbus, a pole może mieć dowolny typ – stąd sprawdzanie podpisu.
+static bool typed(const QVariant &v, const char *signature)
+{
+    return v.userType() == qMetaTypeId<QDBusArgument>() && v.value<QDBusArgument>().currentSignature() == QLatin1String(signature);
+}
+
+// a(iiay) – największy obraz, ARGB32 w kolejności sieciowej
+QImage TrayHost::largestPixmap(const QVariant &pixmaps)
+{
+    constexpr int kMax = 1024;
+    QImage best;
+    if (!typed(pixmaps, "a(iiay)")) return best;
+    const QDBusArgument arg = pixmaps.value<QDBusArgument>();
+    arg.beginArray();
+    while (!arg.atEnd()) {
+        int w = 0, h = 0; QByteArray d;
+        arg.beginStructure(); arg >> w >> h >> d; arg.endStructure();
+        if (w <= best.width() || h <= 0 || w > kMax || h > kMax || d.size() < qsizetype(w) * h * 4) continue;
+        QImage img(w, h, QImage::Format_ARGB32);
+        const uchar *px = reinterpret_cast<const uchar *>(d.constData());
+        for (int y = 0; y < h; ++y) {
+            auto *line = reinterpret_cast<QRgb *>(img.scanLine(y));
+            for (int x = 0; x < w; ++x, px += 4) line[x] = qRgba(px[1], px[2], px[3], px[0]);
+        }
+        best = img;
+    }
+    arg.endArray();
+    return best;
 }
 
 void TrayHost::applyProps(const QString &key, const QVariantMap &p)
@@ -198,27 +256,7 @@ void TrayHost::applyProps(const QString &key, const QVariantMap &p)
     it.menu = menu.canConvert<QDBusObjectPath>() ? menu.value<QDBusObjectPath>().path() : menu.toString();
     if (it.menu == QLatin1String("/")) it.menu.clear();
 
-    // IconPixmap: a(iiay) – największy obraz, ARGB32 w kolejności sieciowej
-    QImage best;
-    const QVariant pv = p.value(QStringLiteral("IconPixmap"));
-    if (pv.canConvert<QDBusArgument>()) {
-        const QDBusArgument arg = pv.value<QDBusArgument>();
-        arg.beginArray();
-        while (!arg.atEnd()) {
-            int w = 0, h = 0; QByteArray d;
-            arg.beginStructure(); arg >> w >> h >> d; arg.endStructure();
-            if (w > 0 && h > 0 && d.size() >= w * h * 4 && w > best.width()) {
-                QImage img(w, h, QImage::Format_ARGB32);
-                const uchar *s = reinterpret_cast<const uchar *>(d.constData());
-                for (int i = 0; i < w * h; ++i) {
-                    const uchar *px = s + i * 4;     // A R G B
-                    reinterpret_cast<QRgb *>(img.bits())[i] = qRgba(px[1], px[2], px[3], px[0]);
-                }
-                best = img;
-            }
-        }
-        arg.endArray();
-    }
+    const QImage best = largestPixmap(p.value(QStringLiteral("IconPixmap")));
     if (!it.pixId.isEmpty()) { m_pix->remove(it.pixId); it.pixId.clear(); }
     if (it.iconName.isEmpty() && !best.isNull()) {
         it.pixId = QString::number(++m_pixCounter);
@@ -244,6 +282,7 @@ void TrayHost::secondaryActivate(int row, int x, int y)
 }
 
 // Węzeł układu menu: (ia{sv}av) → {id, props, children}
+static constexpr char kNode[] = "(ia{sv}av)";
 static QVariantMap parseNode(const QDBusArgument &arg)
 {
     QVariantMap node;
@@ -255,8 +294,7 @@ static QVariantMap parseNode(const QDBusArgument &arg)
     while (!arg.atEnd()) {
         QDBusVariant v; arg >> v;
         const QVariant inner = v.variant();
-        if (inner.canConvert<QDBusArgument>())
-            kids << parseNode(inner.value<QDBusArgument>());
+        if (typed(inner, kNode)) kids << parseNode(inner.value<QDBusArgument>());
     }
     arg.endArray();
     arg.endStructure();
@@ -292,6 +330,13 @@ static void flatten(const QVariantMap &node, int depth, QVariantList &out)
     }
 }
 
+QVariantList TrayHost::menuRows(const QVariant &layout)
+{
+    QVariantList flat;
+    if (typed(layout, kNode)) flatten(parseNode(layout.value<QDBusArgument>()), 0, flat);
+    return flat;
+}
+
 void TrayHost::showMenu(int row, int x, int y)
 {
     if (row < 0 || row >= m_items.size()) return;
@@ -315,9 +360,7 @@ void TrayHost::showMenu(int row, int x, int y)
             gw->deleteLater();
             const QDBusMessage r = gw->reply();
             if (r.type() != QDBusMessage::ReplyMessage || r.arguments().size() < 2) return;
-            QVariantList flat;
-            flatten(parseNode(r.arguments().at(1).value<QDBusArgument>()), 0, flat);
-            emit menuReady(row, flat);
+            emit menuReady(row, menuRows(r.arguments().at(1)));
         });
     });
 }

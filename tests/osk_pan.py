@@ -5,7 +5,7 @@ Kafel na Xvfb w trybie tabletu (KAFEL_TEST_TABLET=1), program tests/osk-field.qm
 xdotool. Sprawdza: pole nad klawiaturą, okno bez zmiany rozmiaru, uchwyt nad klawiaturą przesuwa obszar w obie
 strony, po schowaniu klawiatury wszystko wraca na miejsce.
 """
-import json, os, subprocess, sys, tempfile, time
+import atexit, json, os, shutil, subprocess, sys, tempfile, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KAFEL = os.environ.get("KAFEL_BIN", os.path.join(ROOT, "build", "kafel"))
@@ -17,6 +17,7 @@ DISPLAY = ":97"
 run = tempfile.mkdtemp(prefix="kafel-tablet-run-")
 os.chmod(run, 0o700)
 home = tempfile.mkdtemp(prefix="kafel-tablet-home-")
+atexit.register(lambda: [shutil.rmtree(d, ignore_errors=True) for d in (run, home)])      # /tmp bywa w pamięci RAM
 state_file = os.path.join(run, "wm.json")
 cfg = os.path.join(home, ".config", "kafel", "system.json")
 env = dict(os.environ, DISPLAY=DISPLAY, XDG_RUNTIME_DIR=run, HOME=home, LIBGL_ALWAYS_SOFTWARE="1",

@@ -2,8 +2,10 @@
 
 #include <QSocketNotifier>
 
+#include <cerrno>
 #include <cstring>
 #include <ctime>
+#include <mutex>
 
 #include <pipewire/pipewire.h>
 #include <spa/param/video/format-utils.h>
@@ -13,51 +15,65 @@
 #include <spa/pod/builder.h>
 #include <spa/utils/result.h>
 
-namespace {
-
-// Wspólne połączenie z PipeWire: pętla w wątku głównym Qt.
-struct Core {
+// Połączenie z PipeWire: pętla w wątku głównym Qt, wspólne dla strumieni (trzymają je). Gdy PipeWire się skończy (restart
+// po aktualizacji), następny strumień dostaje nowe.
+struct PipeWireConnection {
     pw_loop *loop = nullptr;
     pw_context *context = nullptr;
     pw_core *core = nullptr;
-    QSocketNotifier *notifier = nullptr;
-    bool failed = false;
+    spa_hook listener {};
+    std::unique_ptr<QSocketNotifier> notifier;
+    bool lost = false;
+
+    ~PipeWireConnection()
+    {
+        notifier.reset();
+        if (core) {
+            spa_hook_remove(&listener);
+            pw_core_disconnect(core);
+        }
+        if (context) pw_context_destroy(context);
+        if (loop) pw_loop_destroy(loop);
+    }
+    // pętla PipeWire nie budzi się sama po naszych wywołaniach z wątku głównego – obsługujemy zaległe zdarzenia
+    void iterate()
+    {
+        pw_loop_enter(loop);
+        pw_loop_iterate(loop, 0);
+        pw_loop_leave(loop);
+    }
 };
 
-Core &core()
-{
-    static Core c;
-    if (c.core || c.failed)
-        return c;
-    pw_init(nullptr, nullptr);
-    c.loop = pw_loop_new(nullptr);
-    c.context = c.loop ? pw_context_new(c.loop, nullptr, 0) : nullptr;
-    c.core = c.context ? pw_context_connect(c.context, nullptr, 0) : nullptr;
-    if (!c.core) {
-        qWarning("kafel: PipeWire niedostępny – udostępnianie ekranu nie zadziała");
-        c.failed = true;
-        return c;
-    }
-    c.notifier = new QSocketNotifier(pw_loop_get_fd(c.loop), QSocketNotifier::Read);
-    QObject::connect(c.notifier, &QSocketNotifier::activated, [] {
-        Core &cc = core();
-        pw_loop_enter(cc.loop);
-        pw_loop_iterate(cc.loop, 0);
-        pw_loop_leave(cc.loop);
-    });
-    qInfo("kafel: PipeWire połączony (biblioteka %s)", pw_get_library_version());
-    return c;
-}
+namespace {
 
-// pętla PipeWire nie budzi się sama po naszych wywołaniach z wątku głównego – obsługujemy zaległe zdarzenia
-void iterate()
+std::shared_ptr<PipeWireConnection> connection()
 {
-    Core &c = core();
-    if (!c.loop)
-        return;
-    pw_loop_enter(c.loop);
-    pw_loop_iterate(c.loop, 0);
-    pw_loop_leave(c.loop);
+    static auto &current = *new std::shared_ptr<PipeWireConnection>;       // bez sprzątania przy końcu programu
+    if (current && !current->lost) return current;
+    static std::once_flag once;
+    std::call_once(once, [] { pw_init(nullptr, nullptr); });
+    auto c = std::make_shared<PipeWireConnection>();
+    c->loop = pw_loop_new(nullptr);
+    c->context = c->loop ? pw_context_new(c->loop, nullptr, 0) : nullptr;
+    c->core = c->context ? pw_context_connect(c->context, nullptr, 0) : nullptr;
+    if (!c->core) {
+        qWarning("kafel: PipeWire niedostępny – udostępnianie ekranu nie zadziała");
+        return {};
+    }
+    static const pw_core_events events = [] {
+        pw_core_events e {};
+        e.version = PW_VERSION_CORE_EVENTS;
+        e.error = [](void *data, uint32_t id, int, int res, const char *) {
+            if (id == PW_ID_CORE && res == -EPIPE) static_cast<PipeWireConnection *>(data)->lost = true;
+        };
+        return e;
+    }();
+    pw_core_add_listener(c->core, &c->listener, &events, c.get());
+    c->notifier = std::make_unique<QSocketNotifier>(pw_loop_get_fd(c->loop), QSocketNotifier::Read);
+    QObject::connect(c->notifier.get(), &QSocketNotifier::activated, [c = c.get()] { c->iterate(); });
+    qInfo("kafel: PipeWire połączony (biblioteka %s)", pw_get_library_version());
+    current = c;
+    return c;
 }
 
 const spa_pod *buildFormat(spa_pod_builder *b, QSize size, int maxFps)
@@ -80,21 +96,20 @@ const spa_pod *buildFormat(spa_pod_builder *b, QSize size, int maxFps)
 
 bool PipeWireStream::available()
 {
-    return core().core != nullptr;
+    return connection() != nullptr;
 }
 
 PipeWireStream::PipeWireStream(const QString &name, QSize size, int maxFps, QObject *parent)
-    : QObject(parent), m_size(size), m_maxFps(maxFps)
+    : QObject(parent), m_connection(connection()), m_size(size), m_maxFps(maxFps)
 {
-    Core &c = core();
-    if (!c.core || size.isEmpty())
+    if (!m_connection || size.isEmpty())
         return;
     pw_properties *props = pw_properties_new(PW_KEY_MEDIA_CLASS, "Video/Source",
                                              PW_KEY_MEDIA_ROLE, "Screen",
                                              PW_KEY_NODE_NAME, "kafel-screencast",
                                              PW_KEY_NODE_DESCRIPTION, name.toUtf8().constData(),
                                              nullptr);
-    m_stream = pw_stream_new(c.core, "kafel-screencast", props);
+    m_stream = pw_stream_new(m_connection->core, "kafel-screencast", props);
     if (!m_stream) {
         qWarning("kafel: PipeWire: nie udało się utworzyć strumienia");
         return;
@@ -123,7 +138,7 @@ PipeWireStream::PipeWireStream(const QString &name, QSize size, int maxFps, QObj
         m_stream = nullptr;
         return;
     }
-    iterate();
+    m_connection->iterate();
 }
 
 PipeWireStream::~PipeWireStream()
@@ -131,7 +146,7 @@ PipeWireStream::~PipeWireStream()
     if (m_stream) {
         spa_hook_remove(m_listener);
         pw_stream_destroy(m_stream);
-        iterate();
+        m_connection->iterate();
     }
     delete m_listener;
 }
@@ -201,7 +216,7 @@ void PipeWireStream::updateFormat()
     const spa_pod *params[1] = { buildFormat(&b, m_size, m_maxFps) };
     m_negotiated = false;
     pw_stream_update_params(m_stream, params, 1);
-    iterate();
+    m_connection->iterate();
 }
 
 void PipeWireStream::pushFrame(QByteArray pixels, QSize size, int stride, bool bottomUp)
@@ -221,7 +236,7 @@ void PipeWireStream::pushFrame(QByteArray pixels, QSize size, int stride, bool b
     m_haveFrame = true;
     if (m_streaming && m_negotiated) {
         pw_stream_trigger_process(m_stream);
-        iterate();
+        m_connection->iterate();
     }
 }
 

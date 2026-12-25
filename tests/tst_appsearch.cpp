@@ -96,6 +96,28 @@ private slots:
         QCOMPARE(m.list(QStringLiteral("wifi")).value(0).toMap().value(QStringLiteral("matchStart")).toInt(), -1);
     }
 
+    // skróty Wine leżą w podkatalogach; id z '-' zamiast '/', własny plik użytkownika przesłania systemowy o tym samym id
+    void subdirectories()
+    {
+        QTemporaryDir home;
+        QVERIFY(QDir(m_dir.path()).mkpath("applications/wine/Programs/Gry"));
+        desktop("wine/Programs/Gry/Pasjans", "Name=Pasjans\nExec=env WINEPREFIX=/x wine pasjans.lnk");
+        AppModel m;
+        const AppEntry *e = m.find(QStringLiteral("wine-Programs-Gry-Pasjans"));
+        QVERIFY(e);
+        QCOMPARE(e->file, m_dir.path() + QStringLiteral("/applications/wine/Programs/Gry/Pasjans.desktop"));
+        QVERIFY(QDir(home.path()).mkpath("applications"));
+        QFile own(home.path() + "/applications/wine-Programs-Gry-Pasjans.desktop");
+        QVERIFY(own.open(QIODevice::WriteOnly) && own.write("[Desktop Entry]\nType=Application\nName=Mój pasjans\nExec=true\n"));
+        own.close();
+        const QByteArray before = qgetenv("XDG_DATA_HOME");
+        qputenv("XDG_DATA_HOME", home.path().toUtf8());
+        m.refresh();
+        qputenv("XDG_DATA_HOME", before);
+        QCOMPARE(m.find(QStringLiteral("wine-Programs-Gry-Pasjans"))->name, QStringLiteral("Mój pasjans"));
+        QVERIFY(QDir(m_dir.path() + "/applications/wine").removeRecursively());
+    }
+
     void usageBreaksTies()
     {
         AppModel m;

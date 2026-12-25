@@ -141,6 +141,9 @@ static bool connectionAlive(int fd, ino_t inode)
 
 int main(int argc, char *argv[])
 {
+    // Program, który zamknie rurę w trakcie czytania schowka albo zrzutu ekranu, nie może zakończyć całego pulpitu.
+    // Pusta obsługa, a nie SIG_IGN: to dziedziczyłyby uruchamiane programy („polecenie | head” nie kończyłoby polecenia).
+    std::signal(SIGPIPE, [](int) {});
     // kafel --init-config: pierwsze uruchomienie sesji – zapisz wykryty układ klawiatury i motyw, zanim wstanie Kafel
     // (bez ekranu, więc QCoreApplication).
     for (int i = 1; i < argc; ++i) {
@@ -222,7 +225,12 @@ int main(int argc, char *argv[])
         if (type == QtWarningMsg && text.contains(QLatin1String("xdg_popup_grab")) && text.endsWith(QLatin1String("Not implemented"))) return;
         if (defaultHandler) defaultHandler(type, context, text);
     });
+    // Qt przy starcie pyta o coś portal i przez to go uruchamia, zanim Kafel zgłosi na magistrali swoją część. Portal zapamiętałby
+    // wtedy do końca sesji, że Kafel nie zna trybów kursora, i odmawiał udostępniania. Programy dostają środowisko bez tej zmiennej.
+    const bool portalChoice = qEnvironmentVariableIsSet("QT_NO_XDG_DESKTOP_PORTAL");
+    if (!portalChoice) qputenv("QT_NO_XDG_DESKTOP_PORTAL", "1");
     QGuiApplication app(argc, argv);
+    if (!portalChoice) qunsetenv("QT_NO_XDG_DESKTOP_PORTAL");
 
     // Bufory klientów spoza wl_shm: kafel-dmabuf (linux-dmabuf v4), kafel-pixel (bufory jednopikselowe), zapasowo
     // wayland-egl (wl_drm) – na końcu, bo przyjmuje każdy nieznany bufor. Zmienną czyta kompozytor przy tworzeniu
@@ -344,7 +352,7 @@ int main(int argc, char *argv[])
         QCoreApplication::exit(0);
     };
 
-    if (::socketpair(AF_UNIX, SOCK_STREAM, 0, signalPipe) == 0) {
+    if (::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, signalPipe) == 0) {
         auto *notifier = new QSocketNotifier(signalPipe[0], QSocketNotifier::Read, &app);
         QObject::connect(notifier, &QSocketNotifier::activated, &app, [endSession] {
             char c;

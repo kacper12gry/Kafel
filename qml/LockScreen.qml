@@ -23,7 +23,7 @@ Rectangle {
         raised = false; confirmPower = ""
         fingerTries = 0
         if (visible) { catcher.forceActiveFocus(); if (Launcher.session) Fingerprint.refresh() }
-        else Fingerprint.stop()
+        else { idle.stop(); Fingerprint.stop() }      // licznik działający dalej zabrałby potem klawiaturę oknu
     }
 
     // Odblokowanie palcem: czytnik zajmujemy tylko, gdy tę blokadę widać – na innej konsoli potrzebuje go ekran logowania
@@ -51,6 +51,22 @@ Rectangle {
         function onResumed() { lock.asleep = false }
     }
 
+    // Klawiatura należy do ekranu blokady, dopóki go widać: gdy zabierze ją cokolwiek (okno otwarte za blokadą, drugi
+    // monitor), wraca tutaj – hasło nie może trafić do programu.
+    function holdKeyboard() {
+        if (!visible || Authenticator.busy) return
+        if (!shell.active && shell.hosts.some(h => h.active)) shell.requestActivate()
+        for (let i = shell.activeFocusItem; i; i = i.parent) if (i === lock) return
+        if (raised) pass.forceActiveFocus()
+        else catcher.forceActiveFocus()
+    }
+    Connections {
+        target: lock.shell
+        enabled: lock.visible
+        function onActiveFocusItemChanged() { Qt.callLater(lock.holdKeyboard) }
+        function onActiveChanged() { Qt.callLater(lock.holdKeyboard) }
+    }
+
     function raise() {
         if (raised) return
         raised = true
@@ -58,6 +74,7 @@ Rectangle {
         pass.forceActiveFocus()
     }
     function lower() {
+        if (!visible) return
         raised = false; confirmPower = ""
         pass.text = ""; message = ""
         catcher.forceActiveFocus()
@@ -153,6 +170,7 @@ Rectangle {
                 }
                 Text {
                     visible: SysStatus.networkKind !== "none"
+                    textFormat: Text.PlainText
                     text: SysStatus.networkKind === "wifi" ? "Wi-Fi: " + SysStatus.networkName : qsTr("Sieć przewodowa")
                     color: Qt.rgba(1, 1, 1, 0.85); font.family: KTheme.font; font.pixelSize: 15
                 }
@@ -209,6 +227,7 @@ Rectangle {
             }
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
+                textFormat: Text.PlainText
                 text: Accounts.me.title
                 color: "white"; font.family: KTheme.font; font.pixelSize: 26
             }
@@ -238,7 +257,8 @@ Rectangle {
                     enabled: !Authenticator.busy
                     clip: true
                     onAccepted: lock.submit()
-                    onTextEdited: { lock.message = ""; lock.activity() }
+                    onTextEdited: lock.message = ""
+                    onTextChanged: lock.activity()          // także z klawiatury ekranowej
                     // Esc: najpierw czyści hasło, potem opuszcza kurtynę
                     Keys.onEscapePressed: { if (text !== "" || lock.message !== "") { text = ""; lock.message = "" } else lock.lower() }
                     Text {
@@ -281,6 +301,7 @@ Rectangle {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
+                textFormat: Text.PlainText
                 text: !Authenticator.available ? qsTr("Uwierzytelnianie niedostępne (brak PAM)")
                       : Authenticator.busy ? qsTr("Sprawdzanie…") : lock.message || (Fingerprint.verifying ? qsTr("albo przyłóż palec do czytnika") : "")
                 color: Authenticator.busy || (lock.message === "" && Authenticator.available) ? Qt.rgba(1, 1, 1, 0.8) : "#ffb3ad"

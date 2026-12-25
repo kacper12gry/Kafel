@@ -87,4 +87,24 @@ wait("to samo źródło ustawione dwa razy (Firefox): tekst w historii", lambda:
 got = paste_now()
 check("…i da się go wkleić", got == "z Firefoksa", repr(got))
 
+
+# Odbiorca, który przerywa albo zwleka, nie może zatrzymać ani zakończyć pulpitu (rura mieści 64 KB, tu jest więcej)
+def tool(*args):
+    r = subprocess.run([TOOL, *args], capture_output=True, text=True, timeout=15)
+    return r.returncode == 0, r.stdout.strip().replace("\n", ", ")
+
+
+copy("@200000")
+wait("duży tekst w historii", lambda: ((clip().get("texts") or [""])[0] or "").startswith("aaaa"))
+ok, out = tool("late", "4")
+check("program, który pyta kompozytor przed czytaniem, dostaje całość", ok and out == "odczytano 200000", out)
+ok, out = tool("drop", "4")
+check("program zamyka rurę bez czytania: pulpit działa dalej", ok and out == "odczytano 0", out)
+ok, out = tool("tool-drop")
+check("narzędzie przerywa czytanie (wl-paste | head): pulpit działa dalej", ok and out == "odczytano 10", out)
+ok, out = tool("tool-copy", "@150000")
+check("narzędzie kopiuje jednym write", ok, out)
+ok, out = tool("late", "4")
+check("…i nic z tego nie ginie", ok and out == "odczytano 150000", out)
+
 sys.exit(fail)

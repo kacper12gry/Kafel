@@ -4,7 +4,7 @@
 Kafel na Xvfb (platforma xcb), programy testowe tests/wm-client.qml jako klienci Wayland, xdotool jako
 użytkownik. Po każdym kroku stan okien z pliku KAFEL_WM_STATE porównywany jest z oczekiwanym.
 """
-import json, os, subprocess, sys, tempfile, time
+import atexit, json, os, shutil, subprocess, sys, tempfile, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KAFEL = os.environ.get("KAFEL_BIN", os.path.join(ROOT, "build", "kafel"))
@@ -16,6 +16,7 @@ DISPLAY = ":93"
 run = tempfile.mkdtemp(prefix="kafel-wm-run-")
 os.chmod(run, 0o700)
 home = tempfile.mkdtemp(prefix="kafel-wm-home-")
+atexit.register(lambda: [shutil.rmtree(d, ignore_errors=True) for d in (run, home)])      # /tmp bywa w pamięci RAM
 state_file = os.path.join(run, "wm.json")
 env = dict(os.environ, DISPLAY=DISPLAY, XDG_RUNTIME_DIR=run, HOME=home, LIBGL_ALWAYS_SOFTWARE="1",
            QT_QPA_PLATFORM="xcb", KAFEL_WM_STATE=state_file, LANG="C.UTF-8", LC_ALL="C.UTF-8",

@@ -44,7 +44,8 @@ signals:
     void removed(int id);
     // job – jak w items; seconds – jak długo trwało; silent – program prosił, żeby nie ogłaszać końca
     void finished(const QVariantMap &job, int seconds, bool silent);
-    void failed(const QVariantMap &job, const QString &error);         // error "" – program zakończył się w trakcie
+    void failed(const QVariantMap &job, const QString &error);
+    void interrupted(const QVariantList &jobs);                         // program zakończył się w trakcie tych zadań
 
 private:
     struct Job {
@@ -59,6 +60,7 @@ private:
     static void take(Job &job, const QVariantMap &properties);
     static QVariantMap describe(const Job &job);
     void remove(int id);
+    void forget(int id);                                     // bez ogłaszania zmiany
     void ownerGone(const QString &service);
 
     QMap<int, Job> m_jobs;

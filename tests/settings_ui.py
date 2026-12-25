@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Ustawienia na komponentach Kafel.Ui (uruchamia scripts/test-settings-ui.sh w kontenerze): kliknięcia xdotool
 w listę rozwijaną, przełącznik, wyszukiwanie i przełącznik segmentowy – wynik sprawdzany w system.json."""
-import json, os, subprocess, sys, tempfile, time
+import atexit, json, os, shutil, subprocess, sys, tempfile, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BIN = os.path.join(ROOT, "build", "kafel-settings")
@@ -9,6 +9,7 @@ OUT = sys.argv[1] if len(sys.argv) > 1 else tempfile.mkdtemp(prefix="kafel-setui
 DISPLAY = ":98"
 home = tempfile.mkdtemp(prefix="kafel-setui-home-")
 run = tempfile.mkdtemp(prefix="kafel-setui-run-"); os.chmod(run, 0o700)
+atexit.register(lambda: [shutil.rmtree(d, ignore_errors=True) for d in (run, home)])      # /tmp bywa w pamięci RAM
 cfg = os.path.join(home, ".config", "kafel", "system.json")
 env = dict(os.environ, DISPLAY=DISPLAY, HOME=home, XDG_RUNTIME_DIR=run, LANG="C.UTF-8", KAFEL_SETTINGS_SIZE="1100x800")
 procs, failures, passed = [], [], 0

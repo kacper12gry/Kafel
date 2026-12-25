@@ -7,7 +7,7 @@ cd "$(dirname "$(readlink -f "$0")")/.."
 [ -x build-host/kafel ] && [ -x build-host/kafel-proto-test ] || { echo "uruchom scripts/build-host.sh"; exit 1; }
 export XDP="$(ls /usr/libexec/xdg-desktop-portal /usr/lib/xdg-desktop-portal /usr/lib/*/libexec/xdg-desktop-portal 2>/dev/null | head -1)"
 [ -n "$XDP" ] || { echo "brak xdg-desktop-portal – test pominięty"; exit 0; }
-RUN="$(mktemp -d "${XDG_CACHE_HOME:-$HOME/.cache}/kbg.XXXXXX")"; mkdir -p "$RUN/home/.config/kafel" "$RUN/portals"; chmod 700 "$RUN"
+RUN="$(mktemp -d "${XDG_CACHE_HOME:-$HOME/.cache}/kbg.XXXXXX")" || exit 1; mkdir -p "$RUN/home/.config/kafel" "$RUN/portals"; chmod 700 "$RUN"
 ours() { for p in $(pgrep -u "$(id -u)"); do
              { tr "\0" "\n" < /proc/$p/environ; } 2>/dev/null | grep -q "^XDG_RUNTIME_DIR=$RUN$" && echo "$p"; done; }
 trap 'kill $(ours) 2>/dev/null; sleep 1; kill -9 $(ours) 2>/dev/null; mountpoint -q "$RUN/doc" && fusermount3 -uz "$RUN/doc"; rm -rf --one-file-system "$RUN"' EXIT

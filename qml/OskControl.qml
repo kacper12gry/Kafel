@@ -9,8 +9,8 @@ Item {
     property Item osk
     property Item oskHandle
 
-    // Sama: w trybie tabletu, gdy aktywne jest pole tekstowe programu albo powłoki; poza nim – gdy pole w programie
-    // dotknięto palcem. Ręcznie: przycisk klawiatury w zasobniku.
+    // Sama, gdy aktywne jest pole tekstowe programu albo powłoki: w trybie tabletu zawsze, poza nim – po dotknięciu palcem
+    // (na ekranie blokady to jedyna droga do hasła bez klawiatury). Ręcznie: przycisk klawiatury w zasobniku.
     property bool oskShown: false
     property bool oskAuto: false          // pokazana sama – sama też zniknie
     readonly property real oskHeight: osk.height
@@ -82,7 +82,7 @@ Item {
     }
     function oskEvaluate() {
         const field = Osk.textFieldFocused || shellFieldFocused
-        if (field && !oskShown && ((Osk.tabletMode) || (Osk.textFieldFocused && Osk.lastInputTouch)))
+        if (field && !oskShown && (Osk.tabletMode || Osk.lastInputTouch))
             oskShow(true)
         else if (!field && oskShown && oskAuto)
             oskHideLater.restart()
@@ -93,6 +93,11 @@ Item {
     Connections {
         target: Osk
         function onTextFieldFocusedChanged() { oskEvaluate() }
+        // palec w polu powłoki, które już ma fokus (Uruchom otwarte skrótem, klawiatura schowana przyciskiem)
+        function onTouched(window, pos) {
+            const field = window === shell && shellFieldFocused && !oskShown ? shell.activeFocusItem : null
+            if (field && field.contains(field.mapFromItem(null, pos.x, pos.y))) oskShow(true)
+        }
         function onTabletModeChanged() { if (!Osk.tabletMode && oskAuto) oskHide(); else oskEvaluate() }
     }
 }

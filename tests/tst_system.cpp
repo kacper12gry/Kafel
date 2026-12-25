@@ -2,9 +2,11 @@
 #include "../src/cursortheme.h"
 #include "../src/sharedconfig.h"
 #include "../src/storageusage.h"
+#include "../src/sysinfo.h"
 #include "../src/updates.h"
 
 #include <QDataStream>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QTemporaryDir>
@@ -110,6 +112,25 @@ private slots:
         QVERIFY(CursorTheme::load(Qt::ArrowCursor, 64, &img, &hot) && img.width() == 48 && hot == QPoint(1, 2));    // 96 px się nie zmieści
         CursorTheme::set("Nie ma takiego", 24);
         QCOMPARE(CursorTheme::name(), QString("Adwaita"));
+    }
+
+    // wybór tapety: ~/Obrazy z jednym poziomem podkatalogów, od najnowszego; wiele zrzutów ekranu nie wypycha nowego obrazu
+    void images()
+    {
+        const QString d = QDir::homePath() + "/Obrazy/";
+        const auto add = [&d](const QString &name, int minutesAgo) {
+            put(d + name, "x");
+            QFile f(d + name);
+            QVERIFY(f.open(QIODevice::ReadWrite) && f.setFileTime(QDateTime::currentDateTime().addSecs(-60 * minutesAgo), QFileDevice::FileModificationTime));
+        };
+        for (int i = 0; i < 130; ++i) add(QString("Zrzuty/%1.png").arg(i), 100 + i);
+        add("Nowa.JPG", 1); add("a/b/za gleboko.png", 0); add("stara.webp", 5000); add("notatka.txt", 0);
+        QStringList own;
+        for (const QVariant &v : SysInfo().images())
+            if (const QString p = v.toMap().value("path").toString(); p.startsWith(d)) own << p.mid(d.size());
+        QCOMPARE(own.size(), 100);
+        QCOMPARE(own.first(2), (QStringList{ "Nowa.JPG", "Zrzuty/0.png" }));
+        QCOMPARE(own.last(), QString("Zrzuty/98.png"));
     }
 
     void snapshot()

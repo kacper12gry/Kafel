@@ -13,7 +13,10 @@ STEPS="$(cat)"
 # nocne bez karty (mnożniki krzywych do pliku)
 docker exec -i -u "$(id -u)" -e LANG=C.UTF-8 -e KAFEL_TEST_SCHEME="${KAFEL_TEST_SCHEME:-}" -e KAFEL_TEST_GAMMA="${KAFEL_TEST_GAMMA:-}" -e KAFEL_TEST_TABLET="${KAFEL_TEST_TABLET:-}" -e KAFEL_TEST_MONITORS="${KAFEL_TEST_MONITORS:-}" -e KAFEL_WM_STATE="${KAFEL_WM_STATE:-}" -e KAFEL_TEST_APPS="${KAFEL_TEST_APPS:-}" -w "$PWD" "${CONTAINER:-debian}" bash -s "$OUT" "$STEPS" <<'INNER'
 OUT=$1; STEPS=$2
-export DISPLAY=:87 XDG_RUNTIME_DIR=$(mktemp -d) HOME=$(mktemp -d) LIBGL_ALWAYS_SOFTWARE=1 \
+# wolny ekran 60–79: kilka takich testów może iść naraz (blokada znika z ich procesami). Nie -displayfd – /tmp jest wspólne
+# z hostem i serwer X w kontenerze uznałby blokadę ekranu działającej sesji za porzuconą
+for n in $(seq 60 79); do exec 9> "/tmp/.kafel-test-display-$n"; flock -n 9 && break; done
+export DISPLAY=:$n XDG_RUNTIME_DIR=$(mktemp -d) HOME=$(mktemp -d) LIBGL_ALWAYS_SOFTWARE=1 \
        QT_QPA_PLATFORM=xcb XKB_DEFAULT_LAYOUT=pl LANG=pl_PL.UTF-8 LC_ALL=C.UTF-8
 chmod 700 "$XDG_RUNTIME_DIR"
 # KAFEL_TEST_APPS=katalog – pliki .desktop dostępne dla Kafla od startu (ikony programów na pasku zadań)
@@ -23,7 +26,7 @@ if [ -n "$KAFEL_TEST_SCHEME" ]; then mkdir -p "$HOME/.config/kafel"
 # KAFEL_TEST_MONITORS="1366x768,1024x768": kilka monitorów obok siebie (od lewej; pierwszy główny) – Xorg z atrapą
 # karty (tests/xorg-dummy.conf), bo Xvfb ma tylko jedno wyjście RandR
 if [ -n "$KAFEL_TEST_MONITORS" ]; then
-  /usr/lib/xorg/Xorg :87 -config tests/xorg-dummy.conf -configdir /nonexistent -noreset -nolisten tcp \
+  /usr/lib/xorg/Xorg $DISPLAY -config tests/xorg-dummy.conf -configdir /nonexistent -noreset -nolisten tcp \
       -logfile "$OUT/xorg.log" >/dev/null 2>&1 & XPID=$!
   sleep 2
   setxkbmap -rules evdev -model pc105 -layout us     # jak w Xvfb (Xorg bez urządzeń: reguły „base”)
@@ -39,7 +42,7 @@ if [ -n "$KAFEL_TEST_MONITORS" ]; then
   xrandr --fb "${X}x${H}" "${ARGS[@]}" 2>>"$OUT/xrandr.log"
   xrandr --listmonitors >>"$OUT/xrandr.log" 2>&1
 else
-Xvfb :87 -screen 0 1366x768x24 -nolisten tcp >/dev/null 2>&1 & XPID=$!
+Xvfb $DISPLAY -screen 0 1366x768x24 -nolisten tcp >/dev/null 2>&1 & XPID=$!
 fi
 # prywatna magistrala sesji (portal udostępniania ekranu, powiadomienia…)
 # (--print-pid: magistralę trzeba zamknąć na końcu – pozostawiona trzyma instancję inotify użytkownika, a limit

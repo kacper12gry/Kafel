@@ -1,6 +1,10 @@
 #include "../src/network.h"
 
+#include <QDBusConnection>
+#include <QDBusVirtualObject>
 #include <QFile>
+#include <QProcess>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QtEndian>
 #include <QtTest>
@@ -16,6 +20,35 @@ static NmSettings wifiConnection(const char *ssid, const char *keyMgmt)
     if (*keyMgmt) s["802-11-wireless-security"] = { { "key-mgmt", keyMgmt } };
     return s;
 }
+
+// Udawany NetworkManager z jednym zapisanym Wi-Fi; silent – nie odpowiada na GetSettings (kończy się w trakcie odczytu)
+class FakeNm : public QDBusVirtualObject
+{
+public:
+    explicit FakeNm(bool silent_) : silent(silent_), bus(QDBusConnection::connectToBus(QDBusConnection::SystemBus, silent_ ? "nm1" : "nm2"))
+    {
+        bus.registerVirtualObject("/", this, QDBusConnection::SubPath);
+        bus.registerService("org.freedesktop.NetworkManager");
+    }
+    ~FakeNm() override { const QString name = bus.name(); bus = QDBusConnection("brak"); QDBusConnection::disconnectFromBus(name); }
+    QString introspect(const QString &) const override { return {}; }
+    bool handleMessage(const QDBusMessage &m, const QDBusConnection &c) override
+    {
+        if (m.member() == "GetManagedObjects") {
+            NmObjects o;
+            o[QDBusObjectPath(kRoot)]["org.freedesktop.NetworkManager"] = { { "WirelessEnabled", true } };
+            o[QDBusObjectPath(kRoot + "/Settings/1")]["org.freedesktop.NetworkManager.Settings.Connection"] = { { "Unsaved", false } };
+            c.send(m.createReply(QVariant::fromValue(o)));
+        } else if (m.member() == "GetSettings") {
+            ++asked;
+            if (!silent) c.send(m.createReply(QVariant::fromValue(wifiConnection("Dom", "wpa-psk"))));
+        } else return false;
+        return true;
+    }
+    const bool silent;
+    int asked = 0;
+    QDBusConnection bus;
+};
 
 class TestNetwork : public QObject
 {
@@ -142,6 +175,28 @@ private slots:
         QCOMPARE(data["password-flags"], QStringLiteral("0"));
         QCOMPARE(s["vpn"]["secrets"].value<Strings>()["password"], QStringLiteral("sekret"));
         QVERIFY(s["ipv4"]["never-default"].toBool() && s["ipv6"]["never-default"].toBool());
+    }
+
+    // NetworkManager uruchomiony ponownie, gdy Kafel czytał ustawienia połączeń: lista ma się odświeżyć (wcześniej stała do wylogowania)
+    void restartedService()
+    {
+        if (QStandardPaths::findExecutable("dbus-daemon").isEmpty()) QSKIP("brak dbus-daemon");
+        QProcess daemon;
+        daemon.start("dbus-daemon", { "--session", "--nofork", "--print-address=1" });
+        QVERIFY(daemon.waitForReadyRead(5000));
+        qputenv("DBUS_SYSTEM_BUS_ADDRESS", daemon.readLine().trimmed());            // przed pierwszym systemBus()
+        Network n;
+        {
+            FakeNm first(true);
+            n.start();
+            QTRY_COMPARE(first.asked, 1);
+        }
+        FakeNm second(false);
+        QTRY_VERIFY(n.available() && !n.remembered().isEmpty());
+        QCOMPARE(n.remembered().value(0).toMap().value("name").toString(), QStringLiteral("Dom"));
+        QDBusConnection::disconnectFromBus("qt_default_system_bus");
+        daemon.terminate();
+        daemon.waitForFinished(3000);
     }
 
     void failures()

@@ -15,7 +15,7 @@ Rectangle {
     function open() {
         if (shell.locked) return
         shell.startOpen = false
-        target = shell.activeWindow
+        target = shell.activeWindow && !shell.activeWindow.minimized ? shell.activeWindow : null
         current = 0
         opened = true
         keys.forceActiveFocus()

@@ -10,6 +10,7 @@
 #include "../keyassist.h"
 
 #include <QGuiApplication>
+#include <QtMath>
 #include <cmath>
 #include <QPointingDevice>
 #include <QScreen>
@@ -448,7 +449,7 @@ QPointF KmsInput::fromPixels(const QPointF &pixels)
 
 QWindow *KmsInput::targetWindow(const QPointF &global) const
 {
-    if (QWindow *w = QGuiApplication::topLevelAt(global.toPoint())) return w;
+    if (QWindow *w = QGuiApplication::topLevelAt(QPoint(qFloor(global.x()), qFloor(global.y())))) return w;
     for (QWindow *w : QGuiApplication::topLevelWindows())
         if (w->isVisible()) return w;
     return nullptr;
@@ -590,7 +591,7 @@ void KmsInput::handlePointerMotion(const PointerInput::Motion &m)
 
 void KmsInput::warp(const QPointF &global)
 {
-    const QScreen *under = QGuiApplication::screenAt(global.toPoint());
+    const QScreen *under = QGuiApplication::screenAt(QPoint(qFloor(global.x()), qFloor(global.y())));
     m_pos = under && ActiveScreens::isUsed(under) ? global : clampToScreens(m_pos, global);
     sendMouse(Qt::NoButton, QEvent::MouseMove);
 }

@@ -6,6 +6,7 @@
 #include <QDir>
 #include <QFile>
 #include <QProcess>
+#include <QRegularExpression>
 
 #include <functional>
 
@@ -123,10 +124,13 @@ void SysStatus::readNetwork()
             [this](const QString &out) {
         QString kind = QStringLiteral("none"), name;
         for (const QString &line : out.split(QLatin1Char('\n'))) {
-            const QStringList f = line.split(QLatin1Char(':'));
-            if (f.size() < 3 || f[1] != QLatin1String("connected")) continue;
-            if (f[0] == QLatin1String("wifi")) { kind = QStringLiteral("wifi"); name = f[2]; break; }
-            if (f[0] == QLatin1String("ethernet") && kind == QLatin1String("none")) { kind = QStringLiteral("ethernet"); name = f[2]; }
+            const QString type = line.section(QLatin1Char(':'), 0, 0), state = line.section(QLatin1Char(':'), 1, 1);
+            if (state != QLatin1String("connected")) continue;
+            // nazwa jest ostatnia; nmcli -t poprzedza w niej dwukropek i ukośnik ukośnikiem
+            static const QRegularExpression escaped(QStringLiteral("\\\\(.)"));
+            const QString connection = line.section(QLatin1Char(':'), 2).replace(escaped, QStringLiteral("\\1"));
+            if (type == QLatin1String("wifi")) { kind = type; name = connection; break; }
+            if (type == QLatin1String("ethernet") && kind == QLatin1String("none")) { kind = type; name = connection; }
         }
         if (kind != m_netKind || name != m_netName) {
             m_netKind = kind; m_netName = name;

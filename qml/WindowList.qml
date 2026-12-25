@@ -77,6 +77,7 @@ Item {
                         Image { width: 20; height: 20; sourceSize: Qt.size(20, 20)
                                 source: KTheme.icon(card.w.icon || "application-x-executable") }
                         Text { width: parent.width - 28; elide: Text.ElideRight; anchors.verticalCenter: parent.verticalCenter
+                               textFormat: Text.PlainText
                                text: card.w.title; color: KTheme.text; font.family: KTheme.font; font.pixelSize: 14 }
                     }
                     // podgląd: ostatnia miniatura okna; bez niej – duża ikona programu
@@ -116,6 +117,7 @@ Item {
                             if (Math.abs(body.x) > body.width * 0.4) card.w.close()
                             body.x = 0
                         }
+                        onCanceled: body.x = 0
                     }
                     Rectangle {
                         id: closeBtn

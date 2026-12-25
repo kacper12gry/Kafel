@@ -1,4 +1,5 @@
 #include "autostart.h"
+#include "commandline.h"
 
 #include <QDir>
 #include <QFile>
@@ -183,24 +184,21 @@ QList<Entry> entries()
             if (kv.contains(QStringLiteral("TryExec")) && !executable(kv.value(QStringLiteral("TryExec"))))
                 continue;                                    // niezainstalowany
             static const QRegularExpression fieldCodes(QStringLiteral("%[fFuUdDnNickvm]"));
-            QString exec = kv.value(QStringLiteral("Exec"));
-            exec.replace(fieldCodes, QString());
-            exec = exec.simplified();
-            const QStringList parts = QProcess::splitCommand(exec);
-            if (parts.isEmpty() || !executable(parts.first())) continue;
-
             Entry e;
             e.file = fi.fileName();
             e.path = fi.absoluteFilePath();
-            e.exec = exec;
             e.name = localized(kv, QStringLiteral("Name"));
             if (e.name.isEmpty()) e.name = fi.completeBaseName();
             e.comment = localized(kv, QStringLiteral("Comment"));
             e.icon = kv.value(QStringLiteral("Icon"));
+            const QString exec = kv.value(QStringLiteral("Exec"));
+            e.command = CommandLine::fromExec(exec, e.name, e.icon, e.path);
+            if (e.command.isEmpty() || !executable(e.command.first())) continue;
+            e.exec = QString(exec).remove(fieldCodes).simplified();
             e.hiddenEverywhere = isTrue(kv.value(QStringLiteral("Hidden")))
                                  || kv.value(QStringLiteral("X-GNOME-Autostart-enabled")).compare(QLatin1String("false"), Qt::CaseInsensitive) == 0;
             e.enabled = !e.hiddenEverywhere && !list(kv.value(QStringLiteral("NotShowIn"))).contains(kDesktop);
-            e.systemd = isTrue(kv.value(QStringLiteral("X-systemd-skip"))) && units.contains(QFileInfo(parts.first()).fileName());
+            e.systemd = isTrue(kv.value(QStringLiteral("X-systemd-skip"))) && units.contains(QFileInfo(e.command.first()).fileName());
             e.userEntry = di == 0 && systemPath(e.file).isEmpty();
             out << e;
         }

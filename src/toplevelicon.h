@@ -51,6 +51,8 @@ protected:
     void xdg_toplevel_icon_manager_v1_set_icon(Resource *resource, wl_resource *toplevel, wl_resource *icon) override;
 
 private:
+    void use(QWaylandXdgToplevel *toplevel, const QString &id);     // poprzedni obraz tego okna nie jest już potrzebny
+    QHash<QObject *, QString> m_used;
     static QHash<QString, QIcon> s_icons;
     static int s_next;
 };

@@ -11,7 +11,7 @@ cd "$(dirname "$(readlink -f "$0")")/.."
 B=build-host
 [ -x $B/kafel-settings ] && [ -x $B/kafel-style-demo ] || { echo "brak $B – uruchom scripts/build-host.sh"; exit 1; }
 OUT="$(readlink -f "${1:-/tmp/kafel-theme-test}")"; mkdir -p "$OUT"
-RUN="$(mktemp -d "${XDG_CACHE_HOME:-$HOME/.cache}/kafel-theme-test.XXXXXX")"; chmod 700 "$RUN"
+RUN="$(mktemp -d "${XDG_CACHE_HOME:-$HOME/.cache}/kafel-theme-test.XXXXXX")" || exit 1; chmod 700 "$RUN"
 trap 'rm -rf "$RUN"' EXIT
 export XDG_RUNTIME_DIR="$RUN" HOME="$RUN/home" XDG_CONFIG_DIRS=/nonexistent XDG_CONFIG_HOME="$RUN/home/.config" XDG_DATA_HOME="$RUN/home/.local/share"
 export QT_QPA_PLATFORM=offscreen KAFEL_SAFE_POWER=1

@@ -96,6 +96,7 @@ Item {
                 width: parent.width - 24
                 spacing: 4
                 Text {
+                    textFormat: Text.PlainText
                     text: live.compact ? Math.round(live.memUsage * 100) + "%" : SysInfo.hostName
                     color: "white"; font.family: KTheme.font; font.weight: Font.Light
                     font.pixelSize: live.compact ? 18 : 24
@@ -144,8 +145,7 @@ Item {
     }
 
     function dayOfYear() {
-        var start = new Date(now.getFullYear(), 0, 0)
-        return Math.floor((now - start) / 86400000)
+        return (Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(now.getFullYear(), 0, 0)) / 86400000       // UTC: bez godziny czasu letniego
     }
     function daysInYear() {
         var y = now.getFullYear()

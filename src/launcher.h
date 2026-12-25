@@ -29,6 +29,7 @@ public:
     bool session() const;
     // ekran X dla programów X11 (":N", gdy działa XWayland Kafla)
     QString x11Display() const;
+    QString qtPlatform() const;                 // QT_QPA_PLATFORM dla programów
     // Włącza XWayland (xwayland-satellite na żądanie): w sesji domyślnie, poza nią z KAFEL_XWAYLAND=1
     Q_INVOKABLE void startXWayland();
 
@@ -45,10 +46,10 @@ public:
     Q_INVOKABLE bool run(const QString &commandLine);
     // plik albo katalog w domyślnym programie (xdg-open – ten sam wybór co w Ustawieniach → Domyślne aplikacje)
     Q_INVOKABLE bool openFile(const QString &path);
-    // Ścieżka nowego zrzutu ekranu: ~/Obrazy/Zrzuty ekranu/Zrzut ekranu RRRR-MM-DD GG-MM-SS.png (tworzy katalog)
-    Q_INVOKABLE QString screenshotPath() const;
     // Zakończenie programu klienta (SIGKILL) – tylko własne procesy użytkownika, nigdy Kafel ani PID 1
     Q_INVOKABLE bool killPid(qint64 pid);
+    // okno programu X11: jego PID to wspólny pośrednik (xwayland-satellite) wszystkich programów X11
+    Q_INVOKABLE bool isXWayland(qint64 pid) const { return pid > 0 && pid == m_xwaylandPid.load(); }
     // Pamięć rezydentna procesu w bajtach (0, gdy nieznana)
     Q_INVOKABLE qint64 processMemory(qint64 pid) const;
     Q_INVOKABLE QString environment(const QString &name) const { return qEnvironmentVariable(qPrintable(name)); }
@@ -86,6 +87,7 @@ signals:
     void polkitAgentWanted();           // sesja gotowa: zarejestruj agenta polkit
     void x11DisplayChanged();
     void powerFailed(const QString &message);   // logind odmówił (np. trwa aktualizacja, brak uprawnień)
+    void launchFailed(const QString &name, const QString &reason);      // program z menu nie ruszył
 
 private:
     void runAutostart(bool systemdSession);
@@ -96,7 +98,8 @@ private:
     // także okno już działającego programu z jedną instancją)
     // appId: nazwa pliku .desktop – program dostaje własną jednostkę systemd
     bool start(const QString &program, const QStringList &args, bool activate = false, const QString &appId = {}, const QString &autostart = {});
-    bool runAs(const QString &commandLine, const QString &appId, const QString &autostart = {});
+    bool runCommand(QStringList command, const QString &appId = {}, const QString &autostart = {});
+    QList<qint64> aliveChildren() const;        // z zajętym m_childrenMutex; numer zakończonego programu mógł dostać ktoś inny
     static void moveToScope(const QString &appId, qint64 pid);
     static QString pickSocketName();
     static QString findPolkitAgent();

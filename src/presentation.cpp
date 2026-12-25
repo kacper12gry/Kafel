@@ -181,7 +181,7 @@ void Presentation::hookWindow(QQuickWindow *window)
         QMutexLocker lock(&m_lock);
         m_syncs.remove(window);
         for (auto it = m_flips.begin(); it != m_flips.end(); ++it)
-            it->removeIf([window](const Frame &f) { return f.window == window; });
+            it->removeIf([](const Frame &f) { return f.window.isNull(); });      // w destroyed wskaźniki są już puste
     });
 }
 
@@ -241,7 +241,7 @@ void Presentation::pageFlipped(QScreen *screen, unsigned sequence, unsigned sec,
         if (it == m_flips.end() || it->isEmpty()) return;
         f = it->takeFirst();
     }
-    QPointer<QQuickWindow> w(f.window);
+    const QPointer<QQuickWindow> w = f.window;
     const quint64 frame = f.frame;
     QMetaObject::invokeMethod(this, [this, w, frame, screen, sequence, sec, usec, async] {
         if (!w) return;

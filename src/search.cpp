@@ -1,4 +1,5 @@
 #include "search.h"
+#include "commandline.h"
 #include "translator.h"
 #include "appmodel.h"
 
@@ -284,6 +285,7 @@ QVector<Search::FileEntry> Search::scan(const QString &root, int maxFiles)
             e.folded = AppModel::fold(name);
             e.path = fi.filePath();
             e.recent = recent.value(e.path, 0);
+            e.dir = fi.isDir();
             out.append(e);
             if (out.size() >= maxFiles) break;
         }
@@ -316,7 +318,6 @@ void Search::refreshFiles(int maxAgeSec)
         qInfo("kafel: wyszukiwanie: indeks plików – %d", fileCount());
         emit indexChanged();
     });
-    m_thread->setPriority(QThread::LowPriority);
     m_thread->start(QThread::LowestPriority);
     emit indexChanged();
 }
@@ -355,55 +356,21 @@ QVariantList Search::files(const QString &query, int limit) const
         QString dir = QFileInfo(f.path).absolutePath();
         if (dir.startsWith(home)) dir = QStringLiteral("~") + dir.mid(home.size());
         const QMimeType mt = mimes.mimeTypeForFile(f.path, QMimeDatabase::MatchExtension);
-        const bool isDir = QFileInfo(f.path).isDir();
+        // bez sięgania na dysk: to wątek pulpitu, a zawieszony dysk sieciowy zatrzymałby go przy każdej literze
         out << QVariantMap { { "name", f.name }, { "path", f.path }, { "dir", dir },
-                             { "icon", isDir ? QStringLiteral("folder") : mt.iconName() },
-                             { "fallbackIcon", isDir ? QStringLiteral("folder") : mt.genericIconName() } };
+                             { "icon", f.dir ? QStringLiteral("folder") : mt.iconName() },
+                             { "fallbackIcon", f.dir ? QStringLiteral("folder") : mt.genericIconName() } };
     }
     return out;
 }
 
 // ===================== polecenie =====================
-QStringList Search::splitWords(const QString &commandLine)
-{
-    QStringList out;
-    QString word;
-    bool inWord = false;
-    enum { None, Single, Double } quote = None;
-    for (int i = 0; i < commandLine.size(); ++i) {
-        const QChar c = commandLine.at(i);
-        if (quote == Single) {
-            if (c == QLatin1Char('\'')) quote = None;
-            else word += c;
-        } else if (quote == Double) {
-            if (c == QLatin1Char('"')) {
-                quote = None;
-            } else if (c == QLatin1Char('\\') && i + 1 < commandLine.size()
-                       && QStringLiteral("\"\\$`").contains(commandLine.at(i + 1))) {
-                word += commandLine.at(++i);
-            } else {
-                word += c;
-            }
-        } else if (c.isSpace()) {
-            if (inWord) { out << word; word.clear(); inWord = false; }
-        } else {
-            inWord = true;
-            if (c == QLatin1Char('\'')) quote = Single;
-            else if (c == QLatin1Char('"')) quote = Double;
-            else if (c == QLatin1Char('\\') && i + 1 < commandLine.size()) word += commandLine.at(++i);
-            else word += c;
-        }
-    }
-    if (quote != None) return {};
-    if (inWord) out << word;
-    return out;
-}
 
 QString Search::command(const QString &query)
 {
     const QString q = query.trimmed();
     if (q.isEmpty() || q.size() > 300) return {};
-    const QString first = splitWords(q).value(0);
+    const QString first = CommandLine::words(q).value(0);
     if (first.isEmpty()) return {};
     if (first.contains(QLatin1Char('/'))) return QFileInfo(first).isExecutable() && QFileInfo(first).isFile() ? first : QString();
     return QStandardPaths::findExecutable(first);

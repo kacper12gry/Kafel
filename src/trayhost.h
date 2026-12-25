@@ -71,8 +71,12 @@ public:
     Q_INVOKABLE void showMenu(int row, int x, int y);
     Q_INVOKABLE void menuEvent(int row, int id);
 
-    void addItem(const QString &service, const QString &path);
-    void removeItem(const QString &key);
+    void addItem(const QString &service, const QString &path, const QString &owner);
+    void removeItem(QString key);
+
+    // z danych programu, dowolnego typu; to, co nie pasuje, jest pomijane
+    static QImage largestPixmap(const QVariant &pixmaps);
+    static QVariantList menuRows(const QVariant &layout);
 
 signals:
     void menuReady(int row, const QVariantList &items);
@@ -83,14 +87,13 @@ private slots:
 
 private:
     struct Item {
-        QString key, service, path, id, title, iconName, themePath, status = QStringLiteral("Active"), menu;
+        QString key, service, path, owner, id, title, iconName, themePath, status = QStringLiteral("Active"), menu;
         QString pixId;
     };
     int rowOf(const QString &key) const;
     void fetch(const QString &key);
     void applyProps(const QString &key, const QVariantMap &p);
     QString iconSource(const Item &it) const;
-    QVariantList parseLayout(const QVariant &layoutArg) const;
 
     TrayPixProvider *m_pix;
     QList<Item> m_items;

@@ -68,15 +68,13 @@ void Media::readAll(const QString &service)
     }
 }
 
-// Metadane przychodzą jako a{sv} opakowane w QDBusArgument
+// Metadane przychodzą jako a{sv} opakowane w QDBusArgument; innego typu nie wolno rozpakowywać (libdbus kończy wtedy proces)
 static QVariantMap demarshall(const QVariant &v)
 {
-    if (v.canConvert<QDBusArgument>()) {
-        QVariantMap m;
-        v.value<QDBusArgument>() >> m;
-        return m;
-    }
-    return v.toMap();
+    if (v.userType() != qMetaTypeId<QDBusArgument>()) return v.toMap();
+    QVariantMap m;
+    if (const auto a = v.value<QDBusArgument>(); a.currentSignature() == QLatin1String("a{sv}")) a >> m;
+    return m;
 }
 
 void Media::apply(const QString &service, const QVariantMap &props)
@@ -90,11 +88,7 @@ void Media::apply(const QString &service, const QVariantMap &props)
         else if (k == QLatin1String("Metadata")) {
             QVariantMap md = demarshall(it.value());
             for (auto m = md.begin(); m != md.end(); ++m)
-                if (m.value().userType() == qMetaTypeId<QDBusArgument>()) {      // xesam:artist to as
-                    QStringList l;
-                    m.value().value<QDBusArgument>() >> l;
-                    m.value() = l;
-                }
+                if (m.value().userType() == qMetaTypeId<QDBusArgument>()) m.value() = QVariant();   // złożone pola nie są potrzebne (as to już QStringList)
             s["metadata"] = md;
         }
         else if (k == QLatin1String("Identity")) s["identity"] = it.value().toString();

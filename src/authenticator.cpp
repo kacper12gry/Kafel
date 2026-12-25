@@ -19,7 +19,7 @@ struct PamConv {
     void *appdata_ptr;
 };
 struct PamHandle;
-enum { PAM_SUCCESS = 0, PAM_CONV_ERR = 19, PAM_PROMPT_ECHO_OFF = 1, PAM_PROMPT_ECHO_ON = 2 };
+enum { PAM_SUCCESS = 0, PAM_NEW_AUTHTOK_REQD = 12, PAM_CONV_ERR = 19, PAM_PROMPT_ECHO_OFF = 1, PAM_PROMPT_ECHO_ON = 2 };
 
 using PamStart = int (*)(const char *, const char *, const PamConv *, PamHandle **);
 using PamAuthenticate = int (*)(PamHandle *, int);
@@ -76,6 +76,7 @@ bool Authenticator::tryPam(const QString &service, const QString &user, const QS
     if (rc != PAM_SUCCESS) { *error = QStringLiteral("pam_start"); return false; }
     rc = auth(h, 0);
     if (rc == PAM_SUCCESS && acct) rc = acct(h, 0);
+    if (rc == PAM_NEW_AUTHTOK_REQD) rc = PAM_SUCCESS;      // hasło dobre, tylko wygasło: o nowe zapyta następne logowanie
     end(h, rc);
     return rc == PAM_SUCCESS;
 }

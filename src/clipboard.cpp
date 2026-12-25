@@ -1,6 +1,7 @@
 #include "clipboard.h"
 #include "tablet.h"
 #include "osk.h"
+#include "pipewriter.h"
 #include "protocolcompat.h"
 #include "wm/dragdrop.h"
 
@@ -10,13 +11,16 @@
 #include <QWaylandSeat>
 #include <QWaylandSurface>
 #include <QWaylandClient>
+#include <QtWaylandCompositor/private/qwaylandcompositor_p.h>
 #include <QtWaylandCompositor/private/qwaylandseat_p.h>
 #include <QtWaylandCompositor/private/qwldatadevice_p.h>
+#include <QtWaylandCompositor/private/qwldatadevicemanager_p.h>
 #include <QtWaylandCompositor/private/qwldatasource_p.h>
 #include <QCryptographicHash>
 #include <QTimer>
 #include <cstring>
 #include <wayland-server-core.h>
+#include <wayland-server-protocol.h>
 #include <QUrl>
 
 namespace {
@@ -188,6 +192,38 @@ bool hasDataDevice(wl_client *client)
     }, &found);
     return found;
 }
+
+// Oferta schowka należącego do Kafla. Obsługa z Qt (DataDeviceManager::comp_receive) pisze do rury programu z wątku
+// pulpitu i czeka, aż ten odczyta całość: program, który najpierw o coś pyta kompozytor, a czyta potem, zatrzymywał
+// przy ponad 64 KB cały pulpit. Nie zwalnia też ofert, których program już nie chce, a nowa powstaje przy każdej zmianie
+// fokusu. Dlatego oferta utworzona przez overrideSelection od razu dostaje obsługę stąd.
+using SharedMime = std::shared_ptr<QMimeData>;
+
+void offerAccept(wl_client *, wl_resource *, uint32_t, const char *) {}
+void offerReceive(wl_client *, wl_resource *offer, const char *mime, int32_t fd)
+{
+    const SharedMime &data = *static_cast<SharedMime *>(wl_resource_get_user_data(offer));
+    const QString type = QString::fromUtf8(mime);
+    if (data->hasFormat(type)) writeToPipe(data->data(type), fd);
+    else ::close(fd);
+}
+void offerDestroy(wl_client *, wl_resource *offer) { wl_resource_destroy(offer); }
+void offerFinish(wl_client *, wl_resource *) {}
+void offerSetActions(wl_client *, wl_resource *, uint32_t, uint32_t) {}
+void offerGone(wl_resource *offer) { delete static_cast<SharedMime *>(wl_resource_get_user_data(offer)); }
+const struct wl_data_offer_interface kOwnOffer = { offerAccept, offerReceive, offerDestroy, offerFinish, offerSetActions };
+
+void takeOverOffers(QWaylandCompositor *compositor, wl_client *client, const SharedMime &data)
+{
+    // oferty od Qt poznajemy po właścicielu; te z programów i nasze mają własne dane
+    struct Context { const void *manager; const SharedMime &data; } context { QWaylandCompositorPrivate::get(compositor)->dataDeviceManager(), data };
+    wl_client_for_each_resource(client, [](wl_resource *r, void *p) {
+        const auto *c = static_cast<const Context *>(p);
+        if (wl_resource_get_user_data(r) == c->manager && std::strcmp(wl_resource_get_class(r), "wl_data_offer") == 0)
+            wl_resource_set_implementation(r, &kOwnOffer, new SharedMime(c->data), offerGone);
+        return WL_ITERATOR_CONTINUE;
+    }, &context);
+}
 }
 
 void ClipboardHistory::own(std::shared_ptr<QMimeData> data)
@@ -201,6 +237,7 @@ void ClipboardHistory::own(std::shared_ptr<QMimeData> data)
     m_overriding = true;                 // overrideSelection od razu oddaje nam te dane (retainedSelectionReceived)
     m_compositor->overrideSelection(m_owned.get());
     m_overriding = false;
+    if (focus && focus->client()) takeOverOffers(m_compositor, focus->client()->client(), m_owned);
 }
 
 void ClipboardHistory::reoffer()

@@ -149,24 +149,35 @@ void JobViews::setPaused(int id, bool on)
 
 void JobViews::remove(int id)
 {
-    const auto it = m_jobs.constFind(id);
-    if (it == m_jobs.cend()) return;
-    const QString owner = it->owner;
-    QDBusConnection::sessionBus().unregisterObject(pathOf(id));
-    it->host->deleteLater();                                 // bywa wołane z jego własnego slotu
-    m_jobs.erase(it);
-    if (std::none_of(m_jobs.cbegin(), m_jobs.cend(), [&owner](const Job &j) { return j.owner == owner; })) m_watcher.removeWatchedService(owner);
+    if (!m_jobs.contains(id)) return;
+    forget(id);
     emit idsChanged();
     emit changed();
     emit removed(id);
 }
 
+void JobViews::forget(int id)
+{
+    const Job job = m_jobs.take(id);
+    QDBusConnection::sessionBus().unregisterObject(pathOf(id));
+    job.host->deleteLater();                                 // bywa wołane z jego własnego slotu
+    if (std::none_of(m_jobs.cbegin(), m_jobs.cend(), [&job](const Job &j) { return j.owner == job.owner; })) m_watcher.removeWatchedService(job.owner);
+}
+
+// Wszystkie zadania programu naraz: jedna zmiana dla powłoki i jedno powiadomienie
 void JobViews::ownerGone(const QString &service)
 {
-    const QMap<int, Job> jobs = m_jobs;
-    for (auto it = jobs.cbegin(); it != jobs.cend(); ++it) {
+    QList<int> gone;
+    QVariantList lost;
+    for (auto it = m_jobs.cbegin(); it != m_jobs.cend(); ++it) {
         if (it->owner != service) continue;
-        remove(it.key());
-        if (!it->cancelling) emit failed(describe(*it), QString());
+        gone << it.key();
+        if (!it->cancelling) lost << describe(*it);
     }
+    if (gone.isEmpty()) return;
+    for (int id : std::as_const(gone)) forget(id);
+    emit idsChanged();
+    emit changed();
+    for (int id : std::as_const(gone)) emit removed(id);
+    if (!lost.isEmpty()) emit interrupted(lost);
 }

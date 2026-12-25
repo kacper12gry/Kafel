@@ -3,8 +3,7 @@
 #include "cursortheme.h"
 #include "wallet.h"
 #include "xdgactivation.h"
-#include "search.h"
-#include <QDateTime>
+#include "commandline.h"
 #include <unistd.h>
 #include <algorithm>
 #include <csignal>
@@ -72,10 +71,17 @@ QVariantList Launcher::processes() const
     return out;
 }
 
+QList<qint64> Launcher::aliveChildren() const
+{
+    QList<qint64> out;
+    for (qint64 pid : m_children) if (Recovery::alive(pid, m_childInfo.value(pid).start)) out << pid;
+    return out;
+}
+
 void Launcher::terminateChildren()
 {
     QMutexLocker lock(&m_childrenMutex);
-    for (qint64 pid : std::as_const(m_children))
+    for (qint64 pid : aliveChildren())
         ::kill(pid_t(pid), SIGTERM);
     m_children.clear();
     lock.unlock();
@@ -86,11 +92,14 @@ void Launcher::terminateChildren()
 QList<qint64> Launcher::childPids() const
 {
     QMutexLocker lock(&m_childrenMutex);
-    QList<qint64> pids = m_children;
+    QList<qint64> pids = aliveChildren();
     if (const qint64 x = m_xwaylandPid.load())
         pids.append(x);
     return pids;
 }
+
+// Program z własną kopią Qt bywa bez wtyczki Wayland (AppImage)
+QString Launcher::qtPlatform() const { return x11Display().isEmpty() ? QStringLiteral("wayland") : QStringLiteral("wayland;xcb"); }
 
 QString Launcher::x11Display() const
 {
@@ -184,7 +193,7 @@ void Launcher::startSession()
         QStringLiteral("XDG_CURRENT_DESKTOP=Kafel"),
         QStringLiteral("XDG_SESSION_DESKTOP=kafel"),
         QStringLiteral("XDG_SESSION_TYPE=wayland"),
-        QStringLiteral("QT_QPA_PLATFORM=wayland"),
+        QStringLiteral("QT_QPA_PLATFORM=") + qtPlatform(),
     };
     QStringList allVars = vars;
     // programy X11 (także aktywowane przez D-Bus) trafiają do XWaylanda Kafla, nie do ekranu hosta
@@ -306,7 +315,7 @@ void Launcher::runAutostart(bool systemdSession)
             qInfo("kafel: autostart %s – uruchamia go systemd", qPrintable(e.file));
             continue;
         }
-        const QString program = QFileInfo(QProcess::splitCommand(e.exec).value(0)).fileName();
+        const QString program = QFileInfo(e.command.value(0)).fileName();
         if (!haveX11 && needsX11.contains(program)) {
             qInfo("kafel: autostart %s – pominięty (wymaga XWaylanda)", qPrintable(e.file));
             continue;
@@ -315,7 +324,7 @@ void Launcher::runAutostart(bool systemdSession)
         if (e.file == QLatin1String("geoclue-demo-agent.desktop")) continue;      // o położenie pyta Kafel (LocationAgent); dwóch agentów by się wypierało
         qInfo("kafel: autostart %s", qPrintable(e.file));
         const QString id = m_apps->idForAutostart(e.file, program);
-        if (runAs(e.exec, id, e.file) && !id.isEmpty()) m_autostarted << id;
+        if (runCommand(e.command, id, e.file) && !id.isEmpty()) m_autostarted << id;
     }
 }
 
@@ -323,7 +332,7 @@ void Launcher::resumeAutostart()
 {
     if (!m_recovery->relaunch()) return;
     // te programy uruchamiamy tutaj, a nie przy przywracaniu okien (WindowRestore pyta o autostarted)
-    const auto idOf = [this](const Autostart::Entry &e) { return m_apps->idForAutostart(e.file, QFileInfo(QProcess::splitCommand(e.exec).value(0)).fileName()); };
+    const auto idOf = [this](const Autostart::Entry &e) { return m_apps->idForAutostart(e.file, QFileInfo(e.command.value(0)).fileName()); };
     const QList<Autostart::Entry> entries = Autostart::entries();
     for (const QVariant &v : m_recovery->saved().value(QStringLiteral("processes")).toList())
         for (const Autostart::Entry &e : entries)
@@ -338,7 +347,7 @@ void Launcher::resumeAutostart()
             const auto e = std::find_if(entries.begin(), entries.end(), [&](const Autostart::Entry &x) { return x.file == file && x.enabled; });
             if (e == entries.end()) continue;
             qInfo("kafel: autostart %s – ponownie po awarii", qPrintable(file));
-            runAs(e->exec, idOf(*e), file);
+            runCommand(e->command, idOf(*e), file);
         }
     });
 }
@@ -416,19 +425,20 @@ bool Launcher::start(const QString &program, const QStringList &args, bool activ
     env.insert("WAYLAND_DISPLAY", m_socketName);
     env.insert("XDG_SESSION_TYPE", "wayland");
     env.insert("XDG_CURRENT_DESKTOP", "Kafel");
-    env.insert("QT_QPA_PLATFORM", "wayland");
+    env.insert("QT_QPA_PLATFORM", qtPlatform());
     // po awarii Kafla programy Qt łączą się z następnym (kafel-guard trzyma gniazdo) zamiast się kończyć
     if (Recovery::guarded()) env.insert("QT_WAYLAND_RECONNECT", "1");
-    env.insert("GDK_BACKEND", "wayland");
+    // Wayland najpierw, ale program, który go nie obsługuje, ma jeszcze XWaylanda. SDL wybiera sam (starsze nie zna listy)
+    const QString x11 = x11Display();
+    env.insert("GDK_BACKEND", x11.isEmpty() ? "wayland" : "wayland,x11");
     env.insert("MOZ_ENABLE_WAYLAND", "1");
-    env.insert("SDL_VIDEODRIVER", "wayland");
+    if (x11.isEmpty()) env.insert("SDL_VIDEODRIVER", "wayland");
     env.insert("ELECTRON_OZONE_PLATFORM_HINT", "wayland");
     // programy, które rysują kursor same
     if (const QString cursor = CursorTheme::name(); !cursor.isEmpty()) env.insert("XCURSOR_THEME", cursor);
     env.insert("XCURSOR_SIZE", QString::number(CursorTheme::baseSize()));
     // Programy X11: ekran XWaylanda Kafla. Bez niego w sesji usuwamy DISPLAY (np. Xwayland cage),
     // żeby okna nie trafiały na niewidoczny ekran hosta.
-    const QString x11 = x11Display();
     if (!x11.isEmpty()) {
         env.insert("DISPLAY", x11);
         env.insert("_JAVA_AWT_WM_NONREPARENTING", "1");   // Java (AWT/Swing) bez tego rysuje puste okna
@@ -460,6 +470,8 @@ bool Launcher::start(const QString &program, const QStringList &args, bool activ
     const bool ok = p.startDetached(&pid);
     if (ok) {
         QMutexLocker lock(&m_childrenMutex);
+        m_children = aliveChildren();
+        m_childInfo.removeIf([this](auto it) { return !m_children.contains(it.key()); });
         m_children.append(pid);
         m_childInfo.insert(pid, { Recovery::startTime(pid), autostart });
         if (scope) moveToScope(appId, pid);
@@ -471,33 +483,38 @@ bool Launcher::start(const QString &program, const QStringList &args, bool activ
     return ok;
 }
 
+// Pierwszy zainstalowany terminal i to, co poprzedza w nim polecenie
+static QStringList terminalCommand()
+{
+    static const QList<QStringList> known {
+        { "xdg-terminal-exec" }, { "foot", "-e" }, { "konsole", "-e" }, { "ptyxis", "--" }, { "kitty" }, { "alacritty", "-e" }, { "ghostty", "-e" },
+        { "wezterm", "start", "--" }, { "gnome-terminal", "--" }, { "kgx", "--" }, { "xfce4-terminal", "-x" }, { "x-terminal-emulator", "-e" }, { "xterm", "-e" },
+    };
+    for (const QStringList &t : known) if (!QStandardPaths::findExecutable(t.first()).isEmpty()) return t;
+    return {};
+}
+
 bool Launcher::launch(const QString &desktopId, bool activate)
 {
     const AppEntry *e = m_apps->find(desktopId);
     if (!e)
         return false;
-
-    // Usuń kody pól (%f, %U, %i ...) – nie przekazujemy plików przy starcie z menu.
-    QString cmd = e->exec;
-    static const QRegularExpression fieldCodes(QStringLiteral("%[fFuUdDnNickvm]"));
-    cmd.replace(fieldCodes, QString());
-    cmd.replace(QStringLiteral("%%"), QStringLiteral("%"));
-    QStringList parts = QProcess::splitCommand(cmd.simplified());
+    QStringList parts = CommandLine::fromExec(e->exec, e->name, e->icon, e->file);
     if (parts.isEmpty())
         return false;
-
     if (e->terminal) {
-        for (const char *term : { "foot", "konsole", "x-terminal-emulator" }) {
-            if (!QStandardPaths::findExecutable(term).isEmpty()) {
-                parts.prepend(QStringLiteral("-e"));
-                parts.prepend(QString::fromLatin1(term));
-                break;
-            }
+        const QStringList terminal = terminalCommand();
+        if (terminal.isEmpty()) {
+            emit launchFailed(e->name, tl("Ten program działa w terminalu, a żaden terminal nie jest zainstalowany."));
+            return false;
         }
+        parts = terminal + parts;
     }
     const QString program = parts.takeFirst();
     if (const QString store = Wallet::passwordStoreArgument(program, parts); !store.isEmpty()) parts.prepend(store);
-    return start(program, parts, activate, e->id);
+    if (start(program, parts, activate, e->id)) return true;
+    emit launchFailed(e->name, tl("Nie znaleziono programu: ") + program);
+    return false;
 }
 
 bool Launcher::openFile(const QString &path)
@@ -506,22 +523,20 @@ bool Launcher::openFile(const QString &path)
     return start(QStringLiteral("xdg-open"), { path }, true);
 }
 
-bool Launcher::run(const QString &commandLine) { return runAs(commandLine, {}); }
+bool Launcher::run(const QString &commandLine) { return runCommand(CommandLine::words(commandLine)); }
 
-bool Launcher::runAs(const QString &commandLine, const QString &appId, const QString &autostart)
+bool Launcher::runCommand(QStringList command, const QString &appId, const QString &autostart)
 {
-    // jak w powłoce (także 'apostrofy': sh -c '…'); QProcess::splitCommand zna tylko cudzysłowy
-    QStringList parts = Search::splitWords(commandLine);
-    if (parts.isEmpty())
+    if (command.isEmpty())
         return false;
-    QString program = parts.takeFirst();
+    QString program = command.takeFirst();
     // programy Kafla (kafel-settings) leżą obok kafel także przed instalacją (build-host/)
     if (!program.contains('/')) {
         const QString local = QCoreApplication::applicationDirPath() + QLatin1Char('/') + program;
         if (program.startsWith(QLatin1String("kafel")) && QFileInfo(local).isExecutable())
             program = local;       // programy Kafla: ta sama wersja co uruchomiony Kafel (także z build-host/)
     }
-    return start(program, parts, true, appId, autostart);
+    return start(program, command, true, appId, autostart);
 }
 
 void Launcher::writeWmState(const QString &json) const
@@ -559,15 +574,6 @@ qint64 Launcher::processMemory(qint64 pid) const
     if (!f.open(QIODevice::ReadOnly)) return 0;
     const QList<QByteArray> parts = f.readAll().split(' ');
     return parts.size() > 1 ? parts[1].trimmed().toLongLong() * ::sysconf(_SC_PAGESIZE) : 0;
-}
-
-QString Launcher::screenshotPath() const
-{
-    QString base = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
-    if (base.isEmpty()) base = QDir::homePath();
-    const QString dir = base + QLatin1Char('/') + tl("Zrzuty ekranu");
-    QDir().mkpath(dir);
-    return dir + QLatin1Char('/') + tl("Zrzut ekranu ") + QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd HH-mm-ss")) + QStringLiteral(".png");
 }
 
 void Launcher::power(const QString &action, bool interactive)
@@ -647,7 +653,6 @@ void Launcher::restoreActivationEnvironment()
     if (!f.open(QIODevice::ReadOnly)) return;
     const QJsonObject snap = QJsonDocument::fromJson(f.readAll()).object();
     f.close();
-    f.remove();
     // tylko gdy wspólne środowisko dalej wskazuje na nas (inna sesja mogła je już nadpisać swoim)
     QProcess show;
     show.start(QStringLiteral("systemctl"), { QStringLiteral("--user"), QStringLiteral("show-environment") });
@@ -655,6 +660,7 @@ void Launcher::restoreActivationEnvironment()
     const QString cur = QString::fromUtf8(show.readAllStandardOutput());
     if (!cur.split(QLatin1Char('\n')).contains(QStringLiteral("WAYLAND_DISPLAY=") + snap.value(QStringLiteral("socket")).toString())) {
         qInfo("kafel: wspólne środowisko już zmienione przez inną sesję – zostawiam");
+        f.remove();
         return;
     }
     QStringList set, unset;
@@ -673,6 +679,7 @@ void Launcher::restoreActivationEnvironment()
         p.start(QStringLiteral("systemctl"), QStringList{ QStringLiteral("--user"), QStringLiteral("unset-environment") } + unset);
         p.waitForFinished(3000);
     }
+    f.remove();             // dopiero teraz: przerwane przywracanie powtórzy następny start albo kafel-session
     qInfo("kafel: przywrócono wspólne środowisko systemd/D-Bus sprzed sesji");
 }
 
@@ -685,7 +692,7 @@ int Launcher::quitRunning()
         const qint64 p = pid.toLongLong(&ok);
         if (!ok || p == ::getpid()) continue;
         if (QFileInfo(QStringLiteral("/proc/") + pid).ownerId() != me) continue;
-        if (QFileInfo(QFile::symLinkTarget(QStringLiteral("/proc/%1/exe").arg(pid))).fileName() != QLatin1String("kafel")) continue;
+        if (CommandLine::programName(p) != QLatin1String("kafel")) continue;
         if (::kill(pid_t(p), SIGTERM) == 0) ++n;
     }
     return n;

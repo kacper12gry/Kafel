@@ -29,11 +29,11 @@ Item {
         fillMode: Image.PreserveAspectCrop
         asynchronous: true
         sourceSize: Qt.size(400, 400)
-        source: pt.images.length ? "file://" + pt.images[0].path : ""
+        source: pt.images.length ? KTheme.fileUrl(pt.images[0].path) : ""
         function swap() {
             back.source = source
             opacity = 0
-            source = "file://" + pt.images[pt.index].path
+            source = KTheme.fileUrl(pt.images[pt.index].path)
         }
         onStatusChanged: if (status === Image.Ready) fadeIn.restart()
         NumberAnimation on opacity { id: fadeIn; running: false; to: 1; duration: Style.ms(900) }

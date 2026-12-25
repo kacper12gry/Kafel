@@ -211,6 +211,7 @@ Row {
                 width: Math.min(260, tt.implicitWidth + 16); height: tt.implicitHeight + 10
                 color: KTheme.surface; border.color: KTheme.outline
                 Text { id: tt; anchors.centerIn: parent; width: parent.width - 16; elide: Text.ElideRight
+                       textFormat: Text.PlainText
                        text: ti.title; font.family: KTheme.font; font.pixelSize: 12; color: KTheme.text }
             }
         }
@@ -311,6 +312,7 @@ Row {
             width: rt.implicitWidth + 16; height: rt.implicitHeight + 10
             color: KTheme.surface; border.color: KTheme.outline
             Text { id: rt; anchors.centerIn: parent
+                   textFormat: Text.PlainText
                    text: qsTr("Ekran jest udostępniany") + (tray.shell.screenSharingBy ? " (" + tray.shell.screenSharingBy + ")" : "")
                          + (ScreenCastPortal.capturing ? " – " + qsTr("kliknij, aby zakończyć") : "")
                    font.family: KTheme.font; font.pixelSize: 12; color: KTheme.text }

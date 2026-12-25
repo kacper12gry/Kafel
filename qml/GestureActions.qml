@@ -32,7 +32,7 @@ Item {
                     shell.showWindowMenu(shell.activeWindow, Math.max(0, shell.width / 2 - 110), 0)
                 break
             case "top-long":
-                if (shell.activeWindow && !shell.startOpen) shell.activeWindow.close()
+                if (shell.activeWindow && !shell.startOpen && !shell.activeWindow.minimized) shell.activeWindow.close()
                 break
             }
         }

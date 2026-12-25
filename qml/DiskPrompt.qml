@@ -52,7 +52,6 @@ Item {
     }
 
     // nazwy nośników są cudze, a dymek rozumie formatowanie
-    function plain(t) { return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;") }
     function dropToast(drive) {
         if (toasts[drive] === undefined) return
         shell.closeToast(toasts[drive])
@@ -71,7 +70,7 @@ Item {
             prompt.dropToast(id)
             const one = d.volumes.length === 1 ? d.volumes[0] : null
             prompt.toasts[id] = prompt.shell.toast(one ? one.label : d.name,
-                prompt.plain(!one ? qsTr("Partycje: ") + d.volumes.map(v => v.label).join(", ") : one.locked ? qsTr("Nośnik jest zaszyfrowany.") : one.mounted ? qsTr("Nośnik gotowy do użycia.") : qsTr("Podłączono nośnik.")),
+                !one ? qsTr("Partycje: ") + d.volumes.map(v => v.label).join(", ") : one.locked ? qsTr("Nośnik jest zaszyfrowany.") : one.mounted ? qsTr("Nośnik gotowy do użycia.") : qsTr("Podłączono nośnik."),
                 false,
                 [{ key: "open", label: one && one.locked ? qsTr("Odblokuj") : qsTr("Otwórz") }, { key: "eject", label: qsTr("Wysuń") }],
                 (key) => {
@@ -95,16 +94,16 @@ Item {
         function onWriting(id, name) {
             prompt.dropToast(id)
             prompt.shell.closeToast(prompt.statusToast)
-            prompt.statusToast = prompt.shell.toast(qsTr("Zapisywanie danych…"), prompt.plain(qsTr("Nie odłączaj jeszcze „%1”.").arg(name)), true)
+            prompt.statusToast = prompt.shell.toast(qsTr("Zapisywanie danych…"), qsTr("Nie odłączaj jeszcze „%1”.").arg(name), true)
         }
         function onEjected(name, kind) {
             prompt.shell.closeToast(prompt.statusToast)
             prompt.shell.toast(qsTr("Można odłączyć „%1”").arg(name), kind === "optical" ? qsTr("Płyta została wysunięta.") : kind === "card" ? qsTr("Kartę można bezpiecznie wyjąć.") : qsTr("Wszystkie dane są zapisane."))
         }
         function onPulledOut(name) {
-            prompt.shell.toast(qsTr("Nośnik odłączony bez wysunięcia"), prompt.plain(qsTr("Ostatnio zapisane pliki na „%1” mogą być uszkodzone. Następnym razem najpierw wybierz „Wysuń”.").arg(name)), true)
+            prompt.shell.toast(qsTr("Nośnik odłączony bez wysunięcia"), qsTr("Ostatnio zapisane pliki na „%1” mogą być uszkodzone. Następnym razem najpierw wybierz „Wysuń”.").arg(name), true)
         }
-        function onFailed(title, message) { prompt.shell.closeToast(prompt.statusToast); prompt.statusToast = prompt.shell.toast(title, prompt.plain(message), true) }
+        function onFailed(title, message) { prompt.shell.closeToast(prompt.statusToast); prompt.statusToast = prompt.shell.toast(title, message, true) }
     }
 
     Rectangle { anchors.fill: parent; color: "black"; opacity: 0.5 }

@@ -1,0 +1,35 @@
+sleep 2
+key Escape
+run build/kafel-clipboard-test target OUTDIR/program.txt 60 tekst
+sleep 2.5
+key super+r
+sleep 1.2
+click 949 577
+sleep 0.2
+click 254 728
+sleep 0.2
+click 564 652
+sleep 0.2
+click 91 728
+sleep 0.2
+click 1290 652
+sleep 0.3
+click 91 728
+sleep 0.3
+shot 4-uruchom
+key Escape
+sleep 0.8
+key Super_L
+sleep 1.5
+click 949 577
+sleep 0.4
+click 1008 501
+sleep 0.2
+click 535 501
+sleep 0.6
+shot 5-szukaj
+sh cp OUTDIR/stan.json OUTDIR/szukaj.json
+sleep 0.4
+click 1245 577
+sleep 2
+shot 6-enter

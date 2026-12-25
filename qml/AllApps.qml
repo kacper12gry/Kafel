@@ -337,6 +337,7 @@ Rectangle {
                         width: parent.width
                         elide: Text.ElideRight
                         visible: text !== ""
+                        textFormat: Text.PlainText
                         text: entry.modelData.header ? "" : parent.parent.isApp ? (entry.modelData.app.genericName || "") : (entry.modelData.detail || "")
                         color: Qt.rgba(1, 1, 1, 0.65); font.family: KTheme.font; font.pixelSize: 11
                     }
@@ -351,7 +352,8 @@ Rectangle {
                             if (entry.modelData.kind !== "app") return
                             pinMenu.appId = entry.modelData.app.appId
                             var p = mapToItem(view, ev.x, ev.y)
-                            pinMenu.x = p.x; pinMenu.y = p.y
+                            pinMenu.x = Math.max(0, Math.min(p.x, view.width - pinMenu.width))
+                            pinMenu.y = Math.max(0, Math.min(p.y, view.height - pinMenu.height))
                             pinMenu.visible = true
                         } else {
                             view.activate(entry.modelData, iconBox)
@@ -386,6 +388,7 @@ Rectangle {
         spacing: 6
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
+            textFormat: Text.PlainText
             text: qsTr("Brak wyników dla „%1”").arg(view.query)
             color: "white"; font.family: KTheme.font; font.pixelSize: 18
         }

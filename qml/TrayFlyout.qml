@@ -204,7 +204,7 @@ Flyout {
             LevelSlider { x: muteBtn.width + Style.s2; width: parent.width - x - pct.width - Style.s2; anchors.verticalCenter: parent.verticalCenter
                           level: vol.info.volume || 0; onMoved: (v) => Audio.setVolume(vol.target, v) }
             Label { id: pct; width: 44; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                    horizontalAlignment: Text.AlignRight; text: vol.info.muted ? "wycisz." : Math.round((vol.info.volume || 0) * 100) + "%" }
+                    horizontalAlignment: Text.AlignRight; text: vol.info.muted ? qsTr("wycisz.") : Math.round((vol.info.volume || 0) * 100) + "%" }
         }
         Volume { target: Audio.sink }
         Volume { visible: Audio.source !== 0; target: Audio.source; icon: "microphone" }
@@ -240,13 +240,11 @@ Flyout {
             visible: SysStatus.hasBrightness
             width: parent.width; height: Style.controlHeight
             Icon { id: sun; anchors.verticalCenter: parent.verticalCenter; name: "display"; size: 18 }
-            Slider {
+            LevelSlider {
                 x: sun.width + Style.s3; width: parent.width - x - bpct.width - Style.s2
                 anchors.verticalCenter: parent.verticalCenter
-                value: SysStatus.brightness
+                level: SysStatus.brightness
                 onMoved: (v) => SysStatus.setBrightness(v)
-                MouseArea { anchors.fill: parent; acceptedButtons: Qt.NoButton
-                            onWheel: (w) => SysStatus.setBrightness(SysStatus.brightness + (w.angleDelta.y > 0 ? 0.05 : -0.05)) }
             }
             Label { id: bpct; width: 44; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                     horizontalAlignment: Text.AlignRight; text: Math.round(SysStatus.brightness * 100) + "%" }

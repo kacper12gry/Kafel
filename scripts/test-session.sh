@@ -8,12 +8,14 @@ cd "$(dirname "$(readlink -f "$0")")/.."
 OUT="$(readlink -f "${1:-/tmp/kafel-session-test.png}")"; DELAY="${2:-6}"
 [ -x build-host/kafel ] || scripts/build-host.sh >/dev/null
 [ -f build-host/kafel-session ] || { echo "brak build-host/kafel-session – uruchom scripts/build-host.sh"; exit 1; }
-RUN="$(mktemp -d "${XDG_CACHE_HOME:-$HOME/.cache}/kafel-session-test.XXXXXX")"; mkdir -p "$RUN/home"; chmod 700 "$RUN"
+RUN="$(mktemp -d "${XDG_CACHE_HOME:-$HOME/.cache}/kafel-session-test.XXXXXX")" || exit 1; mkdir -p "$RUN/home"; chmod 700 "$RUN"
 sed -e "s|^KAFEL_BIN=.*|KAFEL_BIN=\"$PWD/build-host/kafel\"|" build-host/kafel-session > "$RUN/kafel-session"; chmod +x "$RUN/kafel-session"
+ours() { for p in $(pgrep -u "$(id -u)" "$@"); do
+             { tr "\0" "\n" < /proc/$p/environ; } 2>/dev/null | grep -q "^XDG_RUNTIME_DIR=$RUN$" && echo "$p"; done; }
 cleanup() {
-    for p in $(pgrep -u "$(id -u)"); do
-        { tr '\0' '\n' < /proc/$p/environ | grep -q "^XDG_RUNTIME_DIR=$RUN$" && kill -9 "$p"; } 2>/dev/null
-    done
+    # najpierw sam Kafel, łagodnie: usuwa blokadę swojego ekranu X, a cage kończy się za nim i usuwa swoją
+    kill $(ours -x kafel) 2>/dev/null && sleep 1.5
+    kill -9 $(ours) 2>/dev/null || true
     rm -rf "$RUN"
 }
 trap cleanup EXIT

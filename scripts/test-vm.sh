@@ -19,7 +19,8 @@
 #   scripts/test-vm.sh screenshot   zrzuty w sesji KMS: Print (cały ekran w natywnej rozdzielczości), Shift+Print (obszar)
 #   scripts/test-vm.sh pointer      gra w sesji KMS: zablokowany wskaźnik i ruch względny myszy (libinput)
 #   scripts/test-vm.sh input        ustawienia myszy, gładzika i klawiatury na żywo (wirtualne urządzenia uinput)
-#   scripts/test-vm.sh touch        ekran dotykowy: palce na ekranie przy wygaszeniu i zmianie konsoli nie psują dalszego dotyku
+#   scripts/test-vm.sh touch        ekran dotykowy: palce na ekranie przy wygaszeniu i zmianie konsoli nie psują dalszego dotyku;
+#                                   klawiatura ekranowa palcem: Uruchom (nic do programu z tyłu) i hasło na ekranie blokady
 #   scripts/test-vm.sh access       dostępność: lupa, klawisze trwałe, mysz z klawiatury, wysoki kontrast
 #   scripts/test-vm.sh restore      przywracanie okien po wylogowaniu, awarii i ponownym uruchomieniu maszyny (ok. 3 min)
 #   scripts/test-vm.sh crash        awaria Kafla w sesji KMS: wznowienie na tej samej karcie, okna, mysz i klawiatura, blokada (ok. 1 min)
@@ -1220,6 +1221,7 @@ input() {
 # dostawać zwykłe stuknięcia jednym palcem (dawniej został w nim palec-widmo i dotyk przestawał działać).
 touch_screen() {
     setup; start; push
+    local out="$V/touch"; mkdir -p "$out"; rm -f "$out"/*.png
     tar -C build-host -cf - kafel-pointer-test kafel-uinput-input | vssh "tar -C /opt/kafel -xf -"
     vssh "echo 'export KAFEL_TEST_MINUTE_MS=1500' | sudo tee /etc/profile.d/kafel-test.sh >/dev/null"
     session "" '{"power":{"lockMinutes":0,"blankMinutes":3}}'
@@ -1232,11 +1234,10 @@ touch_screen() {
     tapped() { [ "$(tail -2 <<< "$new" | cut -d' ' -f1 | tr '\n' ' ')" = "touch-down touch-up " ] && [ "$(tail -3 <<< "$new" | grep -c touch-down)" = 1 ] && ok "$1" || bad "$1: $(tr '\n' ' ' <<< "$new")"; }
     dev() { mark="$(vssh "wc -l < /tmp/in.out")"; vssh "sudo /opt/kafel/kafel-uinput-input touchscreen" <<< "$1"; sleep 0.3; new="$(vssh "tail -n +$(( mark + 1 )) /tmp/in.out | grep ^touch")"; }
     local tap=$'down 0 500 500\nsleep 100\nup 0\nsleep 300' two=$'down 0 480 500\ndown 1 520 500\nsleep 100'
-    key esc; sleep 1
-    vssh 'K=$(pgrep -x kafel); eval $(tr "\0" "\n" < /proc/$K/environ | grep -E "^XDG_RUNTIME_DIR=" | sed "s/^/export /")
+    client() { vssh 'K=$(pgrep -x kafel); eval $(tr "\0" "\n" < /proc/$K/environ | grep -E "^XDG_RUNTIME_DIR=" | sed "s/^/export /")
           export WAYLAND_DISPLAY=$(grep -o "gniazdo Wayland kafel-[0-9]*" ~/.local/state/kafel/session.log | tail -1 | cut -d" " -f3)
-          nohup /opt/kafel/kafel-pointer-test free Dotyk 90 > /tmp/in.out 2>&1 &'
-    sleep 2
+          nohup /opt/kafel/kafel-pointer-test free Dotyk 90 > /tmp/in.out 2>&1 &'; }
+    key esc; sleep 1; client; sleep 2
     dev "$tap"; tapped "stuknięcie dociera do programu"
     dev "$two"$'\nup 1\nup 0\nsleep 200\n'"$tap"; tapped "po dwóch palcach"
     dev "$two"$'\nsleep 7000\nup 0\nup 1\nsleep 300\n'"$tap"$'\nsleep 700\n'"$tap"
@@ -1244,6 +1245,24 @@ touch_screen() {
     tapped "po wygaszeniu z dwoma palcami na ekranie"
     vssh "(sleep 1.8; sudo chvt 2; sleep 1.2; sudo chvt 1) >/dev/null 2>&1 &"
     dev "$two"$'\nsleep 1500\nup 0\nup 1\nsleep 2000\n'"$tap"$'\nsleep 700\n'"$tap"; tapped "po zmianie konsoli z dwoma palcami na ekranie"
+    # Klawiatura ekranowa bez trybu tabletu: palec w polu okna Uruchom ją pokazuje, a k, o, t i Enter uruchamiają
+    # polecenie „kot”. Na ekranie blokady wystarczy dotknąć kurtyny – inaczej bez klawiatury nie dałoby się wpisać hasła.
+    vssh "pkill -x kafel-pointer-t; printf 'export KAFEL_WM_STATE=/tmp/kafel-wm.json\n' | sudo tee /etc/profile.d/00-kafel-test.sh >/dev/null
+          printf '#!/bin/sh\ntouch /tmp/kot-dziala\n' | sudo tee /usr/local/bin/kot >/dev/null; sudo chmod +x /usr/local/bin/kot; rm -f /tmp/kot-dziala"
+    session "" '{"power":{"lockMinutes":0,"blankMinutes":0}}'
+    st() { sleep 0.4; [ "$(vssh "python3 -c 'import json; s=json.load(open(\"/tmp/kafel-wm.json\")); print($1)'")" = True ] && ok "$2" || bad "$2 (zrzuty: $out)"; }
+    fingers() { local p t=''; for p in "$@"; do t+=$'down 0 '"${p/:/ }"$'\nsleep 80\nup 0\nsleep 250\n'; done; dev "$t"$'sleep 700'; }
+    local a=89:751 e=218:652 f=348:751 k=695:751 l=782:751 o=738:652 t=392:652 enter=911:751
+    key esc; sleep 1; client; sleep 2
+    key meta_l-r; sleep 1.2; st 'not s["osk"]["shown"]' "okno Uruchom otwarte klawiszami: bez klawiatury ekranowej"
+    fingers 500:330; st 's["osk"]["shown"]' "palec w jego polu: klawiatura ekranowa"
+    fingers $k $o $t; shot "$out/1-uruchom.png"; fingers $enter
+    vssh "test -e /tmp/kot-dziala" && ok "napisane palcem polecenie uruchomione" || bad "polecenie napisane palcem nie ruszyło (zrzuty: $out)"
+    new="$(vssh "grep '^key ' /tmp/in.out | grep -vE '^key (1|19|125) '")"       # 1, 19, 125 = Esc i Super+R z prawdziwej klawiatury
+    [ -z "$new" ] && ok "program za oknem Uruchom nie dostał klawiszy" || bad "program za oknem dostał: $(tr '\n' ' ' <<< "$new")"
+    key meta_l-l; sleep 1.5; fingers 500:300; st 's["locked"] and s["osk"]["shown"]' "ekran blokady dotknięty palcem: klawiatura ekranowa"
+    fingers $k $a $f $e $l; shot "$out/2-blokada.png"; fingers $enter; sleep 1.5; st 'not s["locked"]' "hasło wpisane palcem odblokowuje"
+    vssh "sudo rm -f /usr/local/bin/kot /tmp/kot-dziala /etc/profile.d/00-kafel-test.sh"
     vssh "pkill -x kafel-pointer-t; touch /tmp/kafel-stop; pkill -TERM -x kafel"; sleep 2
     return $fail
 }

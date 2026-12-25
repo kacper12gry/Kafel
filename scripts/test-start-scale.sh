@@ -7,7 +7,7 @@ set -uo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
 OUT="$(readlink -f "${1:-/tmp/kafel-start-scale}")"; mkdir -p "$OUT"
 [ -x build-host/kafel ] || { echo "uruchom scripts/build-host.sh"; exit 1; }
-RUN="$(mktemp -d "${XDG_CACHE_HOME:-$HOME/.cache}/kafel-scale-test.XXXXXX")"; chmod 700 "$RUN"
+RUN="$(mktemp -d "${XDG_CACHE_HOME:-$HOME/.cache}/kafel-scale-test.XXXXXX")" || exit 1; chmod 700 "$RUN"
 ours() { for p in $(pgrep -u "$(id -u)"); do
              { tr "\0" "\n" < /proc/$p/environ; } 2>/dev/null | grep -q "^XDG_RUNTIME_DIR=$RUN$" && echo "$p"; done; }
 trap 'kill $(ours) 2>/dev/null; sleep 1; kill -9 $(ours) 2>/dev/null; [ -n "${KEEP:-}" ] || rm -rf "$RUN"' EXIT
@@ -22,7 +22,7 @@ expect() {   # opis, wyrażenie na stanie d, oczekiwana wartość (czeka do 4 s)
 # nazwa, skala reszty (KAFEL_SCALE), skala Start, oczekiwany rozmiar logiczny ekranu Start
 run() {
     local name=$1 scale=$2 start=$3 want=$4
-    rm -rf "$RUN/home" "$RUN/state.json"; mkdir -p "$RUN/home/.config/kafel"
+    rm -rf "${RUN:?}/home" "$RUN/state.json"; mkdir -p "$RUN/home/.config/kafel"
     echo "{\"display\": {\"startScale\": $start}}" > "$RUN/home/.config/kafel/system.json"
     HOME="$RUN/home" XDG_CONFIG_HOME="$RUN/home/.config" KAFEL_SCALE=$scale KAFEL_WM_STATE="$RUN/state.json" \
     KAFEL_GRAB="$OUT/$name.png:4" QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \

@@ -59,7 +59,7 @@ Zrzuty (poza ekranem Start) odtwarza `scripts/zrzuty.sh` – Kafel na Xvfb w kon
   Wygaszanie ekranu po bezczynności (wyłączenie wyjścia); blokada i wygaszanie czekają, gdy oglądasz film
   (przeglądarka, mpv, VLC, programy we Flatpaku).
 - **Klawiatura ekranowa** – własna, w stylu Windows 8, z polskimi znakami (przytrzymaj literę: a→ą, l→ł…);
-  w trybie tabletu (laptop 2 w 1) pokazuje się sama przy polu tekstowym – także przy haśle na ekranie blokady;
+  w trybie tabletu (laptop 2 w 1) pokazuje się sama przy polu tekstowym – także przy haśle na ekranie blokady, poza nim po dotknięciu pola palcem;
   przycisk w zasobniku na urządzeniach z ekranem dotykowym. Okna nie zmieniają rozmiaru: ekran podjeżdża tak, żeby
   pole tekstowe było nad klawiaturą (jak w telefonie), a uchwyt nad klawiaturą przesuwa obszar w dół i w górę.
 - **Schowek** – zaznaczony tekst wkleja się środkowym przyciskiem myszy (jak w X11), narzędzia bez okna

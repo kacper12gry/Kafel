@@ -13,6 +13,7 @@ Item {
     property var taskManager
     property var recordPanel
     property var screenPicker
+    property var dialogs: []             // pytania powłoki, które nie zabierają programom klawiatury: Esc = odmowa
 
     function runCustom(id) {
         const c = Shortcuts.custom.find(x => x.id === id)
@@ -41,7 +42,7 @@ Item {
             case "dnd": shell.setDnd(!shell.dnd); shell.showOsd("dnd"); break
             case "taskManager": taskManager.opened ? taskManager.close() : taskManager.open(); break
             case "lock": shell.lock(); break
-            case "close": if (shell.activeWindow && !shell.startOpen) shell.activeWindow.close(); break
+            case "close": if (shell.activeWindow && !shell.activeWindow.minimized && !shell.startOpen) shell.activeWindow.close(); break      // nigdy schowanego okna
             case "previous": shell.switchToPrevious(); break
             case "desktop": shell.showDesktop(); break
             case "snapLeft": case "snapRight": case "snapUp": case "snapDown": shell.snapActive(action.slice(4)); break
@@ -73,7 +74,9 @@ Item {
             case "Escape":
                 if (screenPicker.active) { screenPicker.cancel(); break }
                 if (recordPanel.count > 0) { recordPanel.cancel(); break }
-                shell.windowListOpen = false; shell.closeOverlays(); break
+                const asked = keys.dialogs.find(d => d.visible)
+                if (asked) { asked.rejected(); break }
+                shell.closeOverlays(); break
             case "MediaPlayPause": Media.playPause(); shell.showOsd("media"); break
             case "MediaNext": Media.next(); shell.showOsd("media"); break
             case "MediaPrevious": Media.previous(); shell.showOsd("media"); break

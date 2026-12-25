@@ -141,6 +141,10 @@ Zamiast brakujących wystarczą na razie programy KDE lub GNOME.
 - [x] Kopiowanie i inne długie operacje programów KDE (Ś, 2026-12-25) – `org.kde.JobViewServerV2` (`src/jobviews.*`): karta z postępem,
   wstrzymaniem i anulowaniem w rogu i na liście powiadomień, postęp na ikonie programu, powiadomienie po błędzie i po dłuższej pracy.
   Kopiowanie wstrzymuje też uśpienie (nazwa `org.freedesktop.PowerManagement.Inhibit`). Sprawdzone z prawdziwym Dolphinem w maszynie, także po awarii Kafla w trakcie kopiowania.
+- [x] Przegląd całego kodu (D, 2026-12-25) – Kafel, Kafel-Ui i Kafel-Pliki, też z kontrolą pamięci (ASAN). Naprawione m.in.: hasło z ekranu
+  blokady mogło trafić do programu, zakończenie albo zamrożenie pulpitu przez program (ikona w zasobniku, schowek, obrazek powiadomienia, tytuł
+  okna, bufor zrzutu), udostępnianie ekranu po restarcie PipeWire i przy wolnym starcie obok innego pulpitu, zgoda na nagrywanie spoza portalu
+  ważna dla każdego programu zamiast tylko dla tego, o który pytano, klawiatura ekranowa pisząca do programu za ekranem Start. Zasady na przyszłość: ROZWOJ.md, „Dane i klawisze programów”.
 - [x] Portal `Inhibit.CreateMonitor` (M, 2026-12-25) – programy z Flatpaka dowiadują się o blokadzie ekranu i końcu sesji.
 
 ## Proponowana kolejność

@@ -2,13 +2,16 @@
 
 // Klawiatura ekranowa – zaplecze (wygląd i układ: qml/OnScreenKeyboard.qml):
 //  - tryb tabletu: przełącznik laptopa 2 w 1 (libinput, SW_TABLET_MODE) – w tym trybie klawiatura pokazuje się
-//    sama, gdy w programie aktywne jest pole tekstowe; poza nim – gdy pole dotknięto palcem;
+//    sama, gdy aktywne jest pole tekstowe programu albo powłoki; poza nim – gdy pole dotknięto palcem;
 //  - pole tekstowe: program włącza text-input (zwp_text_input_v3 / v2) na powierzchni z fokusem;
 //  - pisanie: tekst przez text-input (commit_string – działa każdy znak, także „ą”), gdy program go obsługuje,
-//    inaczej klawisze; klawisze sterujące (Backspace, Enter, strzałki…) zawsze jako zwykłe klawisze.
+//    inaczej klawisze; klawisze sterujące (Backspace, Enter, strzałki…) zawsze jako zwykłe klawisze;
+//  - gdy klawiaturę trzyma powłoka (pole hasła, Uruchom, ekran Start…), wszystko idzie do niej, nigdy do programu z tyłu.
 
 #include <QObject>
+#include <QPointF>
 #include <QPointer>
+#include <QWindow>
 
 class QWaylandCompositor;
 class QWaylandSurface;
@@ -33,7 +36,7 @@ public:
     void setTabletMode(bool on);         // z wejścia KMS (przełącznik)
     void setTouchscreen(bool present);   // z wejścia KMS (urządzenia)
 
-    // Tekst do programu z fokusem (np. „ą”, „A”, „@”); false = nie dało się (brak okna z fokusem)
+    // Tekst tam, gdzie jest klawiatura: element powłoki albo program (np. „ą”, „A”, „@”); false = nikt jej nie ma
     Q_INVOKABLE bool typeText(const QString &text);
     // Klawisz sterujący (Qt::Key_Backspace, Key_Return, Key_Left, Key_Tab…), opcjonalnie z Ctrl
     Q_INVOKABLE bool pressKey(int qtKey, bool ctrl = false);
@@ -43,6 +46,7 @@ signals:
     void touchscreenChanged();
     void textFieldFocusedChanged();
     void lastInputTouchChanged();
+    void touched(QWindow *window, const QPointF &pos);       // palec dotknął ekranu (położenie w oknie)
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
@@ -54,6 +58,7 @@ private:
     Osk();
     void focusChanged(QWaylandSurface *surface);
     void setLastTouch(bool touch);
+    static bool toShell(int key, Qt::KeyboardModifiers mods, const QString &text);
 
     QWaylandCompositor *m_compositor = nullptr;
     QPointer<QWaylandSurface> m_focus;

@@ -1,4 +1,5 @@
 #include "polkitagent.h"
+#include "commandline.h"
 #include "translator.h"
 #include "distro.h"
 
@@ -261,7 +262,7 @@ void PolkitAgent::begin(const QString &actionId, const QString &message, const P
     for (const char *key : { "polkit.subject-pid", "polkit.caller-pid" }) {
         const uint pid = details.value(QLatin1String(key)).toUInt();
         if (!pid) continue;
-        QString name = QFileInfo(QFile::symLinkTarget(QStringLiteral("/proc/%1/exe").arg(pid))).fileName();
+        QString name = CommandLine::programName(pid);
         if (name.isEmpty()) {           // cudzy proces (pkexec): sama nazwa
             QFile comm(QStringLiteral("/proc/%1/comm").arg(pid));
             if (comm.open(QIODevice::ReadOnly)) name = QString::fromUtf8(comm.readAll()).trimmed();

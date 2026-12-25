@@ -8,7 +8,7 @@ cd "$(dirname "$(readlink -f "$0")")/.."
 B="$PWD/build-host"
 [ -x "$B/kafel-guard" ] && [ -f "$B/kafel-session" ] || { echo "uruchom scripts/build-host.sh"; exit 1; }
 if [ "${1:-}" != --one ]; then
-    OUT="$(mktemp -d "${XDG_CACHE_HOME:-$HOME/.cache}/kafel-crash.XXXXXX")"
+    OUT="$(mktemp -d "${XDG_CACHE_HOME:-$HOME/.cache}/kafel-crash.XXXXXX")" || exit 1
     trap '[ -n "${KAFEL_KEEP:-}" ] && cp "$OUT"/* "$KAFEL_KEEP"/; rm -rf "$OUT"' EXIT       # KAFEL_KEEP=katalog: zostaw dzienniki
     [ $# -gt 0 ] || set -- guard windows lock loop autostart query
     for s in "$@"; do "$0" --one "$s" "$OUT/$s.log" > "$OUT/$s.out" 2>&1 & done
@@ -22,7 +22,7 @@ if [ "${1:-}" != --one ]; then
 fi
 
 S="$2"; KEEP="$3"
-RUN="$(mktemp -d "${XDG_CACHE_HOME:-$HOME/.cache}/kc.XXXXXX")"; chmod 700 "$RUN"
+RUN="$(mktemp -d "${XDG_CACHE_HOME:-$HOME/.cache}/kc.XXXXXX")" || exit 1; chmod 700 "$RUN"
 ours() { for p in $(pgrep -u "$(id -u)"); do
              { tr "\0" "\n" < /proc/$p/environ; } 2>/dev/null | grep -q "^XDG_RUNTIME_DIR=$RUN$" && echo "$p"; done; }
 LOG="$RUN/home/.local/state/kafel/session.log"

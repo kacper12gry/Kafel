@@ -6,7 +6,7 @@ w oknie wskaźnik (zwp_pointer_constraints_v1) i ruch względny (zwp_relative_po
 Kafel w oknie X11 nie może zatrzymać kursora hosta, więc przenosi go z powrotem (QCursor::setPos) – w sesji KMS
 kursor po prostu stoi (KmsInput).
 """
-import json, os, queue, subprocess, sys, tempfile, threading, time
+import atexit, json, os, queue, shutil, subprocess, sys, tempfile, threading, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BUILD = os.environ.get("KAFEL_BUILD", os.path.join(ROOT, "build"))
@@ -17,6 +17,7 @@ SW, SH = 1366, 768          # jak okno Kafla na X11 (pasek zadań na dole widocz
 run = tempfile.mkdtemp(prefix="kafel-pointer-run-")
 os.chmod(run, 0o700)
 home = tempfile.mkdtemp(prefix="kafel-pointer-home-")
+atexit.register(lambda: [shutil.rmtree(d, ignore_errors=True) for d in (run, home)])      # /tmp bywa w pamięci RAM
 state_file = os.path.join(run, "wm.json")
 env = dict(os.environ, DISPLAY=DISPLAY, XDG_RUNTIME_DIR=run, HOME=home, LIBGL_ALWAYS_SOFTWARE="1",
            QT_QPA_PLATFORM="xcb", KAFEL_WM_STATE=state_file, LANG="C.UTF-8", LC_ALL="C.UTF-8",

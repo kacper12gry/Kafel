@@ -113,8 +113,11 @@ void ScreenCastPortal::setBlocked(bool b)
     for (PortalSession *s : std::as_const(m_sessions))
         if (s->grabber)
             s->grabber->setPaused(b);      // ekran zablokowany: strumień stoi na ostatniej klatce sprzed blokady
-    if (b && !m_queue.isEmpty())
-        cancel();                          // okna wyboru nie pokazujemy na ekranie blokady
+    if (b && !m_queue.isEmpty()) {         // okna wyboru nie pokazujemy na ekranie blokady: odmowa dla wszystkich czekających
+        for (qsizetype n = m_queue.size(); n > 0; --n)
+            cancel();
+        emit chooseCancelled();
+    }
     emit blockedChanged();
 }
 

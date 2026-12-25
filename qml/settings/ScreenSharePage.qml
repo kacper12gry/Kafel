@@ -32,8 +32,8 @@ Page {
         title: qsTr("Programy spoza portalu")
         SettingRow {
             icon: "screenshare"
-            title: qsTr("Zezwalaj na przechwytywanie bez pytania")
-            description: qsTr("grim, wf-recorder, własne skrypty. Domyślnie wyłączone: wtedy ekran nagrywa tylko portal po Twojej zgodzie. Przy zablokowanym ekranie przechwytywanie jest zawsze blokowane.")
+            title: qsTr("Zezwalaj na przechwytywanie z pominięciem portalu")
+            description: qsTr("grim, wf-recorder, własne skrypty. Kafel zapyta o zgodę osobno dla każdego programu, przy każdym nagraniu. Domyślnie wyłączone: wtedy ekran nagrywa tylko portal. Przy zablokowanym ekranie przechwytywanie jest zawsze blokowane.")
             Switch { checked: SystemConfig.screencastAllowAny; onToggled: (v) => SystemConfig.setScreencastAllowAny(v) }
         }
     }

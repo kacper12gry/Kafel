@@ -5,7 +5,7 @@ skrótów, kształty kursora i skala ułamkowa (uruchamia scripts/test-desktop-p
 Kafel na Xvfb (platforma xcb), program testowy tools/proto-test.c, xdotool; powiadomienia przez
 org.freedesktop.Notifications, atrapa odtwarzacza MPRIS (org.mpris.MediaPlayer2.atrapa).
 """
-import json, os, queue, shutil, signal, subprocess, sys, tempfile, threading, time
+import atexit, json, os, queue, shutil, signal, subprocess, sys, tempfile, threading, time
 
 from gi.repository import Gio, GLib
 
@@ -18,6 +18,7 @@ SW, SH = 1366, 768          # jak okno Kafla na X11 (pasek zadań na dole widocz
 run = tempfile.mkdtemp(prefix="kafel-proto-run-")
 os.chmod(run, 0o700)
 home = tempfile.mkdtemp(prefix="kafel-proto-home-")
+atexit.register(lambda: [shutil.rmtree(d, ignore_errors=True) for d in (run, home)])      # /tmp bywa w pamięci RAM
 state_file = os.path.join(run, "wm.json")
 env = dict(os.environ, DISPLAY=DISPLAY, XDG_RUNTIME_DIR=run, HOME=home, LIBGL_ALWAYS_SOFTWARE="1",
            QT_QPA_PLATFORM="xcb", KAFEL_WM_STATE=state_file, LANG="C.UTF-8", LC_ALL="C.UTF-8",

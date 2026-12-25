@@ -6,6 +6,7 @@
 
 #include <cerrno>
 #include <csignal>
+#include <fcntl.h>
 #include <poll.h>
 #include <pty.h>
 #include <sys/wait.h>
@@ -65,6 +66,7 @@ Result run(const QString &program, const QStringList &arguments, const QString &
         ::execve(argv[0], argv.data(), envp);
         ::_exit(127);
     }
+    ::fcntl(fd, F_SETFD, FD_CLOEXEC);           // terminal z hasłami nie dla programów uruchomionych w tym czasie
 
     QElapsedTimer clock;
     clock.start();

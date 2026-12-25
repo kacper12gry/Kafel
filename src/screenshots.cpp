@@ -15,6 +15,7 @@
 #include <QQuickItem>
 #include <QQuickItemGrabResult>
 #include <QQuickWindow>
+#include <QSaveFile>
 #include <QStandardPaths>
 
 Screenshots *Screenshots::instance()
@@ -279,23 +280,30 @@ void Screenshots::pickColor(std::function<void(const QColor &)> done, Fail fail)
 
 // ================= zrzuty Kafla (Print) =================
 
-void Screenshots::saveImage(const QImage &img)
+QString Screenshots::newFile()
 {
     QString base = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
     if (base.isEmpty()) base = QDir::homePath();
     const QString dir = base + QLatin1Char('/') + tl("Zrzuty ekranu");
     QDir().mkpath(dir);
-    const QString path = dir + QLatin1Char('/') + tl("Zrzut ekranu ")
-                         + QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd HH-mm-ss")) + QStringLiteral(".png");
+    const QString name = dir + QLatin1Char('/') + tl("Zrzut ekranu ") + QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd HH-mm-ss"));
+    QString path = name + QStringLiteral(".png");
+    for (int i = 2; QFile::exists(path); ++i) path = name + QStringLiteral(" (%1).png").arg(i);
+    return path;
+}
+
+void Screenshots::saveImage(const QImage &img)
+{
+    const QString path = newFile();
     QImage plain = img;
     plain.setDevicePixelRatio(1.0);
-    const bool ok = plain.save(path, "PNG");
+    QByteArray png;
+    QBuffer buf(&png);
+    QSaveFile file(path);
+    const bool ok = buf.open(QIODevice::WriteOnly) && plain.save(&buf, "PNG") && file.open(QIODevice::WriteOnly)
+                    && file.write(png) == png.size() && file.commit();
     if (ok) {
         // od razu w schowku (wklejenie do komunikatora) – jak skopiowany obraz
-        QByteArray png;
-        QBuffer buf(&png);
-        buf.open(QIODevice::WriteOnly);
-        plain.save(&buf, "PNG");
         QMimeData mime;
         mime.setData(QStringLiteral("image/png"), png);
         ClipboardHistory::instance()->received(&mime);

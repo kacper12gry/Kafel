@@ -1,5 +1,6 @@
 #include "datacontrol.h"
 #include "clipboard.h"
+#include "pipewriter.h"
 
 #include <QPointer>
 #include <QSocketNotifier>
@@ -8,29 +9,11 @@
 
 #include <cerrno>
 #include <fcntl.h>
-#include <thread>
 #include <unistd.h>
 
 namespace {
 
-// Zapis danych schowka do rury narzędzia w osobnym wątku: odbiorca czyta we własnym tempie, Kafel nie czeka
-void writeAsync(QByteArray bytes, int fd)
-{
-    std::thread([bytes = std::move(bytes), fd] {
-        const int flags = fcntl(fd, F_GETFL);
-        if (flags >= 0) fcntl(fd, F_SETFL, flags & ~O_NONBLOCK);
-        qsizetype off = 0;
-        while (off < bytes.size()) {
-            const ssize_t n = ::write(fd, bytes.constData() + off, size_t(bytes.size() - off));
-            if (n < 0 && errno == EINTR) continue;
-            if (n <= 0) break;            // odbiorca zamknął rurę
-            off += n;
-        }
-        ::close(fd);
-    }).detach();
-}
-
-// Odczyt wszystkich typów MIME źródła narzędzia (po kolei, przez nieblokujące rury); potem dane idą do schowka Kafla
+// Odczyt wszystkich typów MIME źródła narzędzia (po kolei, bez czekania na nie); potem dane idą do schowka Kafla
 class SourceReader : public QObject
 {
 public:
@@ -50,7 +33,9 @@ private:
         m_mime = m_mimes.takeFirst();
         m_buf.clear();
         int fds[2];
-        if (pipe2(fds, O_CLOEXEC | O_NONBLOCK) < 0) { finish(); return; }
+        if (pipe2(fds, O_CLOEXEC) < 0) { finish(); return; }
+        // nieblokujący tylko nasz koniec: narzędzie pisze zwykle jednym write i oddałoby tylko tyle, ile mieści rura (64 KB)
+        fcntl(fds[0], F_SETFL, O_NONBLOCK);
         m_source->send(m_mime, fds[1]);
         ::close(fds[1]);
         m_fd = fds[0];
@@ -128,7 +113,7 @@ void DataControlSource::ext_data_control_source_v1_destroy_resource(Resource *)
 
 void DataControlOffer::ext_data_control_offer_v1_receive(Resource *, const QString &mime_type, int32_t fd)
 {
-    if (m_data && m_data->hasFormat(mime_type)) writeAsync(m_data->data(mime_type), fd);
+    if (m_data && m_data->hasFormat(mime_type)) writeToPipe(m_data->data(mime_type), fd);
     else ::close(fd);
 }
 

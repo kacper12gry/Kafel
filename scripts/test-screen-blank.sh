@@ -6,7 +6,7 @@
 set -uo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
 [ -x build-host/kafel ] && [ -x build-host/kafel-idle-inhibit-test ] || { echo "uruchom scripts/build-host.sh"; exit 1; }
-RUN="$(mktemp -d "${XDG_CACHE_HOME:-$HOME/.cache}/kafel-blank-test.XXXXXX")"; mkdir -p "$RUN/home/.config/kafel"; chmod 700 "$RUN"
+RUN="$(mktemp -d "${XDG_CACHE_HOME:-$HOME/.cache}/kafel-blank-test.XXXXXX")" || exit 1; mkdir -p "$RUN/home/.config/kafel"; chmod 700 "$RUN"
 ours() { for p in $(pgrep -u "$(id -u)"); do
              { tr "\0" "\n" < /proc/$p/environ; } 2>/dev/null | grep -q "^XDG_RUNTIME_DIR=$RUN$" && echo "$p"; done; }
 trap 'kill $(ours) 2>/dev/null; sleep 1; kill -9 $(ours) 2>/dev/null; rm -rf "$RUN"' EXIT

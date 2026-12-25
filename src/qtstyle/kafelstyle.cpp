@@ -386,7 +386,7 @@ void KafelStyle::drawPrimitive(PrimitiveElement pe, const QStyleOption *opt, QPa
         p->drawRect(r);
         p->setPen(QPen(border, bw));
         p->setBrush(Qt::NoBrush);
-        p->drawRect(r.adjusted(bw / 2, bw / 2, -1 - bw / 2 + (bw == 1 ? 0 : 0), -1 - bw / 2 + (bw == 1 ? 0 : 0)));
+        p->drawRect(r.adjusted(bw / 2, bw / 2, -1 - bw / 2, -1 - bw / 2));
         break;
     }
     case PE_PanelButtonTool: {

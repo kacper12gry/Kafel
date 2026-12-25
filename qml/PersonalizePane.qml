@@ -9,9 +9,13 @@ SidePane {
     title: qsTr("Personalizuj")
     width: 460
 
-    // lista obrazów wczytywana przy pierwszym otwarciu panelu
+    // lista obrazów wczytywana przy otwarciu panelu; ta sama lista zostaje, żeby miniatury nie ładowały się od nowa
     property var images: []
-    onShownChanged: if (shown && !images.length) images = SysInfo.images()
+    onShownChanged: {
+        if (!shown) return
+        const now = SysInfo.images()
+        if (JSON.stringify(now) !== JSON.stringify(images)) images = now
+    }
 
     component SectionTitle: Label {
         topPadding: Style.s2
@@ -57,7 +61,7 @@ SidePane {
                 Image {
                     anchors.fill: parent
                     anchors.margins: parent.border.width
-                    source: "file://" + parent.modelData.path
+                    source: KTheme.fileUrl(parent.modelData.path)
                     sourceSize: Qt.size(picker.thumbW * 2, picker.thumbH * 2)
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true

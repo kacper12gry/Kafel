@@ -8,10 +8,17 @@
  *                                                          lub Ctrl+Shift+V; z „tekst” – także pole tekstowe
  *                                                          (zwp_text_input_v3): „tekst: …” (commit_string) i
  *                                                          „klawisz: N” (klawisze z kodem, np. Backspace = 14)
+ *   kafel-clipboard-test drop|late [sekundy]             – okno, które prosi o schowek i od razu zamyka rurę (drop) albo
+ *                                                          najpierw czeka na odpowiedź kompozytora, a dopiero potem czyta (late)
+ *   kafel-clipboard-test tool-copy TEKST | tool-drop      – narzędzie bez okna (ext-data-control): kopiuje jednym write;
+ *                                                          przerywa czytanie po 10 bajtach (jak „wl-paste | head -c 10”)
+ * TEKST „@200000” = tyle bajtów (więcej, niż mieści rura). drop, late i tool-drop wypisują „odczytano N” i kończą się
+ * błędem, gdy kompozytor padł albo nie odpowiada przez 5 s.
  * Kod wyjścia: 0 = w porządku, 1 = błąd. */
 #define _GNU_SOURCE
 #include <fcntl.h>
 #include <poll.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -21,6 +28,7 @@
 #include <wayland-client.h>
 #include "xdg-shell-client-protocol.h"
 #include "text-input-unstable-v3-client-protocol.h"
+#include "ext-data-control-v1-client-protocol.h"
 
 #define MIME_UTF8 "text/plain;charset=utf-8"
 #define KEY_V 47            /* evdev */
@@ -42,6 +50,8 @@ static const char *copy_text, *out_path;
 static int secret, twice;
 static struct wl_data_offer *selection;
 static int start_written;
+static struct ext_data_control_manager_v1 *dcm;
+static struct ext_data_control_offer_v1 *tool_selection;
 
 static void reg_global(void *d, struct wl_registry *r, uint32_t name, const char *iface, uint32_t ver)
 {
@@ -50,6 +60,7 @@ static void reg_global(void *d, struct wl_registry *r, uint32_t name, const char
 	else if (!strcmp(iface, "xdg_wm_base")) wm = wl_registry_bind(r, name, &xdg_wm_base_interface, 1);
 	else if (!strcmp(iface, "wl_seat") && !seat) seat = wl_registry_bind(r, name, &wl_seat_interface, 1);
 	else if (!strcmp(iface, "zwp_text_input_manager_v3")) tim = wl_registry_bind(r, name, &zwp_text_input_manager_v3_interface, 1);
+	else if (!strcmp(iface, "ext_data_control_manager_v1")) dcm = wl_registry_bind(r, name, &ext_data_control_manager_v1_interface, 1);
 	else if (!strcmp(iface, "wl_data_device_manager")) ddm = wl_registry_bind(r, name, &wl_data_device_manager_interface, ver < 3 ? ver : 3);
 }
 static void reg_remove(void *d, struct wl_registry *r, uint32_t n) {}
@@ -124,6 +135,79 @@ static void src_send(void *d, struct wl_data_source *s, const char *mime, int32_
 static void src_cancelled(void *d, struct wl_data_source *s) { wl_data_source_destroy(s); }
 static const struct wl_data_source_listener src_l = { src_target, src_send, src_cancelled };
 
+/* --- odporność: odbiorca, który przerywa albo zwleka --- */
+static void silent(int sig)
+{
+	static const char msg[] = "kompozytor nie odpowiada od 5 s\n";
+	(void)!write(1, msg, sizeof msg - 1);
+	_exit(3);
+}
+
+/* limit < 0: wszystko, 0: nic; prosi już wywołujący. Kod wyjścia programu: 0 = kompozytor działa */
+static int take(int fd, long limit, int ask_first)
+{
+	static char buf[65536];
+	long total = 0;
+	signal(SIGALRM, silent);
+	alarm(5);
+	if (ask_first && wl_display_roundtrip(dpy) < 0) { printf("kompozytor padł\n"); return 1; }
+	while (limit < 0 || total < limit) {
+		const long want = limit < 0 || limit - total > (long)sizeof buf ? (long)sizeof buf : limit - total;
+		const ssize_t n = read(fd, buf, (size_t)want);
+		if (n <= 0) break;
+		total += n;
+	}
+	close(fd);
+	printf("odczytano %ld\n", total);
+	usleep(300000);          /* zapis do zamkniętej rury zdąży się zdarzyć */
+	const int ok = wl_display_roundtrip(dpy) >= 0;
+	if (!ok) printf("kompozytor padł\n");
+	return ok ? 0 : 1;
+}
+
+/* --- narzędzie bez okna (ext_data_control_v1) --- */
+static void tool_offer_mime(void *d, struct ext_data_control_offer_v1 *o, const char *mime) {}
+static const struct ext_data_control_offer_v1_listener tool_offer_l = { tool_offer_mime };
+static void tool_data_offer(void *d, struct ext_data_control_device_v1 *dev, struct ext_data_control_offer_v1 *o)
+{
+	ext_data_control_offer_v1_add_listener(o, &tool_offer_l, NULL);
+}
+static void tool_selected(void *d, struct ext_data_control_device_v1 *dev, struct ext_data_control_offer_v1 *o) { tool_selection = o; }
+static void tool_finished(void *d, struct ext_data_control_device_v1 *dev) {}
+static void tool_primary(void *d, struct ext_data_control_device_v1 *dev, struct ext_data_control_offer_v1 *o) {}
+static const struct ext_data_control_device_v1_listener tool_l = { tool_data_offer, tool_selected, tool_finished, tool_primary };
+static void tool_send(void *d, struct ext_data_control_source_v1 *s, const char *mime, int32_t fd)
+{
+	(void)!write(fd, copy_text, strlen(copy_text));
+	close(fd);
+}
+static void tool_cancelled(void *d, struct ext_data_control_source_v1 *s) { done = 1; }
+static const struct ext_data_control_source_v1_listener tool_src_l = { tool_send, tool_cancelled };
+
+static int run_tool(int copy)
+{
+	if (!dcm || !seat) { fprintf(stderr, "brak ext_data_control_manager_v1\n"); return 1; }
+	struct ext_data_control_device_v1 *dev = ext_data_control_manager_v1_get_data_device(dcm, seat);
+	ext_data_control_device_v1_add_listener(dev, &tool_l, NULL);
+	if (wl_display_roundtrip(dpy) < 0) return 1;
+	if (copy) {
+		struct ext_data_control_source_v1 *src = ext_data_control_manager_v1_create_data_source(dcm);
+		ext_data_control_source_v1_add_listener(src, &tool_src_l, NULL);
+		ext_data_control_source_v1_offer(src, MIME_UTF8);
+		ext_data_control_device_v1_set_selection(dev, src);
+		signal(SIGALRM, silent);
+		alarm(8);
+		while (!done && wl_display_dispatch(dpy) >= 0) {}
+		return done ? 0 : 1;
+	}
+	int p[2];
+	if (!tool_selection || pipe2(p, O_CLOEXEC) < 0) { printf("pusty schowek\n"); return 1; }
+	ext_data_control_offer_v1_receive(tool_selection, MIME_UTF8, p[1]);
+	close(p[1]);
+	wl_display_flush(dpy);
+	return take(p[0], 10, 0);
+}
+
 /* --- pole tekstowe (zwp_text_input_v3) --- */
 static void ti_enter(void *d, struct zwp_text_input_v3 *t, struct wl_surface *s)
 {
@@ -183,17 +267,37 @@ static struct wl_buffer *make_buffer(int w, int h)
 
 int main(int argc, char **argv)
 {
-	if (argc < 3) { fprintf(stderr, "użycie: %s copy TEKST [s] [secret] | target PLIK [s]\n", argv[0]); return 1; }
-	const int copy = !strcmp(argv[1], "copy");
-	if (copy) { copy_text = argv[2]; secret = argc > 4 && !strcmp(argv[4], "secret"); twice = argc > 4 && !strcmp(argv[4], "dwa"); }
-	else { out_path = argv[2]; want_text = argc > 4 && !strcmp(argv[4], "tekst"); }
-	int seconds = argc > 3 ? atoi(argv[3]) : (copy ? 3 : 30);
+	const char *mode = argc > 1 ? argv[1] : "";
+	const int copy = !strcmp(mode, "copy"), tool_copy = !strcmp(mode, "tool-copy"), tool_drop = !strcmp(mode, "tool-drop"),
+	          drop = !strcmp(mode, "drop"), late = !strcmp(mode, "late");
+	if (argc < 3 && !tool_drop && !drop && !late) {
+		fprintf(stderr, "użycie: %s copy TEKST [s] [secret|dwa] | target PLIK [s] [tekst] | drop [s] | late [s] | tool-copy TEKST | tool-drop\n", argv[0]);
+		return 1;
+	}
+	if (copy || tool_copy) {
+		copy_text = argv[2];
+		if (copy_text[0] == '@') {
+			const size_t size = (size_t)atol(copy_text + 1);
+			char *big = malloc(size + 1);
+			memset(big, 'a', size);
+			big[size] = 0;
+			copy_text = big;
+		}
+		secret = argc > 4 && !strcmp(argv[4], "secret");
+		twice = argc > 4 && !strcmp(argv[4], "dwa");
+	} else if (!drop && !late && !tool_drop) {
+		out_path = argv[2];
+		want_text = argc > 4 && !strcmp(argv[4], "tekst");
+	}
+	const char *time_arg = drop || late ? (argc > 2 ? argv[2] : NULL) : argc > 3 ? argv[3] : NULL;
+	int seconds = time_arg ? atoi(time_arg) : (copy || drop || late ? 3 : 30);
 
 	dpy = wl_display_connect(NULL);
 	if (!dpy) { fprintf(stderr, "brak połączenia Wayland\n"); return 1; }
 	struct wl_registry *reg = wl_display_get_registry(dpy);
 	wl_registry_add_listener(reg, &reg_l, NULL);
 	wl_display_roundtrip(dpy);
+	if (tool_copy || tool_drop) return run_tool(tool_copy);
 	if (!comp || !shm || !wm || !seat || !ddm) { fprintf(stderr, "brak wymaganych interfejsów\n"); return 1; }
 	xdg_wm_base_add_listener(wm, &wm_l, NULL);
 	struct wl_keyboard *kb = wl_seat_get_keyboard(seat);
@@ -235,6 +339,13 @@ int main(int argc, char **argv)
 			printf("skopiowano\n");
 			fflush(stdout);
 		}
+		if ((drop || late) && focused && selection && ++focus_polls > 3) {
+			int p[2];
+			if (pipe2(p, O_CLOEXEC) < 0) return 1;
+			wl_data_offer_receive(selection, MIME_UTF8, p[1]);
+			close(p[1]);
+			return take(p[0], drop ? 0 : -1, late);
+		}
 		/* okno do wklejania: schowek zastany chwilę po otrzymaniu fokusu (oferta przychodzi po wejściu klawiatury) */
 		if (out_path && focused && !start_written && ++focus_polls > 3) {
 			char *t = selection ? receive_text(selection) : NULL;
@@ -245,5 +356,5 @@ int main(int argc, char **argv)
 		wl_display_flush(dpy);
 		if (poll(&pfd, 1, 100) > 0 && wl_display_dispatch(dpy) < 0) return 1;
 	}
-	return copy && !copied ? 1 : 0;
+	return (copy && !copied) || drop || late ? 1 : 0;
 }

@@ -63,7 +63,7 @@ protected:
     void wp_presentation_feedback(Resource *resource, wl_resource *surface, uint32_t callback) override;
 
 private:
-    struct Frame { QQuickWindow *window; quint64 frame; };
+    struct Frame { QPointer<QQuickWindow> window; quint64 frame; };       // wskaźnik powstaje, póki okno na pewno istnieje
     void hookWindows();
     void hookWindow(QQuickWindow *window);
     void latch(QQuickWindow *window);                     // wątek renderowania

@@ -40,9 +40,9 @@ Item {
         x: 12; width: parent.width - 24
         anchors.bottom: parent.bottom; anchors.bottomMargin: mt.size === "medium" ? 44 : 40
         spacing: 2
-        Text { width: parent.width; text: Media.title || Media.player; elide: Text.ElideRight
+        Text { width: parent.width; textFormat: Text.PlainText; text: Media.title || Media.player; elide: Text.ElideRight
                color: "white"; font.family: KTheme.font; font.pixelSize: mt.size === "medium" ? 13 : 16 }
-        Text { width: parent.width; visible: text !== ""; text: Media.artist; elide: Text.ElideRight
+        Text { width: parent.width; visible: text !== ""; textFormat: Text.PlainText; text: Media.artist; elide: Text.ElideRight
                color: Qt.rgba(1, 1, 1, 0.8); font.family: KTheme.font; font.pixelSize: 12 }
     }
     Text {

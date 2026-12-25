@@ -31,11 +31,13 @@ Rectangle {
         x: 14; y: 9; width: parent.width - 28; spacing: 3
         Text {
             width: parent.width; elide: Text.ElideRight
+            textFormat: Text.PlainText
             text: (Media.playing ? qsTr("Odtwarzanie") : qsTr("Wstrzymano")) + (Media.player ? " · " + Media.player : "")
             color: KTheme.text; font.family: KTheme.font; font.pixelSize: 13
         }
         Text {
             width: parent.width; elide: Text.ElideRight
+            textFormat: Text.PlainText
             text: Media.title ? (Media.artist ? Media.artist + " – " : "") + Media.title : ""
             color: KTheme.text; opacity: 0.75; font.family: KTheme.font; font.pixelSize: 12
         }

@@ -16,11 +16,13 @@ for t in cage grim; do command -v $t >/dev/null || { echo "POMINIĘTO: brak $t (
 for el in waylandsink vapostproc; do
     gst-inspect-1.0 "$el" >/dev/null 2>&1 || { echo "POMINIĘTO: brak elementu GStreamer $el"; exit 77; }
 done
-RUN="$(mktemp -d "${XDG_CACHE_HOME:-$HOME/.cache}/kafel-yuv-test.XXXXXX")"; mkdir -p "$RUN/home"; chmod 700 "$RUN"
+RUN="$(mktemp -d "${XDG_CACHE_HOME:-$HOME/.cache}/kafel-yuv-test.XXXXXX")" || exit 1; mkdir -p "$RUN/home"; chmod 700 "$RUN"
+ours() { for p in $(pgrep -u "$(id -u)" "$@"); do
+             { tr "\0" "\n" < /proc/$p/environ; } 2>/dev/null | grep -q "^XDG_RUNTIME_DIR=$RUN$" && echo "$p"; done; }
 cleanup() {
-    for p in $(pgrep -u "$(id -u)"); do
-        { tr '\0' '\n' < /proc/$p/environ | grep -q "^XDG_RUNTIME_DIR=$RUN$" && kill -9 "$p"; } 2>/dev/null
-    done
+    # najpierw sam Kafel, łagodnie: usuwa blokadę swojego ekranu X, a cage kończy się za nim i usuwa swoją
+    kill $(ours -x kafel) 2>/dev/null && sleep 1.5
+    kill -9 $(ours) 2>/dev/null || true
     cp "$RUN/kafel.log" "${OUT%.png}.session.log" 2>/dev/null
     cp "$RUN/gst.log" "${OUT%.png}.gst.log" 2>/dev/null
     rm -rf "$RUN"

@@ -214,7 +214,7 @@ QString Shortcuts::owner(const QString &combo, const QString &except) const
     if (id.startsWith(QLatin1String("program:")))
         for (const QVariant &v : m_programs) if (v.toMap().value(QStringLiteral("key")) == id) return v.toMap().value(QStringLiteral("description")).toString();
     const Action *a = find(id);
-    return a ? QString::fromUtf8(a->label) : QString();
+    return a ? tl(a->label) : QString();
 }
 
 static void release(QHash<QString, QStringList> &combos, QVariantList &custom, QVariantList &programs, const QStringList &taken)

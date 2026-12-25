@@ -16,7 +16,7 @@ if [ "${1:-}" != --one ]; then
     ! grep -q '^BŁĄD' "$OUT"/*.txt && [ "$(grep -l '^OK' "$OUT"/*.txt | wc -l)" = 3 ]; exit
 fi
 STYLE="$2" OUT="$3"
-RUN="$(mktemp -d "${XDG_CACHE_HOME:-$HOME/.cache}/kq.XXXXXX")"; chmod 700 "$RUN"; mkdir -p "$RUN/home/.config/kafel" "$RUN/portals"
+RUN="$(mktemp -d "${XDG_CACHE_HOME:-$HOME/.cache}/kq.XXXXXX")" || exit 1; chmod 700 "$RUN"; mkdir -p "$RUN/home/.config/kafel" "$RUN/portals"
 ours() { for p in $(pgrep -u "$(id -u)"); do
              { tr "\0" "\n" < /proc/$p/environ; } 2>/dev/null | grep -q "^XDG_RUNTIME_DIR=$RUN$" && echo "$p"; done; }
 trap 'kill $(ours) 2>/dev/null; sleep 1; kill -9 $(ours) 2>/dev/null; rm -rf "$RUN"' EXIT

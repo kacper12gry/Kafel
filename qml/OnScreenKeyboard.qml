@@ -5,7 +5,7 @@ import Kafel.Ui
 // Klawiatura ekranowa (styl Windows 8): zadokowana na dole ekranu, ciemna, duże klawisze do pisania kciukami.
 // Polskie znaki: przytrzymaj literę (a→ą, c→ć, e→ę, l→ł, n→ń, o→ó, s→ś, z→ż, x→ź). Shift: raz – jedna wielka
 // litera, dwa razy – Caps Lock. Każdy klawisz ma własny TapHandler – kilka palców naraz działa.
-// Pisze do pola powłoki z fokusem (hasło na ekranie blokady, Uruchom, wyszukiwanie), inaczej do programu (Osk).
+// Pisze tam, gdzie jest klawiatura (Osk): do powłoki (hasło na ekranie blokady, Uruchom, Start) albo do programu.
 Item {
     id: kb
     property var shell
@@ -46,48 +46,20 @@ Item {
         ]
     })
 
-    // pole powłoki z fokusem (TextInput) – wtedy piszemy w nie zamiast do programu
-    function shellField() {
-        const f = shell ? shell.activeFocusItem : null
-        return f && f.visible && f.cursorPosition !== undefined && f.insert !== undefined ? f : null
-    }
-    function typeText(t) {
-        const f = shellField()
-        if (f) {
-            if (f.selectedText && f.selectedText.length) f.remove(f.selectionStart, f.selectionEnd)
-            f.insert(f.cursorPosition, t)
-        } else {
-            Osk.typeText(t)
-        }
-    }
-    function sendKey(qtKey) {
-        const f = shellField()
-        if (!f) { Osk.pressKey(qtKey, false); return }
-        if (qtKey === Qt.Key_Backspace) {
-            if (f.selectedText && f.selectedText.length) f.remove(f.selectionStart, f.selectionEnd)
-            else if (f.cursorPosition > 0) f.remove(f.cursorPosition - 1, f.cursorPosition)
-        } else if (qtKey === Qt.Key_Return) {
-            f.accepted()
-        } else if (qtKey === Qt.Key_Left) {
-            f.cursorPosition = Math.max(0, f.cursorPosition - 1)
-        } else if (qtKey === Qt.Key_Right) {
-            f.cursorPosition = Math.min(f.text.length, f.cursorPosition + 1)
-        }
-    }
     function letter(ch) {
         if (ctrl && /^[a-z]$/.test(ch)) {
-            Osk.pressKey(Qt.Key_A + ch.charCodeAt(0) - 97, true)       // Ctrl+A/C/V/Z… do programu
+            Osk.pressKey(Qt.Key_A + ch.charCodeAt(0) - 97, true)       // Ctrl+A/C/V/Z…
             ctrl = false
             return
         }
-        typeText((shift || caps) ? ch.toUpperCase() : ch)
+        Osk.typeText((shift || caps) ? ch.toUpperCase() : ch)
         if (shift && !caps) shift = false
         ctrl = false
     }
     function action(k) {
         switch (k) {
-        case "enter": sendKey(Qt.Key_Return); break
-        case "space": typeText(" "); if (shift && !caps) shift = false; break
+        case "enter": Osk.pressKey(Qt.Key_Return, false); break
+        case "space": Osk.typeText(" "); if (shift && !caps) shift = false; break
         case "tab": Osk.pressKey(Qt.Key_Tab, false); break
         case "shift": {
             const now = Date.now()
@@ -209,7 +181,7 @@ Item {
                                     key.consumed = false
                                     if (key.repeats) {          // od razu i powtarzanie przy przytrzymaniu
                                         key.consumed = true
-                                        kb.sendKey(key.k === "bksp" ? Qt.Key_Backspace : key.k === "left" ? Qt.Key_Left : Qt.Key_Right)
+                                        Osk.pressKey(key.k === "bksp" ? Qt.Key_Backspace : key.k === "left" ? Qt.Key_Left : Qt.Key_Right, false)
                                         repeat.interval = 450
                                         repeat.start()
                                     }
@@ -220,7 +192,7 @@ Item {
                             onLongPressed: {
                                 if (key.variant !== "") {
                                     key.consumed = true
-                                    kb.typeText((kb.shift || kb.caps) ? key.variant.toUpperCase() : key.variant)
+                                    Osk.typeText((kb.shift || kb.caps) ? key.variant.toUpperCase() : key.variant)
                                     if (kb.shift && !kb.caps) kb.shift = false
                                 } else if (key.isChar && !key.consumed) {
                                     key.consumed = true
@@ -238,7 +210,7 @@ Item {
                             repeat: true
                             onTriggered: {
                                 interval = 60
-                                kb.sendKey(key.k === "bksp" ? Qt.Key_Backspace : key.k === "left" ? Qt.Key_Left : Qt.Key_Right)
+                                Osk.pressKey(key.k === "bksp" ? Qt.Key_Backspace : key.k === "left" ? Qt.Key_Left : Qt.Key_Right, false)
                             }
                         }
                     }

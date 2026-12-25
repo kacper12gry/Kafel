@@ -3,6 +3,7 @@
 #include <QCollator>
 #include <algorithm>
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QColor>
 #include <QFileInfo>
@@ -83,6 +84,7 @@ bool parseDesktopFile(const QString &path, const QString &id, AppEntry &out)
     out.comment = localized("Comment");
     out.icon = kv.value("Icon");
     out.exec = kv.value("Exec");
+    out.file = path;
     out.wmClass = kv.value("StartupWMClass");
     out.categories = kv.value("Categories").split(';', Qt::SkipEmptyParts);
     out.keywords = localized("Keywords").split(';', Qt::SkipEmptyParts);
@@ -104,18 +106,19 @@ void AppModel::refresh()
     m_apps.clear();
     QSet<QString> seen;
     for (const QString &dir : applicationDirs()) {
-        QDir d(dir);
-        if (!d.exists())
-            continue;
-        // pliki w podkatalogach mają id z '-' zamiast '/' (spec. desktop-entry)
-        const auto files = d.entryInfoList({ "*.desktop" }, QDir::Files);
-        for (const QFileInfo &fi : files) {
-            const QString id = fi.completeBaseName();
+        QStringList files = QDir(dir).entryList({ "*.desktop" }, QDir::Files);
+        // także podkatalogi (skróty programów Wine); w id zamiast '/' jest '-' (spec. desktop-entry)
+        for (const QString &sub : QDir(dir).entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+            QDirIterator it(dir + '/' + sub, { "*.desktop" }, QDir::Files, QDirIterator::Subdirectories | QDirIterator::FollowSymlinks);
+            while (it.hasNext()) files << it.next().mid(dir.size() + 1);
+        }
+        for (const QString &file : std::as_const(files)) {
+            const QString id = file.chopped(8).replace('/', '-');
             if (seen.contains(id))
                 continue;
             seen.insert(id); // pierwszy znaleziony (np. w ~/.local) przesłania kolejne
             AppEntry e;
-            if (parseDesktopFile(fi.absoluteFilePath(), id, e))
+            if (parseDesktopFile(dir + '/' + file, id, e))
                 m_apps.append(e);
         }
     }

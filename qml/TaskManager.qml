@@ -46,6 +46,8 @@ Rectangle {
         delegate: Rectangle {
             id: row
             required property var modelData
+            readonly property bool x11: { tm.tick; return Launcher.isXWayland(modelData.pid) }
+            readonly property int x11Count: x11 ? tm.shell.windows.filter(w => w.pid === modelData.pid).length : 0
             width: ListView.view.width; height: 52
             color: rma.containsMouse ? Style.surfaceHover : Style.control
             MouseArea { id: rma; anchors.fill: parent; hoverEnabled: true; onDoubleClicked: { tm.close(); tm.shell.activate(row.modelData) } }
@@ -54,20 +56,23 @@ Rectangle {
                 source: KTheme.icon(row.modelData.icon || "application-x-executable")
             }
             Column {
-                x: 50; width: parent.width - 50 - 300; anchors.verticalCenter: parent.verticalCenter; spacing: 2
+                x: 50; width: parent.width - 50 - actions.width - 20; anchors.verticalCenter: parent.verticalCenter; spacing: 2
                 Label { width: parent.width; elide: Text.ElideRight; wrapMode: Text.NoWrap; text: row.modelData.title
                         color: row.modelData.unresponsive ? Style.danger : Style.text }
                 Label { width: parent.width; elide: Text.ElideRight; wrapMode: Text.NoWrap; level: "caption"; secondary: true
-                       text: "PID " + row.modelData.pid + "  ·  " + tm.memText(row.modelData.pid, tm.tick)
+                       text: (row.x11 ? "X11" : "PID " + row.modelData.pid + "  ·  " + tm.memText(row.modelData.pid, tm.tick))
                              + "  ·  " + qsTr("pulpit %1").arg(row.modelData.workspace + 1)
                              + (row.modelData.unresponsive ? "  ·  " + qsTr("nie odpowiada") : "")
                      }
             }
             Row {
+                id: actions
                 anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter; spacing: 6
                 Button { text: qsTr("Przełącz"); onClicked: { tm.close(); tm.shell.activate(row.modelData) } }
                 Button { text: qsTr("Zamknij"); onClicked: row.modelData.close() }
-                Button { text: qsTr("Zakończ"); kind: "danger"; onClicked: Launcher.killPid(row.modelData.pid) }
+                // programy X11 mają wspólny proces – kończą się wszystkie naraz
+                Button { text: row.x11Count > 1 ? qsTr("Zakończ wszystkie X11 (%1)").arg(row.x11Count) : qsTr("Zakończ"); kind: "danger"
+                         onClicked: Launcher.killPid(row.modelData.pid) }
             }
         }
     }

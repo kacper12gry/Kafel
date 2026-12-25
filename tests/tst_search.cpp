@@ -1,9 +1,12 @@
 // Wyszukiwanie na ekranie Start (src/search.*): kalkulator, ustawienia, indeks plików, polecenia.
+#include "../src/commandline.h"
 #include "../src/search.h"
 
 #include <QDir>
 #include <QFile>
+#include <QProcess>
 #include <QSignalSpy>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -80,6 +83,8 @@ private slots:
         QStringList names;
         for (const QVariant &v : r) names << v.toMap().value("name").toString();
         QCOMPARE(names, (QStringList { "Faktury", QString::fromUtf8("faktura-grudzień.pdf") }));   // bez ukrytych i node_modules
+        QCOMPARE(r.at(0).toMap().value("icon").toString(), QString("folder"));
+        QVERIFY(r.at(1).toMap().value("icon").toString() != QLatin1String("folder"));
         QCOMPARE(s.files("grudzien").size(), 1);           // bez polskich znaków też
         QCOMPARE(s.files("wakacje").value(0).toMap().value("name").toString(), QString::fromUtf8("zdjęcie wakacje.jpg"));
         QVERIFY(s.files("f").isEmpty());
@@ -102,7 +107,48 @@ private slots:
     {
         QFETCH(QString, line);
         QFETCH(QStringList, words);
-        QCOMPARE(Search::splitWords(line), words);
+        QCOMPARE(CommandLine::words(line), words);
+    }
+    // pole Exec z pliku .desktop: znaki specjalne, cudzysłowy, kody pól
+    void execField_data()
+    {
+        QTest::addColumn<QString>("exec");
+        QTest::addColumn<QStringList>("words");
+        QTest::newRow("bez plików") << "gimp-3.0 %U" << QStringList { "gimp-3.0" };
+        QTest::newRow("kod w środku") << "app --file=%f --x" << QStringList { "app", "--file=", "--x" };
+        QTest::newRow("procent") << "date +%%H" << QStringList { "date", "+%H" };
+        QTest::newRow("procent w adresie") << "firefox https://a.pl/b%20c" << QStringList { "firefox", "https://a.pl/b%20c" };
+        QTest::newRow("nazwa, ikona, plik") << "app %i -t %c -k %k" << QStringList { "app", "--icon", "ikona", "-t", "Mój program", "-k", "/a/b.desktop" };
+        QTest::newRow("odstępy w cudzysłowie") << "sh -c \"echo 'a   b'\"" << QStringList { "sh", "-c", "echo 'a   b'" };
+        QTest::newRow("dwa poziomy ucieczki") << "sh -c \"echo \\\\$HOME\"" << QStringList { "sh", "-c", "echo $HOME" };
+        QTest::newRow("skrót Wine") << "env WINEPREFIX=\"/home/a/.wine\" wine C:\\\\\\\\Gry\\\\\\\\Moja\\\\ gra.lnk"
+                                    << QStringList { "env", "WINEPREFIX=/home/a/.wine", "wine", "C:\\Gry\\Moja gra.lnk" };
+        QTest::newRow("pusty argument zostaje") << "app \"\" x" << QStringList { "app", "", "x" };
+        QTest::newRow("samotny apostrof") << "/opt/Bob's/app %U" << QStringList { "/opt/Bob's/app" };
+        QTest::newRow("puste") << "" << QStringList {};
+    }
+    void execField()
+    {
+        QFETCH(QString, exec);
+        QFETCH(QStringList, words);
+        QCOMPARE(CommandLine::fromExec(exec, "Mój program", "ikona", "/a/b.desktop"), words);
+    }
+    // po aktualizacji programu /proc/PID/exe kończy się na „ (deleted)” – to dalej ten sam program (kafel --quit)
+    void programOfProcess()
+    {
+        QTemporaryDir dir;
+        const QString copy = dir.filePath("moj-program");
+        QVERIFY(QFile::copy(QStandardPaths::findExecutable("sleep"), copy));
+        QProcess p;
+        p.start(copy, { "30" });
+        QVERIFY(p.waitForStarted());
+        QTRY_COMPARE(CommandLine::programPath(p.processId()), copy);
+        QVERIFY(QFile::remove(copy));
+        QCOMPARE(CommandLine::programPath(p.processId()), copy);
+        QCOMPARE(CommandLine::programName(p.processId()), QString("moj-program"));
+        p.kill();
+        p.waitForFinished();
+        QCOMPARE(CommandLine::programName(p.processId()), QString());
     }
     void command()
     {

@@ -39,7 +39,7 @@ Modal {
         width: parent.width; height: Style.controlHeight
         Button { id: choose; text: qsTr("Wybierz…"); onClicked: dlg.picker.pick(fb.prompt, fb.suffixes, (p) => fb.file = p) }
         Label { x: choose.width + Style.s3; width: parent.width - x; height: parent.height; verticalAlignment: Text.AlignVCenter; elide: Text.ElideMiddle
-                wrapMode: Text.NoWrap; textFormat: Text.PlainText; secondary: true; text: fb.file ? fb.file.replace(/.*\//, "") : qsTr(qsTr("nie wybrano")) }
+                wrapMode: Text.NoWrap; textFormat: Text.PlainText; secondary: true; text: fb.file ? fb.file.replace(/.*\//, "") : qsTr("nie wybrano") }
     }
 
     FormRow { visible: !dlg.net; label: qsTr("Nazwa sieci"); TextField { id: ssid; width: parent.width; onAccepted: dlg.accepted() } }

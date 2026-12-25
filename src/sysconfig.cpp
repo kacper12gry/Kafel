@@ -470,10 +470,8 @@ void SystemConfig::save() const
                       { "power", power } };
     QDir().mkpath(QFileInfo(path()).absolutePath());
     QSaveFile f(path());
-    if (f.open(QIODevice::WriteOnly)) {
-        f.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
-        f.commit();
-    }
+    if (f.open(QIODevice::WriteOnly)) f.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
+    if (!f.commit()) qWarning("kafel: ustawienia nie zapisane (%s): %s", qPrintable(path()), qPrintable(f.errorString()));
     writeSessionEnv();
 }
 

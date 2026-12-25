@@ -49,6 +49,8 @@ Item {
     property real slotY
     x: slotX
     y: slotY
+    // przeciąganie ustawia x i y wprost, a to zrywa powiązanie z siatką
+    function settle() { x = Qt.binding(() => slotX); y = Qt.binding(() => slotY) }
     Behavior on x { enabled: !tile.dragging && tile.start.dragInfo !== null; NumberAnimation { duration: Style.ms(200); easing.type: Easing.OutCubic } }
     Behavior on y { enabled: !tile.dragging && tile.start.dragInfo !== null; NumberAnimation { duration: Style.ms(200); easing.type: Easing.OutCubic } }
 
@@ -204,6 +206,7 @@ Item {
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             anchors.margins: 8
+            textFormat: Text.PlainText
             text: tile.label
             elide: Text.ElideRight
             color: "white"
@@ -307,6 +310,7 @@ Item {
         }
         onPressAndHold: tile.start.toggleSelection(tile.groupIndex, tile.tileIndex)
         onReleased: if (tile.start.dragItem === tile) tile.start.endDrag()
+        onCanceled: if (tile.start.dragItem === tile) tile.start.cancelDrag()
     }
 
     // sterowanie odtwarzaczem na kafelku „Multimedia” (nad obszarem przeciągania; nie przy dostosowywaniu)

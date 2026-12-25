@@ -46,6 +46,9 @@ wszystkiego naraz. Część A (ok. 30 minut) wystarczy, żeby znaleźć najpowa�
 - [X] 1.8 Spectacle robi zrzut obszaru i nie pada.(nie da się drugi raz zrobić zrzut ekranu trzeba go zamknąć i wtedy znóœ zrobić)
   2026-12-25: na maszynie wirtualnej kolejne zrzuty działają. W ustawieniach Spectacle na laptopie jest opóźnienie 7 s: pierwszy zrzut
   robi się od razu, a następny z okna programu dopiero po odliczaniu (widać je w tytule okna). Do sprawdzenia z opóźnieniem 0.
+- [ ] 1.9 Po przeglądzie kodu z 2026-12-25: przy otwartym edytorze Super+L, wpisz hasło. Po odblokowaniu w edytorze nie ma jego liter,
+  a pisanie od razu działa.
+- [ ] 1.10 Zamknij kilka razy program z ikoną w zasobniku (np. Discord): pulpit działa dalej, ikona znika.
 
 ## 2. Dotyk, tablet i rysik
 
@@ -55,6 +58,8 @@ wszystkiego naraz. Część A (ok. 30 minut) wystarczy, żeby znaleźć najpowa�
 - [X] 2.4 Po obrocie dotyk i rysik dalej trafiają w to samo miejsce.
 - [X] 2.5 Blokada obrotu w zasobniku działa.
 - [ ] 2.6 Rysik: nacisk w programie do rysowania, dłoń na ekranie nie przeszkadza.(laptop nie ma rysika)
+- [ ] 2.7 Po przeglądzie kodu z 2026-12-25: rozłożony laptop, Super+L, dotknij ekranu palcem – jest klawiatura ekranowa, a hasło wpisane
+  palcem odblokowuje. Złożony w tablet: pisanie na ekranie Start szuka programów i nie trafia do programu za nim.
 
 ## 3. Uśpienie i zasilanie
 

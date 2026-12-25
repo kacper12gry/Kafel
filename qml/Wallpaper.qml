@@ -42,7 +42,7 @@ Item {
     Image {
         id: picture
         anchors.fill: parent
-        source: wp.image ? "file://" + wp.image : ""
+        source: KTheme.fileUrl(wp.image)
         sourceSize: Qt.size(wp.width, wp.height)
         fillMode: Image.PreserveAspectCrop
         asynchronous: true

@@ -16,13 +16,10 @@ MenuList {
         { id: "min", icon: "minus", label: qsTr("Minimalizuj"), on: true },
         { id: "sep1", separator: true },
         { id: "left", icon: "arrow-left", label: qsTr("Przyciągnij do lewej"), on: true },
-        { id: "right", icon: "arrow-right", label: qsTr("Przyciągnij do prawej"), on: true },
-        { id: "sep2", separator: true },
-        { id: "ws0", icon: "monitors", label: qsTr("Przenieś na pulpit %1").arg(1), on: c.workspace !== 0 },
-        { id: "ws1", icon: "monitors", label: qsTr("Przenieś na pulpit %1").arg(2), on: c.workspace !== 1 },
-        { id: "ws2", icon: "monitors", label: qsTr("Przenieś na pulpit %1").arg(3), on: c.workspace !== 2 },
-        { id: "ws3", icon: "monitors", label: qsTr("Przenieś na pulpit %1").arg(4), on: c.workspace !== 3 }
-    ].concat(shell.hosts.length < 2 ? [] : [{ id: "sepS", separator: true }].concat(shell.hosts.filter(h => h !== c.host).map(h => ({
+        { id: "right", icon: "arrow-right", label: qsTr("Przyciągnij do prawej"), on: true }
+    ].concat(shell.workspaceCount < 2 ? [] : [{ id: "sep2", separator: true }].concat(Array.from({ length: shell.workspaceCount }, (_, n) => ({
+        id: "ws" + n, icon: "monitors", label: qsTr("Przenieś na pulpit %1").arg(n + 1), on: c.workspace !== n
+    })))).concat(shell.hosts.length < 2 ? [] : [{ id: "sepS", separator: true }].concat(shell.hosts.filter(h => h !== c.host).map(h => ({
         id: "scr:" + h.screenName, icon: "display", label: h.isPrimary ? qsTr("Przenieś na ekran główny") : qsTr("Przenieś na ekran %1").arg(h.screenName), on: true
     })))).concat([
         { id: "sep3", separator: true },
@@ -45,6 +42,7 @@ MenuList {
         }
     }
     width: 240
+    maxHeight: parent.height - KTheme.taskbarHeight - 2 * Style.s4          // 8 pulpitów i kilka ekranów: „Zamknij” bez przewijania
     x: Math.min(shell.windowMenuPos.x, parent.width - width)
     y: Math.min(shell.windowMenuPos.y, parent.height - (parent === home ? KTheme.taskbarHeight : 0) - height)
     items: windowMenu.entries.map(i => Object.assign({}, i, { enabled: i.on !== false }))

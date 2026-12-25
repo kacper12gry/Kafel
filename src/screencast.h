@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QElapsedTimer>
+#include <QHash>
 #include <QList>
 #include <QPointer>
 #include <QRect>
@@ -36,6 +37,7 @@ protected:
 
 private:
     void begin(wl_resource *buffer, bool withDamage);
+    void captureOrWait();
     void capture();
     void fail();
 
@@ -43,6 +45,9 @@ private:
     QPointer<QWaylandOutput> m_output;
     QRect m_region;                 // w pikselach wyjścia; pusty = całe
     wl_resource *m_buffer = nullptr;
+    struct BufferGone : wl_listener { ScreenCastFrame *frame; } m_bufferGone {};     // program zniszczył bufor, zanim się doczekał
+    void setBuffer(wl_resource *buffer);
+    bool m_used = false;            // copy wolno wywołać raz
     bool m_withDamage = false;
     bool m_failed = false;
     bool m_done = false;
@@ -56,7 +61,7 @@ private:
 
 // Serwer wlr-screencopy w kompozytorze Kafla – dla narzędzi spoza portalu (grim, wf-recorder), tylko gdy użytkownik
 // włączy to w Ustawieniach. OBS, przeglądarki i komunikatory używają portalu Kafla (src/portal/), nie tego serwera.
-// Zabezpieczenia: domyślnie wyłączony, zgoda użytkownika na każdą nową sesję, blokada przy zablokowanym ekranie.
+// Zabezpieczenia: domyślnie wyłączony, zgoda użytkownika osobno dla każdego programu i nagrania, blokada przy zablokowanym ekranie.
 class ScreenCast : public QWaylandCompositorExtensionTemplate<ScreenCast>, public QtWaylandServer::zwlr_screencopy_manager_v1
 {
     Q_OBJECT
@@ -81,7 +86,6 @@ public:
     Q_INVOKABLE void consent(bool allow);
 
     // wewnętrzne (ScreenCastFrame)
-    bool isAllowedExe(const QString &exe) const;
     enum Auth { Allowed, Denied, Wait };
     // Allowed = można od razu; Denied = klient niedozwolony; Wait = czeka na zgodę (ramka zostanie wznowiona)
     Auth authorize(ScreenCastFrame *frame, const QString &exe);
@@ -94,7 +98,6 @@ signals:
     void capturingChanged();
     void captureDenied(const QString &exe);                  // klient niedozwolony
     void consentRequested(const QString &exe);               // pytanie do użytkownika
-    void consentGiven(bool allow);
 
 protected:
     void zwlr_screencopy_manager_v1_capture_output(Resource *resource, uint32_t frame, int32_t overlay_cursor, wl_resource *output) override;
@@ -103,15 +106,18 @@ protected:
     void zwlr_screencopy_manager_v1_destroy(Resource *resource) override;
 
 private:
+    void ask();
     bool m_blocked = false;
     bool m_allowAny = false;
+    bool m_alwaysConsent = false;
     bool m_dev = false;          // przełącznik deweloperski z środowiska nadpisuje ustawienia
     bool m_capturing = false;
     QString m_by;
     QElapsedTimer m_lastCopy;
     QTimer m_idleTimer;
-    // zgoda: ważna, dopóki udostępnianie trwa (przerwa > 5 s kończy sesję i następna wymaga nowej zgody)
-    bool m_consented = false;
-    bool m_asking = false;
+    // zgoda: osobna dla każdego programu, ważna, dopóki dostaje obraz (przerwa > 5 s ją kończy, następna klatka pyta od nowa)
+    QHash<QString, QElapsedTimer> m_consents, m_denied;      // program → ostatni obraz; program → ostatnie powiadomienie o odmowie
+    QString m_asked;                                         // program z otwartego pytania
+    QTimer m_nextQuestion;
     QList<ScreenCastFrame *> m_waiting;
 };

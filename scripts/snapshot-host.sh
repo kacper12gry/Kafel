@@ -6,11 +6,13 @@ set -uo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
 OUT="$(readlink -f "$1")"; DELAY="${2:-5}"; MODE="${3:-1366x768}"
 [ -x build-host/kafel ] || scripts/build-host.sh >/dev/null
-RUN="$(mktemp -d "${XDG_CACHE_HOME:-$HOME/.cache}/kafel-snapshot.XXXXXX")"; mkdir -p "$RUN/home"; chmod 700 "$RUN"
+RUN="$(mktemp -d "${XDG_CACHE_HOME:-$HOME/.cache}/kafel-snapshot.XXXXXX")" || exit 1; mkdir -p "$RUN/home"; chmod 700 "$RUN"
+ours() { for p in $(pgrep -u "$(id -u)" "$@"); do
+             { tr "\0" "\n" < /proc/$p/environ; } 2>/dev/null | grep -q "^XDG_RUNTIME_DIR=$RUN$" && echo "$p"; done; }
 cleanup() {
-    for p in $(pgrep -u "$(id -u)"); do
-        { tr '\0' '\n' < /proc/$p/environ | grep -q "^XDG_RUNTIME_DIR=$RUN$" && kill -9 "$p"; } 2>/dev/null
-    done
+    # najpierw sam Kafel, łagodnie: usuwa blokadę swojego ekranu X, a cage kończy się za nim i usuwa swoją
+    kill $(ours -x kafel) 2>/dev/null && sleep 1.5
+    kill -9 $(ours) 2>/dev/null || true
     rm -rf "$RUN"
 }
 trap cleanup EXIT

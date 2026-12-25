@@ -1,7 +1,8 @@
 #include "screenshotdbus.h"
+#include "commandline.h"
+#include "pipewriter.h"
 #include "translator.h"
 
-#include <QDateTime>
 #include <QDBusArgument>
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
@@ -9,7 +10,6 @@
 #include <QDirIterator>
 #include <QFileInfo>
 #include <QHash>
-#include <QProcess>
 #include <QFile>
 #include <QRegularExpression>
 #include <QStandardPaths>
@@ -54,7 +54,7 @@ QVariantMap rawResults(const QImage &img, const QVariantMap &meta)
 // pierwsze słowo polecenia Exec= (bez env VAR=…), jako pełna ścieżka
 QString execBinary(const QString &exec)
 {
-    const QStringList parts = QProcess::splitCommand(exec);
+    const QStringList parts = CommandLine::fromExec(exec);
     int i = 0;
     if (parts.value(0) == QLatin1String("env")) {
         i = 1;
@@ -112,7 +112,7 @@ bool KWinScreenShot::authorized(const QDBusMessage &msg, const QString &interfac
     const uint pid = bus ? bus->servicePid(msg.service()).value() : 0;
     if (!pid) return false;
     if (pid == uint(::getpid())) return true;
-    const QString exe = QFileInfo(QStringLiteral("/proc/%1/exe").arg(pid)).canonicalFilePath();
+    const QString exe = QFileInfo(CommandLine::programPath(pid)).canonicalFilePath();
     if (exe.isEmpty()) return false;
 
     static QHash<QString, bool> cache;          // program + interfejs → decyzja (pliki .desktop zmieniają się rzadko)
@@ -172,7 +172,7 @@ void KWinScreenShot::run(int version, const QDBusMessage &msg, int pipeFd,
         if (version == 2) {
             // jak KWin: najpierw odpowiedź z opisem, dane do rury w tle (odbiorca czyta po odpowiedzi)
             QDBusConnection::sessionBus().send(msg.createReply(QVariant(results)));
-            std::thread([fd = pipeFd, bytes = pixels(img)] { writeAll(fd, bytes); ::close(fd); }).detach();
+            writeToPipe(pixels(img), pipeFd);
         } else {
             const int fd = memfd_create("kafel-screenshot", MFD_CLOEXEC);
             if (fd < 0) {
@@ -291,12 +291,7 @@ uint ScreenshotPortalAdaptor::Screenshot(const QDBusObjectPath &, const QString 
         QDBusConnection::sessionBus().send(msg.createReply({ QVariant(response), QVariant(results) }));
     };
     auto save = [reply](const QImage &image, const QVariantMap &) {
-        QString base = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
-        if (base.isEmpty()) base = QDir::homePath();
-        const QString dir = base + QLatin1Char('/') + tl("Zrzuty ekranu");
-        QDir().mkpath(dir);
-        const QString path = dir + QLatin1Char('/') + tl("Zrzut ekranu ")
-                             + QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd HH-mm-ss-zzz")) + QStringLiteral(".png");
+        const QString path = Screenshots::newFile();
         QImage plain = image;
         plain.setDevicePixelRatio(1.0);
         if (!plain.save(path, "PNG")) { reply(2, {}); return; }

@@ -146,7 +146,7 @@ except GLib.Error as e:
     limited = "LimitsExceeded" in e.message
 check("limit zadań jednego programu", limited)
 other.c.close_sync(None)
-check("program zniknął: zadania też, z powiadomieniem", wait(lambda: jobs() == {}) == True and any("zakończył się w trakcie" in t for t in toasts()), toasts())
+check("program zniknął: zadania też, z jednym powiadomieniem", wait(lambda: jobs() == {}) == True and sum("zakończył się w trakcie" in t for t in toasts()) == 1, toasts())
 
 # KInhibitionJobTracker: po kilku sekundach pracy prosi o niewyłączanie komputera – ta nazwa, nie org.freedesktop.PowerManagement
 INHIBIT = ("org.freedesktop.PowerManagement.Inhibit", "/org/freedesktop/PowerManagement/Inhibit", "org.freedesktop.PowerManagement.Inhibit")

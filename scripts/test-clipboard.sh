@@ -7,7 +7,7 @@
 set -uo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
 [ -x build-host/kafel ] && [ -x build-host/kafel-clipboard-test ] || { echo "uruchom scripts/build-host.sh"; exit 1; }
-RUN="$(mktemp -d "${XDG_CACHE_HOME:-$HOME/.cache}/kafel-clip-test.XXXXXX")"; mkdir -p "$RUN/home/.config/kafel"; chmod 700 "$RUN"
+RUN="$(mktemp -d "${XDG_CACHE_HOME:-$HOME/.cache}/kafel-clip-test.XXXXXX")" || exit 1; mkdir -p "$RUN/home/.config/kafel"; chmod 700 "$RUN"
 ours() { for p in $(pgrep -u "$(id -u)"); do
              { tr "\0" "\n" < /proc/$p/environ; } 2>/dev/null | grep -q "^XDG_RUNTIME_DIR=$RUN$" && echo "$p"; done; }
 trap 'kill $(ours) 2>/dev/null; sleep 1; kill -9 $(ours) 2>/dev/null; rm -rf "$RUN"' EXIT
@@ -30,7 +30,7 @@ rc=$?
 # Super+V i wklejanie prawdziwymi klawiszami (Xvfb w kontenerze, build/ z scripts/build.sh): historia, strzałka,
 # Enter – okno testowe ma dostać Ctrl+V i wkleić wybrany wpis
 if docker ps --format '{{.Names}}' 2>/dev/null | grep -qx "${CONTAINER:-debian}" && [ -x build/kafel-clipboard-test ]; then
-    OUT="$(mktemp -d /tmp/kafel-clip-keys.XXXXXX)"; chmod 777 "$OUT"
+    OUT="$(mktemp -d /tmp/kafel-clip-keys.XXXXXX)" || exit 1; chmod 777 "$OUT"
     sed "s#OUTFILE#$OUT/wklejone.txt#" tests/clipboard-steps.txt | scripts/test-headless.sh "$OUT" >/dev/null 2>&1
     if grep -q "^start: Drugi-wpis$" "$OUT/wklejone.txt" 2>/dev/null; then echo "OK    Xvfb: schowek po zamknięciu programu"
     else echo "BŁĄD  Xvfb: schowek po zamknięciu programu ($(cat "$OUT/wklejone.txt" 2>/dev/null))"; rc=1; fi

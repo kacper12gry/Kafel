@@ -104,6 +104,7 @@ private:
     State m_state;
     NmObjects m_objects;
     QMap<QString, NmSettings> m_connections;
+    int m_service = 0;                                                  // które z kolei uruchomienie NetworkManagera
     QSet<QString> m_reading;                                            // połączenia, których ustawień jeszcze nie ma
     QSet<QString> m_stale;                                              // zmienione od ostatniego odczytu
     QTimer m_timer, m_limit;

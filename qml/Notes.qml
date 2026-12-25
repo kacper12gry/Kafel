@@ -45,12 +45,14 @@ Item {
     // krótkie powiadomienie wewnętrzne (zrzut ekranu, błędy)
     // urgent: także przy „Nie przeszkadzaj” i dłużej (np. słaba bateria)
     // actions: [{ key, label }] – przyciski, handler(key) po kliknięciu (kliknięcie dymka = pierwszy); zwraca numer dymka
+    // body to zwykły tekst (bywa w nim tytuł okna albo nazwa pliku), a dymek pokazuje StyledText
     function toast(summary, body, urgent, actions, handler) {
-        pushHistory(note({ summary: summary, body: body || "" }))
+        body = String(body || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/\n/g, "<br>")
+        pushHistory(note({ summary: summary, body: body }))
         if (dnd && !urgent) return 0
         var nid = 900000 + (++toastSeq)
         if (handler) toastHandlers[nid] = handler
-        addToast(note({ nid: nid, summary: summary, body: body || "", timeout: urgent ? 20000 : handler ? 12000 : 5000, actions: actions, hasDefault: !!handler, live: true }))
+        addToast(note({ nid: nid, summary: summary, body: body, timeout: urgent ? 20000 : handler ? 12000 : 5000, actions: actions, hasDefault: !!handler, live: true }))
         return nid
     }
     property var toastHandlers: ({})

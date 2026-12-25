@@ -4,7 +4,7 @@
 set -uo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
 for c in gio update-desktop-database; do command -v $c >/dev/null || { echo "POMINIĘTO: brak $c"; exit 77; }; done
-T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+T=$(mktemp -d) || exit 1; trap 'rm -rf "$T"' EXIT
 mkdir -p "$T"/{sys/applications,local/applications,home,config}
 app() { printf '[Desktop Entry]\nType=Application\nName=%s\nExec=true %%f\nMimeType=%s\n' "$1" "$2" > "$T/sys/applications/$1.desktop"; }
 app aaa.obcy "text/plain;text/markdown;application/json;application/x-shellscript;image/png;video/mp4;application/pdf;application/zip;"

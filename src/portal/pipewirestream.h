@@ -8,6 +8,9 @@
 #include <QObject>
 #include <QSize>
 
+#include <memory>
+
+struct PipeWireConnection;
 struct pw_stream;
 struct spa_hook;
 struct spa_pod;
@@ -43,6 +46,7 @@ private:
     void updateFormat();
     void process();
 
+    const std::shared_ptr<PipeWireConnection> m_connection;
     pw_stream *m_stream = nullptr;
     spa_hook *m_listener = nullptr;
     uint32_t m_nodeId = 0xffffffff;
