@@ -1292,7 +1292,21 @@ void SystemConfig::applyQtEnvironment(QProcessEnvironment &env)
         if (!kdeTheme.isEmpty()) env.insert(QStringLiteral("QT_QPA_PLATFORMTHEME"), kdeTheme);
         return;
     }
-    env.remove(QStringLiteral("QT_QPA_PLATFORMTHEME"));       // paletę daje sam styl (jasna/ciemna z ustawień Kafla)
+    // Styl podaje programom motyw platformy „kafelqt” (paletę – sam styl, z ustawień Kafla). Nie QT_STYLE_OVERRIDE: programy Qt Quick
+    // biorą ją za nazwę swojego modułu i nie otwierają okna.
+    const QString themeFile = QStringLiteral("/platformthemes/libkafelqt.so");
+    const bool localTheme = !plugins.isEmpty() && QFileInfo::exists(plugins + themeFile);
+    if (localTheme || QFileInfo::exists(QLibraryInfo::path(QLibraryInfo::PluginsPath) + themeFile)) {
+        env.remove(QStringLiteral("QT_STYLE_OVERRIDE"));
+        env.insert(QStringLiteral("QT_QPA_PLATFORMTHEME"), QStringLiteral("kafelqt:") + style);
+        if (!plugins.isEmpty()) {
+            const QString cur = env.value(QStringLiteral("QT_PLUGIN_PATH"));
+            env.insert(QStringLiteral("QT_PLUGIN_PATH"), cur.isEmpty() ? plugins : plugins + QLatin1Char(':') + cur);
+        }
+        return;
+    }
+    // zapas (Kafel zbudowany bez prywatnych nagłówków Qt)
+    env.remove(QStringLiteral("QT_QPA_PLATFORMTHEME"));
     // natywne okna plików przez portal (xdg-desktop-portal: kde/gtk), jeśli Qt ma ten motyw platformy
     if (QFileInfo::exists(QLibraryInfo::path(QLibraryInfo::PluginsPath) + QStringLiteral("/platformthemes/libqxdgdesktopportal.so")))
         env.insert(QStringLiteral("QT_QPA_PLATFORMTHEME"), QStringLiteral("xdgdesktopportal"));

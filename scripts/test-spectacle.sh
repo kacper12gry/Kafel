@@ -1,7 +1,7 @@
 #!/bin/bash
 # Zrzuty ekranu prawdziwym Spectacle (KDE) przez interfejs KWin w Kaflu (src/screenshotdbus.*) – na hoście, bez
 # dotykania działającego pulpitu: Kafel bez ekranu (offscreen), osobny XDG_RUNTIME_DIR, HOME i prywatny D-Bus.
-# Sprawdza: Spectacle -f (wszystkie ekrany), -m (bieżący), -a (aktywne okno), odmowę dla procesu bez zgody
+# Sprawdza: Spectacle -f (wszystkie ekrany), -m (bieżący), -a (aktywne okno), drugi zrzut bez zamykania programu, odmowę dla procesu bez zgody
 # (X-KDE-DBUS-Restricted-Interfaces) i obie wersje interfejsu (ScreenShot2 – Spectacle 6.x, ScreenShot3 – nowsze).
 # Wymaga: spectacle, gdbus, build-host/ (scripts/build-host.sh). Użycie: scripts/test-spectacle.sh [katalog-wyników]
 set -uo pipefail
@@ -50,6 +50,12 @@ dbus-run-session -- bash -c '
     if ! kill -0 $gui 2>/dev/null; then wait $gui; bad "Spectacle -r: program zakończył się (kod $?)"
     elif grep -q "okno zmapowane: org.kde.spectacle" "$OUT/kafel.log"; then ok "Spectacle -r: okno wyboru obszaru działa"
     else bad "Spectacle -r: okno się nie pokazało"; fi
+    # drugi zrzut przy działającym programie (uruchomienie z menu przekazuje prośbę pierwszemu): nowe okno, ten sam proces
+    maps() { grep -c "okno zmapowane: org.kde.spectacle" "$OUT/kafel.log"; }
+    before=$(maps)
+    QT_QPA_PLATFORM=wayland QT_QUICK_BACKEND=software timeout 10 spectacle -n -f >> "$OUT/spectacle-gui.log" 2>&1
+    for _ in $(seq 25); do [ "$(maps)" -gt "$before" ] && break; sleep 0.2; done
+    [ "$(maps)" -gt "$before" ] && kill -0 $gui 2>/dev/null && ok "drugi zrzut bez zamykania programu" || bad "drugi zrzut przy działającym Spectacle: okien $before → $(maps)"
     grep -q "zrzuty ekranu dla Spectacle" "$OUT/kafel.log" || bad "Kafel nie zgłosił interfejsu"
     exit $fail
 '

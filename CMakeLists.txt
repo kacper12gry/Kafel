@@ -661,6 +661,14 @@ if(TARGET Qt6::Widgets)
         src/qtstyle/kafelstyle.h src/qtstyle/kafelstyle.cpp src/qtstyle/plugin.cpp)
     set_target_properties(kafelstyle PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${KAFEL_QT_PLUGIN_DIR}" OUTPUT_NAME kafel)
     target_link_libraries(kafelstyle PRIVATE Qt6::Widgets)
+    # motyw platformy: podaje ten styl programom Qt Widgets, a programom Qt Quick pasujący styl kontrolek
+    if(TARGET Qt6::GuiPrivate)
+        qt_add_plugin(kafeltheme CLASS_NAME KafelThemePlugin PLUGIN_TYPE platformthemes src/qtstyle/kafeltheme.cpp)
+        set_target_properties(kafeltheme PROPERTIES OUTPUT_NAME kafelqt
+            LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/qt-plugins/platformthemes")
+        target_link_libraries(kafeltheme PRIVATE Qt6::GuiPrivate ${CMAKE_DL_LIBS})
+        install(FILES $<TARGET_FILE:kafeltheme> DESTINATION "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_PLUGINS}/platformthemes")
+    endif()
     qt_add_executable(kafel-style-demo tools/style-demo.cpp)
     target_link_libraries(kafel-style-demo PRIVATE Qt6::Widgets)
     # Styl ma być widoczny dla każdego programu Qt i w ustawieniach KDE (Wygląd → Styl aplikacji): instalujemy go

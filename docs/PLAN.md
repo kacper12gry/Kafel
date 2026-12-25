@@ -132,6 +132,9 @@ Zamiast brakujących wystarczą na razie programy KDE lub GNOME.
 - [x] Przywracanie okien po zalogowaniu (Ś, 2026-12-23) – `qml/WindowRestore.qml`, `src/sessionstore.*`; do włączenia w Ustawieniach → Autostart. Bez protokołu `xdg-session-management` (programy z kilkoma oknami w jednym procesie odtwarzają je same).
 - [x] Przetrwanie awarii (D, 2026-12-25) – `kafel-guard` trzyma gniazdo Wayland i uruchamia Kafla ponownie; programy Qt zostają, resztę
   Kafel otwiera od nowa na dawnych miejscach, zablokowany ekran zostaje zablokowany. Nie obejmuje zawieszenia (proces działa, ale nie odpowiada).
+- [x] Programy Qt Quick przy stylu „Kafel” i Fusion (M, 2026-12-25) – Spectacle i Okular dla telefonów nie otwierały okna, bo
+  `QT_STYLE_OVERRIDE` jest dla nich nazwą modułu QML. Styl podaje teraz wtyczka motywu platformy (`src/qtstyle/kafeltheme.cpp`).
+- [ ] Postęp i licznik na ikonie paska zadań (M) – `com.canonical.Unity.LauncherEntry` (odliczanie w Spectacle, pobieranie, nieprzeczytane).
 - [x] Portal `Inhibit.CreateMonitor` (M, 2026-12-25) – programy z Flatpaka dowiadują się o blokadzie ekranu i końcu sesji.
 
 ## Proponowana kolejność

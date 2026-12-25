@@ -42,6 +42,8 @@ wszystkiego naraz. Część A (ok. 30 minut) wystarczy, żeby znaleźć najpowa�
 - [X] 1.6 Plik tekstowy kliknięty w Dolphinie otwiera się w Kate.
 - [X] 1.7 Blender: gesty gładzika (przesuwanie, zbliżanie) działają w Blenderze, a Kafel na nie nie reaguje.
 - [X] 1.8 Spectacle robi zrzut obszaru i nie pada.(nie da się drugi raz zrobić zrzut ekranu trzeba go zamknąć i wtedy znóœ zrobić)
+  2026-12-25: na maszynie wirtualnej kolejne zrzuty działają. W ustawieniach Spectacle na laptopie jest opóźnienie 7 s: pierwszy zrzut
+  robi się od razu, a następny z okna programu dopiero po odliczaniu (widać je w tytule okna). Do sprawdzenia z opóźnieniem 0.
 
 ## 2. Dotyk, tablet i rysik
 

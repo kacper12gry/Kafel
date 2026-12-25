@@ -224,7 +224,7 @@ public:
     static void applyScheme(const QString &scheme, bool plasma);
     static bool detectDark();
 
-    // Środowisko Qt dla uruchamianych programów wg wybranego stylu (Launcher): QT_STYLE_OVERRIDE, QT_PLUGIN_PATH, platformtheme
+    // Środowisko Qt dla uruchamianych programów wg wybranego stylu (Launcher): platformtheme (src/qtstyle/kafeltheme.cpp), QT_PLUGIN_PATH
     static void applyQtEnvironment(QProcessEnvironment &env);
     static QString kafelQtPluginDir();         // lokalny katalog z styles/libkafel.so (obok programów Kafla) albo ""
     static bool kafelStyleInstalled();         // styl w katalogu wtyczek Qt systemu (widoczny też w KDE)
