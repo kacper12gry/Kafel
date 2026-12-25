@@ -90,6 +90,7 @@ ScreenSaverService::ScreenSaverService(QObject *portalHost, QObject *parent) : Q
     new PowerManagementAdaptor(pm, this);
     bus.registerObject(QStringLiteral("/org/freedesktop/PowerManagement/Inhibit"), pm, QDBusConnection::ExportAdaptors);
     bus.registerService(QStringLiteral("org.freedesktop.PowerManagement"));
+    bus.registerService(QStringLiteral("org.freedesktop.PowerManagement.Inhibit"));      // tej nazwy używa KIO przy kopiowaniu
 
     if (portalHost) new InhibitPortalAdaptor(portalHost, this);
 }

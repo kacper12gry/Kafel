@@ -138,7 +138,9 @@ Zamiast brakujących wystarczą na razie programy KDE lub GNOME.
   `QT_STYLE_OVERRIDE` jest dla nich nazwą modułu QML. Styl podaje teraz wtyczka motywu platformy (`src/qtstyle/kafeltheme.cpp`).
 - [x] Postęp i licznik na ikonie paska zadań (M, 2026-12-25) – `com.canonical.Unity.LauncherEntry` (odliczanie w Spectacle, pobieranie,
   nieprzeczytane); licznik także na kafelku (`src/launcherentries.*`, `qml/CountBadge.qml`). Kafel-Pliki pokazują tak kopiowanie.
-- [ ] Postęp kopiowania z Dolphina i innych programów KDE (`org.kde.JobViewServerV2`) (Ś) – teraz pokazują własne okienko.
+- [x] Kopiowanie i inne długie operacje programów KDE (Ś, 2026-12-25) – `org.kde.JobViewServerV2` (`src/jobviews.*`): karta z postępem,
+  wstrzymaniem i anulowaniem w rogu i na liście powiadomień, postęp na ikonie programu, powiadomienie po błędzie i po dłuższej pracy.
+  Kopiowanie wstrzymuje też uśpienie (nazwa `org.freedesktop.PowerManagement.Inhibit`). Sprawdzone z prawdziwym Dolphinem w maszynie, także po awarii Kafla w trakcie kopiowania.
 - [x] Portal `Inhibit.CreateMonitor` (M, 2026-12-25) – programy z Flatpaka dowiadują się o blokadzie ekranu i końcu sesji.
 
 ## Proponowana kolejność

@@ -64,6 +64,7 @@ Flyout {
         if (panel !== "notifications") return []
         return Array.from({ length: noteList.count }, (_, i) => noteList.itemAtIndex(i) ? noteList.itemAtIndex(i).content.points() : [])
     }
+    function jobPoints() { return Array.from({ length: jobList.count }, (_, i) => jobList.itemAt(i) ? jobList.itemAt(i).content.points() : []) }
     Column {
         visible: fly.panel === "notifications"
         width: parent.width; spacing: Style.s2
@@ -71,6 +72,20 @@ Flyout {
             width: parent.width; height: dnd.height
             Label { anchors.verticalCenter: parent.verticalCenter; text: qsTr("Nie przeszkadzaj") }
             Switch { id: dnd; anchors.right: parent.right; checked: fly.shell.dnd; onToggled: (v) => fly.shell.setDnd(v) }
+        }
+        Repeater {      // trwające operacje programów (kopiowanie…)
+            id: jobList
+            model: fly.panel === "notifications" ? JobViews.ids : []
+            Rectangle {
+                id: jobEntry
+                required property int modelData
+                readonly property alias content: jobBody
+                width: parent.width
+                height: jobBody.height
+                color: Style.control
+                Rectangle { width: 3; height: parent.height; color: Style.accent }
+                JobCard { id: jobBody; width: parent.width; jobId: jobEntry.modelData }
+            }
         }
         ListView {
             id: noteList
@@ -110,7 +125,7 @@ Flyout {
                 }
             }
         }
-        Label { visible: fly.shell.notificationHistory.count === 0; text: qsTr("Brak powiadomień"); secondary: true }
+        Label { visible: fly.shell.notificationHistory.count === 0 && jobList.count === 0; text: qsTr("Brak powiadomień"); secondary: true }
         Button { visible: fly.shell.notificationHistory.count > 0; width: parent.width; text: qsTr("Wyczyść wszystko"); onClicked: fly.shell.clearHistory() }
         Button { width: parent.width; text: qsTr("Ustawienia powiadomień"); onClicked: { fly.shell.hideTrayPanel(); fly.shell.openSettings("notifications") } }
     }

@@ -65,6 +65,7 @@ Q_IMPORT_PLUGIN(KafelPixelPlugin)
 #include "screenrotation.h"
 #include "search.h"
 #include "launcherentries.h"
+#include "jobviews.h"
 #include "media.h"
 #include <QtQml/qqmlextensionplugin.h>
 
@@ -418,6 +419,8 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Media", &media);
     static LauncherEntries launcherEntries;   // liczniki i postęp na ikonach programów
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "LauncherEntries", &launcherEntries);
+    static JobViews jobViews;                 // kopiowanie i inne długie operacje programów KDE
+    qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "JobViews", &jobViews);
     static Search search;                     // wyszukiwanie na ekranie Start: kalkulator, ustawienia, pliki, polecenia
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Search", &search);
     ActiveScreens::setOff(sysconfig.displayOff());

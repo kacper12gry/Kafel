@@ -333,6 +333,8 @@ Window {
     readonly property alias restorer: windowRestore
     WindowRestore { id: windowRestore; shell: shell }
     BackgroundApps { shell: shell }
+    Jobs { id: jobs; shell: shell }
+    readonly property alias jobProgress: jobs.progress      // -1 = żaden program nie zgłasza długiej operacji
 
     // --- okna ---
     Component { id: chromeComponent; WindowChrome {} }

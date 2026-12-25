@@ -60,6 +60,7 @@ qt_add_executable(kafel
     src/search.h src/search.cpp
     src/media.h src/media.cpp
     src/launcherentries.h src/launcherentries.cpp
+    src/jobviews.h src/jobviews.cpp
     src/idleinhibit.h src/idleinhibit.cpp
     src/pointerinput.h src/pointerconstraints.h src/pointerconstraints.cpp
     src/pointergestures.h src/pointergestures.cpp
@@ -139,6 +140,8 @@ qt_add_qml_module(kafel
         qml/WindowRestore.qml
         qml/BackgroundApps.qml
         qml/CountBadge.qml
+        qml/JobCard.qml
+        qml/Jobs.qml
         qml/BatteryWatch.qml
         qml/PowerMenu.qml
         qml/RecordPanel.qml

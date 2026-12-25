@@ -14,7 +14,14 @@ Item {
     readonly property var badges: {
         Apps.count          // lista programów bywa wczytana później
         const out = {}
-        LauncherEntries.entries.forEach(e => out[Apps.desktopIdForAppId(e.app) || ("app:" + e.app)] = e)
+        const key = app => Apps.desktopIdForAppId(app) || ("app:" + app)
+        LauncherEntries.entries.forEach(e => out[key(e.app)] = e)
+        const running = {}      // długie operacje programów KDE: średni postęp
+        JobViews.ids.forEach(id => { const j = JobViews.items[id], k = j ? key(j.app) : ""; if (j) running[k] = (running[k] || []).concat([j]) })
+        for (const k in running) {
+            const jobs = running[k], progress = jobs.reduce((sum, j) => sum + Math.max(0, j.progress), 0) / jobs.length
+            out[k] = Object.assign({ app: jobs[0].app, count: 0, urgent: false }, out[k], { progress: progress })
+        }
         return out
     }
     readonly property var activeBadge: shell.activeWindow && !shell.activeWindow.minimized && !shell.locked ? badges[appKey(shell.activeWindow)] || null : null

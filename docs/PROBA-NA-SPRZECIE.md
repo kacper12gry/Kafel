@@ -150,6 +150,7 @@ wszystkiego naraz. Część A (ok. 30 minut) wystarczy, żeby znaleźć najpowa�
 - [ ] 12.2 Dwa panele: kopiowanie i przenoszenie między nimi.
 - [ ] 12.3 Przeciąganie plików do innego programu i z powrotem.
 - [ ] 12.4 Kosz: usunięcie i przywrócenie. Zacznij od plików, których nie szkoda.
+- [ ] 12.5 Skopiuj duży katalog w Dolphinie: karta w rogu, postęp na ikonie, „Wstrzymaj”, „Wznów”, „Anuluj”.
 
 ## 13. Wrażenia ogólne
 

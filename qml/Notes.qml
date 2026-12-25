@@ -68,6 +68,16 @@ Item {
         if (h) h(key === "default" && actions.length ? actions[0].key : key)
     }
     property int toastSeq: 0
+
+    // karty trwających operacji programów: same chowają się po chwili, dalej są na liście i na ikonie programu
+    ListModel { id: jobModel }
+    readonly property alias jobItems: jobList
+    function hideJob(id) { for (let i = 0; i < jobModel.count; ++i) if (jobModel.get(i).job === id) { jobModel.remove(i); return } }
+    Connections {
+        target: JobViews
+        function onAdded(id) { if (!notes.dnd) { jobModel.append({ job: id }); while (jobModel.count > 3) jobModel.remove(0) } }
+        function onRemoved(id) { notes.hideJob(id) }
+    }
     Connections {
         target: Notifications
         function onNotified(n) {
@@ -90,6 +100,23 @@ Item {
         anchors.right: parent.right
         anchors.margins: 12
         spacing: 8
+        Repeater {
+            id: jobList
+            model: jobModel
+            Rectangle {
+                id: jobCard
+                required property int job
+                readonly property alias content: jobBody
+                width: 340
+                height: jobBody.height
+                color: Style.surface
+                border.color: Style.accent
+                border.width: 2
+                JobCard { id: jobBody; width: parent.width; jobId: jobCard.job; closable: true; onCloseRequested: notes.hideJob(jobCard.job) }
+                HoverHandler { id: jobHover; acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad }
+                Timer { interval: 8000; running: !jobHover.hovered && !shell.locked; onTriggered: notes.hideJob(jobCard.job) }
+            }
+        }
         Repeater {
             id: toastList
             model: toastModel

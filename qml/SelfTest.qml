@@ -16,6 +16,7 @@ Item {
         else if (kind === "restore" && shell.activeWindow) shell.activeWindow.restore()
         else if (kind === "touch") simTouch(arg)
         else if (kind === "consent") { consentDialog.open = false; shell.screencast.consent(arg === "allow") }
+        else if (kind === "job") JobViews.ids.forEach(id => arg === "cancel" ? JobViews.cancel(id) : JobViews.setPaused(id, arg === "pause"))
         else if (kind === "power") shell.powerAction(arg)
         else if (kind === "auth") Authenticator.authenticate(arg)      // test PAM: jedna próba hasła
         else if (kind === "do") {      // lock | unlock | screenshot | run | calendar

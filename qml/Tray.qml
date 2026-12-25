@@ -156,6 +156,13 @@ Row {
             }
         }
         CountBadge { x: 18; y: 8; count: tray.shell.unread; limit: 9 }
+        Rectangle {     // trwa kopiowanie albo inna długa operacja programu – szczegóły na liście
+            visible: tray.shell.jobProgress >= 0
+            anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 6
+            width: 20; height: 3
+            color: Qt.rgba(1, 1, 1, 0.3)
+            Rectangle { height: parent.height; width: parent.width * Math.max(0, tray.shell.jobProgress); color: "white" }
+        }
     }
 
     // ikony aplikacji (StatusNotifierItem)

@@ -1495,5 +1495,18 @@
  "Nie pozwalaj": "Don't allow",
  "„Nie przeszkadzaj”": "“Do not disturb”",
  "…i jeszcze %1": "…and %1 more",
- "★ – zalecana przez monitor": "★ – recommended by the monitor"
+ "★ – zalecana przez monitor": "★ – recommended by the monitor",
+ "mniej niż minuta": "less than a minute",
+ "około %1 min": "about %1 min",
+ "około %1 godz.": "about %1 h",
+ "Anulowanie…": "Cancelling…",
+ "Wstrzymane": "Paused",
+ "%1 z %2": "%1 of %2",
+ "pliki: %1 z %2": "files: %1 of %2",
+ "Przygotowywanie…": "Preparing…",
+ "Zadanie": "Task",
+ "Zakończono: %1": "Finished: %1",
+ "Nie udało się: %1": "Failed: %1",
+ "Program „%1” zakończył się w trakcie.": "“%1” quit before it was done.",
+ "pliki: %1": "files: %1"
 }
