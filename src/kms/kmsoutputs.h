@@ -20,6 +20,9 @@ public:
     explicit KmsOutputs(QObject *parent = nullptr);
     bool start();
     void setLayout(const QStringList &order, const QString &primary, const QStringList &off, const QStringList &mirror);      // zapisany układ (Qt ustawiło go przy starcie)
+    // Zamknięta pokrywa z drugim monitorem: panel laptopa gaśnie, a gdy był głównym, zastępuje go monitor. Tylko do otwarcia –
+    // układ z Ustawień zostaje bez zmian. Zmiana czeka, aż ekran świeci i nic innego się nie przestawia.
+    void setPanelOff(bool off);
 
 public slots:
     QString Describe() const;      // jak OutputControl + "applyOnLogin"
@@ -33,6 +36,8 @@ signals:
     void modeConfirmed(const QString &head, int width, int height, double hz);
     void layoutConfirmed(const QStringList &order, const QString &primary, const QStringList &off, const QStringList &mirror);
     void screensChanged();         // lista wyłączonych albo kopii się zmieniła (Displays)
+    void panelLeaving(const QString &name);     // tuż przed zgaszeniem panelu i tuż po powrocie (okna: ShellWindow)
+    void panelBack(const QString &name);
 
 private:
     struct Mode { int w = 0, h = 0; double hz = 0; };
@@ -40,7 +45,9 @@ private:
     void answer(bool ok);
     struct Layout { QStringList order; QString primary; QStringList off, mirror; };
     static Layout currentLayout();
-    void apply(const Layout &l);
+    void apply(const Layout &l);   // l – układ z Ustawień; z zamkniętą pokrywą stosuje go bez panelu
+    static Layout withoutPanel(Layout l);
+    void switchPanel();
     void replugged(QScreen *screen);
 
     QString m_head;                // ekran w trakcie zmiany; "" = nic się nie dzieje
@@ -51,5 +58,8 @@ private:
     QTimer m_check, m_revert;
     bool m_layoutPending = false;  // czeka na potwierdzenie układ, nie tryb
     Layout m_layoutBefore, m_layout;
+    bool m_panelWantedOff = false, m_panelOff = false;
+    Layout m_beforeLid;            // gdy w Ustawieniach nie ma żadnego układu
+    QTimer m_panel;
     QMap<QString, Mode> m_confirmed;   // potwierdzone w tej sesji (Qt pamięta konfigurację z logowania)
 };

@@ -8,6 +8,7 @@
 #include <poll.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
+#include <sys/xattr.h>
 #include <thread>
 #include <unistd.h>
 
@@ -18,7 +19,9 @@ class Phone : public Transport
 public:
     struct Item { uint32_t parent; std::string name; bool dir; QByteArray data; int64_t modified; };
     std::map<uint32_t, Item> items;
-    std::set<uint16_t> ops { 0x1001, 0x1002, 0x1003, 0x1004, 0x1005, 0x1007, 0x1008, 0x1009, 0x100b, 0x100c, 0x100d, 0x1019, 0x101b, 0x9803, 0x9804, 0x9805, 0x95c1 };
+    std::map<uint32_t, QByteArray> thumbs;
+    std::atomic<int> fetched { 0 };                                          // GetObject i GetPartialObject
+    std::set<uint16_t> ops { 0x1001, 0x1002, 0x1003, 0x1004, 0x1005, 0x1007, 0x1008, 0x1009, 0x100a, 0x100b, 0x100c, 0x100d, 0x1019, 0x101b, 0x9803, 0x9804, 0x9805, 0x95c1 };
     std::atomic<bool> unplugged { false }, full { false };
     std::atomic<int> listings { 0 }, deletes { 0 }, slow { 0 };
     bool splitHeader = false, garbage = false, staleSession = false;
@@ -118,8 +121,9 @@ private:
             }
             add(o, n, 4); data(o + l); answer(Ok); return;
         }
-        case GetObject: if (!known(m_p[0])) { answer(InvalidHandle); return; } data(items[m_p[0]].data); answer(Ok); return;
-        case GetPartialObject64: if (!known(m_p[0])) { answer(InvalidHandle); return; } data(items[m_p[0]].data.mid(qsizetype(m_p[1] | uint64_t(m_p[2]) << 32), m_p[3])); answer(Ok); return;
+        case GetThumb: if (!thumbs.count(m_p[0])) { answer(0x2010); return; } data(thumbs[m_p[0]]); answer(Ok); return;
+        case GetObject: ++fetched; if (!known(m_p[0])) { answer(InvalidHandle); return; } data(items[m_p[0]].data); answer(Ok); return;
+        case GetPartialObject64: ++fetched; if (!known(m_p[0])) { answer(InvalidHandle); return; } data(items[m_p[0]].data.mid(qsizetype(m_p[1] | uint64_t(m_p[2]) << 32), m_p[3])); answer(Ok); return;
         case DeleteObject: ++deletes; if (!known(m_p[0])) { answer(InvalidHandle); return; } erase(m_p[0]); answer(Ok); return;
         case SendObjectInfo: {
             Reader r(b); r.u32(); const uint16_t f = r.u16(); r.u16(); m_size = r.u32(); r.skip(26 + 4 + 2 + 8);
@@ -310,6 +314,46 @@ private slots:
         QCOMPARE(result, 0);
         QCOMPARE(item("film.mkv")->data.size(), 40 << 20);
     }
+    void thumbnails()
+    {
+        const uint32_t a = phone->put(0, "a.jpg", pattern(3000000)), big = phone->put(0, "duża.jpg", "x");
+        phone->put(0, "bez.jpg", "x"); phone->put(0, "Folder", {}, true);
+        phone->thumbs[a] = pattern(20000);
+        phone->thumbs[big] = pattern(70000);                                // nie mieści się w atrybucie
+        QVERIFY(begin());
+        QByteArray b(65536, 0);
+        const auto get = [&](const char *file, const char *name) { const ssize_t n = ::getxattr(at(file).toUtf8().constData(), name, b.data(), size_t(b.size())); return n < 0 ? -errno : int(n); };
+        QCOMPARE(get("a.jpg", "user.kafel.thumbnail"), 20000);
+        QCOMPARE(b.left(20000), pattern(20000));
+        QCOMPARE(int(phone->fetched), 0);                                   // zdjęcie nie było pobierane
+        QCOMPARE(get("bez.jpg", "user.kafel.thumbnail"), -ENODATA);
+        QCOMPARE(get("Folder", "user.kafel.thumbnail"), -ENODATA);
+        QCOMPARE(get("duża.jpg", "user.kafel.thumbnail"), -E2BIG);
+        QCOMPARE(get("a.jpg", "user.kafel.sent"), -ENODATA);
+        QCOMPARE(get("a.jpg", "user.inny"), -ENODATA);
+        QVERIFY(::getxattr(at("a.jpg").toUtf8().constData(), "user.kafel.thumbnail", nullptr, 0) >= 20000);
+        QVERIFY(content(at("a.jpg")) == pattern(3000000));                   // dalej działa
+        QCOMPARE(QProcess::execute("cp", { "-a", at("a.jpg"), dir->path() + "/kopia.jpg" }), 0);
+    }
+    void sentBytes()
+    {
+        QVERIFY(begin());
+        phone->slow = 20000;
+        const QByteArray path = at("film.mkv").toUtf8();
+        const auto sent = [&] { char b[32] = {}; return ::getxattr(path.constData(), "user.kafel.sent", b, sizeof b - 1) < 0 ? -1LL : std::atoll(b); };
+        const int fd = ::open(path.constData(), O_WRONLY | O_CREAT, 0644);
+        const QByteArray all = pattern(20 << 20);
+        QCOMPARE(::write(fd, all.constData(), size_t(all.size())), ssize_t(all.size()));
+        QCOMPARE(sent(), 0);                                                // zapisane na dysku, jeszcze nie w telefonie
+        std::atomic<int> result { -1 };
+        std::thread done([&] { result = ::close(fd); });
+        QList<long long> seen;
+        while (result < 0) { if (const long long s = sent(); s >= 0) seen << s; QTest::qSleep(50); }
+        done.join();
+        QVERIFY2(seen.size() > 5, qPrintable(QString::number(seen.size())));
+        QVERIFY(std::is_sorted(seen.begin(), seen.end()));
+        QVERIFY(seen.first() < all.size() / 2 && seen.last() > all.size() / 2);
+    }
     void unplugged()
     {
         phone->put(0, "a.txt", "a");
@@ -320,9 +364,37 @@ private slots:
     }
 };
 
+// Udawany telefon dla testów Kafel-Pliki (tst_phone): --serve KATALOG ZDJĘCIE MINIATURA; kończy się z końcem wejścia
+static int servePhone(char **argv)
+{
+    const auto file = [](const char *p) { QFile f(QFile::decodeName(p)); return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray(); };
+    Phone phone;
+    const uint32_t dcim = phone.put(0, "DCIM", {}, true);
+    phone.thumbs[phone.put(dcim, "obrocone.jpg", file(argv[3]))] = file(argv[4]);
+    phone.thumbs[phone.put(dcim, "film.mp4", "to nie jest film")] = file(argv[4]);
+    phone.put(dcim, "bez.mp4", "to nie jest film");
+    phone.slow = 20000;
+    Session session(phone);
+    std::vector<Storage> st;
+    if (!session.open() || !session.storages(&st).ok()) return 1;
+    const int fuse = mountFuse(argv[2]);
+    if (fuse < 0) return 1;
+    MtpFs fs(session, fuse, st, QDir::tempPath().toStdString());
+    puts("gotowe"); fflush(stdout);
+    for (;;) {
+        pollfd p[2] = { { fuse, POLLIN, 0 }, { 0, POLLIN, 0 } };
+        if (::poll(p, 2, -1) < 0 && errno != EINTR) break;
+        if (p[1].revents) break;
+        if (p[0].revents && !fs.serve()) break;
+    }
+    fusermount({ "-u", "-q", "-z", "--", argv[2] }, -1);
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     QCoreApplication a(argc, argv);
+    if (argc == 5 && !qstrcmp(argv[1], "--serve")) return servePhone(argv);
     if (::access("/dev/fuse", R_OK | W_OK) != 0 || QStandardPaths::findExecutable("fusermount3").isEmpty()) { puts("POMINIĘTO: brak FUSE"); return 0; }
     TestMtp t;
     return QTest::qExec(&t, argc, argv);

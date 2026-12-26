@@ -4,6 +4,10 @@
 #include <QObject>
 #include <QStringList>
 
+#include <functional>
+
+class QScreen;
+
 // Zasilanie przez logind: co komputer potrafi (uśpienie, hibernacja), przyciski zasilania i uśpienia, pokrywa laptopa.
 // W sesji Kafel trzyma w logind blokadę „block” na przyciski i pokrywę – wtedy to on decyduje, co robią (Ustawienia →
 // Blokada i zasilanie). Blokada znika z Kaflem, a na innej konsoli nie działa: logind wraca do swoich zasad.
@@ -30,6 +34,8 @@ public:
 
     void takeButtons(bool lid);                 // lid: stan pokrywy podaje wejście KMS, więc jej też pilnuje Kafel
     void setLidClosed(bool closed);             // KmsInput (libinput)
+    void updateDocked();
+    static void setScreenFilter(std::function<bool(const QScreen *)> used);     // ekran wyłączony w Ustawieniach się nie liczy
     Q_INVOKABLE void refresh();
     // Uśpienie po bezczynności: najpierw pytanie, czy nic go nie wstrzymuje (systemd-inhibit, aktualizacje…)
     Q_INVOKABLE void askIdleSleep();
@@ -50,7 +56,6 @@ signals:
 
 private:
     void ask(const QString &method, bool PowerControl::*field);
-    void updateDocked();
 
     bool m_hibernate = false, m_suspendThenHibernate = false, m_hasLid = false, m_lidClosed = false, m_docked = false;
     QString m_problem;

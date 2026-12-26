@@ -54,6 +54,23 @@ Window {
             Qt.callLater(() => shell.swapHosts(old, name))
         }
     }
+    // Okna z panelu laptopa zgaszonego przez zamkniętą pokrywę wracają na niego po jej otwarciu
+    property var panelWindows: []
+    Connections {
+        target: Displays
+        function onPanelLeaving(name) { shell.panelWindows = shell.windows.filter(w => w.host && w.host.screenName === name) }
+        function onPanelBack(name) { panelReturn.panel = name; panelReturn.restart() }
+    }
+    Timer {
+        id: panelReturn
+        property string panel
+        interval: 300        // po zamianie gospodarzy (swapHosts) i powstaniu okna drugiego ekranu
+        onTriggered: {
+            const h = shell.hostNamed(panel), back = shell.panelWindows
+            shell.panelWindows = []
+            if (h) back.filter(w => shell.windows.indexOf(w) >= 0 && !w.parentChrome && w.host !== h).forEach(w => shell.moveToHost(w, h))
+        }
+    }
     function swapHosts(old, name) {
         var h = hostNamed(name)
         if (!h) return
@@ -608,7 +625,7 @@ Window {
         shell: shell; authDialog: authDialog; batteryWatch: batteryWatch; clientCursor: clientCursor; clipboardPanel: clipboardPanel; consentDialog: consentDialog; diskPrompt: diskPrompt; locationDialog: locationDialog
         mouseTracker: mouseTracker; osk: osk; pairingDialog: pairingDialog; popupGrab: popupGrab; powerMenu: powerMenu; recordPanel: recordPanel; runDialog: runDialog
         screenPicker: screenPicker; sessionEnd: sessionEnd; shortcutAsk: shortcutAsk; startScreen: startScreen; taskbar: taskbar; trayFlyout: trayFlyout
-        notes: notes; oskControl: oskControl; idleControl: idleControl
+        notes: notes; lockScreen: lockScreen; taskManager: taskManager; oskControl: oskControl; idleControl: idleControl
     }
 
     // --- menu i podpowiedzi klientów (xdg_popup) ---
@@ -836,6 +853,7 @@ Window {
     // --- powiadomienia (Notes) ---
     readonly property alias notificationHistory: notes.notificationHistory
     property alias unread: notes.unread
+    readonly property alias noteCenter: notes
     readonly property alias dnd: notes.dnd
     function setDnd(on) { notes.setDnd(on) }
     function dropHistory(i) { notes.dropHistory(i) }

@@ -74,8 +74,8 @@ Page {
     property var mirrorList: []            // kopie ekranu głównego
     property bool layoutSaved: false
     function loadLayout() {
-        var on = outs.filter(o => o.enabled).slice().sort((a, b) => (a.x || 0) - (b.x || 0)).map(o => o.name)
-        var off = outs.filter(o => !o.enabled).map(o => o.name)
+        var on = outs.filter(o => o.enabled || o.lid).slice().sort((a, b) => (a.x || 0) - (b.x || 0)).map(o => o.name)
+        var off = outs.filter(o => !o.enabled && !o.lid).map(o => o.name)
         // zapisany, jeszcze niezastosowany układ ma pierwszeństwo przed bieżącym
         var saved = SystemConfig.displayOrder.filter(n => outs.some(o => o.name === n))
         order = saved.length === outs.length ? saved : on.concat(off)
@@ -184,7 +184,7 @@ Page {
                                 Label { anchors.horizontalCenter: parent.horizontalCenter; text: String(scr.index + 1); level: "title"; color: parent.ink }
                                 Label { anchors.horizontalCenter: parent.horizontalCenter; text: scr.modelData; level: "caption"; color: parent.ink; wrapMode: Text.NoWrap }
                                 Label { anchors.horizontalCenter: parent.horizontalCenter; level: "caption"; color: parent.ink; wrapMode: Text.NoWrap
-                                        visible: text !== ""; text: scr.off ? qsTr("wyłączony") : scr.copy ? qsTr("kopia") : (page.primaryName === scr.modelData ? qsTr("główny") : "") }
+                                        visible: text !== ""; text: scr.o.lid ? qsTr("pokrywa zamknięta") : scr.off ? qsTr("wyłączony") : scr.copy ? qsTr("kopia") : (page.primaryName === scr.modelData ? qsTr("główny") : "") }
                             }
                             MouseArea { id: scrMa; anchors.fill: parent; hoverEnabled: true; onClicked: page.selectOutput(page.outs.findIndex(o => o.name === scr.modelData)) }
                         }
@@ -196,7 +196,7 @@ Page {
             visible: !!page.head
             icon: "display"
             title: page.head ? qsTr("Ekran %1").arg(page.order.indexOf(page.head.name) + 1) + " – " + page.head.name : ""
-            description: page.head ? page.head.description : ""
+            description: !page.head ? "" : page.head.lid ? qsTr("Wyłączony, bo pokrywa laptopa jest zamknięta. Wróci po otwarciu.") : page.head.description
             Button { icon: "arrow-left"; enabled: !!page.head && page.order.indexOf(page.head.name) > 0; onClicked: page.moveSelected(-1) }
             Button { icon: "arrow-right"; enabled: !!page.head && page.order.indexOf(page.head.name) < page.order.length - 1; onClicked: page.moveSelected(1) }
         }

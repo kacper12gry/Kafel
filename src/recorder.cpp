@@ -36,7 +36,7 @@ Recorder::Recorder(QObject *parent) : QObject(parent), m_available(!RecordWriter
     connect(&m_cursorTimer, &QTimer::timeout, this, &Recorder::updateCursor);
     m_clock.setInterval(250);
     connect(&m_clock, &QTimer::timeout, this, [this] {
-        const int s = int(m_elapsed.elapsed() / 1000);
+        const int s = int((m_before + m_elapsed.elapsed()) / 1000);
         if (s == m_seconds) return;
         m_seconds = s;
         emit secondsChanged();
@@ -65,7 +65,7 @@ void Recorder::setBlocked(bool b)
     if (b == m_blocked) return;
     m_blocked = b;
     // także mikrofon: przy zablokowanym ekranie nic nie może nagrywać dalej po cichu
-    if (b && (m_state == QLatin1String("starting") || m_state == QLatin1String("recording"))) { m_note = tl("Ekran został zablokowany."); stop(); }
+    if (b && (m_state == QLatin1String("starting") || m_state == QLatin1String("recording") || m_state == QLatin1String("paused"))) { m_note = tl("Ekran został zablokowany."); stop(); }
     emit blockedChanged();
 }
 
@@ -123,6 +123,7 @@ void Recorder::start(const QVariantMap &target, const QVariantMap &options)
     m_cursor = options.value(QStringLiteral("cursor"), true).toBool();
     m_note.clear();
     m_seconds = 0;
+    m_before = 0;
     emit secondsChanged();
 
     m_writer = new RecordWriter(o, this);
@@ -152,6 +153,25 @@ void Recorder::start(const QVariantMap &target, const QVariantMap &options)
     if (m_cursor) m_cursorTimer.start(1000 / o.fps);
     setState(QStringLiteral("starting"));
     m_writer->start();
+}
+
+void Recorder::togglePause()
+{
+    if (!m_writer) return;
+    if (m_state == QLatin1String("recording")) {
+        m_writer->setPaused(true);
+        m_cursorTimer.stop();
+        m_clock.stop();
+        m_before += m_elapsed.elapsed();
+        setState(QStringLiteral("paused"));
+    } else if (m_state == QLatin1String("paused")) {
+        m_writer->setPaused(false);
+        updateCursor();
+        if (m_cursor) m_cursorTimer.start();
+        m_elapsed.start();
+        m_clock.start();
+        setState(QStringLiteral("recording"));
+    }
 }
 
 void Recorder::stop()

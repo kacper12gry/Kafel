@@ -13,6 +13,8 @@ struct fuse_attr;
 //  * Lista katalogu jest pamiętana krótko; zdarzenia urządzenia (nowe zdjęcie) unieważniają ją od razu.
 //  * MTP nie umie dopisać do pliku: zapis zbiera się w pliku tymczasowym na dysku i idzie do urządzenia przy close(),
 //    więc błąd (brak miejsca) dostaje program, który zapisuje. Zastępowany plik znika dopiero po przesłaniu nowego.
+//  * Dwa atrybuty dla Plików: „user.kafel.thumbnail” – miniatura przygotowana przez urządzenie (JPEG, bez pobierania zdjęcia),
+//    „user.kafel.sent” – ile bajtów zapisywanego pliku już poszło do urządzenia (dostępny także w trakcie close()).
 //  * Gdy trwa przesyłanie, na pytania o znane już katalogi odpowiadamy z pamięci – reszta czeka.
 class MtpFs
 {
@@ -71,5 +73,7 @@ private:
     Bytes m_request;
     uint64_t m_lastNode = 1, m_lastHandle = 0;
     double m_spaceAt = -1;
+    const Node *m_sentNode = nullptr;               // tylko podczas przesyłania
+    uint64_t m_sent = 0;
     bool m_sending = false, m_done = false;
 };

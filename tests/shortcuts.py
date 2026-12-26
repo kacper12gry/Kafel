@@ -46,7 +46,7 @@ def main():
     if not wait(lambda s: s.get("screens") and s, 15): check("Kafel wystartował", False); return
     xdo("mousemove", 600, 300); key("Escape")
 
-    sock = next(n for n in os.listdir(k.run) if n.startswith("kafel-") and not n.endswith(".lock") and "." not in n)
+    sock = next(n for n in os.listdir(k.run) if n.startswith("kafel-") and n[6:].isdigit())
     ust = subprocess.Popen([os.path.join(k.BUILD, "kafel-settings"), "--page", "shortcuts"], stdout=log, stderr=log,
                            env=dict(env, WAYLAND_DEBUG="client", QT_QPA_PLATFORM="wayland", WAYLAND_DISPLAY=sock))
     k.procs.append(ust)

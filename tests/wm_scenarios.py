@@ -82,7 +82,7 @@ def shot(name):
 
 
 def client(*args):
-    sock = next((n for n in os.listdir(run) if n.startswith("kafel-") and not n.endswith(".lock") and "." not in n), None)
+    sock = next((n for n in os.listdir(run) if n.startswith("kafel-") and n[6:].isdigit()), None)
     e = dict(env, WAYLAND_DISPLAY=sock, QT_QPA_PLATFORM="wayland")
     e.pop("DISPLAY", None)
     p = subprocess.Popen(["qml6", CLIENT, "--"] + list(args), env=e, stdout=open(os.path.join(OUT, "clients.log"), "a"),
@@ -405,7 +405,7 @@ def single_pixel_scenario():
     if not os.path.exists(tool):
         print("      (pominięto wp_single_pixel_buffer: brak kafel-pixel-test)")
         return
-    sock = next((n for n in os.listdir(run) if n.startswith("kafel-") and not n.endswith(".lock") and "." not in n), None)
+    sock = next((n for n in os.listdir(run) if n.startswith("kafel-") and n[6:].isdigit()), None)
     e = dict(env, WAYLAND_DISPLAY=sock)
     e.pop("DISPLAY", None)
     log = os.path.join(OUT, "pixel.log")
@@ -440,7 +440,7 @@ def presentation_scenario():
     if not os.path.exists(tool):
         print("      (pominięto wp_presentation: brak kafel-presentation-test)")
         return
-    sock = next((n for n in os.listdir(run) if n.startswith("kafel-") and not n.endswith(".lock") and "." not in n), None)
+    sock = next((n for n in os.listdir(run) if n.startswith("kafel-") and n[6:].isdigit()), None)
     e = dict(env, WAYLAND_DISPLAY=sock)
     e.pop("DISPLAY", None)
     try:
@@ -470,7 +470,7 @@ def fifo_scenario():
     if not os.path.exists(tool):
         print("      (pominięto wp_fifo: brak kafel-fifo-test)")
         return
-    sock = next((n for n in os.listdir(run) if n.startswith("kafel-") and not n.endswith(".lock") and "." not in n), None)
+    sock = next((n for n in os.listdir(run) if n.startswith("kafel-") and n[6:].isdigit()), None)
     e = dict(env, WAYLAND_DISPLAY=sock)
     e.pop("DISPLAY", None)
     try:
@@ -499,7 +499,7 @@ def cursor_scenarios():
     if not os.path.exists(tool):
         print("      (pominięto kursory programów: brak kafel-tablet-test)")
         return
-    sock = next((n for n in os.listdir(run) if n.startswith("kafel-") and not n.endswith(".lock") and "." not in n), None)
+    sock = next((n for n in os.listdir(run) if n.startswith("kafel-") and n[6:].isdigit()), None)
     e = dict(env, WAYLAND_DISPLAY=sock)
     e.pop("DISPLAY", None)
     logs = {}

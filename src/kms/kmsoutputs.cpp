@@ -4,7 +4,9 @@
 
 #include <QDBusConnection>
 #include <QGuiApplication>
+#include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QPointer>
 #include <QScreen>
 
@@ -17,6 +19,8 @@ KmsOutputs::KmsOutputs(QObject *parent) : QObject(parent)
     m_revert.setSingleShot(true);
     m_revert.setInterval(20000);
     connect(&m_revert, &QTimer::timeout, this, &KmsOutputs::Revert);
+    m_panel.setSingleShot(true);
+    connect(&m_panel, &QTimer::timeout, this, &KmsOutputs::switchPanel);
     connect(qApp, &QGuiApplication::screenAdded, this, [this](QScreen *s) {
         // po oknie nowego ekranu (Main.qml tworzy je w odpowiedzi na ten sam sygnał)
         QTimer::singleShot(1500, this, [this, s = QPointer<QScreen>(s)] { if (s) replugged(s); });
@@ -34,7 +38,14 @@ bool KmsOutputs::start()
 
 QString KmsOutputs::Describe() const
 {
-    return QString::fromUtf8(QJsonDocument(Kms::describeOutputs()).toJson(QJsonDocument::Compact));
+    QJsonArray outs = Kms::describeOutputs();
+    for (qsizetype i = 0; m_panelOff && i < outs.size(); ++i) {     // zgaszony tylko przez pokrywę, nie w Ustawieniach
+        QJsonObject o = outs.at(i).toObject();
+        if (o.value(QStringLiteral("name")).toString() != Kms::panelName()) continue;
+        o.insert(QStringLiteral("lid"), true);
+        outs.replace(i, o);
+    }
+    return QString::fromUtf8(QJsonDocument(outs).toJson(QJsonDocument::Compact));
 }
 
 bool KmsOutputs::SetMode(const QString &head, int width, int height, double hz, bool)
@@ -122,8 +133,51 @@ KmsOutputs::Layout KmsOutputs::currentLayout()
     return l;
 }
 
-void KmsOutputs::apply(const Layout &l)
+KmsOutputs::Layout KmsOutputs::withoutPanel(Layout l)
 {
+    const QString panel = Kms::panelName();
+    QStringList names = l.order, copies;
+    for (const QScreen *s : QGuiApplication::screens()) if (!names.contains(s->name())) names << s->name();
+    QString primary;
+    for (const QString &n : std::as_const(names)) {
+        if (n == panel || l.off.contains(n) || !Kms::screenNamed(n)) continue;
+        if (l.mirror.contains(n)) { copies << n; continue; }
+        if (primary.isEmpty() || n == l.primary) primary = n;
+    }
+    if (primary.isEmpty()) primary = copies.value(0);       // monitor pokazywał kopię panelu: przejmuje pulpit
+    if (panel.isEmpty() || primary.isEmpty()) return l;
+    l.primary = primary;
+    l.mirror.removeAll(primary);
+    l.mirror.removeAll(panel);
+    if (!l.off.contains(panel)) l.off << panel;
+    return l;
+}
+
+void KmsOutputs::setPanelOff(bool off)
+{
+    if (Kms::software() || off == m_panelWantedOff) return;
+    m_panelWantedOff = off;
+    m_panel.start(off ? 500 : 50);
+}
+
+void KmsOutputs::switchPanel()
+{
+    if (m_panelWantedOff == m_panelOff) return;
+    if (!Kms::showing() || m_check.isActive() || m_revert.isActive()) { m_panel.start(500); return; }
+    const QString panel = Kms::panelName();
+    if (m_panelWantedOff) {
+        m_beforeLid = currentLayout();
+        qInfo("kafel: KMS: pokrywa zamknięta, ekran laptopa %s wyłączony", qPrintable(panel));
+        emit panelLeaving(panel);
+    }
+    m_panelOff = m_panelWantedOff;
+    apply(m_layout.order.isEmpty() ? m_beforeLid : m_layout);
+    if (!m_panelOff) emit panelBack(panel);
+}
+
+void KmsOutputs::apply(const Layout &wanted)
+{
+    const Layout l = m_panelOff ? withoutPanel(wanted) : wanted;
     qInfo("kafel: KMS: układ ekranów: %s, główny %s, wyłączone: %s, kopie: %s", qPrintable(l.order.join(QLatin1Char(' '))), qPrintable(l.primary),
           l.off.isEmpty() ? "brak" : qPrintable(l.off.join(QLatin1Char(' '))),
           l.mirror.isEmpty() ? "brak" : qPrintable(l.mirror.join(QLatin1Char(' '))));
@@ -156,7 +210,7 @@ bool KmsOutputs::SetLayout(const QStringList &order, const QString &primary, con
 {
     if (Kms::software() || !Kms::showing() || m_check.isActive() || !Kms::screenNamed(primary) || off.contains(primary) || mirror.contains(primary)) return false;
     if (m_revert.isActive()) Confirm();
-    m_layoutBefore = currentLayout();
+    m_layoutBefore = !m_panelOff ? currentLayout() : m_layout.order.isEmpty() ? m_beforeLid : m_layout;
     m_layout = { order, primary, off, mirror };
     apply(m_layout);
     m_layoutPending = true;
@@ -193,6 +247,7 @@ void KmsOutputs::replugged(QScreen *screen)
     }
     // Qt układa ekrany według konfiguracji z logowania
     if (!m_layout.order.isEmpty()) apply(m_layout);
+    else if (m_panelOff) apply(m_beforeLid);
     else {
         Kms::arrange({});                       // Qt przestawił ekrany bez zgłaszania nowej geometrii
         Kms::scaleChanged();

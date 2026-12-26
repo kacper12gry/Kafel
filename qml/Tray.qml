@@ -237,7 +237,17 @@ Row {
         }
     }
 
-    // nagrywanie do pliku: czerwony zegar, klik kończy
+    // nagrywanie do pliku: przerwa i czerwony zegar, którego kliknięcie kończy
+    Rectangle {
+        readonly property string panel: "recordPause"
+        readonly property bool paused: Recorder.state === "paused"
+        visible: paused || Recorder.state === "recording"
+        width: visible ? 32 : 0
+        height: tray.height
+        color: pauseMa.containsMouse ? "#e0352b" : "#a02316"
+        Icon { anchors.centerIn: parent; name: parent.paused ? "play" : "pause"; size: 16; color: "white" }
+        MouseArea { id: pauseMa; anchors.fill: parent; hoverEnabled: true; onClicked: Recorder.togglePause() }
+    }
     Rectangle {
         id: rec
         readonly property string panel: "record"          // położenie dla testów (slots)
@@ -250,7 +260,8 @@ Row {
             id: recRow
             anchors.centerIn: parent
             spacing: 7
-            Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 10; height: 10; radius: recMa.containsMouse ? 0 : 5; color: "white" }
+            Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 10; height: 10; radius: recMa.containsMouse ? 0 : 5; color: "white"
+                        opacity: Recorder.state === "paused" && !recMa.containsMouse ? 0.4 : 1 }
             Text { anchors.verticalCenter: parent.verticalCenter; color: "white"; font.family: KTheme.font; font.pixelSize: 13
                    text: rec.saving ? qsTr("Zapis…") : Math.floor(Recorder.seconds / 60) + ":" + String(Recorder.seconds % 60).padStart(2, "0") }
         }

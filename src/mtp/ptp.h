@@ -12,7 +12,7 @@ namespace ptp {
 
 enum Op : uint16_t {
     GetDeviceInfo = 0x1001, OpenSession = 0x1002, CloseSession = 0x1003, GetStorageIDs = 0x1004, GetStorageInfo = 0x1005,
-    GetObjectHandles = 0x1007, GetObjectInfo = 0x1008, GetObject = 0x1009, DeleteObject = 0x100b, SendObjectInfo = 0x100c,
+    GetObjectHandles = 0x1007, GetObjectInfo = 0x1008, GetObject = 0x1009, GetThumb = 0x100a, DeleteObject = 0x100b, SendObjectInfo = 0x100c,
     SendObject = 0x100d, GetDevicePropValue = 0x1015, MoveObject = 0x1019, GetPartialObject = 0x101b,
     GetObjectPropValue = 0x9803, SetObjectPropValue = 0x9804, GetObjectPropList = 0x9805, GetPartialObject64 = 0x95c1,
 };

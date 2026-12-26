@@ -86,7 +86,8 @@ qt_add_executable(kafel
     src/protocolcompat.h src/protocolcompat.cpp
     src/securitycontext.h src/securitycontext.cpp
     src/screenpower.h src/screenpower.cpp
-    src/nightlight.h src/nightlight.cpp
+    src/nightlight.h src/nightlight.cpp src/quiethours.h src/quiethours.cpp
+    src/processes.h src/processes.cpp
     src/clipboard.h src/clipboard.cpp
     src/osk.h src/osk.cpp
     src/keyfilter.h src/keyfilter.cpp src/keyassist.h src/keyassist.cpp
@@ -155,6 +156,7 @@ qt_add_qml_module(kafel
         qml/ClipboardPanel.qml
         qml/OnScreenKeyboard.qml
         qml/TaskManager.qml
+        qml/UsageGraph.qml
         qml/Tray.qml
         qml/StartScreen.qml
         qml/Tile.qml
@@ -713,7 +715,7 @@ if(TARGET Qt6::Test)
     qt_add_executable(tst_autostart tests/tst_autostart.cpp src/autostart.h src/autostart.cpp)
     target_link_libraries(tst_autostart PRIVATE kafeluibase Qt6::Core Qt6::Test)
     add_test(NAME autostart COMMAND tst_autostart)
-    qt_add_executable(tst_nightlight tests/tst_nightlight.cpp src/nightlight.h src/nightlight.cpp src/sysconfig.h src/sysconfig.cpp
+    qt_add_executable(tst_nightlight tests/tst_nightlight.cpp src/nightlight.h src/nightlight.cpp src/quiethours.h src/quiethours.cpp src/sysconfig.h src/sysconfig.cpp
         src/sharedconfig.h src/sharedconfig.cpp)
     target_link_libraries(tst_nightlight PRIVATE kafeluibase Qt6::Core Qt6::Gui Qt6::Test)
     add_test(NAME nightlight COMMAND tst_nightlight)
@@ -781,6 +783,9 @@ if(TARGET Qt6::Test)
     qt_add_executable(tst_search tests/tst_search.cpp src/search.h src/search.cpp src/appmodel.h src/appmodel.cpp)
     target_link_libraries(tst_search PRIVATE kafeluibase Qt6::Core Qt6::Gui Qt6::Test)
     add_test(NAME search COMMAND tst_search)
+    qt_add_executable(tst_processes tests/tst_processes.cpp src/processes.h src/processes.cpp)
+    target_link_libraries(tst_processes PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME processes COMMAND tst_processes)
     qt_add_executable(tst_mtp tests/tst_mtp.cpp)
     target_include_directories(tst_mtp PRIVATE src/mtp)
     target_link_libraries(tst_mtp PRIVATE kafelmtp Qt6::Core Qt6::Test)

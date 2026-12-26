@@ -11,6 +11,7 @@
 #include <poll.h>
 #include <sys/stat.h>
 #include <sys/uio.h>
+#include <sys/xattr.h>
 #include <unistd.h>
 
 static constexpr uint32_t kMaxWrite = 1 << 20, kReadAhead = 2 << 20;
@@ -251,6 +252,8 @@ int MtpFs::upload(Node *n)
     double told = now();
     uint32_t fresh = 0;
     m_sending = true;
+    m_sentNode = n;
+    m_sent = 0;
     if (onProgress && s.size > 8 << 20) onProgress({ n->object.name, 0, s.size });
     const ptp::Reply r = m_dev.create(o, [&](uint8_t *p, size_t size) {
         for (size_t got = 0; got < size;) {
@@ -260,11 +263,13 @@ int MtpFs::upload(Node *n)
             got += size_t(k);
         }
         at += size;
+        m_sent = at;
         if (const double t = now(); onProgress && s.size > 8 << 20 && t - told > 0.4) { told = t; onProgress({ n->object.name, at, s.size }); }
         for (pollfd f { m_fuse, POLLIN, 0 }; !m_done && ::poll(&f, 1, 0) > 0 && (f.revents & POLLIN);) if (!serve()) break;
         return true;
     }, &fresh);
     m_sending = false;
+    m_sentNode = nullptr;
     if (onProgress && s.size > 8 << 20) onProgress({});
     s.dirty = false;                                                        // po błędzie nie wysyłamy drugi raz przy RELEASE
     if (!r.ok()) return error(r);
@@ -410,7 +415,7 @@ bool MtpFs::serve()
     const Bytes r(m_request.begin(), m_request.begin() + n);
     if (m_sending) {
         switch (reinterpret_cast<const fuse_in_header *>(r.data())->opcode) {
-        case FUSE_LOOKUP: case FUSE_GETATTR: case FUSE_OPENDIR: case FUSE_READDIR: case FUSE_READDIRPLUS: case FUSE_RELEASEDIR: case FUSE_STATFS: case FUSE_INTERRUPT:
+        case FUSE_LOOKUP: case FUSE_GETATTR: case FUSE_OPENDIR: case FUSE_READDIR: case FUSE_READDIRPLUS: case FUSE_RELEASEDIR: case FUSE_STATFS: case FUSE_GETXATTR: case FUSE_INTERRUPT:
             try { handle(r); } catch (const Later &) { m_waiting.push_back(r); }
             break;
         default: m_waiting.push_back(r);
@@ -670,6 +675,28 @@ void MtpFs::handle(const Bytes &request)
         m_handles.erase(a.fh);
         reply(u, 0);
         if (!m_sending) forget(in.nodeid, 0);
+        return;
+    }
+    case FUSE_GETXATTR: {
+        ARG(fuse_getxattr_in, a);
+        const std::string name = text(sizeof a);
+        const bool thumb = name == "user.kafel.thumbnail";
+        if (!thumb && name != "user.kafel.sent") { reply(u, name.compare(0, 7, "system.") == 0 ? EOPNOTSUPP : ENODATA); return; }
+        Bytes d;
+        if (thumb) {
+            if (n->dir || n->spool || !n->object.handle || !m_dev.can(ptp::GetThumb)) { reply(u, ENODATA); return; }
+            if (!a.size) { fuse_getxattr_out o {}; o.size = XATTR_SIZE_MAX; reply(u, 0, &o, sizeof o); return; }     // bez pobierania; prawdziwa będzie mniejsza
+            need();
+            const ptp::Reply r = m_dev.command(ptp::GetThumb, { n->object.handle }, &d);
+            if (!r.ok() || d.empty()) { reply(u, m_dev.lost() ? ENODEV : r.code == ptp::DeviceBusy ? EBUSY : ENODATA); return; }
+        } else {
+            if (!n->spool) { reply(u, ENODATA); return; }
+            const std::string sent = std::to_string(n == m_sentNode ? m_sent : n->spool->dirty ? 0 : n->spool->size);
+            d.assign(sent.begin(), sent.end());
+            if (!a.size) { fuse_getxattr_out o {}; o.size = uint32_t(d.size()); reply(u, 0, &o, sizeof o); return; }
+        }
+        if (d.size() > a.size) { reply(u, ERANGE); return; }
+        reply(u, 0, d.data(), d.size());
         return;
     }
     case FUSE_STATFS: {

@@ -103,13 +103,20 @@ Page {
             visible: PowerControl.hasLid
             icon: "lock"
             title: qsTr("Po zamknięciu pokrywy")
-            description: qsTr("Z podłączonym monitorem zamknięcie pokrywy nic nie zmienia.")
+            description: qsTr("Gdy nie ma podłączonego innego monitora.")
             Dropdown {
                 model: page.withHibernate([{ id: "suspend", label: qsTr("Uśpij") }, { id: "hibernate", label: qsTr("Hibernuj") },
                                            { id: "lock", label: qsTr("Zablokuj i wyłącz ekran") }, { id: "nothing", label: qsTr("Nic nie rób") }], current)
                 current: SystemConfig.power.lidAction
                 onSelected: (id) => SystemConfig.setPowerOption("lidAction", id)
             }
+        }
+        SettingRow {
+            visible: PowerControl.hasLid
+            icon: "monitors"
+            title: qsTr("Z monitorem: wyłącz ekran laptopa")
+            description: qsTr("Po zamknięciu pokrywy okna i pasek zadań przechodzą na monitor, a po otwarciu wracają.")
+            Switch { checked: SystemConfig.power.lidScreenOff; onToggled: (v) => SystemConfig.setPowerOption("lidScreenOff", v) }
         }
     }
     Section {

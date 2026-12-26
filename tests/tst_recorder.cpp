@@ -102,6 +102,8 @@ private slots:
         r.mix(out.data(), 960);
         QCOMPARE(r.buffered(), RecordAudio::Prime);
         QCOMPARE(out[0], 1.f);                                              // dodaje, nie zastępuje
+        r.clear();
+        QCOMPARE(r.buffered(), 0);
         for (int i = 0; i < 5; ++i) r.push(ones.data(), RecordAudio::Rate);
         QCOMPARE(r.buffered(), RecordAudio::Rate);
         const QByteArray s = RecordAudio::toS16({ 2.f, -2.f, float(qQNaN()) });
@@ -149,6 +151,46 @@ private slots:
         QVERIFY(close(pixel(file, 0.5, { 300, 200 }), Qt::red));
         QVERIFY(close(pixel(file, 1.7, { 320, 200 }), Qt::blue));
         QVERIFY(close(pixel(file, 1.7, { 20, 200 }), Qt::black));
+    }
+    // przerwa: na filmie nie ma ani jej czasu, ani obrazu – także gdy nagranie kończy się w jej trakcie
+    void paused()
+    {
+        if (RecordWriter::program().isEmpty() || QStandardPaths::findExecutable(QStringLiteral("ffprobe")).isEmpty()) QSKIP("brak ffmpeg");
+        qunsetenv("KAFEL_RECORD_ENCODER");
+        const QSize size(640, 480);
+        if (RecordWriter::encoderFor(size, 30).name.isEmpty()) QSKIP("żaden koder tu nie działa");
+        QTemporaryDir dir;
+        RecordWriter::Options o;
+        o.folder = dir.path();
+        o.sound = true;
+        RecordWriter w(o);
+        QSignalSpy started(&w, &RecordWriter::started), ended(&w, &RecordWriter::ended);
+        const auto send = [&](QColor c) { QImage i(size, QImage::Format_RGB32); i.fill(c);
+                                          w.submit(QByteArray(reinterpret_cast<const char *>(i.constBits()), i.sizeInBytes()), size, int(i.bytesPerLine()), false); };
+        w.start();
+        send(Qt::red);
+        QVERIFY(started.wait(8000));
+        QTest::qWait(1000);
+        w.setPaused(true);
+        send(Qt::green);
+        QTest::qWait(1200);
+        send(Qt::blue);
+        w.setPaused(false);
+        QTest::qWait(1000);
+        w.setPaused(true);
+        send(Qt::green);
+        QTest::qWait(700);
+        w.finish();
+        QVERIFY(ended.wait(15000));
+        QCOMPARE(ended[0][1].toString(), QString());
+        const QString file = ended[0][0].toString();
+        const QJsonArray streams = probe(file)["streams"].toArray();
+        QVERIFY(!streams.isEmpty());
+        const int frames = streams[0]["nb_read_frames"].toString().toInt();
+        QVERIFY2(frames >= 58 && frames <= 68, qPrintable(QString::number(frames)));
+        for (const double at : { 0.2, 0.8 }) QVERIFY(close(pixel(file, at, { 300, 200 }), Qt::red));
+        for (const double at : { 1.3, (frames - 1) / 30.0 - 0.02 }) QVERIFY(close(pixel(file, at, { 300, 200 }), Qt::blue));
+        if (streams.size() > 1) QVERIFY(qAbs(streams[1]["duration"].toString().toDouble() - frames / 30.0) < 0.15);
     }
     void broken()
     {

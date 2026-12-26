@@ -711,7 +711,14 @@ QVariantMap SystemConfig::normalizeNotifications(const QVariantMap &map)
                                            { "show", show == QLatin1String("list") || show == QLatin1String("off") ? show : QStringLiteral("all") },
                                            { "sound", r.value(QStringLiteral("sound"), true).toBool() }, { "priority", r.value(QStringLiteral("priority"), false).toBool() } });
     }
-    return { { "dnd", map.value(QStringLiteral("dnd"), false).toBool() }, { "sounds", map.value(QStringLiteral("sounds"), true).toBool() },
+    const auto time = [&map](const char *key, const char *def) {
+        const QTime t = QTime::fromString(map.value(QLatin1String(key)).toString(), QStringLiteral("HH:mm"));
+        return t.isValid() ? t.toString(QStringLiteral("HH:mm")) : QString::fromLatin1(def);
+    };
+    const QString lock = map.value(QStringLiteral("lock")).toString();
+    return { { "quietHours", map.value(QStringLiteral("quietHours"), false).toBool() }, { "quietFrom", time("quietFrom", "22:00") }, { "quietTo", time("quietTo", "07:00") },
+             { "lock", lock == QLatin1String("apps") || lock == QLatin1String("all") ? lock : QStringLiteral("count") },
+             { "dnd", map.value(QStringLiteral("dnd"), false).toBool() }, { "sounds", map.value(QStringLiteral("sounds"), true).toBool() },
              { "volume", qBound(0.0, map.value(QStringLiteral("volume"), 0.7).toDouble(), 1.0) }, { "apps", apps } };
 }
 
@@ -744,7 +751,7 @@ void SystemConfig::addNotificationApp(const QString &app, const QString &name, c
 
 // sleepBattery/sleepAc: uśpienie po tylu minutach bezczynności (0 = nigdy); hibernateAfterSleep: uśpiony komputer po czasie
 // (HibernateDelaySec) przechodzi w hibernację; powerButton: ask|suspend|hibernate|poweroff|nothing; lidAction:
-// suspend|hibernate|lock|nothing; criticalAction (prawie pusta bateria): suspend|hibernate|nothing
+// suspend|hibernate|lock|nothing (bez drugiego monitora); criticalAction (prawie pusta bateria): suspend|hibernate|nothing
 QVariantMap SystemConfig::normalizePower(const QVariantMap &m)
 {
     const auto minutes = [&](const char *key, int def) { return qBound(0, m.value(QLatin1String(key), def).toInt(), 24 * 60); };
@@ -760,6 +767,7 @@ QVariantMap SystemConfig::normalizePower(const QVariantMap &m)
              { "fingerprint", m.value(QStringLiteral("fingerprint"), true).toBool() },       // odblokowanie ekranu palcem
              { "powerButton", pick("powerButton", { QStringLiteral("ask"), suspend, hibernate, QStringLiteral("poweroff"), nothing }, QStringLiteral("ask")) },
              { "lidAction", pick("lidAction", { suspend, hibernate, QStringLiteral("lock"), nothing }, suspend) },
+             { "lidScreenOff", m.value(QStringLiteral("lidScreenOff"), true).toBool() },     // z drugim monitorem: zgaś panel
              { "criticalAction", pick("criticalAction", { suspend, hibernate, nothing }, critical) } };
 }
 

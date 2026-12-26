@@ -22,6 +22,7 @@ Rectangle {
         pass.text = ""; message = ""; failures = 0
         raised = false; confirmPower = ""
         fingerTries = 0
+        refreshNotes()
         if (visible) { catcher.forceActiveFocus(); if (Launcher.session) Fingerprint.refresh() }
         else { idle.stop(); Fingerprint.stop() }      // licznik działający dalej zabrałby potem klawiaturę oknu
     }
@@ -65,6 +66,18 @@ Rectangle {
         enabled: lock.visible
         function onActiveFocusItemChanged() { Qt.callLater(lock.holdKeyboard) }
         function onActiveChanged() { Qt.callLater(lock.holdKeyboard) }
+    }
+
+    // Powiadomienia od zablokowania (Ustawienia → Powiadomienia): domyślnie sama liczba w wierszu stanu
+    readonly property string noteKind: SystemConfig.notifications.lock
+    property var noteCards: []
+    function refreshNotes() { noteCards = visible && noteKind !== "count" ? shell.noteCenter.lockNotes(shell.lockedAt, noteKind) : [] }
+    onNoteKindChanged: refreshNotes()
+    Connections {
+        target: lock.shell.noteCenter.notificationHistory
+        enabled: lock.visible
+        function onRowsInserted() { Qt.callLater(lock.refreshNotes) }
+        function onRowsRemoved() { Qt.callLater(lock.refreshNotes) }
     }
 
     function raise() {
@@ -178,6 +191,60 @@ Rectangle {
                     visible: lock.shell.unread > 0
                     text: qsTr("%n nowe powiadomienie", "", lock.shell.unread)
                     color: Qt.rgba(1, 1, 1, 0.85); font.family: KTheme.font; font.pixelSize: 15
+                }
+            }
+        }
+        // bez przycisków i kliknięć: powiadomienie otworzy się z dymka po odblokowaniu
+        Column {
+            id: notesColumn
+            readonly property int room: Math.max(1, Math.floor((parent.height - 120) / 100))
+            anchors.right: parent.right
+            anchors.rightMargin: Math.min(90, parent.width * 0.06)
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 8
+            Repeater {
+                model: lock.noteCards.slice(0, Math.min(5, notesColumn.room))
+                Rectangle {
+                    id: card
+                    required property var modelData
+                    width: Math.min(340, curtain.width * 0.4)
+                    height: Math.max(56, cardText.implicitHeight + 20)
+                    color: Qt.rgba(0, 0, 0, 0.55)
+                    border.color: Qt.rgba(1, 1, 1, 0.25)
+                    Image {
+                        id: cardIcon
+                        x: 12; y: 12; width: 32; height: 32
+                        visible: status === Image.Ready
+                        sourceSize: card.modelData.picture ? undefined : Qt.size(32, 32)
+                        fillMode: Image.PreserveAspectFit
+                        source: card.modelData.picture || (card.modelData.icon ? KTheme.icon(card.modelData.icon) : "")
+                        smooth: true; mipmap: true
+                    }
+                    Column {
+                        id: cardText
+                        x: cardIcon.visible ? 56 : 14; y: 10
+                        width: parent.width - x - 12
+                        spacing: 2
+                        readonly property bool full: card.modelData.summary !== "" || card.modelData.body !== ""
+                        Text {
+                            width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
+                            text: card.modelData.app + " · " + Qt.formatTime(new Date(card.modelData.when), SystemConfig.timeFormat)
+                            color: Qt.rgba(1, 1, 1, cardText.full ? 0.7 : 1); font.family: KTheme.font; font.pixelSize: cardText.full ? 12 : 14
+                        }
+                        Text {
+                            width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; maximumLineCount: 1
+                            visible: text !== ""
+                            text: cardText.full ? card.modelData.summary : qsTr("%n nowe powiadomienie", "", card.modelData.count)
+                            color: Qt.rgba(1, 1, 1, cardText.full ? 1 : 0.8); font.family: KTheme.font; font.pixelSize: cardText.full ? 14 : 13
+                            font.weight: cardText.full ? Font.DemiBold : Font.Normal
+                        }
+                        Text {
+                            width: parent.width; elide: Text.ElideRight; textFormat: Text.StyledText; maximumLineCount: 2; wrapMode: Text.Wrap
+                            visible: text !== ""
+                            text: card.modelData.body
+                            color: Qt.rgba(1, 1, 1, 0.85); font.family: KTheme.font; font.pixelSize: 13
+                        }
+                    }
                 }
             }
         }

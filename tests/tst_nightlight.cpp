@@ -1,5 +1,6 @@
 // Światło nocne: harmonogram (przez północ, płynne przejścia) i barwa dla temperatury
 #include "../src/nightlight.h"
+#include "../src/quiethours.h"
 
 #include <QtTest>
 
@@ -43,6 +44,16 @@ private slots:
         QCOMPARE(f("12:05", "12:00", "12:10"), 1.0);
         QVERIFY(f("12:02", "12:00", "12:10") > 0.0);
         QCOMPARE(f("12:00", "12:00", "12:00"), 0.0);   // puste okno
+    }
+
+    void quietHours()
+    {
+        const auto in = [](int h, int m, QTime from, QTime to) { return QuietHours::inside(QTime(h, m), from, to); };
+        const QTime ten(22, 0), seven(7, 0);
+        QVERIFY(!in(21, 59, ten, seven) && in(22, 0, ten, seven) && in(0, 0, ten, seven) && in(6, 59, ten, seven) && !in(7, 0, ten, seven));
+        QVERIFY(in(12, 0, seven, ten) && !in(23, 0, seven, ten) && !in(6, 0, seven, ten));
+        QVERIFY(!in(7, 0, seven, seven));
+        QVERIFY(!QuietHours::inside(QTime(8, 0), QTime(), ten));
     }
 
     void whitePoint()

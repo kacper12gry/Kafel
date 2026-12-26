@@ -117,7 +117,8 @@ wszystkiego naraz. Część A (ok. 30 minut) wystarczy, żeby znaleźć najpowa�
 - [ ] 8.3 Szybkie wyjęcie i włożenie kabla kilka razy z rzędu.
 - [ ] 8.4 Uśpienie i wybudzenie z podłączonym monitorem.
 - [ ] 8.5 Uśpienie, odłączenie monitora w czasie snu, wybudzenie.
-- [ ] 8.6 Zamknięcie i otwarcie klapy z podłączonym monitorem.
+- [ ] 8.6 Zamknięcie klapy z podłączonym monitorem: ekran laptopa gaśnie, pasek i okna są na monitorze, laptop nie zasypia.
+  Otwarcie: wszystko wraca na laptop. Potem zamknij klapę i wyjmij kabel: laptop zasypia.
 - [ ] 8.7 Ctrl+Alt+F3 i powrót z jednym ekranem wyłączonym w Ustawieniach: dalej jest zgaszony.
 
 ## 9. Koniec i początek sesji
@@ -147,11 +148,14 @@ wszystkiego naraz. Część A (ok. 30 minut) wystarczy, żeby znaleźć najpowa�
 - [ ] 11.5 Pendrive: otwarcie, kopiowanie, bezpieczne wysunięcie.
 - [ ] 11.6 Sieć: Wi-Fi z zasobnika, powrót połączenia po uśpieniu, VPN, jeśli używasz.
 - [ ] 11.7 Drukarka, jeśli masz: znaleziona sama, strona testowa.
-- [ ] 11.8 Nagranie ekranu z dźwiękiem (Super+Shift+R) odtwarza się poprawnie.
+- [ ] 11.8 Nagranie ekranu z dźwiękiem (Super+Shift+R) odtwarza się poprawnie. Zrób też przerwę przyciskiem obok zegara: na filmie jej nie ma, a dźwięk zgadza się z obrazem.
 - [ ] 11.9 Telefon z Androidem przez USB („Przesyłanie plików”): dymek, zdjęcia w Plikach, skopiowanie zdjęcia na dysk i dużego filmu na telefon,
-  zmiana nazwy i usunięcie. Zacznij od plików, których nie szkoda. To samo po podłączeniu z zablokowanym ekranem.
+  zmiana nazwy i usunięcie. Folder ze zdjęciami pokazuje miniatury (pionowe zdjęcia stoją prosto), a pasek przy kopiowaniu na telefon
+  rośnie równo do końca. Zacznij od plików, których nie szkoda. To samo po podłączeniu z zablokowanym ekranem.
 - [ ] 11.10 Aparat albo iPhone, jeśli masz: zdjęcia się otwierają (zapisu na nie nie ma).
 - [ ] 11.11 Partycja innego systemu (np. Windows), jeśli jest: Pliki → panel boczny, hasło administratora, odmontowanie.
+- [ ] 11.12 Menedżer zadań (Ctrl+Shift+Esc) przy filmie i kilku kartach przeglądarki: liczby są sensowne, wykresy się przesuwają, zakończenie
+  zbędnego programu działa.
 
 ## 12. Pliki (Kafel-Pliki)
 

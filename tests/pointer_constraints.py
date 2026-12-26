@@ -89,7 +89,7 @@ class Game:
     """Program testowy; zdarzenia z jego wyjścia w kolejce."""
 
     def __init__(self, mode, title, *extra):
-        sock = next(n for n in os.listdir(run) if n.startswith("kafel-") and not n.endswith(".lock") and "." not in n)
+        sock = next(n for n in os.listdir(run) if n.startswith("kafel-") and n[6:].isdigit())
         e = dict(env, WAYLAND_DISPLAY=sock)
         e.pop("DISPLAY", None)
         self.p = subprocess.Popen([os.path.join(BUILD, "kafel-pointer-test"), mode, title, "120", *extra], env=e,

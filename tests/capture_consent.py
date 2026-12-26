@@ -13,7 +13,7 @@ def capture(name, frames=1):
     """Program testowy pod inną nazwą – Kafel ma go traktować jak osobny program."""
     path = os.path.join(k.run, name)
     if not os.path.exists(path): shutil.copy2(os.path.join(k.BUILD, "kafel-screencopy-test"), path)
-    sock = next(n for n in os.listdir(k.run) if n.startswith("kafel-") and not n.endswith(".lock") and "." not in n)
+    sock = next(n for n in os.listdir(k.run) if n.startswith("kafel-") and n[6:].isdigit())
     out = path + ".ppm"
     if os.path.exists(out): os.remove(out)
     e = dict(env, WAYLAND_DISPLAY=sock); e.pop("DISPLAY", None)

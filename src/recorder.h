@@ -20,7 +20,7 @@ class Recorder : public QObject
     Q_OBJECT
     Q_PROPERTY(bool available READ available NOTIFY availableChanged)       // jest ffmpeg
     Q_PROPERTY(QString installCommand READ installCommand CONSTANT)
-    Q_PROPERTY(QString state READ state NOTIFY stateChanged)                // "" | "starting" | "recording" | "saving"
+    Q_PROPERTY(QString state READ state NOTIFY stateChanged)                // "" | "starting" | "recording" | "paused" | "saving"
     Q_PROPERTY(int seconds READ seconds NOTIFY secondsChanged)
     Q_PROPERTY(bool blocked READ blocked WRITE setBlocked NOTIFY blockedChanged)
 public:
@@ -40,6 +40,7 @@ public:
     Q_INVOKABLE void pick(const QString &kind);
     // target: { kind: "screen", screen } | { kind: "area", rect } | { kind: "window", window }; options: { sound, microphone, cursor, fps }
     Q_INVOKABLE void start(const QVariantMap &target, const QVariantMap &options);
+    Q_INVOKABLE void togglePause();                                     // przerwa: jej czas, obraz i dźwięk nie trafiają na film
     Q_INVOKABLE void stop();
 
     static QString folder();
@@ -61,6 +62,7 @@ private:
     bool m_available = false, m_blocked = false, m_cursor = true;
     QString m_state;
     int m_seconds = 0;
+    qint64 m_before = 0;                                // ms nagrane przed ostatnią przerwą
     QPointer<QQuickWindow> m_window;
     QPointer<QQuickItem> m_item;
     QRect m_area;

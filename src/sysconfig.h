@@ -40,7 +40,7 @@ class SystemConfig : public QObject
     // Czcionki i kursor: font, mono, cursor (puste = jak w systemie), fontSize, monoSize (pt), cursorSize (px przy skali 1)
     Q_PROPERTY(QVariantMap look READ look NOTIFY appearanceChanged)
     Q_PROPERTY(bool autoMount READ autoMount NOTIFY mediaChanged)                      // nowe nośniki montują się same
-    // { dnd, sounds, volume, apps: { program: { name, icon, show: all | list | off, sound, priority } } }
+    // { dnd, quietHours, quietFrom, quietTo (godziny „Nie przeszkadzaj”), lock: count | apps | all (co widać na ekranie blokady), sounds, volume, apps: { program: { name, icon, show: all | list | off, sound, priority } } }
     Q_PROPERTY(QVariantMap notifications READ notifications NOTIFY notificationsChanged)
     Q_PROPERTY(QVariantMap shortcuts READ shortcuts NOTIFY shortcutsChanged)          // opis i sprawdzanie: src/shortcuts.*
     // przyciski, pokrywa, uśpienie po bezczynności, prawie pusta bateria (pola: normalizePower)

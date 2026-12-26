@@ -34,6 +34,10 @@ Item {
         lidTimer.stop()
         if (!PowerControl.lidClosed) { ShellKeys.resetIdle(); ScreenPower.unblank() }
     }
+    Connections {       // otwarta pokrywa to znak, że ktoś siada do komputera – także z drugim monitorem
+        target: PowerControl
+        function onLidChanged() { if (!PowerControl.lidClosed) { ShellKeys.resetIdle(); ScreenPower.unblank() } }
+    }
     Timer {
         id: lidTimer
         interval: 1000

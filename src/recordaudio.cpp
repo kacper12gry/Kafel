@@ -124,3 +124,11 @@ QByteArray RecordAudio::read(int frames)
     }
     return toS16(mixed);
 }
+
+void RecordAudio::drop()
+{
+    if (!d->loop) return;
+    pw_thread_loop_lock(d->loop);
+    for (auto &s : d->sources) s.ring.clear();
+    pw_thread_loop_unlock(d->loop);
+}

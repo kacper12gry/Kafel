@@ -18,7 +18,7 @@ Item {
     // wpis dymka i listy: wszystkie pola (ListModel nie dodaje ról później), akcje jako JSON – nie trzyma list obiektów
     function note(fields) {
         var n = { nid: 0, app: "Kafel", icon: "", picture: "", summary: "", body: "", timeout: 6000, actions: "[]", hasDefault: false,
-                  reply: false, replyHint: "", replyLabel: "", when: Date.now(), live: false }
+                  reply: false, replyHint: "", replyLabel: "", when: Date.now(), live: false, banner: false }
         for (var k in fields) if (n[k] !== undefined) n[k] = k === "actions" ? JSON.stringify(fields[k] || []) : fields[k]
         return n
     }
@@ -42,13 +42,28 @@ Item {
         while (toastModel.count > 5) toastModel.remove(0)      // starsze zostają na liście
     }
 
+    // Ekran blokady: to, co przyszło od zablokowania i pokazałoby się w dymku (bez „Nie przeszkadzaj” i „Tylko lista”).
+    // „apps” – jeden wpis na program, bez treści
+    function lockNotes(since, kind) {
+        const out = []
+        for (let i = 0; i < historyModel.count; ++i) {
+            const n = historyModel.get(i)
+            if (n.when < since) break
+            if (!n.banner) continue
+            const same = kind === "apps" ? out.find(o => o.app === n.app) : null
+            if (same) { same.count++; continue }
+            out.push({ app: n.app, icon: n.icon, when: n.when, count: 1, picture: kind === "all" ? n.picture : "", summary: kind === "all" ? n.summary : "", body: kind === "all" ? n.body : "" })
+        }
+        return out
+    }
+
     // krótkie powiadomienie wewnętrzne (zrzut ekranu, błędy)
     // urgent: także przy „Nie przeszkadzaj” i dłużej (np. słaba bateria)
     // actions: [{ key, label }] – przyciski, handler(key) po kliknięciu (kliknięcie dymka = pierwszy); zwraca numer dymka
     // body to zwykły tekst (bywa w nim tytuł okna albo nazwa pliku), a dymek pokazuje StyledText
     function toast(summary, body, urgent, actions, handler) {
         body = String(body || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/\n/g, "<br>")
-        pushHistory(note({ summary: summary, body: body }))
+        pushHistory(note({ summary: summary, body: body, banner: !dnd || !!urgent }))
         if (dnd && !urgent) return 0
         var nid = 900000 + (++toastSeq)
         if (handler) toastHandlers[nid] = handler

@@ -86,7 +86,7 @@ def shot(name):
 
 
 def client(*args):
-    sock = next((n for n in os.listdir(run) if n.startswith("kafel-") and not n.endswith(".lock") and "." not in n), None)
+    sock = next((n for n in os.listdir(run) if n.startswith("kafel-") and n[6:].isdigit()), None)
     e = dict(env, WAYLAND_DISPLAY=sock, QT_QPA_PLATFORM="wayland")
     e.pop("DISPLAY", None)
     p = subprocess.Popen(["qml6", CLIENT, "--"] + list(args), env=e, stdout=open(os.path.join(OUT, "clients.log"), "a"),
@@ -172,7 +172,7 @@ def main():
     check("dodatkowy ekran ma rozmiar drugiego monitora", extra["w"] == S_W and extra["h"] == S_H, extra)
     P, S = prim["name"], extra["name"]
     # zxdg_output_v1 dla obu ekranów (grim, slurp, Electron): logiczny rozmiar i położenie
-    sock = next((n for n in os.listdir(run) if n.startswith("kafel-") and not n.endswith(".lock") and "." not in n), None)
+    sock = next((n for n in os.listdir(run) if n.startswith("kafel-") and n[6:].isdigit()), None)
     we = dict(env, WAYLAND_DISPLAY=sock); we.pop("DISPLAY", None)
     info = sh_env(we, "wayland-info", "-i", "zxdg_output_manager_v1").replace(",", "")
     check("xdg_output dla obu ekranów (logiczne rozmiary)",

@@ -29,17 +29,17 @@ Wielkość pracy: **M** mała, **Ś** średnia, **D** duża. Zrobione pozycje za
 - [x] **Sieć** (Ś) – Wi-Fi (ukryte, WPA3, firmowe 802.1X), adresy IP, WireGuard i OpenVPN wprost na NetworkManagerze
   (`src/network.*`, `qml/settings/NetworkPage.qml`, 2026-12-22). Zostaje: hasła jednorazowe do VPN, hasła trzymane w cudzym portfelu, proxy, punkt dostępu.
 - [x] **Dźwięk** (Ś) – własny klient PipeWire zamiast pactl i wpctl: głośność i wyjście każdego programu, gniazda, profile kart,
-  klawisz mikrofonu (`src/audio.*`, `qml/settings/SoundPage.qml`, 2026-12-22). Zostaje: wskaźnik używanego mikrofonu, wzmocnienie ponad 100%, balans.
+  klawisz mikrofonu (`src/audio.*`, `qml/settings/SoundPage.qml`, 2026-12-22). Wskaźnik używanego mikrofonu: ikony w zasobniku (Prywatność). Zostaje: wzmocnienie ponad 100%, balans.
 - [x] **Powiadomienia** (Ś) – obrazki w danych (`image-data`), odpowiedź w dymku i z listy, dźwięki, reguły dla programów
   (`src/notifications.*`, `src/notedata.*`, `src/sounds.*`, `qml/NoteContent.qml`, `qml/settings/NotificationsPage.qml`, 2026-12-22).
-  Zostaje: powiadomienia na ekranie blokady, pasek postępu, odnośniki w treści, „Nie przeszkadzaj” według godzin.
+  „Nie przeszkadzaj” według godzin i powiadomienia na ekranie blokady (2026-12-26). Zostaje: pasek postępu, odnośniki w treści.
 - [x] **Własne skróty klawiszowe** (Ś) – zmiana skrótów Kafla i własne: program albo polecenie (`src/shortcuts.*`,
   `qml/settings/ShortcutsPage.qml`, 2026-12-22). Zostaje: Alt+Tab na innym klawiszu.
 - [x] **Zasilanie** (M) – hibernacja, uśpienie po bezczynności, pokrywa i przycisk zasilania (`src/powercontrol.*`,
-  `qml/PowerMenu.qml`, 2026-12-22). Zostaje: wyłączanie ekranu laptopa przy zamkniętej pokrywie z drugim monitorem,
-  pomoc w przygotowaniu hibernacji (swap na dysku, wznawianie).
+  `qml/PowerMenu.qml`, 2026-12-22). Ekran laptopa gaśnie z zamkniętą pokrywą, gdy jest drugi monitor (2026-12-26; tylko w maszynie).
+  Zostaje: pomoc w przygotowaniu hibernacji (swap na dysku, wznawianie).
 - [x] **Nagrywanie ekranu** (Ś) – ekran, obszar albo okno, dźwięk komputera i mikrofon, kursor, 30/60 kl./s, zapis przez ffmpeg
-  (`src/recorder.*`, `src/recordwriter.*`, `src/recordaudio.*`, `qml/RecordPanel.qml`, 2026-12-22). Zostaje: wstrzymanie i wznowienie,
+  (`src/recorder.*`, `src/recordwriter.*`, `src/recordaudio.*`, `qml/RecordPanel.qml`, 2026-12-22). Wstrzymanie i wznowienie (2026-12-26). Zostaje:
   obszar na dodatkowym monitorze.
 - [x] **Magazyn haseł** (Ś) – bez własnego magazynu: portfel KDE (KWallet) otwierany hasłem z logowania, portal Secret dla Flatpaków,
   Chrome i programy Electron zapisują hasła w portfelu, stan w Ustawieniach → Użytkownicy (`src/wallet.*`, 2026-12-22).
@@ -123,7 +123,7 @@ Portale:
 - [x] **Menedżer plików** (D, 2026-12-24) – Kafel-Pliki, osobne repozytorium: karty i dwa panele, kosz, archiwa (też z hasłem),
   udziały sieciowe, własne ikony i wygląd katalogów, szybki podgląd, zmiana wielu nazw. Zostaje: lista w jego README.
 - [ ] Przeglądarka zdjęć (Ś), terminal (D), edytor tekstu (Ś).
-- [ ] Menedżer zadań: procesor, dysk i procesy (Ś).
+- [x] Menedżer zadań: procesor, pamięć, dysk, sieć i procesy (`src/processes.*`, `scripts/test-task-manager.sh`).
 
 Zamiast brakujących wystarczą na razie programy KDE lub GNOME.
 

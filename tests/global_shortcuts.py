@@ -179,7 +179,7 @@ def unlocked():
     check("opis programu bez znaczników HTML", conf()["programs"][-1]["description"] == "Bez ‹b›nazwy‹/b›", conf()["programs"][-1])
 
     # strona w Ustawieniach
-    sock = next(n for n in os.listdir(k.run) if n.startswith("kafel-") and not n.endswith(".lock") and "." not in n)
+    sock = next(n for n in os.listdir(k.run) if n.startswith("kafel-") and n[6:].isdigit())
     k.procs.append(subprocess.Popen([os.path.join(k.BUILD, "kafel-settings"), "--page", "shortcuts"], stdout=log, stderr=log, env=dict(env, QT_QPA_PLATFORM="wayland", WAYLAND_DISPLAY=sock)))
     check("Ustawienia otwarte", wait(lambda s: any(w["mapped"] for w in s["windows"]), 8) is not None); key("super+Up", t=1); shot("6-ustawienia")
     text = open(os.path.join(k.OUT, "kafel.log")).read() + open(os.path.join(k.OUT, "kafel2.log")).read()

@@ -82,7 +82,7 @@ def shot(name):
 
 
 def client(*args):
-    sock = next((n for n in os.listdir(run) if n.startswith("kafel-") and not n.endswith(".lock") and "." not in n), None)
+    sock = next((n for n in os.listdir(run) if n.startswith("kafel-") and n[6:].isdigit()), None)
     e = dict(env, WAYLAND_DISPLAY=sock, QT_QPA_PLATFORM="wayland")
     e.pop("DISPLAY", None)
     p = subprocess.Popen(["qml6", os.path.join(ROOT, "tests", "osk-field.qml"), "--"] + list(args), env=e, stdout=open(os.path.join(OUT, "clients.log"), "a"),

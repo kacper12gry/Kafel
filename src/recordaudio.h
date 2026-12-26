@@ -18,6 +18,7 @@ public:
     public:
         void push(const float *samples, int frames);
         void mix(float *out, int frames);           // dodaje do out
+        void clear() { m_data.clear(); m_read = 0; m_primed = false; }
         int buffered() const { return int((m_data.size() - m_read) / Channels); }
     private:
         std::vector<float> m_data;
@@ -30,6 +31,7 @@ public:
     ~RecordAudio();
     bool ok() const;
     QByteArray read(int frames);                    // s16le stereo
+    void drop();                                    // zapomnij to, co czeka w buforach (koniec przerwy w nagraniu)
     static QByteArray toS16(const std::vector<float> &samples);
 
 private:

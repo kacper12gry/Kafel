@@ -303,6 +303,7 @@ void RecordWriter::submit(const QByteArray &pixels, QSize size, int stride, bool
 {
     const QMutexLocker lock(&m_mutex);
     if (m_stop || size.isEmpty()) return;
+    if (m_pausedAt) { m_next = { pixels, size, stride, bottomUp }; return; }
     m_frame = { pixels, size, stride, bottomUp };
     ++m_frameSerial;
     if (m_frameSerial == 1) m_wake.wakeAll();
@@ -311,10 +312,29 @@ void RecordWriter::submit(const QByteArray &pixels, QSize size, int stride, bool
 void RecordWriter::setCursor(const QImage &cursor, QPoint topLeft)
 {
     const QMutexLocker lock(&m_mutex);
+    if (m_pausedAt) return;                                     // Recorder poda położenie po wznowieniu
     if (cursor.isNull() ? m_cursor.isNull() : cursor.cacheKey() == m_cursor.cacheKey() && topLeft == m_cursorAt) return;
     m_cursor = cursor;
     m_cursorAt = topLeft;
     ++m_cursorSerial;
+}
+
+qint64 RecordWriter::clock() const { return (m_pausedAt ? m_pausedAt : now()) - m_pausedFor; }
+
+void RecordWriter::setPaused(bool on)
+{
+    const QMutexLocker lock(&m_mutex);
+    if (m_stop || on == (m_pausedAt != 0)) return;
+    if (on) {
+        m_pausedAt = now();
+        ++m_pauses;
+        return;
+    }
+    m_pausedFor += now() - m_pausedAt;
+    m_pausedAt = 0;
+    if (!m_next.size.isEmpty()) { m_frame = m_next; ++m_frameSerial; }
+    m_next = {};
+    m_wake.wakeAll();
 }
 
 void RecordWriter::finish()
@@ -322,7 +342,7 @@ void RecordWriter::finish()
     const QMutexLocker lock(&m_mutex);
     if (m_stop) return;
     m_stop = true;
-    m_stopAt = now();
+    m_stopAt = clock();
     m_wake.wakeAll();
 }
 
@@ -371,24 +391,33 @@ QString RecordWriter::record(QString *path)
 
     m_base = QByteArray(qsizetype(m_size.width()) * m_size.height() * 3 / 2, Qt::Uninitialized);
     QByteArray film;
-    const qint64 start = now();
+    const qint64 start = [this] { const QMutexLocker lock(&m_mutex); return clock(); }();
     std::atomic<bool> failed { false };
-    // koniec nagrania w ns od początku; -1 = trwa
-    const auto length = [this, start] { const QMutexLocker lock(&m_mutex); return m_stop ? std::max<qint64>(0, m_stopAt - start) : qint64(-1); };
 
     std::thread sound;
     if (audio) sound = std::thread([&] {
         qint64 written = 0;
+        int pauses = 0;
         while (!failed) {
-            const qint64 end = length();
-            const qint64 due = (end >= 0 ? end : now() - start) * RecordAudio::Rate / 1000000000;
+            qint64 length;                                      // tyle filmu ma już być, w ns
+            bool end, paused, dropped;
+            {
+                const QMutexLocker lock(&m_mutex);
+                end = m_stop;
+                paused = m_pausedAt != 0;
+                length = std::max<qint64>(0, (end ? m_stopAt : clock()) - start);
+                dropped = !paused && m_pauses != pauses;
+                if (dropped) pauses = m_pauses;
+            }
+            if (dropped) audio->drop();                         // to, co zabrzmiało w czasie przerwy
+            const qint64 due = length * RecordAudio::Rate / 1000000000;
             while (written < due) {
                 const int n = int(std::min<qint64>(due - written, RecordAudio::Rate / 10));
                 const QByteArray pcm = audio->read(n);
                 if (!sendAll(child.audio, pcm.constData(), pcm.size())) { failed = true; return; }
                 written += n;
             }
-            if (end >= 0) return;
+            if (end) return;
             QThread::msleep(20);
         }
     });
@@ -403,8 +432,9 @@ QString RecordWriter::record(QString *path)
         {
             QMutexLocker lock(&m_mutex);
             while (!m_stop) {
-                const qint64 left = due - (now() - start);
+                const qint64 left = due - (clock() - start);
                 if (left <= 0) break;
+                if (m_pausedAt) { m_wake.wait(&m_mutex); continue; }
                 m_wake.wait(&m_mutex, (unsigned long)(left / 1000000 + 1));
             }
             // co najmniej jedna klatka; zaległe (koder nie nadążał) uzupełniamy powtórzeniami do końca nagrania

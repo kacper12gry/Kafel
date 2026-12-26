@@ -41,7 +41,7 @@ Zrzuty (poza ekranem Start) odtwarza `scripts/zrzuty.sh` – Kafel na Xvfb w kon
 - **Wyszukiwanie** od pierwszej litery: aplikacje, pojedyncze ustawienia (otwierane na właściwej stronie), pliki z katalogu domowego,
   polecenia i kalkulator (`2+3*4`, `sqrt(2)`, `15%` – Enter kopiuje wynik).
 - **Okna** – dekoracje rysowane przez Kafla, przyciąganie do połówek i ćwiartek ekranu (myszą i Super+strzałki),
-  pulpity wirtualne, Alt+Tab z miniaturami, menedżer zadań, wykrywanie programów, które nie odpowiadają.
+  pulpity wirtualne, Alt+Tab z miniaturami, menedżer zadań (programy, procesy, wykresy procesora, pamięci, dysku i sieci), wykrywanie programów, które nie odpowiadają.
 - **Tryb tabletu** – programy na całym ekranie, jeden na raz (okno o stałym rozmiarze – na środku); pozostałe
   na liście okien z boku z podglądem (przeciągnięcie od lewej krawędzi albo przycisk obok Start), stuknięcie
   przełącza, przesunięcie karty w bok zamyka program; po zamknięciu ostatniego okna wraca ekran Start. Włącza się
@@ -51,7 +51,7 @@ Zrzuty (poza ekranem Start) odtwarza `scripts/zrzuty.sh` – Kafel na Xvfb w kon
   (maksymalizacja, przyciąganie, pełny ekran). W Ustawieniach: kolejność ekranów, ekran główny, kopia głównego (rzutnik), wyłączenie ekranu
   i rozdzielczość każdego z osobna – zmienia się od razu, a bez potwierdzenia wraca poprzednia.
 - **Pasek zadań i zasobnik** – przypinanie, grupy okien z podglądem, sieć, dźwięk, jasność, bateria i tryb
-  zasilania, powiadomienia (z „Nie przeszkadzaj”; kliknięcie dymka otwiera to, czego dotyczy – np. rozmowę,
+  zasilania, powiadomienia (z „Nie przeszkadzaj”, także o stałych godzinach; na ekranie blokady sama liczba, nazwy programów albo treść; kliknięcie dymka otwiera to, czego dotyczy – np. rozmowę,
   przyciski akcji programu), ikony programów działających w tle. Klawisze multimediów sterują odtwarzaczem
   (MPRIS), z podpowiedzią, co gra.
 - **Pasek boczny i gesty** – gesty od krawędzi ekranu dotykowego, gesty 3 i 4 palcami na gładziku i ekranie.
@@ -105,7 +105,8 @@ Zrzuty (poza ekranem Start) odtwarza `scripts/zrzuty.sh` – Kafel na Xvfb w kon
 - **Użytkownicy** – hasło, nazwa i obraz konta, dodawanie i usuwanie kont, odblokowanie ekranu odciskiem palca,
   zmiana użytkownika bez zamykania programów
 - **Usypianie i hibernacja** – uśpienie po bezczynności (osobno na baterii i przy zasilaczu), wybór, co robi przycisk
-  zasilania i zamknięcie pokrywy, hibernacja tam, gdzie system ją obsługuje
+  zasilania i zamknięcie pokrywy, hibernacja tam, gdzie system ją obsługuje. Z podłączonym monitorem zamknięcie pokrywy
+  gasi tylko ekran laptopa: pulpit przechodzi na monitor, a po otwarciu wraca
 - **Słaba bateria** – przypomnienie o ładowarce przy 15%, a przy 5% ostrzeżenie z odliczaniem i uśpienie, żeby otwarte
   programy przetrwały (do wyłączenia w Ustawieniach).
 - **Spójny wygląd programów** – własny styl Qt „Kafel” i motyw GTK „Kafel” w kolorach akcentu; jasny/ciemny
@@ -135,7 +136,7 @@ Zrzuty (poza ekranem Start) odtwarza `scripts/zrzuty.sh` – Kafel na Xvfb w kon
   (skala ułamkowa), bez rozmycia; kursory programów z motywu Kafla (kształty po nazwie), jednakowe wszędzie.
 - **Portfel haseł** – KWallet otwiera się razem z logowaniem (pakiet `pam-kwallet`), korzystają z niego też programy z Flatpaka,
   Chrome i Electron
-- **Nagrywanie ekranu** (Super+Shift+R) – cały ekran, obszar albo okno, z dźwiękiem komputera i mikrofonem; koduje karta
+- **Nagrywanie ekranu** (Super+Shift+R) – cały ekran, obszar albo okno, z dźwiękiem komputera i mikrofonem, z przerwami; koduje karta
   graficzna, jeśli potrafi. Wymaga programu `ffmpeg`
 - **Zrzuty ekranu** – cały ekran, okno albo zaznaczony obszar (Shift+Print) w natywnej rozdzielczości, od razu
   w schowku. Działa też **Spectacle** z KDE (wszystkie tryby: ekran, okno, okno pod kursorem, obszar) oraz programy

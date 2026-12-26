@@ -90,6 +90,9 @@ signals:
     void pixelRatioChanged();
     // Główny zamienia się miejscami z ekranem name (okna powłoki już się przestawiły albo zaraz to zrobią)
     void swapping(const QString &name);
+    // Panel laptopa gaśnie z zamkniętą pokrywą i wraca po otwarciu (KmsOutputs)
+    void panelLeaving(const QString &name);
+    void panelBack(const QString &name);
 
 private:
     void rebuild();

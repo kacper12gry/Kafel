@@ -32,6 +32,8 @@ public:
     // dowolny wątek; BGRx, bottomUp – wiersze od dołu
     void submit(const QByteArray &pixels, QSize size, int stride, bool bottomUp);
     void setCursor(const QImage &cursor, QPoint topLeft);       // pusty obraz = bez kursora; współrzędne klatki
+    // przerwa: na film nie trafia ani czas, ani obraz, ani dźwięk z jej trwania
+    void setPaused(bool on);
     void finish();                                              // koniec nagrania; ended przyjdzie po domknięciu pliku
 
     static QString program();                                   // ffmpeg albo ""
@@ -51,17 +53,19 @@ protected:
 private:
     struct Frame { QByteArray pixels; QSize size; int stride = 0; bool bottomUp = false; };
     void convert(const Frame &f);
+    qint64 clock() const;                                       // zegar nagrania: stoi w czasie przerwy; pod m_mutex
     QString record(QString *path);                              // "" albo błąd
 
     const Options m_options;
     QMutex m_mutex;
     QWaitCondition m_wake;
-    Frame m_frame;
+    Frame m_frame, m_next;                                      // m_next: ostatnia klatka z przerwy, na film dopiero po niej
     quint64 m_frameSerial = 0, m_cursorSerial = 0;
     QImage m_cursor;
     QPoint m_cursorAt;
     bool m_stop = false;
-    qint64 m_stopAt = 0;
+    qint64 m_stopAt = 0, m_pausedAt = 0, m_pausedFor = 0;       // m_pausedAt != 0 = przerwa
+    int m_pauses = 0;
 
     QSize m_size;                                               // stały rozmiar filmu
     QByteArray m_base;

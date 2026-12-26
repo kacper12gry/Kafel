@@ -52,6 +52,8 @@ Q_IMPORT_PLUGIN(KafelPixelPlugin)
 #include "audio.h"
 #include "trayhost.h"
 #include "notifications.h"
+#include "processes.h"
+#include "quiethours.h"
 #include "sounds.h"
 #include "sysconfig.h"
 #include "sharedconfig.h"
@@ -274,6 +276,7 @@ int main(int argc, char *argv[])
     QObject::connect(&sysconfig, &SystemConfig::notificationsChanged, &notifications, applyNotes);
     QObject::connect(&notifications, &NotificationServer::appSeen, &sysconfig, &SystemConfig::addNotificationApp);
     QObject::connect(&notifications, &NotificationServer::soundWanted, &sounds, &Sounds::play);
+    QuietHours quietHours(&sysconfig);      // „Nie przeszkadzaj” według godzin
     Authenticator authenticator;
     SessionEvents sessionEvents;
     PowerControl powerControl;              // hibernacja, przyciski zasilania, pokrywa (przed wejściem KMS)
@@ -284,6 +287,7 @@ int main(int argc, char *argv[])
     QObject::connect(&polkitAgent, &PolkitAgent::unavailable, &launcher, &Launcher::startForeignPolkitAgent);
     BluetoothAgent bluetoothAgent;          // kody i zgody przy parowaniu Bluetooth
     LocationAgent locationAgent(&sysconfig);    // zgody na położenie (GeoClue)
+    Processes processes;                    // menedżer zadań; czyta /proc tylko przy otwartym oknie
     CameraWatch cameraWatch;                // kamera otwarta z pominięciem PipeWire
     cameraWatch.start();
     Network network;                        // VPN w panelu sieci
@@ -491,6 +495,7 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "BluetoothAgent", &bluetoothAgent);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "LocationAgent", &locationAgent);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "CameraWatch", &cameraWatch);
+    qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Processes", &processes);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Network", &network);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Audio", &audio);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Sounds", &sounds);
@@ -565,6 +570,17 @@ int main(int argc, char *argv[])
                          [&](const QString &head, int w, int h, double hz) { sysconfig.setDisplayMode(head, w, h, hz); });
         QObject::connect(kmsOutputs, &KmsOutputs::layoutConfirmed, &sysconfig, &SystemConfig::setDisplayLayout);
         QObject::connect(kmsOutputs, &KmsOutputs::screensChanged, &displays, &Displays::refresh);
+        QObject::connect(kmsOutputs, &KmsOutputs::panelLeaving, &displays, &Displays::panelLeaving);
+        QObject::connect(kmsOutputs, &KmsOutputs::panelBack, &displays, &Displays::panelBack);
+        PowerControl::setScreenFilter([](const QScreen *s) { return !ActiveScreens::isOff(s); });
+        QObject::connect(kmsOutputs, &KmsOutputs::screensChanged, &powerControl, &PowerControl::updateDocked);
+        const auto lid = [&, kmsOutputs] {
+            kmsOutputs->setPanelOff(powerControl.lidClosed() && powerControl.docked() && sysconfig.power().value(QStringLiteral("lidScreenOff")).toBool());
+        };
+        QObject::connect(&powerControl, &PowerControl::lidChanged, kmsOutputs, lid);
+        QObject::connect(&powerControl, &PowerControl::dockedChanged, kmsOutputs, lid);
+        QObject::connect(&sysconfig, &SystemConfig::powerChanged, kmsOutputs, lid);
+        powerControl.updateDocked();
         kmsOutputs->setLayout(sysconfig.displayOrder(), sysconfig.displayPrimary(), sysconfig.displayOff(), sysconfig.displayMirror());
         kmsOutputs->start();
     }

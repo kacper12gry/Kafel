@@ -22,7 +22,7 @@ Item {
 
     // skrót i menu: rozpocznij albo zakończ
     function toggle() {
-        if (Recorder.state === "recording" || Recorder.state === "starting") Recorder.stop()
+        if (["starting", "recording", "paused"].indexOf(Recorder.state) >= 0) Recorder.stop()
         else if (active) cancel()
         else open()
     }
@@ -147,7 +147,7 @@ Item {
         }
         InfoBar { visible: !Recorder.available; width: parent.width; kind: "warning"; title: qsTr("Brak programu ffmpeg"); text: qsTr("Zapisuje film na dysku. Instalacja: ") + Recorder.installCommand }
         Label { visible: Recorder.available; width: parent.width; level: "caption"; secondary: true
-                text: panel.shortcut ? qsTr("Koniec nagrania: %1 albo czerwony zegar na pasku zadań. Zablokowanie ekranu też kończy nagranie.").arg(panel.shortcut)
-                            : qsTr("Koniec nagrania: czerwony zegar na pasku zadań. Zablokowanie ekranu też kończy nagranie.") }
+                text: panel.shortcut ? qsTr("Koniec nagrania: %1 albo czerwony zegar na pasku zadań, przerwa: przycisk obok zegara. Zablokowanie ekranu też kończy nagranie.").arg(panel.shortcut)
+                            : qsTr("Koniec nagrania: czerwony zegar na pasku zadań, przerwa: przycisk obok zegara. Zablokowanie ekranu też kończy nagranie.") }
     }
 }

@@ -18,11 +18,49 @@ Page {
     onAppsChanged: refresh()
     Component.onCompleted: refresh()
 
+    function shiftTime(t, minutes) {
+        const p = t.split(":"), m = (parseInt(p[0]) * 60 + parseInt(p[1]) + minutes + 1440) % 1440
+        return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0")
+    }
+
     Section {
         SettingRow {
             title: qsTr("Nie przeszkadzaj")
             description: qsTr("Bez dymków i dźwięków. Powiadomienia czekają na liście na pasku; pilne i te od ważnych programów pokazują się dalej.")
             Switch { checked: page.conf.dnd === true; onToggled: (v) => SystemConfig.setNotification("dnd", v) }
+        }
+        SettingRow {
+            title: qsTr("Włączaj o stałych godzinach")
+            description: qsTr("Codziennie, na przykład na noc. Zmiana ręczna działa do najbliższej z tych godzin.")
+            Switch { checked: page.conf.quietHours === true; onToggled: (v) => SystemConfig.setNotification("quietHours", v) }
+        }
+        Repeater {
+            model: page.conf.quietHours === true ? [{ key: "quietFrom", label: qsTr("Od godziny") }, { key: "quietTo", label: qsTr("Do godziny") }] : []
+            SettingRow {
+                id: timeRow
+                required property var modelData
+                readonly property string value: page.conf[modelData.key]
+                function shift(m) { SystemConfig.setNotification(modelData.key, page.shiftTime(value, m)) }
+                title: modelData.label
+                Button { icon: "minus"; onClicked: timeRow.shift(-30) }
+                Rectangle {
+                    width: 72; height: Style.controlHeight
+                    color: Style.control; border.color: Style.lineStrong; border.width: Style.border
+                    Label { anchors.centerIn: parent; text: timeRow.value; level: "subtitle" }
+                }
+                Button { icon: "plus"; onClicked: timeRow.shift(30) }
+            }
+        }
+        SettingRow {
+            title: qsTr("Na ekranie blokady")
+            description: page.conf.lock === "all" ? qsTr("Treść wiadomości zobaczy każdy, kto spojrzy na zablokowany ekran.")
+                         : page.conf.lock === "apps" ? qsTr("Widać, który program coś przysłał, bez treści.") : qsTr("Widać tylko, ile powiadomień czeka.")
+            Dropdown {
+                width: 190
+                model: [{ id: "count", label: qsTr("Tylko liczba") }, { id: "apps", label: qsTr("Nazwy programów") }, { id: "all", label: qsTr("Cała treść") }]
+                current: page.conf.lock
+                onSelected: (id) => SystemConfig.setNotification("lock", id)
+            }
         }
         SettingRow {
             title: qsTr("Dźwięki powiadomień")

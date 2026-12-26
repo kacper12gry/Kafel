@@ -87,6 +87,15 @@ def main():
     check("na pierwszej klatce nie ma odliczania", a[k.SH // 2 * k.SW + k.SW // 2 - 55:][:4] == b[k.SH // 2 * k.SW + k.SW // 2 - 55:][:4])
     check("powiadomienie o pliku", state()["toasts"] >= 1)
 
+    # przerwa przyciskiem obok zegara: jej czas nie trafia na film, zegar stoi
+    panel(); xdo("key", "Return"); go(); pump(1); x = state()["traySlots"].get("recordPause", 0); click(x, k.SH - 20)
+    check("przycisk przy zegarze wstrzymuje", x and wait(lambda s: s["record"]["state"] == "paused"), x); s = rec()["seconds"]; pump(2.5); shot("3-przerwa")
+    check("…zegar stoi", rec()["seconds"] == s, (s, rec()["seconds"])); click(x, k.SH - 20)
+    check("…i wznawia", wait(lambda s: s["record"]["state"] == "recording")); pump(1); d = stop()
+    check("przerwy nie ma na filmie", 45 < d["frames"] < 105, d["frames"])
+    panel(); xdo("key", "Return"); go(); pump(0.5); click(x, k.SH - 20); wait(lambda s: s["record"]["state"] == "paused"); pump(1.5); d = stop()
+    check("koniec w trakcie przerwy zapisuje plik", 5 < d["frames"] < 40, d["frames"])
+
     # obszar
     panel(); xdo("key", "Right"); xdo("key", "Return"); check("wybór obszaru", wait(lambda s: s["picker"] == "area")); pump(0.3)
     xdo("mousemove", 300, 200); xdo("mousedown", 1); pump(0.1); xdo("mousemove", 450, 300); pump(0.1); xdo("mousemove", 701, 501); pump(0.1); xdo("mouseup", 1)

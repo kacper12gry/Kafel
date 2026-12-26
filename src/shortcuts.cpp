@@ -48,6 +48,7 @@ const QList<Action> &catalog()
         { "shotWindow", tlMark("Zrzuty ekranu"), tlMark("Aktywne okno"), { "Alt+Print" } },
         { "shotRegion", tlMark("Zrzuty ekranu"), tlMark("Wybrany obszar"), { "Shift+Print" } },
         { "record", tlMark("Zrzuty ekranu"), tlMark("Nagrywanie (początek i koniec)"), { "Super+Shift+R" } },
+        { "recordPause", tlMark("Zrzuty ekranu"), tlMark("Nagrywanie: wstrzymaj i wznów"), {} },
     };
     return list;
 }

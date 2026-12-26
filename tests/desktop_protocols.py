@@ -94,7 +94,7 @@ def shot(name):
 
 class Client:
     def __init__(self, *args):
-        sock = next(n for n in os.listdir(run) if n.startswith("kafel-") and not n.endswith(".lock") and "." not in n)
+        sock = next(n for n in os.listdir(run) if n.startswith("kafel-") and n[6:].isdigit())       # obok leży katalog kafel-bus
         e = dict(env, WAYLAND_DISPLAY=sock)
         e.pop("DISPLAY", None)
         self.p = subprocess.Popen([os.path.join(BUILD, "kafel-proto-test"), *args], env=e,
@@ -366,7 +366,7 @@ def main():
     wait(lambda s: not s["windows"])
 
     # ================= zxdg_output_v1 =================
-    sock = next(n for n in os.listdir(run) if n.startswith("kafel-") and not n.endswith(".lock") and "." not in n)
+    sock = next(n for n in os.listdir(run) if n.startswith("kafel-") and n[6:].isdigit())       # obok leży katalog kafel-bus
     we = dict(env, WAYLAND_DISPLAY=sock); we.pop("DISPLAY", None)
     info = subprocess.run(["wayland-info", "-i", "zxdg_output_manager_v1"], env=we, capture_output=True, text=True).stdout
     check("zxdg_output_manager_v1: logiczna geometria ekranu (1366x768)",

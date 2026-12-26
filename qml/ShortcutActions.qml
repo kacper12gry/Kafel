@@ -60,6 +60,7 @@ Item {
                 if (KeyAssist.available) { KeyAssist.pointerMode = !KeyAssist.pointerMode; shell.showOsd("pointerMode") }
                 break
             case "record": recordPanel.toggle(); break
+            case "recordPause": Recorder.togglePause(); break
             }
         }
         function onShortcut(name) {

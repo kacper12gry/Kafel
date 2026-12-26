@@ -42,6 +42,7 @@
 #   scripts/test-vm.sh cursor       kursor po dotknięciu krawędzi okna palcem (virtio-multitouch) wraca do zwykłego
 #   scripts/test-vm.sh tablet       rysik (zwp_tablet_v2): wirtualny rysik uinput -> libinput -> program do rysowania
 #   scripts/test-vm.sh layout       kolejność, główny i wyłączony ekran bez wylogowania (karta vkms); scale – skala interfejsu;
+#   scripts/test-vm.sh lid          zamknięta pokrywa z drugim monitorem (vkms): panel gaśnie, pulpit przechodzi i wraca
 #   scripts/test-vm.sh global-shortcuts  skróty programów w tle przez prawdziwy xdg-desktop-portal
 #   scripts/test-vm.sh portal-parent [v1]  okno wyboru pliku z portalu GTK przypięte do programu (xdg_foreign)
 #   scripts/test-vm.sh mirror       kopia ekranu głównego na drugim (vkms): obraz, kursor, dotyk, obrót, zmiany układu
@@ -208,6 +209,20 @@ sleep_lock() {
     return $fail
 }
 
+lid() { vssh "echo $1 > /tmp/lid"; }      # 1 = zamknięta
+lid_device() {   # pokrywa laptopa z uinput
+    vssh "sudo modprobe uinput; mkfifo /tmp/lid 2>/dev/null; cat > /tmp/lid.py" <<'PY'
+import fcntl, os, struct
+f = os.open('/dev/uinput', os.O_WRONLY)
+fcntl.ioctl(f, 0x40045564, 5); fcntl.ioctl(f, 0x4004556d, 0)       # EV_SW, SW_LID
+os.write(f, struct.pack('80sHHHHi', b'Lid Switch (test)', 0x19, 1, 5, 1, 0) + bytes(4 * 64 * 4)); fcntl.ioctl(f, 0x5501)
+while True:
+    for line in open('/tmp/lid'):
+        os.write(f, struct.pack('qqHHi', 0, 0, 5, 0, int(line)) + struct.pack('qqHHi', 0, 0, 0, 0, 0))
+PY
+    vssh "sudo setsid -f python3 /tmp/lid.py >/dev/null 2>&1 </dev/null"; sleep 1.5
+}
+
 # Przyciski zasilania i pokrywa: logind widzi te same urządzenia, więc bez blokady Kafla sam wyłączyłby albo uśpił maszynę
 power_buttons() {
     setup; start; push
@@ -221,17 +236,7 @@ power_buttons() {
     st() { vssh "python3 -c 'import json; s=json.load(open(\"/tmp/kafel-wm.json\")); print($1)'"; }
     is() { local got; for _ in $(seq 12); do got="$(st "$2")"; [ "$got" = "$3" ] && { ok "$1"; return; }; sleep 0.4; done; bad "$1 ($2 = $got)"; }
     asleep() { qmp '{"execute":"query-status"}' | grep -q '"suspended"'; }
-    lid() { vssh "echo $1 > /tmp/lid"; }
-    vssh "sudo modprobe uinput; mkfifo /tmp/lid 2>/dev/null; cat > /tmp/lid.py" <<'PY'
-import fcntl, os, struct
-f = os.open('/dev/uinput', os.O_WRONLY)
-fcntl.ioctl(f, 0x40045564, 5); fcntl.ioctl(f, 0x4004556d, 0)       # EV_SW, SW_LID
-os.write(f, struct.pack('80sHHHHi', b'Lid Switch (test)', 0x19, 1, 5, 1, 0) + bytes(4 * 64 * 4)); fcntl.ioctl(f, 0x5501)
-while True:
-    for line in open('/tmp/lid'):
-        os.write(f, struct.pack('qqHHi', 0, 0, 5, 0, int(line)) + struct.pack('qqHHi', 0, 0, 0, 0, 0))
-PY
-    vssh "sudo setsid -f python3 /tmp/lid.py >/dev/null 2>&1 </dev/null"; sleep 1.5
+    lid_device
     vssh "systemd-inhibit --list --no-legend" | grep "Kafel.*block" | grep -q "handle-power-key.*handle-lid-switch" && ok "logind: przyciski i pokrywę ma Kafel" || bad "brak blokady: $(vssh 'systemd-inhibit --list --no-legend')"
     vssh "udevadm info -q property -p /sys/class/input/\$(basename \$(ls -d /sys/devices/virtual/input/input*/event* | tail -1))" | grep -q "ID_INPUT_SWITCH=1" && ok "pokrywa widoczna dla logind i libinput" || bad "urządzenie pokrywy bez ID_INPUT_SWITCH"
     is "monitor maszyny liczy się jako wbudowany" 's["power"]["docked"]' False
@@ -2358,9 +2363,58 @@ mirror() {
     vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel; sleep 2; rm -f /tmp/kafel-stop $L; sudo systemctl restart getty@tty1"
     is "po zalogowaniu dalej kopia" "grep -q 'gniazdo Wayland' $L && $E copies $b && $E lit 2 && $(same 500 300)" 60
     vssh "$E set $a,$b $a; $E confirm; cat $L" >> "$out/session.log"
-    grep -aE 'ReferenceError|TypeError|Unable to assign|Could not|nie udało się utworzyć pow|EGL Error' "$out/session.log" | grep -v 'page flip.*Permission denied' && bad "błędy w dzienniku" || ok "dziennik bez błędów"
+    grep -aE 'ReferenceError|TypeError|Unable to assign|Could not|nie udało się utworzyć pow|EGL Error' "$out/session.log" | grep -vE 'page flip.*(Permission denied|Brak uprawnień)' && bad "błędy w dzienniku" || ok "dziennik bez błędów"
     vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel; sleep 2; sudo rm -f /etc/profile.d/00-kafel-test.sh"
     vssh "coredumpctl list --since @$since --no-legend 2>/dev/null | grep /kafel" && bad "awaria" || ok "bez awarii, także przy końcu sesji"
+    echo "dziennik: $out/session.log"; return $fail
+}
+
+# Zamknięta pokrywa z drugim monitorem (karta vkms, pierwszy ekran udaje panel laptopa): panel gaśnie, pulpit przechodzi na
+# monitor, po otwarciu wszystko wraca, a zapisany układ ekranów się nie zmienia. Odłączenie monitora: zwykłe działanie pokrywy.
+lid_docked() {
+    setup; start; push
+    local out="$V/lid" fail=0 log='~/.local/state/kafel/session.log' cfg='~/.config/kafel/system.json'; mkdir -p "$out"; rm -f "$out"/*
+    ok() { echo "OK    $1"; }
+    bad() { echo "BŁĄD  $1"; fail=1; }
+    is() { local i; for i in $(seq "${3:-15}"); do vssh "$2" >/dev/null 2>&1 && { ok "$1"; return; }; sleep 0.3; done; bad "$1"; vssh "python3 /tmp/ekrany.py show" | cut -c1-400; }
+    two_screens || return 1
+    session "" '{"power":{"lockMinutes":0,"blankMinutes":0,"lidAction":"lock"}}'
+    local E='python3 /tmp/ekrany.py' a b pid since; since="$(vssh 'date +%s')"
+    read -r a b < <(vssh "$E show" | head -1 | python3 -c "import json,sys; o=json.load(sys.stdin); o.sort(key=lambda x: x['x']); print(o[0]['name'], o[1]['name'])")
+    echo "      panel: $a, monitor: $b"; [ -n "$b" ] || { bad "brak dwóch ekranów"; return 1; }
+    vssh "echo 'export KAFEL_TEST_PANEL=$a' | sudo tee -a /etc/profile.d/00-kafel-test.sh >/dev/null; touch /tmp/kafel-stop; pkill -TERM -x kafel; sleep 2; rm -f /tmp/kafel-stop $log"
+    # na innej konsoli pokrywą rządzi logind, a wirtualnych wyjść nie ma za monitor – uśpiłby maszynę (laptop z monitorem: „docked”)
+    vssh "sudo mkdir -p /run/systemd/logind.conf.d; printf '[Login]\\nHandleLidSwitch=ignore\\nHandleLidSwitchExternalPower=ignore\\n' | sudo tee /run/systemd/logind.conf.d/kafel-test.conf >/dev/null; sudo systemctl reload systemd-logind"
+    lid_device; vssh "sudo systemctl restart getty@tty1"
+    is "początek: panel główny, oba świecą" "grep -q 'gniazdo Wayland' $log && $E is $a,$b $a '' && $E lit 2" 60
+    pid="$(vssh 'pgrep -x kafel')"
+    key esc; sleep 1; key meta_l-r; sleep 1.5; typetext /opt/kafel/kafel-settings; key ret; is "okno na panelu" "$E is $a,$b $a '' $a" 30
+    lid 1; is "pokrywa zamknięta: pulpit i okno na monitorze, panel zgaszony" "$E is $b $b '' $b && $E lit 1" 20
+    is "…bez blokady i uśpienia" "python3 -c 'import json; s=json.load(open(\"/tmp/kafel-wm.json\")); assert not s[\"locked\"] and not s[\"blanked\"]'" 1
+    key meta_l-r; sleep 0.6; is "…skróty dalej działają" "python3 -c 'import json; assert json.load(open(\"/tmp/kafel-wm.json\"))[\"runDialog\"]'" 5; key esc
+    key ctrl-alt-f2; sleep 2; key ctrl-alt-f1; sleep 2; is "…po zmianie konsoli panel dalej zgaszony" "$E is $b $b '' $b && $E lit 1"
+    is "…w ustawieniach nic się nie zapisało" "! grep -q '\"off\": *\[ *\"\|\"primary\": *\"V' $cfg" 1
+    lid 0; is "otwarcie: panel znów główny, okno wraca" "$E is $a,$b $a '' $a && $E lit 2" 20
+    # układ zapisany w Ustawieniach: główny monitor; zmieniony i potwierdzony przy zamkniętej pokrywie
+    is "monitor główny z Ustawień" "$E set $b,$a $b && $E confirm && sleep 1 && $E is $b,$a $b ''" 3
+    lid 1; is "zamknięcie: zostaje sam monitor" "$E is $b $b '' && $E lit 1" 20
+    is "układ zmieniony przy zamkniętej pokrywie: panel dalej zgaszony" "$E set $a,$b $a && $E confirm && sleep 1 && $E is $b $b '' && $E lit 1" 1
+    is "…a zapisany jest wybrany" "grep -q '\"primary\": \"$a\"' $cfg"
+    lid 0; is "…i działa po otwarciu" "$E is $a,$b $a '' && $E lit 2" 20
+    # wyłączone w Ustawieniach
+    vssh "python3 -c 'import json,os; p=os.path.expanduser(\"$cfg\"); d=json.load(open(p)); d[\"power\"][\"lidScreenOff\"]=False; json.dump(d,open(p,\"w\"))'"; sleep 1
+    lid 1; sleep 2; is "wyłącznik w Ustawieniach: panel świeci" "$E is $a,$b $a '' && $E lit 2" 1
+    vssh "python3 -c 'import json,os; p=os.path.expanduser(\"$cfg\"); d=json.load(open(p)); d[\"power\"][\"lidScreenOff\"]=True; json.dump(d,open(p,\"w\"))'"
+    is "…włączony przy zamkniętej pokrywie działa od razu" "$E is $b $b '' && $E lit 1" 20
+    # monitor odłączony przy zamkniętej pokrywie: jak bez monitora (tu: blokada i wygaszenie)
+    vssh 'echo 2 | sudo tee /sys/kernel/config/vkms/kafel/connectors/n1/status >/dev/null'
+    is "odłączony monitor: blokada i wygaszenie" "python3 -c 'import json; s=json.load(open(\"/tmp/kafel-wm.json\")); assert s[\"locked\"] and s[\"blanked\"]'" 25
+    lid 0; is "otwarcie: panel świeci" "$E is $a $a '' && $E lit 1" 20
+    vssh 'echo 1 | sudo tee /sys/kernel/config/vkms/kafel/connectors/n1/status >/dev/null'; is "monitor podłączony ponownie" "$E is $a,$b $a '' && $E lit 2" 25
+    [ "$(vssh 'pgrep -x kafel')" = "$pid" ] && ok "ta sama sesja przez cały czas" || bad "Kafel uruchomił się ponownie"
+    vssh "grep -aE 'ReferenceError|TypeError|Unable to assign|Could not|nie udało się utworzyć pow' $log" && bad "błędy w dzienniku" || ok "dziennik bez błędów"
+    vssh "cat $log" > "$out/session.log"
+    vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel; sleep 3; sudo pkill -f /tmp/[l]id.py; sudo rm -f /run/systemd/logind.conf.d/kafel-test.conf; sudo systemctl reload systemd-logind; sudo rm -f /etc/profile.d/00-kafel-test.sh; rm -f $cfg; ! sudo coredumpctl list --since @$since kafel 2>/dev/null | grep -q kafel" && ok "bez awarii" || bad "awaria Kafla (coredumpctl)"
     echo "dziennik: $out/session.log"; return $fail
 }
 
@@ -2514,7 +2568,7 @@ PY
 case "${1:-}" in
     setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;  sleep) sleep_lock ;;  poweroff) poweroff_lock ;;  power) power_buttons ;;  users) users ;;  wallet) wallet ;;  keys) keys ;;  printers) printers ;;  privacy) privacy ;;  system) system_pages ;;  resolution) resolution ;;  record) record ;;
     stop) "$ENGINE" rm -f kafel-vm >/dev/null ;;
-    screencast) screencast ;;  rotate) rotate ;;  scanout) scanout ;;  share-screen) share_screen ;;  pointer) pointer ;;  input) input ;;  touch) touch_screen ;;  access) access ;;  restore) restore ;;  crash) crash ;;  restore-screens) restore_screens ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  phone) phone ;;  bluetooth) bluetooth ;;  audio) audio ;;  notes) notes ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  layout) screens_layout ;;  mirror) mirror ;;  global-shortcuts) global_shortcuts ;;  portal-parent) portal_parent "${2:-}" ;;  screen-scale) screen_scale ;;  scale) live_scale ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
+    screencast) screencast ;;  rotate) rotate ;;  scanout) scanout ;;  share-screen) share_screen ;;  pointer) pointer ;;  input) input ;;  touch) touch_screen ;;  access) access ;;  restore) restore ;;  crash) crash ;;  restore-screens) restore_screens ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  phone) phone ;;  bluetooth) bluetooth ;;  audio) audio ;;  notes) notes ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  layout) screens_layout ;;  lid) lid_docked ;;  mirror) mirror ;;  global-shortcuts) global_shortcuts ;;  portal-parent) portal_parent "${2:-}" ;;  screen-scale) screen_scale ;;  scale) live_scale ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
     wheel) for _ in $(seq "${4:-1}"); do click "$2" "$3" wheel-down; done ;;
     shot) shot "$2" ;;  key) key "$2" ;;  type) typetext "$2" ;;  click) click "$2" "$3" ;;  rclick) click "$2" "$3" right ;;
     ssh) shift; vssh "$@" ;;  log) vssh "cat ~/.local/state/kafel/session.log" ;;

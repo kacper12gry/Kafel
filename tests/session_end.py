@@ -38,7 +38,7 @@ class Session:
         self.kafel = subprocess.Popen([os.path.join(ROOT, "build", "kafel")], env=self.env, stdout=open(self.log, "w"),
                                       stderr=subprocess.STDOUT)
         self.wait(lambda s: True)
-        sock = next(n for n in os.listdir(self.run) if n.startswith("kafel-") and "." not in n)
+        sock = next(n for n in os.listdir(self.run) if n.startswith("kafel-") and n[6:].isdigit())
         self.clients = []
         for args in clients:
             e = dict(self.env, WAYLAND_DISPLAY=sock, QT_QPA_PLATFORM="wayland")

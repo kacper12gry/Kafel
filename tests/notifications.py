@@ -130,6 +130,35 @@ def main():
     check("„wyłączone”: nic, a program dostaje zamknięcie", state()["notes"][0]["summary"] == "Lista" and ("NotificationClosed", (e, 1)) in signals, signals)
     shot("6-reguly")
 
+    # według godzin: w oknie włącza się samo, ręczna zmiana zostaje, koniec okna wyłącza
+    at = lambda m: time.strftime("%H:%M", time.localtime(time.time() + m * 60))
+    rule(quietHours=True, quietFrom=at(120), quietTo=at(240)); pump(0.5)
+    check("godziny „Nie przeszkadzaj”: poza nimi wyłączone", not state()["dnd"])
+    rule(quietFrom=at(-120), quietTo=at(120))
+    check("…w ich trakcie włączone i zapisane", wait(lambda s: s["dnd"]) and until(lambda: conf()["dnd"] is True), conf())
+    rule(dnd=False); pump(1)
+    check("…ręczne wyłączenie zostaje", not state()["dnd"])
+    rule(dnd=True); rule(quietFrom=at(120), quietTo=at(240))
+    check("…po nich wyłączone", wait(lambda s: not s["dnd"]), state()["dnd"])
+    rule(quietHours=False)
+
+    # ekran blokady: domyślnie sama liczba, potem nazwy programów, potem treść
+    rule(apps={"Czat": {"show": "all", "priority": False}})
+    notify(summary="Sprzed blokady"); pump(0.5)
+    ust.terminate(); pump(0.5)         # w tym teście okno Ustawień leży nad oknem Kafla
+    xdo("key", "super+l"); check("ekran zablokowany", wait(lambda s: s["locked"])); pump(0.3)
+    notify(summary="Pierwsza"); notify(summary="Druga", body="<b>Tajne</b>"); notify(app="Poczta", summary="List"); pump(0.6)
+    check("blokada: domyślnie bez treści i nazw", state()["lockNotes"] == [], state()["lockNotes"]); shot("7-blokada-liczba")
+    rule(lock="apps")
+    check("…nazwy programów z liczbą", wait(lambda s: [(n["app"], n["count"], n["summary"], n["body"]) for n in s["lockNotes"]] == [("Poczta", 1, "", ""), ("Czat", 2, "", "")]), state()["lockNotes"])
+    shot("8-blokada-programy")
+    rule(lock="all")
+    check("…cała treść, bez starszych niż blokada", wait(lambda s: [n["summary"] for n in s["lockNotes"]] == ["List", "Druga", "Pierwsza"]), state()["lockNotes"])
+    f = notify(summary="Odwołane", timeout=0); check("…nowe dochodzi od razu", wait(lambda s: s["lockNotes"][0]["summary"] == "Odwołane"))
+    rule(dnd=True); notify(summary="W ciszy"); pump(0.5)
+    check("…z „Nie przeszkadzaj” nic nowego", state()["lockNotes"][0]["summary"] == "Odwołane", state()["lockNotes"][0])
+    shot("9-blokada-tresc"); rule(dnd=False)
+
     # skala wybrana w Ustawieniach przeżywa zapis z powłoki (KAFEL_SCALE to skala tej sesji)
     ust.terminate(); kafel.terminate(); kafel.wait(10); pump(0.5)
     env["KAFEL_SCALE"] = "1.00"

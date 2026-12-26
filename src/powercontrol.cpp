@@ -13,6 +13,7 @@
 
 namespace {
 PowerControl *g_instance = nullptr;
+std::function<bool(const QScreen *)> g_used;
 
 QDBusMessage logind(const QString &method, const QString &iface = QStringLiteral("org.freedesktop.login1.Manager"))
 {
@@ -72,6 +73,8 @@ bool PowerControl::holdsIdleSleep(const QString &blockInhibited)
 // eDP1, LVDS1, DSI1 – panel laptopa; „Virtual” to jedyny ekran maszyny wirtualnej
 bool PowerControl::internalOutput(const QString &name)
 {
+    static const QString test = qEnvironmentVariable("KAFEL_TEST_PANEL");      // testy w maszynie: jeden z wirtualnych ekranów udaje panel
+    if (!test.isEmpty()) return name == test;
     for (const char *p : { "eDP", "LVDS", "DSI", "Virtual" })
         if (name.startsWith(QLatin1String(p), Qt::CaseInsensitive)) return true;
     return false;
@@ -145,11 +148,13 @@ void PowerControl::setLidClosed(bool closed)
     emit lidChanged();
 }
 
+void PowerControl::setScreenFilter(std::function<bool(const QScreen *)> used) { g_used = std::move(used); }
+
 void PowerControl::updateDocked()
 {
     bool external = false;
     const auto screens = QGuiApplication::screens();
-    for (const QScreen *s : screens) external = external || (!s->name().isEmpty() && !internalOutput(s->name()));
+    for (const QScreen *s : screens) external = external || (!s->name().isEmpty() && !internalOutput(s->name()) && (!g_used || g_used(s)));
     if (external == m_docked) return;
     m_docked = external;
     emit dockedChanged();
