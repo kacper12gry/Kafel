@@ -824,8 +824,8 @@ phone() {
     local at; at="$(st 'v["path"]')"
     [ "$(vssh "cat '$at/notatka.txt'")" = "Zażółć" ] && ok "odczyt małego pliku" || bad "odczyt małego pliku"
     [ "$(vssh "sha256sum < '$at/film.mp4'")" = "$(sha256sum < "$P/film.mp4")" ] && ok "odczyt dużego pliku" || bad "odczyt dużego pliku"
-    [ "$(vssh "cat '$at'/DCIM/Kamera/*.jpg | sha256sum")" = "$(cd "$P/DCIM/Kamera" && cat *.jpg | sha256sum)" ] && ok "katalog zdjęć" || bad "katalog zdjęć"
-    head -c 700 /dev/urandom > "$P/DCIM/Kamera/nowe.jpg"
+    [ "$(vssh "export LC_ALL=C; cat '$at'/DCIM/Kamera/*.jpg | sha256sum")" = "$(export LC_ALL=C; cat "$P"/DCIM/Kamera/*.jpg | sha256sum)" ] && ok "katalog zdjęć" || bad "katalog zdjęć"
+    head -c 700 /dev/urandom > "$P/nowe.tmp"; mv "$P/nowe.tmp" "$P/DCIM/Kamera/nowe.jpg"      # plik dopiero tworzony QEMU pokazuje jako pusty
     for i in $(seq 12); do vssh "test -s '$at/DCIM/Kamera/nowe.jpg'" && break; sleep 0.5; done; vssh "test -s '$at/DCIM/Kamera/nowe.jpg'" && ok "nowe zdjęcie widać bez ponownego łączenia" || bad "nowego zdjęcia nie widać"
     vssh "echo x > '$at/x.txt'" 2>/dev/null; [ -e "$P/x.txt" ] && bad "zapis mimo braku zmiany nazw" || ok "zapis odrzucony (urządzenie nie umie zmieniać nazw)"
     # odłączenie z panelu: najpierw zajęty
