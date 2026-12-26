@@ -606,6 +606,7 @@ int main(int argc, char *argv[])
           qPrintable(launcher.socketName()), qPrintable(QGuiApplication::platformName()));
     if (realSession) bluetoothAgent.registerAgent();
     if (realSession) locationAgent.start();
+    QObject::connect(&disks, &Disks::partitionsWanted, &launcher, [&](const QString &command) { launcher.run(command); });
     disks.start(realSession);               // samo montowanie tylko w prawdziwej sesji (obok innego pulpitu robi to tamten)
     return app.exec();
 }

@@ -88,7 +88,10 @@ Zrzuty (poza ekranem Start) odtwarza `scripts/zrzuty.sh` – Kafel na Xvfb w kon
   język, data i czas (strefa, synchronizacja, format zegara), wyświetlacz, gesty, dźwięk, Bluetooth, sieć, drukarki, prywatność, czcionki, miejsce na dysku, aktualizacje, programy domyślne, autostart (wyłączany tylko w Kaflu),
   blokada, wygaszanie ekranu i tryb zasilania.
 - **Pendrive'y i dyski** – nośnik jest gotowy zaraz po włożeniu, dymek i ikona na pasku pozwalają go otworzyć
-  i bezpiecznie wysunąć; zaszyfrowane pytają o hasło, a zajęty nośnik pokazuje, który program go używa.
+  i bezpiecznie wysunąć; zaszyfrowane pytają o hasło, a zajęty nośnik pokazuje, który program go używa. Partycje innych systemów
+  (np. Windows) otwiera się w Plikach albo w Ustawieniach → Miejsce na dysku, a formatuje w Zarządzaniu partycjami KDE.
+- **Telefony i aparaty** – po podłączeniu przez USB ich pliki są zwykłym katalogiem dla wszystkich programów (MTP i PTP, własny program `kafel-mtp`;
+  potrzebuje `fusermount3` z pakietu fuse3). Zablokowany telefon trzeba odblokować i zezwolić na dostęp do plików.
 - **Dźwięk** – głośność i wyjście osobno dla każdego programu, profile kart, klawisz wyciszenia mikrofonu.
 - **Powiadomienia** – obrazki, odpowiadanie wprost w dymku i z listy, dźwięki, reguły dla każdego programu.
 - **Sieć** – Wi-Fi (także ukryte i firmowe 802.1X), ręczne adresy IP, VPN z plików WireGuard i OpenVPN, włączany też z paska.

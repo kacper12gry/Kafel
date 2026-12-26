@@ -99,6 +99,7 @@ else
 fi
 have localectl && ok "localectl (język systemu)" || warn "brak localectl – bez zmiany języka"
 have gsettings && ok "gsettings (motyw GTK)" || warn "brak gsettings – motyw ciemny nie obejmie GTK ($(inst gsettings))"
+have fusermount3 && ok "fusermount3 (telefony i aparaty przez USB)" || warn "brak fusermount3 – bez plików z telefonu ($(inst fuse3))"
 have nmcli && ok "nmcli (sieć w zasobniku)" || warn "brak nmcli – bez wskaźnika sieci ($(inst nmcli))"
 [ -n "$(ls /sys/class/backlight 2>/dev/null)" ] && ok "podświetlenie ekranu (klawisze jasności przez logind)"
 if grep -q "kafel-dmabuf" build-host/kafel 2>/dev/null; then ok "wtyczka kafel-dmabuf wbudowana (GPU aplikacji)"

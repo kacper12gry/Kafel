@@ -19,7 +19,9 @@ Wielkość pracy: **M** mała, **Ś** średnia, **D** duża. Zrobione pozycje za
 
 - [x] **Pendrive'y i dyski** (Ś) – montowanie, bezpieczne wysuwanie, nośniki zaszyfrowane (`src/disks.*`,
   `qml/DiskPrompt.qml`, 2026-12-22).
-- [ ] **Dyski, dalej** (Ś) – partycje dysków wbudowanych (np. Windows), formatowanie, telefony i aparaty (MTP).
+- [x] **Dyski, dalej** (Ś) – partycje dysków wbudowanych (np. Windows) w Plikach i w Ustawieniach → Miejsce na dysku, telefony i aparaty przez USB
+  (`src/mtp/`, Kafel-Ui: `src/phones.*`), niesformatowane nośniki (2026-12-26). Formatowanie i partycje: Zarządzanie partycjami KDE – tak zdecydował
+  użytkownik, własnego nie będzie. Z prawdziwym telefonem i aparatem jeszcze niesprawdzone. Zostaje: miniatury z telefonu, postęp wysyłania w Plikach poza opisem urządzenia.
 - [x] **Własny agent polkit** (Ś) – okno hasła administratora rysuje Kafel (`src/polkitagent.*`, `qml/AuthDialog.qml`,
   2026-12-22).
 - [x] **Parowanie Bluetooth z kodem PIN** (Ś) – własny agent i strona Bluetooth wprost na BlueZ (`src/bluetooth.*`,

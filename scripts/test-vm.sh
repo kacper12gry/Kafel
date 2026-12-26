@@ -30,6 +30,7 @@
 #   scripts/test-vm.sh notes        dźwięki powiadomień (nagranie z wyjścia karty)
 #   scripts/test-vm.sh network [wifi|firmowa|certyfikat|vpn]  sieć: emulowane Wi-Fi (tests/wifi_lab.sh), 802.1X, WireGuard i OpenVPN
 #   scripts/test-vm.sh bluetooth    parowanie: kod, odmowa, z telefonu, zablokowany ekran, PIN, klawiatura
+#   scripts/test-vm.sh phone        telefon MTP (QEMU usb-mtp), partycje dysku wbudowanego, nośnik niesformatowany
 #   scripts/test-vm.sh disks        pendrive'y: montowanie, wysuwanie, zajęty, wyrwany, zaszyfrowany, zablokowany ekran
 #   scripts/test-vm.sh record       nagranie ekranu z dźwiękiem: prawdziwy ffmpeg i PipeWire, film sprawdzony ffprobe (ffmpeg też na komputerze)
 #   scripts/test-vm.sh printers     prawdziwy CUPS i wirtualna drukarka IPP: usługa, dodanie z adresu, strona testowa, kolejka, usunięcie z hasłem
@@ -125,7 +126,7 @@ push() {
     [ -x build-host/kafel ] || scripts/build-host.sh >/dev/null
     vssh "rpm -q pipewire-libs >/dev/null || sudo dnf -y -q install pipewire-libs >/dev/null"   # Kafel łączy się z PipeWire
     sed -e 's|^KAFEL_BIN=.*|KAFEL_BIN="/opt/kafel/kafel"|' build-host/kafel-session > "$V/kafel-session.vm"
-    tar -C build-host -cf - kafel kafel-guard kafel-settings qt-plugins | vssh "tar -C /opt/kafel -xf -"
+    tar -C build-host -cf - kafel kafel-guard kafel-mtp kafel-settings qt-plugins | vssh "tar -C /opt/kafel -xf -"
     vssh "cat > /opt/kafel/kafel-session && chmod +x /opt/kafel/kafel-session" < "$V/kafel-session.vm"
     vssh "echo LANG=C.UTF-8 | sudo tee /etc/locale.conf >/dev/null; echo 'export LANG=C.UTF-8' | sudo tee /etc/profile.d/00-jezyk.sh >/dev/null"   # Kafel po polsku (testy szukają polskich napisów)
 }
@@ -786,6 +787,67 @@ disks() {
     vssh "grep -iE 'TypeError|ReferenceError' ~/.local/state/kafel/session.log" && bad "błędy QML" || ok "log bez błędów QML"
     out_ a; rm -f "$V"/usb-[ab].img
     vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel; sleep 2; sudo rm -f /etc/profile.d/00-kafel-test.sh /usr/local/bin/xdg-open /tmp/opened /tmp/[ab].img" 2>/dev/null
+    echo "zrzuty: $out/"
+    return $fail
+}
+
+# Telefon (src/mtp, Kafel-Ui: phones.*) jako urządzenie usb-mtp z QEMU na prawdziwym stosie USB – bez zmiany nazw, więc tylko do odczytu
+# i usuwania; zapis sprawdza tests/tst_mtp.cpp. Do tego partycja dysku wbudowanego (hasło administratora) i pusty pendrive.
+phone() {
+    setup; start; push
+    vssh "rpm -q udisks2 fuse3 >/dev/null || sudo dnf -y -q install udisks2 fuse3 >/dev/null 2>&1
+          printf 'export KAFEL_WM_STATE=/tmp/kafel-wm.json\n' | sudo tee /etc/profile.d/00-kafel-test.sh >/dev/null
+          for p in xdg-open partitionmanager; do printf '#!/bin/sh\necho \"\$(basename \$0) \$*\" >> /tmp/opened\n' | sudo tee /usr/local/bin/\$p >/dev/null; sudo chmod +x /usr/local/bin/\$p; done
+          rm -f /tmp/opened /tmp/d.img; truncate -s 64M /tmp/d.img; printf ',32M\n,\n' | sfdisk -q /tmp/d.img; L=\$(sudo losetup -fP --show /tmp/d.img)
+          sudo mkfs.ext4 -q -L Dane -E root_owner=1000:1000 \${L}p1; sudo mkfs.ext4 -q -L Drugi \${L}p2; sudo losetup -d \$L"
+    vssh "cat /tmp/d.img" > "$V/disk-d.img"; rm -f "$V/usb-e.img"; truncate -s 32M "$V/usb-e.img"
+    local P="$V/phone-files" run=/run/user/1000/kafel-mtp i; mkdir -p "$P/DCIM/Kamera"; rm -f "$P"/*.* "$P"/DCIM/Kamera/*
+    head -c 9000000 /dev/urandom > "$P/film.mp4"; printf 'Zażółć' > "$P/notatka.txt"; for i in $(seq 30); do head -c $((500 + i)) /dev/urandom > "$P/DCIM/Kamera/IMG_$i.jpg"; done
+    hmp "device_del ph"; hmp "device_del e"; hmp "device_del dd"; sleep 1.5; hmp "drive_del de"; hmp "drive_del ddd"; hmp "device_add qemu-xhci,id=kusb"
+    hmp "drive_add 0 if=none,id=ddd,file=$V/disk-d.img,format=raw"; hmp "device_add virtio-blk-pci,id=dd,drive=ddd"
+    session
+    local out="$V/phone"; mkdir -p "$out"; rm -f "$out"/*.png
+    local fail=0
+    ok() { echo "OK    $1"; }
+    bad() { echo "BŁĄD  $1"; fail=1; }
+    st() { vssh "python3 -c 'import json; s=json.load(open(\"/tmp/kafel-wm.json\")); d=[x for x in s[\"disks\"] if x[\"kind\"] in (\"phone\",\"camera\")]; v=d[0][\"volumes\"][0] if d else {}; t=\" | \".join(s[\"toastTexts\"]); print($1)' 2>/dev/null"; }
+    until_() { local got; for _ in $(seq "${4:-20}"); do got="$(st "$2")"; [[ "$got" == $3 ]] && { ok "$1"; return; }; sleep 0.3; done; bad "$1 (jest: $got, oczekiwano: $3)"; }
+    opened() { local got; for _ in $(seq 15); do got="$(vssh "tail -1 /tmp/opened 2>/dev/null")"; [[ "$got" == $2 ]] && { ok "$1"; return; }; sleep 0.3; done; bad "$1 (jest: $got)"; }
+    toastbtn() { local y; y="$(st '[b for b,x in zip(s["toastBottoms"], s["toastTexts"]) if x.startswith("'"$1"'")][-1]')"; click $(( W - 12 - 250 + $2 * 160 )) $(( y - 25 )); }
+    key esc; sleep 0.5
+    until_ "bez telefonu nie ma go na liście" 'len(d)' 0 1
+    in_phone() { hmp "device_add usb-mtp,id=ph,bus=kusb.0,rootdir=$P,desc=Telefon"; }
+    in_phone; until_ "telefon wykryty" 'len(d)' 1; until_ "dymek o telefonie" 't' "*Podłączono telefon*"; shot "$out/1-dymek.png"
+    vssh "ls $run/*/ 2>/dev/null" | grep -q . && bad "zamontowany bez pytania" || ok "sam się nie montuje"
+    toastbtn "" 0; opened "„Otwórz pliki” montuje i otwiera katalog" "xdg-open $run/*"
+    until_ "…na liście jako połączony" 'v.get("mounted")' True
+    local at; at="$(st 'v["path"]')"
+    [ "$(vssh "cat '$at/notatka.txt'")" = "Zażółć" ] && ok "odczyt małego pliku" || bad "odczyt małego pliku"
+    [ "$(vssh "sha256sum < '$at/film.mp4'")" = "$(sha256sum < "$P/film.mp4")" ] && ok "odczyt dużego pliku" || bad "odczyt dużego pliku"
+    [ "$(vssh "cat '$at'/DCIM/Kamera/*.jpg | sha256sum")" = "$(cd "$P/DCIM/Kamera" && cat *.jpg | sha256sum)" ] && ok "katalog zdjęć" || bad "katalog zdjęć"
+    head -c 700 /dev/urandom > "$P/DCIM/Kamera/nowe.jpg"
+    for i in $(seq 12); do vssh "test -s '$at/DCIM/Kamera/nowe.jpg'" && break; sleep 0.5; done; vssh "test -s '$at/DCIM/Kamera/nowe.jpg'" && ok "nowe zdjęcie widać bez ponownego łączenia" || bad "nowego zdjęcia nie widać"
+    vssh "echo x > '$at/x.txt'" 2>/dev/null; [ -e "$P/x.txt" ] && bad "zapis mimo braku zmiany nazw" || ok "zapis odrzucony (urządzenie nie umie zmieniać nazw)"
+    # odłączenie z panelu: najpierw zajęty
+    vssh "nohup tail -f '$at/notatka.txt' >/dev/null 2>&1 &"
+    local x ex ey; x="$(st 's["traySlots"]["disks"]')"; click "$x" $(( H - 20 )); sleep 1; shot "$out/2-panel.png"
+    read -r ex ey <<< "$(st 'str(s["ejectAt"][v["label"]][0])+" "+str(s["ejectAt"][v["label"]][1])')"
+    click "$ex" "$ey"; until_ "w użyciu: nazwa programu" 't' "*Nie można odłączyć*tail*"; vssh "pkill -x tail"; sleep 0.3
+    click "$ex" "$ey"; until_ "odłączony" 't' "*Można odłączyć*"; until_ "…niezamontowany" 'v.get("mounted")' False
+    for i in $(seq 10); do vssh "pgrep -x kafel-mtp >/dev/null" || break; sleep 0.3; done; vssh "pgrep -x kafel-mtp >/dev/null || test -e '$at'" && bad "został proces albo katalog" || ok "proces i katalog zniknęły"
+    # drugi raz, potem wyrwany kabel
+    key esc; vssh "XDG_RUNTIME_DIR=/run/user/1000 setsid -f /opt/kafel/kafel-mtp \$(for i in /sys/bus/usb/devices/*:1.0; do grep -qs 06 \$i/bInterfaceClass && cat \${i%:*}/busnum \${i%:*}/devnum; done | tr '\n' ' ') >/tmp/mtp.log 2>&1"
+    until_ "połączony przez inny program: Kafel to widzi" 'v.get("mounted")' True
+    hmp "device_del ph"; until_ "wyrwany: znika z listy" 'len(d)' 0
+    for i in $(seq 10); do vssh "pgrep -x kafel-mtp >/dev/null || grep -q kafel-mtp /proc/self/mountinfo" || break; sleep 0.3; done
+    vssh "pgrep -x kafel-mtp >/dev/null || grep -q kafel-mtp /proc/self/mountinfo" && bad "zostało martwe montowanie" || ok "…bez martwego montowania"
+    # niesformatowany pendrive
+    vssh "rm -f /tmp/opened"; hmp "drive_add 0 if=none,id=de,file=$V/usb-e.img,format=raw"; hmp "device_add usb-storage,id=e,drive=de,bus=kusb.0,removable=on"
+    until_ "pusty pendrive: dymek" 't' "*niesformatowany*"; sleep 0.4; shot "$out/3-pusty.png"
+    toastbtn Pendrive 0; opened "„Formatuj…” otwiera Zarządzanie partycjami na tym dysku" "partitionmanager --device /dev/sd*"; hmp "device_del e"
+    # partycje dysku wbudowanego w Ustawieniach
+    key esc; key meta_l-r; sleep 0.8; typetext "/opt/kafel/kafel-settings --page storage"; key ret; sleep 3; key meta_l-up; sleep 1; shot "$out/4-ustawienia.png"
+    vssh "grep -iE 'TypeError|ReferenceError|kafel-mtp' ~/.local/state/kafel/session.log" && bad "błędy w dzienniku" || ok "dziennik bez błędów"
     echo "zrzuty: $out/"
     return $fail
 }
@@ -2452,7 +2514,7 @@ PY
 case "${1:-}" in
     setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;  sleep) sleep_lock ;;  poweroff) poweroff_lock ;;  power) power_buttons ;;  users) users ;;  wallet) wallet ;;  keys) keys ;;  printers) printers ;;  privacy) privacy ;;  system) system_pages ;;  resolution) resolution ;;  record) record ;;
     stop) "$ENGINE" rm -f kafel-vm >/dev/null ;;
-    screencast) screencast ;;  rotate) rotate ;;  scanout) scanout ;;  share-screen) share_screen ;;  pointer) pointer ;;  input) input ;;  touch) touch_screen ;;  access) access ;;  restore) restore ;;  crash) crash ;;  restore-screens) restore_screens ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  bluetooth) bluetooth ;;  audio) audio ;;  notes) notes ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  layout) screens_layout ;;  mirror) mirror ;;  global-shortcuts) global_shortcuts ;;  portal-parent) portal_parent "${2:-}" ;;  screen-scale) screen_scale ;;  scale) live_scale ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
+    screencast) screencast ;;  rotate) rotate ;;  scanout) scanout ;;  share-screen) share_screen ;;  pointer) pointer ;;  input) input ;;  touch) touch_screen ;;  access) access ;;  restore) restore ;;  crash) crash ;;  restore-screens) restore_screens ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  phone) phone ;;  bluetooth) bluetooth ;;  audio) audio ;;  notes) notes ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  layout) screens_layout ;;  mirror) mirror ;;  global-shortcuts) global_shortcuts ;;  portal-parent) portal_parent "${2:-}" ;;  screen-scale) screen_scale ;;  scale) live_scale ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
     wheel) for _ in $(seq "${4:-1}"); do click "$2" "$3" wheel-down; done ;;
     shot) shot "$2" ;;  key) key "$2" ;;  type) typetext "$2" ;;  click) click "$2" "$3" ;;  rclick) click "$2" "$3" right ;;
     ssh) shift; vssh "$@" ;;  log) vssh "cat ~/.local/state/kafel/session.log" ;;

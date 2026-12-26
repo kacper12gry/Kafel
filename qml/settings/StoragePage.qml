@@ -14,12 +14,30 @@ Page {
     readonly property var homeVolume: StorageUsage.volumes.find((v) => v.home) || null
     readonly property double others: homeVolume ? homeVolume.total - homeVolume.free - measured : 0
 
-    Component.onCompleted: StorageUsage.refresh()
+    readonly property var partitions: {
+        const all = []
+        for (const [list, inside] of [[Disks.drives, false], [Disks.internal, true]])
+            for (const d of list) for (const v of d.volumes)
+                all.push(Object.assign({ drive: inside ? v.id : d.id, kind: d.kind, phone: d.kind === "phone" || d.kind === "camera", inside: inside, busy: d.busy, device: d.name,
+                                         closable: inside ? v.mounted : d.ejectable }, v))
+        return all
+    }
+    Component.onCompleted: { StorageUsage.refresh(); Disks.start(false); Disks.refreshSpace() }
     Component.onDestruction: StorageUsage.stop()
     Connections {
         target: StorageUsage
         function onTrashEmptied(ok) { page.statusOk = ok; page.status = ok ? qsTr("Kosz jest pusty.") : qsTr("Części plików w koszu nie udało się usunąć.") }
     }
+    Connections {
+        target: Disks
+        function onFailed(title, message) { page.statusOk = false; page.status = title + ". " + message }
+        function onAttention(title, message) { page.statusOk = true; page.status = title + ". " + message }
+        function onUnmounted(label) { page.statusOk = true; page.status = qsTr("Odmontowano „%1”.").arg(label) }
+        function onEjected(name) { page.statusOk = true; page.status = qsTr("Można odłączyć „%1”").arg(name) }
+        function onOpened() { page.status = "" }
+        function onPasswordNeeded(volume, label) { page.status = ""; unlock.start(volume, label) }
+    }
+    UnlockDialog { id: unlock }
     FolderDialog { id: details; onClosed: StorageUsage.refresh() }
 
     component Bar: Rectangle {
@@ -43,6 +61,40 @@ Page {
                 iconColor: used > 0.9 ? Style.warning : Style.accentInk
                 Bar { width: 220; anchors.verticalCenter: parent.verticalCenter; part: vol.used; fill: vol.used > 0.9 ? Style.dangerFill : Style.accent }
             }
+        }
+    }
+
+    Section {
+        title: qsTr("Partycje i nośniki")
+        description: qsTr("Partycje, z których działa system, są pominięte.")
+        Repeater {
+            model: page.partitions
+            SettingRow {
+                id: part
+                required property var modelData
+                icon: modelData.locked ? "lock" : modelData.kind
+                title: modelData.label
+                description: (modelData.device !== modelData.label ? modelData.device + " · " : "") + modelData.detail
+                Row {
+                    spacing: Style.s2
+                    Button {
+                        visible: part.modelData.closable
+                        text: part.modelData.inside ? qsTr("Odmontuj") : part.modelData.phone ? qsTr("Odłącz") : qsTr("Wysuń")
+                        enabled: !part.modelData.busy
+                        onClicked: { page.status = ""; Disks.eject(part.modelData.drive) }
+                    }
+                    Button {
+                        text: part.modelData.blank ? qsTr("Formatuj…") : part.modelData.locked ? qsTr("Odblokuj") : qsTr("Otwórz")
+                        enabled: !part.modelData.busy
+                        onClicked: { page.status = ""; Disks.open(part.modelData.id) }
+                    }
+                }
+            }
+        }
+        SettingRow {
+            icon: "storage"; title: qsTr("Formatowanie i partycje")
+            description: qsTr("Zmiana rozmiaru, tworzenie, usuwanie i formatowanie w Zarządzaniu partycjami KDE.")
+            Button { text: qsTr("Zarządzaj partycjami"); onClicked: { page.status = ""; Disks.partition("") } }
         }
     }
 

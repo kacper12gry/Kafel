@@ -68,7 +68,17 @@ Item {
             const d = Disks.drive(id)
             if (!d.volumes) return
             prompt.dropToast(id)
+            if (d.kind === "phone" || d.kind === "camera") {
+                prompt.toasts[id] = prompt.shell.toast(d.name, d.kind === "phone" ? qsTr("Podłączono telefon.") : qsTr("Podłączono aparat."), false,
+                                                       [{ key: "open", label: qsTr("Otwórz pliki") }], () => Disks.open(id))
+                return
+            }
             const one = d.volumes.length === 1 ? d.volumes[0] : null
+            if (one && one.blank) {
+                prompt.toasts[id] = prompt.shell.toast(one.label, qsTr("Nośnik jest niesformatowany albo ma nieznany system plików."), false,
+                                                       [{ key: "format", label: qsTr("Formatuj…") }, { key: "eject", label: qsTr("Wysuń") }], (key) => key === "eject" ? Disks.eject(id) : Disks.partition(id))
+                return
+            }
             prompt.toasts[id] = prompt.shell.toast(one ? one.label : d.name,
                 !one ? qsTr("Partycje: ") + d.volumes.map(v => v.label).join(", ") : one.locked ? qsTr("Nośnik jest zaszyfrowany.") : one.mounted ? qsTr("Nośnik gotowy do użycia.") : qsTr("Podłączono nośnik."),
                 false,
@@ -84,7 +94,7 @@ Item {
             prompt.dropToast(id)
             if (prompt.volume !== "" && !Disks.drives.some(d => d.volumes.some(v => v.id === prompt.volume))) prompt.close()
         }
-        function onOpened(path) { prompt.shell.hideTrayPanel(); Launcher.openFile(path) }
+        function onOpened(path) { prompt.shell.hideTrayPanel(); prompt.shell.closeToast(prompt.statusToast); Launcher.openFile(path) }
         function onPasswordNeeded(volume, label) { prompt.shell.hideTrayPanel(); prompt.error = ""; prompt.busy = false; prompt.label = label; prompt.volume = volume }
         function onUnlocked(volume) { if (volume === prompt.volume) prompt.close() }
         function onUnlockFailed(volume, message) {
@@ -98,11 +108,12 @@ Item {
         }
         function onEjected(name, kind) {
             prompt.shell.closeToast(prompt.statusToast)
-            prompt.shell.toast(qsTr("Można odłączyć „%1”").arg(name), kind === "optical" ? qsTr("Płyta została wysunięta.") : kind === "card" ? qsTr("Kartę można bezpiecznie wyjąć.") : qsTr("Wszystkie dane są zapisane."))
+            prompt.shell.toast(qsTr("Można odłączyć „%1”").arg(name), kind === "phone" ? qsTr("Wszystkie pliki są zapisane.") : kind === "optical" ? qsTr("Płyta została wysunięta.") : kind === "card" ? qsTr("Kartę można bezpiecznie wyjąć.") : qsTr("Wszystkie dane są zapisane."))
         }
         function onPulledOut(name) {
             prompt.shell.toast(qsTr("Nośnik odłączony bez wysunięcia"), qsTr("Ostatnio zapisane pliki na „%1” mogą być uszkodzone. Następnym razem najpierw wybierz „Wysuń”.").arg(name), true)
         }
+        function onAttention(title, message) { prompt.shell.closeToast(prompt.statusToast); prompt.statusToast = prompt.shell.toast(title, message, false) }
         function onFailed(title, message) { prompt.shell.closeToast(prompt.statusToast); prompt.statusToast = prompt.shell.toast(title, message, true) }
     }
 

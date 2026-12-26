@@ -407,7 +407,14 @@ configure_file(data/kafel.desktop.in kafel.desktop @ONLY)
 add_executable(kafel-guard src/guard/main.cpp)
 set_target_properties(kafel-guard PROPERTIES AUTOMOC OFF)
 
-install(TARGETS kafel kafel-guard RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+# telefony (MTP) i aparaty (PTP) jako katalog: własny protokół USB i FUSE, bez Qt i bibliotek (uruchamia go Kafel-Ui: phones.*)
+add_library(kafelmtp STATIC src/mtp/usb.cpp src/mtp/ptp.cpp src/mtp/fs.cpp src/mtp/mount.cpp)
+target_compile_options(kafelmtp PRIVATE -Wall -Wextra)
+add_executable(kafel-mtp src/mtp/main.cpp)
+target_link_libraries(kafel-mtp PRIVATE kafelmtp)
+set_target_properties(kafelmtp kafel-mtp PROPERTIES AUTOMOC OFF)
+
+install(TARGETS kafel kafel-guard kafel-mtp RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(PROGRAMS ${CMAKE_CURRENT_BINARY_DIR}/kafel-session DESTINATION ${CMAKE_INSTALL_BINDIR})
 # SDDM i GDM czytają sesje także z /usr/local/share/wayland-sessions
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/kafel.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/wayland-sessions)
@@ -493,6 +500,7 @@ qt_add_qml_module(kafel-settings
         qml/settings/FontsPage.qml
         qml/settings/StoragePage.qml
         qml/settings/FolderDialog.qml
+        qml/settings/UnlockDialog.qml
         qml/settings/UpdatesPage.qml
         qml/settings/FlatpakDialog.qml
         qml/settings/PrinterDialog.qml
@@ -773,6 +781,11 @@ if(TARGET Qt6::Test)
     qt_add_executable(tst_search tests/tst_search.cpp src/search.h src/search.cpp src/appmodel.h src/appmodel.cpp)
     target_link_libraries(tst_search PRIVATE kafeluibase Qt6::Core Qt6::Gui Qt6::Test)
     add_test(NAME search COMMAND tst_search)
+    qt_add_executable(tst_mtp tests/tst_mtp.cpp)
+    target_include_directories(tst_mtp PRIVATE src/mtp)
+    target_link_libraries(tst_mtp PRIVATE kafelmtp Qt6::Core Qt6::Test)
+    add_test(NAME mtp COMMAND tst_mtp)
+    set_tests_properties(mtp PROPERTIES TIMEOUT 120)
     # QPixmap wymaga QGuiApplication – bez okna i niezależnie od sesji, w której idą testy
     set_tests_properties(appsearch printers tray PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 endif()

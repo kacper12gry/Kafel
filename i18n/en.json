@@ -1514,5 +1514,19 @@
  "Zakończ wszystkie X11 (%1)": "End all X11 apps (%1)",
  "Ten program działa w terminalu, a żaden terminal nie jest zainstalowany.": "This app runs in a terminal, and no terminal is installed.",
  "Nie znaleziono programu: ": "Program not found: ",
- "Nie udało się uruchomić: %1": "Could not start: %1"
+ "Nie udało się uruchomić: %1": "Could not start: %1",
+ "Podłączono telefon.": "Phone connected.",
+ "Podłączono aparat.": "Camera connected.",
+ "Otwórz pliki": "Open files",
+ "Nośnik jest niesformatowany albo ma nieznany system plików.": "The drive is not formatted or has an unknown file system.",
+ "Formatuj…": "Format…",
+ "Wszystkie pliki są zapisane.": "All files have been saved.",
+ "Odłącz": "Disconnect",
+ "Odmontuj": "Unmount",
+ "Odmontowano „%1”.": "“%1” has been unmounted.",
+ "Partycje i nośniki": "Partitions and drives",
+ "Partycje, z których działa system, są pominięte.": "Partitions used by the running system are not shown.",
+ "Formatowanie i partycje": "Formatting and partitions",
+ "Zmiana rozmiaru, tworzenie, usuwanie i formatowanie w Zarządzaniu partycjami KDE.": "Resize, create, delete and format in KDE Partition Manager.",
+ "Zarządzaj partycjami": "Manage partitions"
 }

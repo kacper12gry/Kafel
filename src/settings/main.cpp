@@ -12,6 +12,7 @@
 #include "../flatpakaccess.h"
 #include "../camerawatch.h"
 #include "../storageusage.h"
+#include "disks.h"             // Kafel-Ui
 #include "../updates.h"
 #include "../network.h"
 #include "../shortcuts.h"
@@ -23,6 +24,7 @@
 #include "icontheme.h"
 #include "translator.h"
 
+#include <QProcess>
 #include <QCommandLineParser>
 #include <QGuiApplication>
 #include <QDir>
@@ -94,11 +96,19 @@ int main(int argc, char *argv[])
     FlatpakAccess flatpakAccess(&apps);
     CameraWatch cameraWatch;
     StorageUsage storageUsage;
+    Disks disks;
+    QObject::connect(&disks, &Disks::opened, &storageUsage, [&](const QString &path) { storageUsage.open(path); });
+    QObject::connect(&disks, &Disks::partitionsWanted, &storageUsage, [](const QString &command) {
+        QStringList a = QProcess::splitCommand(command);
+        const QString program = a.takeFirst();
+        QProcess::startDetached(program, a);
+    });
     Updates updates;
     Network network;
     Audio audio;
     Sounds sounds;
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "Backend", &backend);
+    qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "Disks", &disks);
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "PowerProfiles", &powerProfiles);
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "PowerControl", &powerControl);
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "Accounts", &accounts);

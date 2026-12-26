@@ -288,7 +288,8 @@ Flyout {
                     width: parent.width; height: Style.controlHeight
                     Label { width: parent.width - ej.width - Style.s2; anchors.verticalCenter: parent.verticalCenter; text: drv.modelData.name; textFormat: Text.PlainText
                             font.weight: Font.DemiBold; wrapMode: Text.NoWrap; elide: Text.ElideRight }
-                    Button { id: ej; anchors.right: parent.right; icon: "eject"; text: drv.modelData.busy ? qsTr("Wysuwanie…") : qsTr("Wysuń"); enabled: !drv.modelData.busy
+                    Button { id: ej; anchors.right: parent.right; icon: "eject"; visible: drv.modelData.ejectable; enabled: !drv.modelData.busy
+                             text: drv.modelData.kind === "phone" || drv.modelData.kind === "camera" ? qsTr("Odłącz") : drv.modelData.busy ? qsTr("Wysuwanie…") : qsTr("Wysuń")
                              onClicked: Disks.eject(drv.modelData.id) }
                 }
                 Repeater {

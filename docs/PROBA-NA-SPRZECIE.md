@@ -148,6 +148,10 @@ wszystkiego naraz. Część A (ok. 30 minut) wystarczy, żeby znaleźć najpowa�
 - [ ] 11.6 Sieć: Wi-Fi z zasobnika, powrót połączenia po uśpieniu, VPN, jeśli używasz.
 - [ ] 11.7 Drukarka, jeśli masz: znaleziona sama, strona testowa.
 - [ ] 11.8 Nagranie ekranu z dźwiękiem (Super+Shift+R) odtwarza się poprawnie.
+- [ ] 11.9 Telefon z Androidem przez USB („Przesyłanie plików”): dymek, zdjęcia w Plikach, skopiowanie zdjęcia na dysk i dużego filmu na telefon,
+  zmiana nazwy i usunięcie. Zacznij od plików, których nie szkoda. To samo po podłączeniu z zablokowanym ekranem.
+- [ ] 11.10 Aparat albo iPhone, jeśli masz: zdjęcia się otwierają (zapisu na nie nie ma).
+- [ ] 11.11 Partycja innego systemu (np. Windows), jeśli jest: Pliki → panel boczny, hasło administratora, odmontowanie.
 
 ## 12. Pliki (Kafel-Pliki)
 
