@@ -204,8 +204,10 @@ void KafelStyle::reloadColors()
     m_fixingPalette = true;
     qApp->setPalette(pal);
     // okna i widżety, którym styl sam nadał paletę (polish/fixWidgetPalette), nie dziedziczą jej z aplikacji
-    for (QWidget *w : QApplication::allWidgets())
+    for (QWidget *w : QApplication::allWidgets()) {
+        if (w->property("_kafel_palette_tries").isValid()) w->setProperty("_kafel_palette_tries", 0);     // inny motyw: od nowa
         if (w->property("_kafel_palette").toBool()) w->setPalette(pal);
+    }
     m_fixingPalette = false;
     for (QWidget *w : QApplication::topLevelWidgets()) w->update();
 }
@@ -235,14 +237,19 @@ bool KafelStyle::eventFilter(QObject *obj, QEvent *event)
 void KafelStyle::fixWidgetPalette(QWidget *w)
 {
     if (m_follow || m_fixingPalette || !w) return;
-    const QColor base = w->palette().color(QPalette::Base);
+    const auto foreign = [this, w] { return (w->palette().color(QPalette::Base).lightness() < 128) != c.dark; };
     // paleta jasna w motywie ciemnym (i odwrotnie) = narzucona przez program (KDE podmienia paletę po starcie)
-    if ((base.lightness() < 128) != c.dark && w->testAttribute(Qt::WA_SetPalette)) {
-        m_fixingPalette = true;
-        w->setProperty("_kafel_palette", true);
-        w->setPalette(standardPalette());
-        m_fixingPalette = false;
-    }
+    if (!foreign() || !w->testAttribute(Qt::WA_SetPalette)) return;
+    // Widżet, który sam pilnuje swoich kolorów (terminal Konsoli: ciemny schemat w jasnym motywie), przywraca je zaraz
+    // po poprawce. Bez limitu trwałoby to w kółko (100% procesora, program nie odpowiada) – po kilku próbach zostają jego.
+    const int tries = w->property("_kafel_palette_tries").toInt();
+    if (tries >= 3) return;
+    m_fixingPalette = true;
+    w->setPalette(standardPalette());
+    m_fixingPalette = false;
+    const bool own = foreign();
+    w->setProperty("_kafel_palette_tries", own ? 3 : tries + 1);
+    w->setProperty("_kafel_palette", !own);
 }
 
 void KafelStyle::polish(QWidget *w)

@@ -142,8 +142,8 @@ Program może przysłać cokolwiek, a jego błąd nie może zatrzymać ani zako�
 | `../Kafel-Ui` (moduł **Kafel.Ui**, osobne repozytorium) | własny zestaw komponentów (bez Qt Quick Controls), styl Metro – zasady niżej |
 | `src/sysconfig.*` | `~/.config/kafel/system.json` (+ `session.env`): klawiatura, wygląd, akcent, zasilanie; obserwowany na żywo; wygląd stosowany w tle (`applyAppearance`) |
 | `src/sharedconfig.*` | wygląd tylko na czas sesji: migawka wspólnych ustawień (gsettings, `gtk-3.0/4.0`, kdeglobals) przy starcie, przywrócenie przy wylogowaniu i po awarii |
-| `src/qtstyle/` | styl Qt „Kafel” (nakładka na Fusion), zmiana palety na żywo; podgląd: `kafel-style-demo` |
-| `src/qtstyle/kafeltheme.cpp` | motyw platformy Qt `kafelqt:STYL` dla programów z Kafla (zamiast `QT_STYLE_OVERRIDE`, która psuje programy Qt Quick): styl Qt Widgets, dla Qt Quick styl KDE (`org.kde.desktop`), reszta z `xdgdesktopportal`. Klucz nie może brzmieć „kafel”: Qt sam wczytuje motyw o nazwie pulpitu |
+| `src/qtstyle/` | styl Qt „Kafel” (nakładka na Fusion), zmiana palety na żywo; widżet, który sam przywraca swoje kolory (terminal Konsoli), zostaje przy nich – inaczej oba programy zmieniałyby paletę w kółko (`tst_kafelstyle`); podgląd: `kafel-style-demo` |
+| `src/qtstyle/kafeltheme.cpp` | motyw platformy Qt `kafelqt:STYL` dla programów z Kafla (zamiast `QT_STYLE_OVERRIDE`, która psuje programy Qt Quick): styl Qt Widgets, dla Qt Quick styl KDE (`org.kde.desktop`), a czego portal bez Plasmy i GNOME nie podaje – z Ustawień Kafla: czcionka stałej szerokości, jasny/ciemny, zestaw ikon; reszta z `xdgdesktopportal`. Klucz nie może brzmieć „kafel”: Qt sam wczytuje motyw o nazwie pulpitu |
 | `src/distro.*` | różnice dystrybucji: ścieżki programów pomocniczych, PAM, polecenia instalacji |
 
 ## Kafel.Ui – zestaw komponentów
