@@ -302,10 +302,6 @@ QString Launcher::findPolkitAgent()
 // XDG Autostart: ~/.config/autostart nadpisuje /etc/xdg/autostart. Pomijamy wpisy tylko dla innych środowisk.
 void Launcher::runAutostart(bool systemdSession)
 {
-    // Programy, które bez XWaylanda tylko padają (xwaylandvideobridge: okna Wayland dla programów X11 –
-    // udostępnianie ekranu robi i tak portal Kafla)
-    static const QStringList needsX11 { QStringLiteral("xwaylandvideobridge") };
-    const bool haveX11 = !x11Display().isEmpty();
     for (const Autostart::Entry &e : Autostart::entries()) {
         if (!e.enabled) {
             qInfo("kafel: autostart %s – wyłączony%s", qPrintable(e.file), e.hiddenEverywhere ? "" : " w Kaflu");
@@ -316,10 +312,6 @@ void Launcher::runAutostart(bool systemdSession)
             continue;
         }
         const QString program = QFileInfo(e.command.value(0)).fileName();
-        if (!haveX11 && needsX11.contains(program)) {
-            qInfo("kafel: autostart %s – pominięty (wymaga XWaylanda)", qPrintable(e.file));
-            continue;
-        }
         if (Wallet::replacesAutostart(program)) continue;               // zrobione w startSession
         if (e.file == QLatin1String("geoclue-demo-agent.desktop")) continue;      // o położenie pyta Kafel (LocationAgent); dwóch agentów by się wypierało
         qInfo("kafel: autostart %s", qPrintable(e.file));

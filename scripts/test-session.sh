@@ -21,7 +21,7 @@ cleanup() {
 trap cleanup EXIT
 rm -f "$OUT"
 # autostart: wpis włączony, wpis wyłączony tylko w Kaflu (kopia użytkownika z NotShowIn=Kafel) i atrapa
-# xwaylandvideobridge (bez XWaylanda ma zostać pominięta – inaczej pada przy każdym starcie)
+# xwaylandvideobridge (w Kaflu nigdy: pokazywałaby puste okno)
 mkdir -p "$RUN/xdg/autostart" "$RUN/home/.config/autostart" "$RUN/bin"
 printf '[Desktop Entry]\nType=Application\nName=Test\nExec=/usr/bin/touch %s\n' "$RUN/autostart-on" > "$RUN/xdg/autostart/kafel-test-on.desktop"
 printf '[Desktop Entry]\nType=Application\nName=Wyłączony\nExec=/usr/bin/touch %s\n' "$RUN/autostart-off" > "$RUN/xdg/autostart/kafel-test-off.desktop"
@@ -47,10 +47,7 @@ check "tryb testowy bez ekranu"             "tryb headless"
 check "Kafel działa (gniazdo Wayland)"      "kafel [0-9.]+: gniazdo Wayland"
 [ -e "$RUN/autostart-on" ] && echo "OK    autostart: program uruchomiony" || { echo "BŁĄD  autostart: program nie uruchomiony"; fail=1; }
 [ -e "$RUN/autostart-off" ] && { echo "BŁĄD  autostart: wyłączony w Kaflu program uruchomiony"; fail=1; } || echo "OK    autostart: wyłączony w Kaflu pominięty"
-if grep -q "brak xwayland-satellite" "$LOG"; then
-    [ -e "$RUN/autostart-bridge" ] && { echo "BŁĄD  autostart: xwaylandvideobridge uruchomiony bez XWaylanda"; fail=1; } \
-        || echo "OK    autostart: xwaylandvideobridge pominięty bez XWaylanda"
-fi
+[ -e "$RUN/autostart-bridge" ] && { echo "BŁĄD  autostart: xwaylandvideobridge uruchomiony"; fail=1; } || echo "OK    autostart: xwaylandvideobridge pominięty"
 grep -qE "TypeError|ReferenceError|Cannot assign" "$LOG" 2>/dev/null && { echo "BŁĄD  błędy QML w logu:"; grep -E "TypeError|ReferenceError|Cannot assign" "$LOG" | head -5; fail=1; }
 [ -s "$OUT" ] && echo "OK    zrzut ekranu: $OUT" || { echo "BŁĄD  brak zrzutu ekranu"; fail=1; }
 echo "--- log sesji (ostatnie linie) ---"; tail -8 "$LOG" 2>/dev/null

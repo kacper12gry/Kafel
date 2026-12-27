@@ -31,6 +31,8 @@ QtObject {
     onOnChanged: if (!on) { saveTimer.stop(); SessionStore.clear() } else saveTimer.restart()
     onSettlingChanged: if (!settling) saveTimer.restart()
 
+    // Bez mostka obrazu z KDE: w Kaflu to tylko puste okno (patrz Autostart::entries)
+    function restorable(app) { return !!app && Apps.contains(app) && app.indexOf("xwaylandvideobridge") < 0 }
     function describe(w) {
         var m = w.mode, z = w.zone, g = w.normalGeometry
         if (m === "fullscreen") { m = w.fsReturnMode; z = w.fsReturnZone }
@@ -95,7 +97,7 @@ QtObject {
         var all = s.windows || []
         all.forEach(r => r.queued = false)
         shell.currentWorkspace = Math.max(0, Math.min(shell.workspaceCount - 1, Number(s.workspace) || 0))
-        pending = all.filter(r => Recovery.alive(r.pid, r.start) || (Recovery.relaunch && r.app !== "" && Apps.contains(r.app)))
+        pending = all.filter(r => Recovery.alive(r.pid, r.start) || (Recovery.relaunch && restorable(r.app)))
         console.info("kafel: po awarii: okna", all.length, "programy, które działają dalej:", all.filter(r => r.launch && Recovery.alive(r.pid, r.start)).length)
         if (pending.length) {
             settling = true; settleTimer.start(); giveUp.start(); checksLeft = 15; deadCheck.start()
@@ -115,7 +117,7 @@ QtObject {
             restore.pending = restore.pending.filter(r => gone.indexOf(r) < 0)
             if (Recovery.relaunch) {
                 gone.forEach(r => { r.queued = true; r.pid = 0; r.start = 0 })
-                gone = gone.filter(r => r.app !== "" && Apps.contains(r.app))
+                gone = gone.filter(r => restore.restorable(r.app))
                 restore.pending = restore.pending.concat(gone)
                 restore.queue = restore.queue.concat(gone.filter(r => r.launch && !Launcher.autostarted(r.app)).map(r => r.app))
                 if (restore.queue.length && !restore.launchTimer.running) restore.next()
@@ -126,7 +128,7 @@ QtObject {
     function beginSession() {
         if (!on) return
         var s = SessionStore.take()
-        var list = (s.windows || []).filter(r => r && r.app && Apps.contains(r.app)).slice(0, 40)
+        var list = (s.windows || []).filter(r => r && restorable(r.app)).slice(0, 40)
         if (!list.length) return
         settling = true
         settleTimer.start()

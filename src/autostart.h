@@ -32,8 +32,8 @@ QString userDir();           // $XDG_CONFIG_HOME/autostart
 QStringList systemDirs();    // $XDG_CONFIG_DIRS/*/autostart
 QStringList unitDirs();      // katalogi jednostek systemd użytkownika, od najważniejszego
 
-// Wpisy, które w Kaflu mają sens: bez programów tylko dla innych pulpitów (OnlyShowIn bez Kafla) i bez
-// niezainstalowanych (TryExec, program z Exec). Posortowane po nazwie.
+// Wpisy, które w Kaflu mają sens: bez programów tylko dla innych pulpitów (OnlyShowIn bez Kafla,
+// xwaylandvideobridge z KDE) i bez niezainstalowanych (TryExec, program z Exec). Posortowane po nazwie.
 QList<Entry> entries();
 
 // Włącza/wyłącza program startowy w Kaflu (patrz opis wyżej); false = błąd zapisu albo nieznany wpis

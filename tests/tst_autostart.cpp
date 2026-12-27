@@ -46,13 +46,16 @@ private slots:
         write(sys() + "/gnome-only.desktop", "[Desktop Entry]\nType=Application\nName=G\nExec=/bin/true\nOnlyShowIn=GNOME;\n");
         write(sys() + "/brak.desktop", "[Desktop Entry]\nType=Application\nName=Brak\nExec=/nie/ma/takiego\n");
         write(sys() + "/tryexec.desktop", "[Desktop Entry]\nType=Application\nName=T\nTryExec=nie-ma-takiego-programu\nExec=/bin/true\n");
+        write(m_tmp.path() + "/bin/xwaylandvideobridge", "#!/bin/sh\n");
+        QFile::setPermissions(m_tmp.path() + "/bin/xwaylandvideobridge", QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        write(sys() + "/mostek.desktop", "[Desktop Entry]\nType=Application\nName=Mostek\nExec=" + m_tmp.path().toUtf8() + "/bin/xwaylandvideobridge\n");
     }
 
     void listsOnlyRelevant()
     {
         QStringList files;
         for (const Autostart::Entry &e : Autostart::entries()) files << e.file;
-        QCOMPARE(files, QStringList { "zegar.desktop" });     // bez GNOME-only, niezainstalowanych
+        QCOMPARE(files, QStringList { "zegar.desktop" });     // bez GNOME-only, niezainstalowanych i mostka KDE
         const Autostart::Entry e = find("zegar.desktop");
         QCOMPARE(e.name, QStringLiteral("Usługa zegara"));
         QCOMPARE(e.exec, QStringLiteral("/bin/true --daemon"));

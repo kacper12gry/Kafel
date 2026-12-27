@@ -194,6 +194,9 @@ QList<Entry> entries()
             const QString exec = kv.value(QStringLiteral("Exec"));
             e.command = CommandLine::fromExec(exec, e.name, e.icon, e.path);
             if (e.command.isEmpty() || !executable(e.command.first())) continue;
+            // „Mostek obrazu Xwayland” z KDE: chowa się wskazówkami, które rozumie tylko KWin – w Kaflu wisiałby jako puste okno.
+            // Udostępnianie ekranu robi portal Kafla.
+            if (QFileInfo(e.command.first()).fileName() == QLatin1String("xwaylandvideobridge")) continue;
             e.exec = QString(exec).remove(fieldCodes).simplified();
             e.hiddenEverywhere = isTrue(kv.value(QStringLiteral("Hidden")))
                                  || kv.value(QStringLiteral("X-GNOME-Autostart-enabled")).compare(QLatin1String("false"), Qt::CaseInsensitive) == 0;
