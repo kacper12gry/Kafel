@@ -63,7 +63,7 @@ Rectangle {
                 current: tm.tab
                 onSelected: (id) => tm.tab = id
             }
-            Button { icon: "close"; kind: "subtle"; onClicked: tm.close() }
+            Button { icon: "close"; tip: qsTr("Zamknij"); kind: "subtle"; onClicked: tm.close() }
         }
     }
     Item {

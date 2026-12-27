@@ -138,10 +138,10 @@ Flyout {
         MinuteClock { id: calClock; active: fly.panel === "calendar" }
         Item {
             width: parent.width; height: Style.controlHeight
-            Button { icon: "chevron-left"; kind: "subtle"; onClicked: fly.shell.calShift(-1) }
+            Button { icon: "chevron-left"; tip: qsTr("Poprzedni miesiąc"); kind: "subtle"; onClicked: fly.shell.calShift(-1) }
             Label { anchors.centerIn: parent; level: "subtitle"; font.weight: Font.DemiBold
                     text: { var m = Qt.locale().standaloneMonthName(fly.shell.calMonth); return m.charAt(0).toUpperCase() + m.slice(1) + " " + fly.shell.calYear } }
-            Button { anchors.right: parent.right; icon: "chevron-right"; kind: "subtle"; onClicked: fly.shell.calShift(1) }
+            Button { anchors.right: parent.right; icon: "chevron-right"; tip: qsTr("Następny miesiąc"); kind: "subtle"; onClicked: fly.shell.calShift(1) }
         }
         Grid {
             anchors.horizontalCenter: parent.horizontalCenter
@@ -201,7 +201,7 @@ Flyout {
             property string icon: "sound"
             readonly property var info: Audio.items[target] || ({})
             width: parent.width; height: Style.controlHeight
-            Button { id: muteBtn; icon: vol.icon; kind: "subtle"; checked: vol.info.muted === true; onClicked: Audio.toggleMuted(vol.target) }
+            Button { id: muteBtn; icon: vol.icon; tip: vol.info.muted === true ? qsTr("Włącz dźwięk") : qsTr("Wycisz"); kind: "subtle"; checked: vol.info.muted === true; onClicked: Audio.toggleMuted(vol.target) }
             LevelSlider { x: muteBtn.width + Style.s2; width: parent.width - x - pct.width - Style.s2; anchors.verticalCenter: parent.verticalCenter
                           to: Audio.maximum; level: vol.info.volume || 0; onMoved: (v) => Audio.setVolume(vol.target, v) }
             Label { id: pct; width: 44; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
@@ -289,7 +289,7 @@ Flyout {
                     width: parent.width; height: Style.controlHeight
                     Label { width: parent.width - ej.width - Style.s2; anchors.verticalCenter: parent.verticalCenter; text: drv.modelData.name; textFormat: Text.PlainText
                             font.weight: Font.DemiBold; wrapMode: Text.NoWrap; elide: Text.ElideRight }
-                    Button { id: ej; anchors.right: parent.right; icon: "eject"; visible: drv.modelData.ejectable; enabled: !drv.modelData.busy
+                    Button { id: ej; anchors.right: parent.right; icon: "eject"; tip: qsTr("Wysuń"); visible: drv.modelData.ejectable; enabled: !drv.modelData.busy
                              text: drv.modelData.kind === "phone" || drv.modelData.kind === "camera" ? qsTr("Odłącz") : drv.modelData.busy ? qsTr("Wysuwanie…") : qsTr("Wysuń")
                              onClicked: Disks.eject(drv.modelData.id) }
                 }

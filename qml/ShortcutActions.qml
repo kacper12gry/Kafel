@@ -43,6 +43,7 @@ Item {
             case "taskManager": taskManager.opened ? taskManager.close() : taskManager.open(); break
             case "lock": shell.lock(); break
             case "close": if (shell.activeWindow && !shell.activeWindow.minimized && !shell.startOpen) shell.activeWindow.close(); break      // nigdy schowanego okna
+            case "windowMenu": shell.menuOfActive(); break
             case "previous": shell.switchToPrevious(); break
             case "desktop": shell.showDesktop(); break
             case "snapLeft": case "snapRight": case "snapUp": case "snapDown": shell.snapActive(action.slice(4)); break
@@ -78,6 +79,7 @@ Item {
                 const asked = keys.dialogs.find(d => d.visible)
                 if (asked) { asked.rejected(); break }
                 shell.closeOverlays(); break
+            case "MenuUp": case "MenuDown": case "MenuHome": case "MenuEnd": case "MenuChoose": if (shell.openMenu) shell.openMenu.key(name.slice(4)); break
             case "MediaPlayPause": Media.playPause(); shell.showOsd("media"); break
             case "MediaNext": Media.next(); shell.showOsd("media"); break
             case "MediaPrevious": Media.previous(); shell.showOsd("media"); break

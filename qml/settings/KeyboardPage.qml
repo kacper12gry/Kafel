@@ -47,9 +47,9 @@ Page {
                 title: Backend.layoutName(modelData.layout, modelData.variant || "")
                 description: index === 0 ? qsTr("Domyślny") : ""
                 Badge { text: row.modelData.layout.toUpperCase(); anchors.verticalCenter: parent.verticalCenter }
-                Button { icon: "arrow-up"; kind: "subtle"; enabled: row.index > 0; onClicked: page.move(row.index, -1) }
-                Button { icon: "arrow-down"; kind: "subtle"; enabled: row.index < page.layouts.length - 1; onClicked: page.move(row.index, 1) }
-                Button { icon: "delete"; kind: "subtle"; enabled: page.layouts.length > 1; onClicked: page.remove(row.index) }
+                Button { icon: "arrow-up"; tip: qsTr("Wyżej"); kind: "subtle"; enabled: row.index > 0; onClicked: page.move(row.index, -1) }
+                Button { icon: "arrow-down"; tip: qsTr("Niżej"); kind: "subtle"; enabled: row.index < page.layouts.length - 1; onClicked: page.move(row.index, 1) }
+                Button { icon: "delete"; tip: qsTr("Usuń"); kind: "subtle"; enabled: page.layouts.length > 1; onClicked: page.remove(row.index) }
             }
         }
         SettingRow {

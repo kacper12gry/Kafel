@@ -183,6 +183,8 @@ wszystkiego naraz. Część A (ok. 30 minut) wystarczy, żeby znaleźć najpowa�
 - [ ] 13.6 Po kilku godzinach Kafel dalej jest płynny. Pamięć: `ps -o rss,etime,cmd -C kafel`
 - [ ] 13.7 Start: kafelek zostaje tam, gdzie go upuszczono (także z pustym miejscem obok), myszą i palcem; po obrocie ekranu do pionu i z powrotem oraz po wylogowaniu układ jest ten sam.
 - [ ] 13.8 Start → prawy przycisk → „Dostosuj”: „−” i „+” przy nazwie grupy zmieniają jej szerokość, myszą i palcem; poza tym grupa się nie zwęża ani nie poszerza.
+- [ ] 13.9 Alt+spacja otwiera menu okna; strzałki i Enter działają w nim, w menu paska zadań, pulpitu i zasobnika, a program pod spodem nie dostaje tych klawiszy.
+- [ ] 13.10 Przytrzymanie wskaźnika na przycisku z samą ikoną (Pliki, Zdjęcia, Edytor, Ustawienia) pokazuje podpowiedź.
 
 ---
 

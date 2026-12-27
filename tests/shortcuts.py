@@ -51,6 +51,15 @@ def main():
                            env=dict(env, WAYLAND_DEBUG="client", QT_QPA_PLATFORM="wayland", WAYLAND_DISPLAY=sock))
     k.procs.append(ust)
     check("Ustawienia otwarte", wait(lambda s: any(w["mapped"] for w in s["windows"]), 8), state()["windows"])
+    # menu okna z klawiatury: Alt+spacja, strzałki, Enter – klawisze nie trafiają do programu, a wskaźnik nie jest potrzebny
+    key("alt+space"); st = state()
+    check("Alt+spacja otwiera menu okna z wybraną pozycją", st["windowMenu"] and st["menuItem"], (st["windowMenu"], st["menuItem"])); shot("0-menu-okna")
+    first = st["menuItem"]; key("Down"); second = state()["menuItem"]
+    check("strzałka w dół: następna pozycja", second and second != first, (first, second))
+    key("Up"); check("strzałka w górę: z powrotem", state()["menuItem"] == first, state()["menuItem"])
+    key("Escape"); check("Esc zamyka menu", not state()["windowMenu"])
+    key("alt+space"); key("Return", wait=0.8); st = state()       # pierwsza dostępna: „Maksymalizuj”
+    check("Enter wybiera i zamyka menu", not st["windowMenu"] and any(w["mode"] == "maximized" for w in st["windows"]), st["windows"])
     key("super+Up", wait=1); shot("1-strona")
     # Okno Uruchom: Super+R zmienione na Super+L, który ma blokada ekranu
     click(800, 536)

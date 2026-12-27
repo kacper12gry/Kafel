@@ -167,7 +167,8 @@ Styl Metro: ostre narożniki, płasko, akcent; żadnych gotowych kontrolek Qt.
 - **Komunikaty:** `InfoBar` (info/success/warning/error, z działaniem); małe etykiety – `Badge`.
 - **Ikony:** własne, liniowe, 24×24 w `icons.js` (`Icon { name }`); nowe dopisuje się tam. Katalog wszystkich
   komponentów i ikon: `kafel-settings --page ui`.
-- Fokus klawiatury (Tab) pokazuje `FocusRing`; przyciski, przełączniki i listy obsługują Spację/Enter/strzałki.
+- Fokus klawiatury (Tab) pokazuje `FocusRing`; przyciski, przełączniki i listy obsługują Spację/Enter/strzałki. Menu powłoki nie zabiera programowi fokusu: klawisze daje mu `KeyFilter` (`menuOpen`, `shell.openMenu`).
+- Przycisk z samą ikoną zawsze ma `tip` (podpowiedź i nazwa dla czytnika ekranu). Kontrolka w `SettingRow` albo `Section` bierze nazwę z tytułu, gdzie indziej – `Accessible.name`.
 
 ## Tłumaczenia
 
@@ -282,6 +283,7 @@ testowego; sesja Kafla żadnego innego kompozytora nie potrzebuje.
 | `build-host/tst_search` | kalkulator (kolejność działań, przecinek, %, funkcje w stopniach, błędy), ustawienia, indeks plików (bez ukrytych i `node_modules`, polskie znaki), polecenia |
 | `build-host/tst_appsearch` | wyszukiwanie aplikacji (kolejność, polskie znaki, słowa kluczowe, użycie) |
 | `scripts/test-windows.sh` | zarządzanie oknami: 75 scenariuszy (Kafel na Xvfb, program testowy `tests/wm-client.qml`, xdotool; kursory programów – `kafel-tablet-test cursor|stale`: spóźniona prośba programu w tle nie podmienia kursora; `wp_presentation` bez KMS – `kafel-presentation-test`; bufor jednopikselowy – `kafel-pixel-test`, kolor odczytany ze zrzutu) + testy jednostkowe geometrii |
+| `scripts/test-accessibility.sh` | `tests/accessibility.py`: Ustawienia (każda strona), Pliki, Zdjęcia i Edytor przez AT-SPI, tak jak widzi je czytnik ekranu – każda kontrolka ma nazwę, przełącznik naciśnięty z czytnika, fokus po Tab. Programy z Kafel-Pliki: zbudowane w kontenerze w `../Kafel-Pliki/build` |
 | `scripts/test-settings-ui.sh` | Ustawienia na Kafel.Ui (`tests/settings_ui.py`, Xvfb): lista rozwijana, przełącznik, wyszukiwanie stron, przełącznik segmentowy – zapis w `system.json` |
 | `scripts/test-osk-pan.sh` | klawiatura ekranowa przesuwa ekran (`tests/osk_pan.py`, program `tests/osk-field.qml`): pole nad klawiaturą, okno bez zmiany rozmiaru, uchwyt w dół i w górę, granica przesunięcia, powrót po schowaniu |
 | `scripts/test-tablet.sh` | tryb tabletu (`tests/tablet.py`, Xvfb): włączenie z Ustawień w trakcie pracy, jedno okno na raz, prośby programu i przeciąganie nie zmieniają maksymalizacji, okno o stałym rozmiarze na środku, lista okien (przycisk, stuknięcie karty, Esc, „Zamknij wszystkie”), dialog z oknem, Start po zamknięciu ostatniego okna, powrót trybów po wyłączeniu |

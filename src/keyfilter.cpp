@@ -213,6 +213,21 @@ bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
             emit shortcut(QStringLiteral("Escape"));
             return true;
         }
+        if (m_menuOpen && !m_altSwitching && !(ke->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier | Qt::ShiftModifier))) {
+            const char *name = nullptr;
+            switch (ke->key()) {
+            case Qt::Key_Up: name = "MenuUp"; break;
+            case Qt::Key_Down: name = "MenuDown"; break;
+            case Qt::Key_Home: name = "MenuHome"; break;
+            case Qt::Key_End: name = "MenuEnd"; break;
+            case Qt::Key_Return: case Qt::Key_Enter: case Qt::Key_Space: name = "MenuChoose"; break;
+            default: break;
+            }
+            if (name) {
+                if (!ke->isAutoRepeat() || ke->key() == Qt::Key_Up || ke->key() == Qt::Key_Down) emit shortcut(QLatin1String(name));
+                return true;
+            }
+        }
         if (m_altSwitching && ke->key() == Qt::Key_Escape) {
             m_altSwitching = false;
             emit shortcut(QStringLiteral("AltEscape"));

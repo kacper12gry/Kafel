@@ -24,6 +24,7 @@ const QList<Action> &catalog()
         { "taskManager", tlMark("System"), tlMark("Menedżer zadań"), { "Ctrl+Shift+Esc" } },
         { "lock", tlMark("System"), tlMark("Zablokuj ekran"), { "Super+L" } },
         { "close", tlMark("Okna"), tlMark("Zamknij okno"), { "Alt+F4" } },
+        { "windowMenu", tlMark("Okna"), tlMark("Menu okna"), { "Alt+Space" } },
         { "previous", tlMark("Okna"), tlMark("Poprzednia aplikacja"), { "Super+Tab" } },
         { "desktop", tlMark("Okna"), tlMark("Pokaż pulpit"), { "Super+D" } },
         { "snapLeft", tlMark("Okna"), tlMark("Okno do lewej"), { "Super+Left" } },

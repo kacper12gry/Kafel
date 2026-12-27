@@ -1033,6 +1033,14 @@ Window {
         windowMenuPos = Qt.point(x, y)
     }
     function hideWindowMenu() { windowMenuChrome = null }
+    function menuOfActive() {                  // z klawiatury: w rogu okna, od razu z pierwszą pozycją
+        const w = activeWindow
+        if (windowMenuChrome) { hideWindowMenu(); return }
+        if (!w || w.minimized || startOpen || fullscreenActive) return
+        const p = w.mapToItem((w.host || shell).contentRoot, 0, w.grabHeight)
+        showWindowMenu(w, Math.max(0, p.x), Math.max(0, p.y))
+        windowMenu.key("Down")
+    }
 
     // --- kalendarz (klik w zegar) ---
     property int calYear: new Date().getFullYear()
@@ -1067,6 +1075,8 @@ Window {
                                        || shell.desktopMenuOpen || shell.windowMenuChrome !== null || shell.windowListOpen
                                        || screenPicker.active || recordPanel.count > 0
                                        || shareDialog.visible || consentDialog.visible || hungDialog.visible) }
+    readonly property var openMenu: locked || passwordShown ? null : [windowMenu, desktopMenu, trayMenu, taskMenu].find(m => m.visible) || null
+    Binding { target: ShellKeys; property: "menuOpen"; value: shell.openMenu !== null }
     function closeOverlays() {
         charms.close(); charms.pane = ""; windowListOpen = false
         hideTrayPanel(); hideTaskMenu(); hideDesktopMenu(); hideWindowMenu()

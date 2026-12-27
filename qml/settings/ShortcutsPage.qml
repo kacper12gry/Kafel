@@ -44,7 +44,7 @@ Page {
                 clickable: true
                 onClicked: dialog.editCustom(modelData)
                 Combos { list: own.modelData.combo ? [own.modelData.combo] : [] }
-                Button { kind: "subtle"; icon: "delete"; onClicked: Shortcuts.removeCustom(own.modelData.id) }
+                Button { kind: "subtle"; icon: "delete"; tip: qsTr("Usuń"); onClicked: Shortcuts.removeCustom(own.modelData.id) }
             }
         }
         SettingRow {
@@ -68,7 +68,7 @@ Page {
                 clickable: true
                 onClicked: dialog.editProgram(modelData)
                 Combos { list: prog.modelData.combo ? [prog.modelData.combo] : [] }
-                Button { kind: "subtle"; icon: "delete"; onClicked: Shortcuts.removeProgram(prog.modelData.app, prog.modelData.id) }
+                Button { kind: "subtle"; icon: "delete"; tip: qsTr("Usuń"); onClicked: Shortcuts.removeProgram(prog.modelData.app, prog.modelData.id) }
             }
         }
     }
@@ -93,7 +93,7 @@ Page {
                     clickable: true
                     onClicked: dialog.editAction(modelData)
                     Combos { list: row.modelData.combos }
-                    Button { visible: row.modelData.changed; kind: "subtle"; icon: "refresh"; onClicked: Shortcuts.resetAction(row.modelData.id) }
+                    Button { visible: row.modelData.changed; kind: "subtle"; icon: "refresh"; tip: qsTr("Przywróć domyślny skrót"); onClicked: Shortcuts.resetAction(row.modelData.id) }
                 }
             }
         }

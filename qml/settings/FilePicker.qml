@@ -28,7 +28,7 @@ Modal {
     }
     Item {
         width: parent.width; height: Style.controlHeight
-        Button { id: up; icon: "arrow-up"; enabled: picker.dir !== "/"; onClicked: picker.go(picker.dir.replace(/\/[^\/]*$/, "") || "/") }
+        Button { id: up; icon: "arrow-up"; tip: qsTr("Katalog wyżej"); enabled: picker.dir !== "/"; onClicked: picker.go(picker.dir.replace(/\/[^\/]*$/, "") || "/") }
         Label { x: up.width + Style.s3; width: parent.width - x; height: parent.height; verticalAlignment: Text.AlignVCenter
                 text: picker.dir; textFormat: Text.PlainText; elide: Text.ElideLeft; wrapMode: Text.NoWrap; secondary: true }
     }

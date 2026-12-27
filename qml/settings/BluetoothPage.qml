@@ -64,7 +64,7 @@ Page {
                 }
                 Button { visible: dev.modelData.connected && !dev.pairing; text: qsTr("Rozłącz"); enabled: !Bluetooth.busy
                          onClicked: { page.status = ""; Bluetooth.disconnectDevice(dev.modelData.id) } }
-                Button { visible: dev.modelData.paired && !dev.pairing; icon: "delete"; kind: "subtle"; enabled: !Bluetooth.busy
+                Button { visible: dev.modelData.paired && !dev.pairing; icon: "delete"; tip: qsTr("Usuń"); kind: "subtle"; enabled: !Bluetooth.busy
                          onClicked: { page.status = ""; Bluetooth.remove(dev.modelData.id) } }
             }
         }

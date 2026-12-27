@@ -231,6 +231,7 @@ To skróty domyślne. Zmienisz je i dodasz własne w **Ustawienia → Skróty kl
 | Zrzut ekranu | **Print** (cały ekran), **Alt+Print** (okno), **Shift+Print** (obszar) → `~/Obrazy/Zrzuty ekranu/` i schowek |
 | Nagrywanie ekranu | **Super+Shift+R** (początek i koniec) → `~/Wideo/Nagrania ekranu/` |
 | Zamknij okno | **Alt+F4** |
+| Menu okna | **Alt+spacja**, dalej strzałki i Enter |
 | Gesty | 3 palce w górę – Start, w dół – pulpit, w bok – pulpit wirtualny; 4 palce – poprzednia aplikacja |
 
 ## Znane ograniczenia

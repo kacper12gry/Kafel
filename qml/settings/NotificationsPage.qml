@@ -42,13 +42,13 @@ Page {
                 readonly property string value: page.conf[modelData.key]
                 function shift(m) { SystemConfig.setNotification(modelData.key, page.shiftTime(value, m)) }
                 title: modelData.label
-                Button { icon: "minus"; onClicked: timeRow.shift(-30) }
+                Button { icon: "minus"; tip: qsTr("Pół godziny wcześniej"); onClicked: timeRow.shift(-30) }
                 Rectangle {
                     width: 72; height: Style.controlHeight
                     color: Style.control; border.color: Style.lineStrong; border.width: Style.border
                     Label { anchors.centerIn: parent; text: timeRow.value; level: "subtitle" }
                 }
-                Button { icon: "plus"; onClicked: timeRow.shift(30) }
+                Button { icon: "plus"; tip: qsTr("Pół godziny później"); onClicked: timeRow.shift(30) }
             }
         }
         SettingRow {

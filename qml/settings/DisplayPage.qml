@@ -197,8 +197,8 @@ Page {
             icon: "display"
             title: page.head ? qsTr("Ekran %1").arg(page.order.indexOf(page.head.name) + 1) + " – " + page.head.name : ""
             description: !page.head ? "" : page.head.lid ? qsTr("Wyłączony, bo pokrywa laptopa jest zamknięta. Wróci po otwarciu.") : page.head.description
-            Button { icon: "arrow-left"; enabled: !!page.head && page.order.indexOf(page.head.name) > 0; onClicked: page.moveSelected(-1) }
-            Button { icon: "arrow-right"; enabled: !!page.head && page.order.indexOf(page.head.name) < page.order.length - 1; onClicked: page.moveSelected(1) }
+            Button { icon: "arrow-left"; tip: qsTr("W lewo"); enabled: !!page.head && page.order.indexOf(page.head.name) > 0; onClicked: page.moveSelected(-1) }
+            Button { icon: "arrow-right"; tip: qsTr("W prawo"); enabled: !!page.head && page.order.indexOf(page.head.name) < page.order.length - 1; onClicked: page.moveSelected(1) }
         }
         SettingRow {
             visible: !!page.head
@@ -405,13 +405,13 @@ Page {
                 }
                 title: modelData.label
                 icon: "refresh"
-                Button { icon: "minus"; onClicked: timeRow.shift(-30) }
+                Button { icon: "minus"; tip: qsTr("Pół godziny wcześniej"); onClicked: timeRow.shift(-30) }
                 Rectangle {
                     width: 72; height: Style.controlHeight
                     color: Style.control; border.color: Style.lineStrong; border.width: Style.border
                     Label { anchors.centerIn: parent; text: timeRow.value; level: "subtitle" }
                 }
-                Button { icon: "plus"; onClicked: timeRow.shift(30) }
+                Button { icon: "plus"; tip: qsTr("Pół godziny później"); onClicked: timeRow.shift(30) }
             }
         }
         SettingRow {

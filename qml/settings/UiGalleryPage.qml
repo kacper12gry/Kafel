@@ -43,7 +43,7 @@ Page {
                 Button { text: "Zaznaczony"; checked: true }
                 Button { text: "Subtelny"; kind: "subtle" }
                 Button { text: "Usuń"; kind: "danger"; icon: "delete" }
-                Button { icon: "refresh" }
+                Button { icon: "refresh"; tip: "Odśwież" }
                 Button { text: "Wyłączony"; enabled: false }
             }
         }

@@ -23,7 +23,7 @@ Rectangle {
     Row {
         x: Style.s5; y: Style.s6
         spacing: Style.s3
-        Button { icon: "arrow-left"; kind: "subtle"; anchors.verticalCenter: parent.verticalCenter; onClicked: pane.closeRequested() }
+        Button { icon: "arrow-left"; tip: qsTr("Wstecz"); kind: "subtle"; anchors.verticalCenter: parent.verticalCenter; onClicked: pane.closeRequested() }
         Label { anchors.verticalCenter: parent.verticalCenter; text: pane.title; level: "display"; font.pixelSize: 26 }
     }
 

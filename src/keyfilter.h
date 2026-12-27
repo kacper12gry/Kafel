@@ -21,6 +21,8 @@ class KeyFilter : public QObject
     Q_PROPERTY(QPointF pointer READ pointer)      // ostatnia pozycja kursora (współrzędne globalne – wszystkie ekrany)
     // Otwarta nakładka powłoki (panel boczny, menu, panel zasobnika): Esc ją zamyka (shortcut("Escape")) i nie trafia do programu
     Q_PROPERTY(bool escapeCloses MEMBER m_escapeCloses NOTIFY escapeClosesChanged)
+    // Otwarte menu powłoki: strzałki, Home, End, Enter i spacja wybierają w nim (shortcut("MenuUp")…) i nie trafiają do programu
+    Q_PROPERTY(bool menuOpen MEMBER m_menuOpen)
     // jest odtwarzacz MPRIS: klawisze Play/Pause, następny, poprzedni, stop sterują nim zamiast trafiać do programu
     Q_PROPERTY(bool mediaKeys MEMBER m_mediaKeys)
     // okno z fokusem przejęło skróty (zwp_keyboard_shortcuts_inhibitor_v1): Super, Alt+Tab… trafiają do niego
@@ -99,6 +101,7 @@ private:
     QElapsedTimer m_idle;
     bool m_track = false;
     bool m_escapeCloses = false;
+    bool m_menuOpen = false;
     bool m_mediaKeys = false;
     bool m_inhibited = false;
     bool m_recording = false;

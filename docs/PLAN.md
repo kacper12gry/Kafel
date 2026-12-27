@@ -113,7 +113,11 @@ Portale:
 
 ## 6. Dostępność i języki
 
-- [ ] **Czytnik ekranu** (D) – w QML nie ma ani jednego opisu `Accessible`.
+- [ ] **Czytnik ekranu** (D) – zrobione (2026-12-27): nazwy i role kontrolek w Kafel.Ui, a przez to w Ustawieniach, Plikach, Zdjęciach i Edytorze
+  (`scripts/test-accessibility.sh`). Zostaje: klawisze poleceń czytnika (`org.freedesktop.a11y.KeyboardMonitor` po stronie Kafla), opisy samej powłoki
+  (Start, pasek zadań, powiadomienia, blokada), włączanie w Ustawieniach.
+- [x] **Menu z klawiatury** (M, 2026-12-27) – strzałki, Home, End, Enter i spacja we wszystkich menu na `MenuList`; menu okna pod Alt+spacja;
+  podpowiedzi na przyciskach z samą ikoną.
 - [x] **Lupa, wysoki kontrast, mniej animacji** (Ś, 2026-12-23) – `qml/Magnifier.qml`, `Style.highContrast` i `Style.ms()`; kontrast i animacje także w programach GTK, Qt i KDE.
 - [x] **Klawisze trwałe i mysz z klawiatury** (Ś, 2026-12-23) – `src/keyassist.*`; tylko w sesji KMS.
 - [x] **Tłumaczenia** (D) – polski i angielski, własny mechanizm (`Translator` w Kafel-Ui, `i18n/*.json`), wybór języka w Ustawieniach, test pilnuje braków. Kafel-Pliki też.

@@ -56,7 +56,7 @@ Page {
                 description: modelData.active ? qsTr("Połączono") : modelData.connecting ? qsTr("Łączenie…") : modelData.cable ? qsTr("Rozłączono") : qsTr("Kabel odłączony")
                 Button { visible: modelData.id !== "" && (modelData.active || modelData.cable) && !modelData.connecting; text: modelData.active ? qsTr("Rozłącz") : qsTr("Połącz")
                          onClicked: { page.status = ""; modelData.active ? Network.deactivate(modelData.id) : Network.activate(modelData.id) } }
-                Button { visible: modelData.id !== ""; icon: "edit"; onClicked: connectionDialog.start(modelData.id) }
+                Button { visible: modelData.id !== ""; icon: "edit"; tip: qsTr("Zmień ustawienia połączenia"); onClicked: connectionDialog.start(modelData.id) }
             }
         }
     }
@@ -78,7 +78,7 @@ Page {
                 onClicked: page.openNetwork(modelData)
                 Button { visible: modelData.active; text: qsTr("Rozłącz"); onClicked: Network.deactivate(modelData.saved) }
                 Button { visible: Network.busy === modelData.key; text: qsTr("Anuluj"); onClicked: Network.cancel() }
-                Button { visible: modelData.saved !== ""; icon: "edit"; onClicked: connectionDialog.start(modelData.saved) }
+                Button { visible: modelData.saved !== ""; icon: "edit"; tip: qsTr("Zmień ustawienia połączenia"); onClicked: connectionDialog.start(modelData.saved) }
             }
         }
         SettingRow { visible: Network.networks.length === 0; icon: "search"; iconColor: Style.subtext; title: qsTr("Szukanie sieci…") }
@@ -102,7 +102,7 @@ Page {
                 title: modelData.name
                 description: modelData.type + "  ·  " + (modelData.active ? qsTr("Połączono") : modelData.connecting ? qsTr("Łączenie…") : qsTr("Rozłączono"))
                 selected: modelData.active
-                Button { icon: "edit"; onClicked: connectionDialog.start(modelData.id) }
+                Button { icon: "edit"; tip: qsTr("Zmień ustawienia połączenia"); onClicked: connectionDialog.start(modelData.id) }
                 Switch { checked: modelData.active || modelData.connecting; enabled: Network.busy === "" || modelData.connecting; anchors.verticalCenter: parent.verticalCenter
                          onToggled: (v) => { page.status = ""; if (v) Network.activate(modelData.id); else if (Network.busy === modelData.id) Network.cancel(); else Network.deactivate(modelData.id) } }
             }
@@ -122,7 +122,7 @@ Page {
                 required property var modelData
                 icon: "network"; iconColor: Style.subtext
                 title: modelData.name
-                Button { icon: "edit"; onClicked: connectionDialog.start(modelData.id) }
+                Button { icon: "edit"; tip: qsTr("Zmień ustawienia połączenia"); onClicked: connectionDialog.start(modelData.id) }
             }
         }
     }
