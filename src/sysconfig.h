@@ -126,7 +126,7 @@ public:
     bool restoreWindows() const { return m_restoreWindows; }
     Q_INVOKABLE void setRestoreWindows(bool on);
     QVariantMap accessibility() const { return m_accessibility; }
-    Q_INVOKABLE void setAccessibility(const QString &key, const QVariant &value);      // contrast, reduceMotion: potem applyAppearance()
+    Q_INVOKABLE void setAccessibility(const QString &key, const QVariant &value);      // contrast, reduceMotion, screenReader: potem applyAppearance()
     static QVariantMap normalizeAccessibility(const QVariantMap &in);
     static QVariantMap savedAccessibility();                                          // z pliku – dla funkcji bez obiektu
     static void applyAccessibility();

@@ -100,7 +100,7 @@ def main():
     sw = until(lambda: find("check box", "Mniej animacji") or find("check box", "Ogranicz"), 8)
     boxes = [x["name"] for x in nodes(p.pid) if x["role"] == "check box"]
     check("przełączniki mają nazwy swoich wierszy", len(boxes) >= 2 and len(set(boxes)) == len(boxes), boxes)
-    name = boxes[0]; before = find("check box", name)["checked"]
+    name = "Mniej animacji"; before = find("check box", name)["checked"]
     find("check box", name)["n"].do_action(0)
     check(f"„{name}” przełączone z czytnika", until(lambda: find("check box", name)["checked"] != before), before)
     subprocess.run("xdotool search --onlyvisible --name Ustawienia windowfocus --sync", shell=True)       # bez menedżera okien nikt go nie daje

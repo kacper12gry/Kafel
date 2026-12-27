@@ -80,6 +80,8 @@ void SettingsBackend::queueAction(std::function<void()> work, std::function<void
     }, Qt::QueuedConnection);
 }
 
+bool SettingsBackend::screenReaderInstalled() const { return !QStandardPaths::findExecutable(QStringLiteral("orca")).isEmpty(); }
+
 QString SettingsBackend::exec(const QString &program, const QStringList &args, int timeoutMs)
 {
     if (QStandardPaths::findExecutable(program).isEmpty())

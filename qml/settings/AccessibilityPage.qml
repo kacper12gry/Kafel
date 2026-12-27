@@ -13,6 +13,13 @@ Page {
 
     Section {
         title: qsTr("Wzrok")
+        SettingRow {
+            icon: "sound"
+            title: qsTr("Czytnik ekranu")
+            description: Backend.screenReaderInstalled() ? qsTr("Orca czyta na głos okna, menu i powiadomienia, także na ekranie blokady. Skrót: Super + Alt + S. Klawisz poleceń Orki to Insert albo Caps Lock.")
+                                                         : qsTr("Do czytania potrzebny jest program Orca – zainstaluj pakiet „orca”.")
+            Switch { enabled: page.access.screenReader || Backend.screenReaderInstalled(); checked: page.access.screenReader; onToggled: (v) => page.setLook("screenReader", v) }
+        }
         SliderRow {
             icon: "zoom"
             title: qsTr("Lupa")

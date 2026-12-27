@@ -26,6 +26,11 @@ Rectangle {
                                   : shell.osdKind === "mic" ? (Audio.micMuted ? 0 : (Audio.items[Audio.source] || {}).volume || 0)
                                   : Audio.muted ? 0 : Audio.volume
     readonly property real full: shell.osdKind === "volume" || shell.osdKind === "mic" ? Audio.maximum : 1      // koniec paska
+    readonly property string nameText: osd.zoom ? qsTr("Lupa") : osd.pointerMode ? qsTr("Wskaźnik na strzałkach") : osd.profile ? qsTr("Tryb zasilania") : shell.osdKind === "dnd" ? qsTr("Nie przeszkadzaj") : shell.osdKind === "brightness" ? qsTr("Jasność") : shell.osdKind === "mic" ? (Audio.micMuted ? qsTr("Mikrofon wyłączony") : qsTr("Mikrofon włączony")) : Audio.muted ? qsTr("Głośność: wyciszona") : qsTr("Głośność")
+    readonly property string valueText: osd.zoom ? (shell.magnifier.target > 1 ? Math.round(shell.magnifier.target * 100) + "%" : qsTr("wyłączona")) : osd.pointerMode ? (KeyAssist.pointerMode ? qsTr("włączony") : qsTr("wyłączony")) : osd.profile ? PowerProfiles.label(PowerProfiles.active) : shell.osdKind === "dnd" ? (shell.dnd ? qsTr("włączone") : qsTr("wyłączone")) : Math.round(osd.level * 100) + "%"
+    // dla czytnika ekranu
+    readonly property string spoken: media ? (Media.playing ? qsTr("Odtwarzanie") : qsTr("Wstrzymano")) + (Media.title ? ": " + Media.title : "")
+                                     : shell.osdKind === "mic" ? nameText : nameText + ", " + valueText
     // odtwarzacz: stan i tytuł zamiast paska
     Column {
         visible: osd.media
@@ -46,13 +51,13 @@ Rectangle {
     Text {
         visible: !osd.media
         x: 14; y: 8
-        text: osd.zoom ? qsTr("Lupa") : osd.pointerMode ? qsTr("Wskaźnik na strzałkach") : osd.profile ? qsTr("Tryb zasilania") : shell.osdKind === "dnd" ? qsTr("Nie przeszkadzaj") : shell.osdKind === "brightness" ? qsTr("Jasność") : shell.osdKind === "mic" ? (Audio.micMuted ? qsTr("Mikrofon wyłączony") : qsTr("Mikrofon włączony")) : Audio.muted ? qsTr("Głośność: wyciszona") : qsTr("Głośność")
+        text: osd.nameText
         color: KTheme.text; font.family: KTheme.font; font.pixelSize: 13
     }
     Text {
         visible: !osd.media
         anchors.right: parent.right; anchors.rightMargin: 14; y: 8
-        text: osd.zoom ? (shell.magnifier.target > 1 ? Math.round(shell.magnifier.target * 100) + "%" : qsTr("wyłączona")) : osd.pointerMode ? (KeyAssist.pointerMode ? qsTr("włączony") : qsTr("wyłączony")) : osd.profile ? PowerProfiles.label(PowerProfiles.active) : shell.osdKind === "dnd" ? (shell.dnd ? qsTr("włączone") : qsTr("wyłączone")) : Math.round(osd.level * 100) + "%"
+        text: osd.valueText
         color: KTheme.text; font.family: KTheme.font; font.pixelSize: 13
     }
     Rectangle { visible: !osd.media; x: 14; y: 40; width: parent.width - 28; height: 6; color: KTheme.track }

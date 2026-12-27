@@ -13,7 +13,8 @@ namespace {
 
 const char *const kMarker = "/* kafel-theme */";      // nakładka Kafla w ~/.config/gtk-4.0/gtk.css
 const char *const kGsettingsKeys[] = { "gtk-theme", "icon-theme", "color-scheme", "font-name", "document-font-name", "monospace-font-name", "cursor-theme", "cursor-size",
-                                       "enable-animations", "org.gnome.desktop.a11y.interface high-contrast" };     // bez schematu: org.gnome.desktop.interface
+                                       "enable-animations", "org.gnome.desktop.a11y.interface high-contrast",
+                                       "org.gnome.desktop.a11y.applications screen-reader-enabled" };     // bez schematu: org.gnome.desktop.interface
 QStringList gsArgs(const QString &command, const QString &key)
 {
     const qsizetype space = key.indexOf(QLatin1Char(' '));

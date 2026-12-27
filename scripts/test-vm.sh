@@ -22,6 +22,7 @@
 #   scripts/test-vm.sh touch        ekran dotykowy: palce na ekranie przy wygaszeniu i zmianie konsoli nie psują dalszego dotyku;
 #                                   klawiatura ekranowa palcem: Uruchom (nic do programu z tyłu) i hasło na ekranie blokady
 #   scripts/test-vm.sh access       dostępność: lupa, klawisze trwałe, mysz z klawiatury, wysoki kontrast
+#   scripts/test-vm.sh reader       czytnik ekranu: prawdziwa Orca w sesji KMS – uruchamianie, Insert i Caps Lock, zdania powłoki, blokada, program
 #   scripts/test-vm.sh restore      przywracanie okien po wylogowaniu, awarii i ponownym uruchomieniu maszyny (ok. 3 min)
 #   scripts/test-vm.sh crash        awaria Kafla w sesji KMS: wznowienie na tej samej karcie, okna, mysz i klawiatura, blokada (ok. 1 min)
 #   scripts/test-vm.sh restore-screens  to samo na dwóch ekranach (vkms) i po odłączeniu drugiego
@@ -1341,6 +1342,58 @@ touch_screen() {
     return $fail
 }
 
+# Czytnik ekranu: prawdziwa Orca (dziennik zamiast głosu) w sesji KMS; klawisze z wirtualnej klawiatury przez libinput
+reader() {
+    setup; start; push
+    vssh "rpm -q orca speech-dispatcher dbus-tools >/dev/null || sudo dnf -y -q install orca speech-dispatcher dbus-tools >/dev/null 2>&1
+          printf 'export KAFEL_WM_STATE=/tmp/kafel-wm.json\n' | sudo tee /etc/profile.d/00-kafel-test.sh >/dev/null
+          printf '#!/bin/sh\nexec /usr/bin/orca --debug --debug-file=/tmp/orka.log \"\$@\"\n' | sudo tee /usr/local/bin/orca >/dev/null; sudo chmod +x /usr/local/bin/orca; rm -f /tmp/orka.log"
+    session "" '{"accessibility":{"screenReader":true}}'
+    local out="$V/reader" fail=0; mkdir -p "$out"
+    ok() { echo "OK    $1"; }
+    bad() { echo "BŁĄD  $1"; fail=1; }
+    # Orca zapisuje dziennik z opóźnieniem: kroki tylko zapamiętują chwilę, oceniamy po wylogowaniu
+    local steps=()
+    step() { steps+=("$(vssh 'date +%T.%N')|$1|$2|${3:-}"); }          # nazwa | co ma być w dzienniku od tej chwili do następnego kroku | „nie” = nie ma tego być aż do końca
+    st() { vssh "python3 -c 'import json; s=json.load(open(\"/tmp/kafel-wm.json\")); print($1)'"; }
+    vssh 'for i in $(seq 60); do pgrep -f "[/]usr/bin/orca" >/dev/null && break; sleep 0.5; done'; sleep 5
+    key esc; sleep 0.8; step "powłoka mówi przez Orkę" "PresentMessage called with: .Ekran Start"; key meta_l; sleep 1.5
+    step "Insert+T: Orca podaje godzinę" "SPEECH OUTPUT: .[0-9]+:[0-9]+"; key insert-t; sleep 1.5
+    [ "$(st 's["search"]')" = "" ] && ok "litera polecenia nie trafiła do powłoki" || bad "wyszukiwarka: $(st 's["search"]')"
+    key esc; sleep 0.5
+    step "Orca czyta okno programu" "SPEECH OUTPUT: .Ustawienia"
+    vssh 'K=$(pgrep -x kafel); eval $(tr "\0" "\n" < /proc/$K/environ | grep -E "^(XDG_RUNTIME_DIR|DBUS_SESSION_BUS_ADDRESS)=" | sed "s/^/export /")
+          export WAYLAND_DISPLAY=$(grep -o "gniazdo Wayland kafel-[0-9]*" ~/.local/state/kafel/session.log | tail -1 | cut -d" " -f3)
+          QT_QPA_PLATFORM=wayland nohup /opt/kafel/kafel-settings --page accessibility > /tmp/ust.out 2>&1 &'
+    sleep 4; step "…i kontrolkę po Tab" "SPEECH OUTPUT: .Czytnik ekranu"
+    for _ in 1 2 3; do key tab; sleep 0.5; done
+    step "menu okna" "PresentMessage called with: .Maksymalizuj"; key alt-spc; sleep 1; key esc; sleep 0.5
+    step "blokada" "PresentMessage called with: .Ekran zablokowany"; key meta_l-l; sleep 1.5
+    step "hasło nie dochodzi do Orki" "keyval_name=" nie; step "prośba o hasło" "PresentMessage called with: .Wpisz hasło"
+    typetext kafel; sleep 0.5; key ret; sleep 2
+    [ "$(st 's["locked"]')" = False ] && ok "odblokowane hasłem" || bad "ekran dalej zablokowany"
+    step "odblokowanie" "PresentMessage called with: .Odblokowano" wcześniej
+    vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel; sleep 3; rm -f /tmp/kafel-stop"
+    vssh 'pgrep -f "[/]usr/bin/orca" >/dev/null' && bad "Orca została po wylogowaniu" || ok "wylogowanie kończy Orkę"
+    vssh "cat /tmp/orka.log" > "$out/orka.log"; vssh "cat ~/.local/state/kafel/session.log" > "$out/session.log"
+    vssh "sudo rm -f /usr/local/bin/orca /etc/profile.d/00-kafel-test.sh"
+    printf '%s\n' "${steps[@]}" | python3 -c '
+import re, sys
+bad, last, log = 0, "", []
+for l in open(sys.argv[1], errors="replace"):          # wiersze bez czasu należą do poprzedniego
+    m = re.match(r"\d\d:\d\d:\d\d\.\d+", l); last = m[0] if m else last; log.append((last, l))
+steps = [s.rstrip("\n").split("|", 3) for s in sys.stdin]
+for i, (t, name, want, how) in enumerate(steps):
+    end = next((s[0] for s in steps[i + 1:] if s[0][:10] > t[:10]), "99")
+    if how == "wcześniej": t = steps[i - 1][0]
+    if how: end = "99"
+    hit = [l for when, l in log if t[:15] <= when < end[:15] and re.search(want, l)]
+    good = bool(hit) != (how == "nie"); bad += not good
+    print("OK   " if good else "BŁĄD ", name, "" if good else (hit[:2] or "– nie ma w dzienniku"))
+sys.exit(bad > 0)' "$out/orka.log" || fail=1
+    echo "dziennik Orki: $out/orka.log"; return $fail
+}
+
 # Dostępność: lupa (klik trafia tam, gdzie widać), klawisze trwałe, mysz z klawiatury, wysoki kontrast – prawdziwy libinput
 access() {
     setup; start; push
@@ -2575,7 +2628,7 @@ PY
 case "${1:-}" in
     setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;  sleep) sleep_lock ;;  poweroff) poweroff_lock ;;  power) power_buttons ;;  users) users ;;  wallet) wallet ;;  keys) keys ;;  printers) printers ;;  privacy) privacy ;;  system) system_pages ;;  resolution) resolution ;;  record) record ;;
     stop) "$ENGINE" rm -f kafel-vm >/dev/null ;;
-    screencast) screencast ;;  rotate) rotate ;;  scanout) scanout ;;  share-screen) share_screen ;;  pointer) pointer ;;  input) input ;;  touch) touch_screen ;;  access) access ;;  restore) restore ;;  crash) crash ;;  restore-screens) restore_screens ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  phone) phone ;;  bluetooth) bluetooth ;;  audio) audio ;;  notes) notes ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  layout) screens_layout ;;  lid) lid_docked ;;  mirror) mirror ;;  global-shortcuts) global_shortcuts ;;  portal-parent) portal_parent "${2:-}" ;;  screen-scale) screen_scale ;;  scale) live_scale ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
+    screencast) screencast ;;  rotate) rotate ;;  scanout) scanout ;;  share-screen) share_screen ;;  pointer) pointer ;;  input) input ;;  touch) touch_screen ;;  access) access ;;  reader) reader ;;  restore) restore ;;  crash) crash ;;  restore-screens) restore_screens ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  phone) phone ;;  bluetooth) bluetooth ;;  audio) audio ;;  notes) notes ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  layout) screens_layout ;;  lid) lid_docked ;;  mirror) mirror ;;  global-shortcuts) global_shortcuts ;;  portal-parent) portal_parent "${2:-}" ;;  screen-scale) screen_scale ;;  scale) live_scale ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
     wheel) for _ in $(seq "${4:-1}"); do click "$2" "$3" wheel-down; done ;;
     shot) shot "$2" ;;  key) key "$2" ;;  type) typetext "$2" ;;  click) click "$2" "$3" ;;  rclick) click "$2" "$3" right ;;
     ssh) shift; vssh "$@" ;;  log) vssh "cat ~/.local/state/kafel/session.log" ;;

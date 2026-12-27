@@ -55,6 +55,7 @@ private:
     void handle(libinput_event *ev);
     void handleKey(libinput_event *ev);
     void sendKey(uint32_t code, bool pressed, bool autoRepeat);
+    void repeatKey(uint32_t code, bool repeats, bool pressed);
     void newState();                       // nowy stan klawiatury: nic nie wciśnięte, blokady i układ zostają
     void updateLeds();
     void pressButton(Qt::MouseButton b, bool pressed);

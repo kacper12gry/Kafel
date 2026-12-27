@@ -8,6 +8,7 @@
 #include "../gestures.h"
 #include "../keyfilter.h"
 #include "../keyassist.h"
+#include "../screenreader.h"
 
 #include <QGuiApplication>
 #include <QtMath>
@@ -123,6 +124,7 @@ void KmsInput::newState()
     xkb_state_update_mask(m_state, 0, 0, locked, 0, 0, layout);
     if (m_compose) xkb_compose_state_reset(m_compose);
     KeyAssist::instance()->reset();
+    ScreenReader::instance()->resetKeys();
 }
 
 void KmsInput::updateLeds()
@@ -497,8 +499,15 @@ void KmsInput::sendKey(uint32_t code, bool pressed, bool autoRepeat)
         return;
     }
 
-    const Qt::KeyboardModifiers mods = QXkbCommon::modifiers(m_state, sym);
     const QString text = QXkbCommon::lookupString(m_state, kc);
+    // klawisz czytnika ekranu: bez zmiany stanu xkb (Caps Lock z poleceniem niczego nie przełącza) i bez programów
+    if (ScreenReader *reader = ScreenReader::instance();
+        reader->key(kc, sym, xkb_state_serialize_mods(m_state, XKB_STATE_MODS_EFFECTIVE), text, pressed, autoRepeat)) {
+        if (!autoRepeat) repeatKey(code, pressed && !reader->isModifier(sym), pressed);
+        return;
+    }
+
+    const Qt::KeyboardModifiers mods = QXkbCommon::modifiers(m_state, sym);
     const int qtKey = QXkbCommon::keysymToQtKey(sym, mods, m_state, kc);
     // nativeModifiers: bit 0x2 = Caps Lock włączony (jak LockMask w X11) – stan sprzed tego klawisza;
     // z tego KeyFilter wie, czy ostrzec o Caps Lock na ekranie blokady
@@ -509,7 +518,12 @@ void KmsInput::sendKey(uint32_t code, bool pressed, bool autoRepeat)
     if (autoRepeat) return;
     if (xkb_state_update_key(m_state, kc, pressed ? XKB_KEY_DOWN : XKB_KEY_UP) & XKB_STATE_LEDS) updateLeds();
 
-    if (pressed && m_repeatRate > 0 && xkb_keymap_key_repeats(m_keymap, kc)) {
+    repeatKey(code, true, pressed);
+}
+
+void KmsInput::repeatKey(uint32_t code, bool repeats, bool pressed)
+{
+    if (pressed && repeats && m_repeatRate > 0 && xkb_keymap_key_repeats(m_keymap, code + 8)) {
         m_repeatCode = code;
         m_repeat.start(m_repeatDelay);
     } else if (!pressed && code == m_repeatCode) {

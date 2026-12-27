@@ -13,6 +13,7 @@ Item {
     property var taskManager
     property var recordPanel
     property var screenPicker
+    property var narrator
     property var dialogs: []             // pytania powłoki, które nie zabierają programom klawiatury: Esc = odmowa
 
     function runCustom(id) {
@@ -29,6 +30,8 @@ Item {
             if (action === "zoomIn") { shell.magnifier.step(1); return }        // lupa także na ekranie blokady
             if (action === "zoomOut") { shell.magnifier.step(-1); return }
             if (action === "zoomOff") { shell.magnifier.off(); return }
+            if (action === "screenReader") { SystemConfig.setAccessibility("screenReader", !SystemConfig.accessibility.screenReader); SystemConfig.applyAppearance(); return }
+            if (action === "readStatus") { narrator.say(narrator.status()); return }
             if (shell.locked || (shell.passwordShown && action !== "lock")) return
             if (action.startsWith("custom:")) { runCustom(action.slice(7)); return }
             switch (action) {

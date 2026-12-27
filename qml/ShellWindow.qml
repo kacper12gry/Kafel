@@ -627,6 +627,15 @@ Window {
         }
     }
 
+    // --- czytnik ekranu ---
+    Narrator {
+        id: narrator
+        shell: shell; switcher: switcher; startScreen: startScreen; powerMenu: powerMenu; runDialog: runDialog; clipboardPanel: clipboardPanel
+        lockScreen: lockScreen; taskManager: taskManager; charms: charms; trayFlyout: trayFlyout; osd: osd; notes: notes; authDialog: authDialog; diskPrompt: diskPrompt
+        dialogs: [authDialog.card, diskPrompt.card, pairingDialog.card, locationDialog.card, shortcutAsk.card, recordPanel.card, consentDialog, shareDialog, hungDialog, sessionEnd]
+    }
+    Binding { target: ScreenReader; property: "secret"; value: shell.locked || shell.passwordShown }
+
     // --- stan dla testów ---
     WmState {
         shell: shell; authDialog: authDialog; batteryWatch: batteryWatch; clientCursor: clientCursor; clipboardPanel: clipboardPanel; consentDialog: consentDialog; diskPrompt: diskPrompt; locationDialog: locationDialog
@@ -1110,7 +1119,7 @@ Window {
         osdHide.restart()
     }
 
-    ShortcutActions { shell: shell; charms: charms; runDialog: runDialog; clipboardPanel: clipboardPanel; taskbar: taskbar; taskManager: taskManager; recordPanel: recordPanel; screenPicker: screenPicker
+    ShortcutActions { shell: shell; charms: charms; runDialog: runDialog; clipboardPanel: clipboardPanel; taskbar: taskbar; taskManager: taskManager; recordPanel: recordPanel; screenPicker: screenPicker; narrator: narrator
                       dialogs: [shareDialog, consentDialog, hungDialog] }
 
     SelfTest { id: selfTest; shell: shell; consentDialog: consentDialog; runDialog: runDialog }

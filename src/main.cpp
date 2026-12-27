@@ -36,6 +36,7 @@ Q_IMPORT_PLUGIN(KafelPixelPlugin)
 #include "translator.h"      // Kafel-Ui
 #include "keyfilter.h"
 #include "keyassist.h"
+#include "screenreader.h"
 #include "shortcuts.h"
 #include "launcher.h"
 #include "startlayout.h"
@@ -515,6 +516,11 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "ShellKeys", &keys);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Shortcuts", &shortcuts);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "KeyAssist", KeyAssist::instance());       // klawisze trwałe, mysz z klawiatury
+    ScreenReader *reader = ScreenReader::instance();        // Orca: uruchamianie, klawisze poleceń, zdania powłoki
+    reader->environment = [&launcher] { return launcher.clientEnvironment(); };
+    QObject::connect(reader, &ScreenReader::activity, &keys, [&keys] { keys.resetIdle(); emit keys.activity(); });
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, reader, &ScreenReader::shutdown);
+    qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "ScreenReader", reader);
     ScreenCastPortal screenCastPortal;      // portal udostępniania ekranu (D-Bus + PipeWire)
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "ScreenCastPortal", &screenCastPortal);
     // skróty programów działające w tle (bez magistrali obiekt istnieje, ale nikt go nie zawoła)
@@ -542,6 +548,7 @@ int main(int argc, char *argv[])
     ScreenPower screenPower;                // wygaszanie ekranu (DPMS w trybie KMS)
     QObject::connect(&screenPower, &ScreenPower::woke, &keys, &KeyFilter::resetIdle);
     QObject::connect(&screenSaver, &ScreenSaverService::activity, &screenPower, &ScreenPower::unblank);
+    QObject::connect(reader, &ScreenReader::activity, &screenPower, &ScreenPower::unblank);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "ScreenPower", &screenPower);
     NightLight nightLight(&sysconfig);      // światło nocne (krzywe gamma karty w trybie KMS)
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "NightLight", &nightLight);

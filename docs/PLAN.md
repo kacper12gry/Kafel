@@ -2,7 +2,7 @@
 
 Porównanie z Plasmą, GNOME i Windows na podstawie przeglądu kodu (2026-12-22, wersja 0.3.0; stan pozycji: 2026-12-24, wersja 0.5.0).
 Podstawy są gotowe: okna, pulpity, blokada, portal ekranu, schowek, rysik, `wp_presentation`.
-Brakuje głównie próby na prawdziwym sprzęcie (`docs/PROBA-NA-SPRZECIE.md`), czytnika ekranu i paczek.
+Brakuje głównie próby na prawdziwym sprzęcie (`docs/PROBA-NA-SPRZECIE.md`) (także czytnika ekranu z osobą, która go używa) i paczek.
 
 Wielkość pracy: **M** mała, **Ś** średnia, **D** duża. Zrobione pozycje zaznaczaj `[x]`.
 
@@ -113,9 +113,10 @@ Portale:
 
 ## 6. Dostępność i języki
 
-- [ ] **Czytnik ekranu** (D) – zrobione (2026-12-27): nazwy i role kontrolek w Kafel.Ui, a przez to w Ustawieniach, Plikach, Zdjęciach i Edytorze
-  (`scripts/test-accessibility.sh`). Zostaje: klawisze poleceń czytnika (`org.freedesktop.a11y.KeyboardMonitor` po stronie Kafla), opisy samej powłoki
-  (Start, pasek zadań, powiadomienia, blokada), włączanie w Ustawieniach.
+- [x] **Czytnik ekranu** (D, 2026-12-27) – nazwy i role kontrolek w Kafel.Ui, a przez to w Ustawieniach, Plikach, Zdjęciach i Edytorze
+  (`scripts/test-accessibility.sh`); uruchamianie Orki, klawisze poleceń i zdania powłoki (`src/screenreader.*`, `qml/Narrator.qml`,
+  `scripts/test-screenreader.sh`, prawdziwa Orca: `scripts/test-vm.sh reader`). Nie robi: poruszania się klawiaturą po pasku zadań
+  i zasobniku, przycisków zasilania na ekranie blokady z klawiatury, czytania pod wskaźnikiem myszy (`org.freedesktop.a11y.PointerLocator`).
 - [x] **Menu z klawiatury** (M, 2026-12-27) – strzałki, Home, End, Enter i spacja we wszystkich menu na `MenuList`; menu okna pod Alt+spacja;
   podpowiedzi na przyciskach z samą ikoną.
 - [x] **Lupa, wysoki kontrast, mniej animacji** (Ś, 2026-12-23) – `qml/Magnifier.qml`, `Style.highContrast` i `Style.ms()`; kontrast i animacje także w programach GTK, Qt i KDE.
@@ -160,7 +161,7 @@ Zamiast brakujących wystarczą na razie programy KDE lub GNOME.
 
 ## Proponowana kolejność
 
-Stan 2026-12-24: punkty 1–3 zrobione poza paskiem na każdym ekranie (odłożony), z punktu 4 zostają czytnik ekranu, COPR i CI (odłożone),
+Stan 2026-12-24: punkty 1–3 zrobione poza paskiem na każdym ekranie (odłożony), z punktu 4 zostają COPR i CI (odłożone),
 z punktu 5 – HDR (pominięty). **Teraz:** próba na laptopie i poprawki po niej.
 
 1. **0.4, bezpieczeństwo i codzienność:** cała część 1, mysz i klawiatura, pendrive'y, agent polkit.

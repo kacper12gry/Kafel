@@ -44,6 +44,12 @@ Rectangle {
     }
     // indeks pierwszego wyniku (bez nagłówków) – to on działa po Enter w polu wyszukiwania
     readonly property int firstAppIndex: entries.findIndex(e => !e.header)
+    // dla czytnika ekranu (Narrator): pozycja pod strzałkami albo to, co uruchomi Enter
+    function entryText(e) { return !e ? "" : e.kind === "app" ? e.app.name : e.title + (e.detail ? ", " + e.detail : "") }
+    readonly property string spoken: grid.activeFocus ? entryText(entries[grid.currentIndex]) || (entries[grid.currentIndex] || {}).letter || ""
+                                     : query === "" ? qsTr("Wszystkie aplikacje. Wpisz, czego szukasz.")
+                                     : firstAppIndex < 0 ? qsTr("Brak wyników dla „%1”").arg(query)
+                                     : entryText(entries[firstAppIndex]) + ", " + qsTr("%n wynik", "", entries.filter(e => !e.header).length)
     // Wynik: uruchom aplikację, otwórz stronę Ustawień albo plik, skopiuj wynik obliczenia, wykonaj polecenie
     function activate(e, fromItem) {
         if (!e || e.header) return

@@ -1,6 +1,7 @@
 #include "kms.h"
 #include "kmsinput.h"
 #include "../keyassist.h"
+#include "../screenreader.h"
 #include "seat.h"
 #include "../displays.h"
 #include "../gestures.h"
@@ -239,6 +240,7 @@ void start(Gestures *gestures, SystemConfig *config)
     QObject::connect(config, &SystemConfig::pointerChanged, input, applyPointer);
     auto applyAssist = [config] { KeyAssist::instance()->configure(config->accessibility()); };
     applyAssist();
+    ScreenReader::instance()->setDirect();
     QObject::connect(config, &SystemConfig::accessibilityChanged, input, applyAssist);
     if (input->start() && gestures) gestures->setExternalTouchpad();
     Seat::instance()->startNotifier();

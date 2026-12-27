@@ -274,7 +274,7 @@ QVariantMap SystemConfig::normalizeAccessibility(const QVariantMap &in)
 {
     const auto on = [&](const char *key) { return in.value(QLatin1String(key), false).toBool(); };
     const double zoom = in.value(QStringLiteral("zoom"), 1.0).toDouble();
-    return { { "zoom", zoom >= 1 ? qMin(zoom, 8.0) : 1.0 }, { "contrast", on("contrast") }, { "reduceMotion", on("reduceMotion") },
+    return { { "zoom", zoom >= 1 ? qMin(zoom, 8.0) : 1.0 }, { "contrast", on("contrast") }, { "screenReader", on("screenReader") }, { "reduceMotion", on("reduceMotion") },
              { "stickyKeys", on("stickyKeys") }, { "mouseKeys", on("mouseKeys") },
              { "mouseKeysSpeed", qBound(200, in.value(QStringLiteral("mouseKeysSpeed"), 800).toInt(), 2000) } };
 }
@@ -1505,6 +1505,11 @@ void SystemConfig::applyAccessibility()
     if (a.value(QStringLiteral("contrast")).toBool())
         runQuiet(QStringLiteral("gsettings"), { QStringLiteral("set"), QStringLiteral("org.gnome.desktop.a11y.interface"), QStringLiteral("high-contrast"), QStringLiteral("true") });
     else SharedConfig::revert({ contrast }, {}, {}, {}, {});
+    // Chromium, Electron i LibreOffice wystawiają się czytnikowi dopiero, gdy system mówi, że działa
+    const QString reader = QStringLiteral("org.gnome.desktop.a11y.applications screen-reader-enabled");
+    if (a.value(QStringLiteral("screenReader")).toBool())
+        runQuiet(QStringLiteral("gsettings"), { QStringLiteral("set"), QStringLiteral("org.gnome.desktop.a11y.applications"), QStringLiteral("screen-reader-enabled"), QStringLiteral("true") });
+    else SharedConfig::revert({ reader }, {}, {}, {}, {});
     const QString animations = QStringLiteral("enable-animations"), gtk = QStringLiteral("gtk-enable-animations"), factor = QStringLiteral("AnimationDurationFactor");
     if (!a.value(QStringLiteral("reduceMotion")).toBool()) {
         SharedConfig::revert({ animations }, kde, QStringLiteral("KDE"), { factor }, { gtk });

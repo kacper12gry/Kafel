@@ -205,6 +205,7 @@ const SettingItem kSettings[] = {
     { tlMark("Prywatność"), tlMark("Prywatność"), "privacy", "privacy", tlMark("prywatnosc uprawnienia kamera mikrofon dostep zgody") },
     { tlMark("Położenie (lokalizacja)"), tlMark("Prywatność"), "privacy", "location", tlMark("lokalizacja polozenie gps geolokalizacja mapa") },
     { tlMark("Uprawnienia programów z Flatpaka"), tlMark("Prywatność"), "privacy", "privacy", tlMark("flatpak flatseal uprawnienia programy pliki siec") },
+    { tlMark("Czytnik ekranu"), tlMark("Dostępność"), "accessibility", "sound", tlMark("czytnik ekranu orca mowa glos niewidomy screen reader slaby wzrok dostepnosc") },
     { tlMark("Lupa"), tlMark("Dostępność"), "accessibility", "zoom", tlMark("lupa powiekszenie powieksz ekran zoom slaby wzrok dostepnosc") },
     { tlMark("Wysoki kontrast"), tlMark("Dostępność"), "accessibility", "accessibility", tlMark("wysoki kontrast czytelnosc slaby wzrok dostepnosc") },
     { tlMark("Mniej animacji"), tlMark("Dostępność"), "accessibility", "accessibility", tlMark("animacje ruch wylacz ogranicz efekty dostepnosc") },

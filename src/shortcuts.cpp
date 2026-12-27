@@ -45,6 +45,8 @@ const QList<Action> &catalog()
         { "zoomOut", tlMark("Dostępność"), tlMark("Lupa: pomniejsz"), { "Super+-" } },
         { "zoomOff", tlMark("Dostępność"), tlMark("Lupa: wyłącz"), { "Super+0" } },
         { "pointerMode", tlMark("Dostępność"), tlMark("Wskaźnik na strzałkach"), { "Super+M" } },
+        { "screenReader", tlMark("Dostępność"), tlMark("Czytnik ekranu: włącz lub wyłącz"), { "Super+Alt+S" } },
+        { "readStatus", tlMark("Dostępność"), tlMark("Czytnik ekranu: godzina, bateria, sieć"), { "Super+Alt+I" } },
         { "shotScreen", tlMark("Zrzuty ekranu"), tlMark("Cały ekran"), { "Print" } },
         { "shotWindow", tlMark("Zrzuty ekranu"), tlMark("Aktywne okno"), { "Alt+Print" } },
         { "shotRegion", tlMark("Zrzuty ekranu"), tlMark("Wybrany obszar"), { "Shift+Print" } },

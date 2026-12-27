@@ -93,7 +93,7 @@ qt_add_executable(kafel
     src/processes.h src/processes.cpp
     src/clipboard.h src/clipboard.cpp
     src/osk.h src/osk.cpp
-    src/keyfilter.h src/keyfilter.cpp src/keyassist.h src/keyassist.cpp
+    src/keyfilter.h src/keyfilter.cpp src/keyassist.h src/keyassist.cpp src/readerkeys.h src/readerkeys.cpp src/screenreader.h src/screenreader.cpp
     src/shortcuts.h src/shortcuts.cpp
     src/cursortheme.h src/cursortheme.cpp
     src/autostart.h src/autostart.cpp
@@ -124,6 +124,7 @@ qt_add_qml_module(kafel
         qml/ShortcutActions.qml
         qml/SelfTest.qml
         qml/WmState.qml
+        qml/Narrator.qml
         qml/Magnifier.qml
         qml/ShareDialog.qml
         qml/KTheme.qml
@@ -767,6 +768,9 @@ if(TARGET Qt6::Test)
     qt_add_executable(tst_keyassist tests/tst_keyassist.cpp src/keyassist.h src/keyassist.cpp)
     target_link_libraries(tst_keyassist PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME keyassist COMMAND tst_keyassist)
+    qt_add_executable(tst_readerkeys tests/tst_readerkeys.cpp src/readerkeys.h src/readerkeys.cpp)
+    target_link_libraries(tst_readerkeys PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME readerkeys COMMAND tst_readerkeys)
     qt_add_executable(tst_accounts tests/tst_accounts.cpp src/accounts.h src/accounts.cpp src/passwordchange.h src/passwordchange.cpp
         src/fingerprint.h src/fingerprint.cpp)
     target_link_libraries(tst_accounts PRIVATE kafeluibase Qt6::Core Qt6::Gui Qt6::DBus Qt6::Test)

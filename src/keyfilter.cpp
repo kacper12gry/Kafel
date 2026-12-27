@@ -1,4 +1,5 @@
 #include "keyfilter.h"
+#include "screenreader.h"
 #include "shortcuts.h"
 
 #include <QKeyEvent>
@@ -83,6 +84,12 @@ bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
         return true;
     }
 
+    if (event->type() == QEvent::KeyPress || event->type() == QEvent::KeyRelease) {
+        // Kafel w oknie: klawisze czytnika ekranu (w sesji KMS zabiera je już KmsInput, zanim zmienią stan klawiatury)
+        auto *ke = static_cast<QKeyEvent *>(event);
+        if (ScreenReader *r = ScreenReader::instance(); !r->direct()
+            && r->key(ke->nativeScanCode(), ke->nativeVirtualKey(), ke->nativeModifiers() & 0xff, ke->text(), event->type() == QEvent::KeyPress, ke->isAutoRepeat())) return true;
+    }
     if (event->type() == QEvent::KeyPress) {
         auto *ke = static_cast<QKeyEvent *>(event);
         for (qsizetype i = 0; i < m_held.size(); ++i) {
@@ -282,6 +289,7 @@ bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
 
 void KeyFilter::releaseHeld()
 {
+    ScreenReader::instance()->resetKeys();
     const QList<Held> held = std::exchange(m_held, {});
     for (const Held &h : held) if (h.down) emit programKey(h.action, false);
 }

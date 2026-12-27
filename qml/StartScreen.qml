@@ -327,6 +327,7 @@ FocusScope {
     }
 
     readonly property alias searchText: allAppsView.query
+    readonly property alias appsText: allAppsView.spoken
     function openSearch() {
         shell.startOpen = true
         allApps = true
