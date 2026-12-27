@@ -172,9 +172,12 @@ bool Osk::typeText(const QString &text)
 {
     QWaylandSeat *seat = m_compositor ? m_compositor->defaultSeat() : nullptr;
     const bool im = m_textField;
-    for (const QChar c : text) {
+    for (qsizetype i = 0; i < text.size(); ++i) {
+        const QChar c = text.at(i);
+        // emoji to w UTF-16 dwa znaki – idą razem
+        const QString one = c.isHighSurrogate() && i + 1 < text.size() ? text.mid(i++, 2) : QString(c);
         const int hint = plainKey(c.toLower()) ? plainKey(c.toLower()) : int(Qt::Key_unknown);
-        if (toShell(hint, {}, QString(c))) continue;
+        if (toShell(hint, {}, one)) continue;
         if (!seat || !seat->keyboardFocus()) return false;
         int key = 0;
         Qt::KeyboardModifiers mods;
@@ -189,12 +192,12 @@ bool Osk::typeText(const QString &text)
             key = shifted().value(c);
             mods = Qt::ShiftModifier;
         } else {
-            qInfo("kafel: klawiatura ekranowa: „%s” wymaga pola obsługującego text-input", qPrintable(QString(c)));
+            qInfo("kafel: klawiatura ekranowa: „%s” wymaga pola obsługującego text-input", qPrintable(one));
             continue;
         }
         // nativeScanCode = 0: przy włączonym text-input Qt wysyła commit_string, inaczej klawisz z układu
-        QKeyEvent press(QEvent::KeyPress, key, mods, QString(c));
-        QKeyEvent release(QEvent::KeyRelease, key, mods, QString(c));
+        QKeyEvent press(QEvent::KeyPress, key, mods, one);
+        QKeyEvent release(QEvent::KeyRelease, key, mods, one);
         seat->sendFullKeyEvent(&press);
         seat->sendFullKeyEvent(&release);
         if (mods && seat->keyboard())

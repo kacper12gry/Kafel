@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Portal RemoteDesktop przez prawdziwy xdg-desktop-portal, jak KDE Connect (sama mysz i klawiatura).
 Uruchamia scripts/test-remote-desktop.sh; Kafel bez KMS zapisuje zdarzenia do pliku KAFEL_TEST_REMOTE, a zgodę daje KAFEL_SCREENCAST_AUTO=control."""
+import ctypes
 import json
 import os
+import socket
+import struct
 import subprocess
 import sys
 import time
@@ -122,7 +125,7 @@ notify("PointerButton", "iu", s, 0x110, 0)
 expect("ruch i kliknięcie, powtórzenia pominięte", "move 5 -3.5", "button 272 1", "button 272 0")
 notify("PointerAxis", "dd", s, 0.0, 12.0)
 notify("PointerAxisDiscrete", "ui", s, 0, -2)
-expect("przewijanie", "scroll 0 12 0", "wheel 0 -2")
+expect("przewijanie", "scroll 0 12 0", "wheel 0 -240")
 notify("KeyboardKeysym", "iu", s, ord("a"), 1)
 notify("KeyboardKeysym", "iu", s, ord("a"), 0)
 notify("KeyboardKeysym", "iu", s, ord("A"), 1)
@@ -155,6 +158,122 @@ os.replace(CONFIG + ".n", CONFIG)
 check("zgoda cofnięta w Ustawieniach kończy sesję", wait(lambda: closed, 5))
 notify("PointerMotion", "dd", s, 9.0, 9.0)
 expect("…i nic już nie przechodzi")
+
+# ---- ConnectToEIS: prawdziwe libei jako program ----
+E = ctypes.CDLL("libei.so.1")
+for name in ("new_sender", "get_event", "event_get_seat", "event_get_device", "device_keyboard_get_keymap", "device_get_name", "device_get_region",
+             "region_get_mapping_id", "device_ref"):
+    getattr(E, "ei_" + name).restype = ctypes.c_void_p
+E.ei_now.restype = ctypes.c_uint64
+P, D, U = ctypes.c_void_p, ctypes.c_double, ctypes.c_uint64
+CONNECT, DISCONNECT, SEAT, DEVICE, REMOVED, RESUMED = 1, 2, 3, 5, 6, 8
+POINTER, ABSOLUTE, KEYBOARD, SCROLL, BUTTON, TEXT = 1, 2, 4, 16, 32, 64
+
+
+def connect(s):
+    """Wprost do Kafla: portal pozwala na jedno połączenie na sesję."""
+    return bus.call_with_unix_fd_list_sync("org.freedesktop.impl.portal.desktop.kafel", PATH, "org.freedesktop.impl.portal.RemoteDesktop", "ConnectToEIS",
+                                           V("(osa{sv})", (s, "", {})), None, 0, 4000, None, None)
+
+
+class Ei:
+    def __init__(self, s, direct=False):
+        reply, fds = connect(s) if direct else bus.call_with_unix_fd_list_sync(NAME, PATH, API, "ConnectToEIS", V("(oa{sv})", (s, {})), None, 0, 4000, None, None)
+        self.ei, self.events, self.devices = P(E.ei_new_sender(None)), [], []
+        E.ei_configure_name(self.ei, b"test")
+        E.ei_setup_backend_fd(self.ei, fds.get(reply.unpack()[0]))
+
+    def pump(self):
+        E.ei_dispatch(self.ei)
+        while e := E.ei_get_event(self.ei):
+            e = P(e)
+            kind = E.ei_event_get_type(e)
+            self.events.append(kind)
+            if kind == SEAT:
+                E.ei_seat_bind_capabilities(P(E.ei_event_get_seat(e)), KEYBOARD, TEXT, POINTER, ABSOLUTE, BUTTON, SCROLL, None)
+            elif kind == RESUMED:
+                self.devices.append(P(E.ei_device_ref(P(E.ei_event_get_device(e)))))
+                E.ei_device_start_emulating(self.devices[-1], 1)
+            elif kind == REMOVED:
+                gone = E.ei_event_get_device(e)
+                self.devices = [d for d in self.devices if d.value != gone]
+            E.ei_event_unref(e)
+        return True
+
+    def device(self, cap):
+        return next((d for d in self.devices if E.ei_device_has_capability(d, cap)), None)
+
+    def frame(self, d):
+        E.ei_device_frame(d, U(E.ei_now(self.ei)))
+        E.ei_dispatch(self.ei)
+
+
+s, (code, res) = session(persist=0)
+check("nowa zgoda do EI", code == 0, code)
+ei = Ei(s)
+check("libei: połączenie, mysz i klawiatura gotowe", wait(lambda: ei.pump() and len(ei.devices) == 2 and CONNECT in ei.events, 5), ei.events)
+mouse, keys = ei.device(POINTER), ei.device(KEYBOARD)
+check("mysz ma przyciski, przewijanie i położenie, klawiatura tekst",
+      all(E.ei_device_has_capability(mouse, c) for c in (BUTTON, SCROLL, ABSOLUTE)) and E.ei_device_has_capability(keys, TEXT))
+keymap = P(E.ei_device_keyboard_get_keymap(keys))
+size = E.ei_keymap_get_size(keymap)
+text = os.pread(E.ei_keymap_get_fd(keymap), size, 0)
+check("mapa klawiszy z polskimi znakami", text.startswith(b"xkb_keymap") and (b"aogonek" in text or b"0x1b1" in text) and text.endswith(b"\0"), (size, text[:40], text[-10:], text.count(b"ogonek")))
+region = P(E.ei_device_get_region(mouse, ctypes.c_size_t(0)))
+check("obszar ekranu z nazwą", E.ei_region_get_width(region) > 0 and E.ei_region_get_mapping_id(region))
+E.ei_device_pointer_motion(mouse, D(4), D(-2.5))
+E.ei_dispatch(ei.ei)
+time.sleep(0.2)
+expect("ruch czeka na koniec ramki")
+E.ei_device_button_button(mouse, 0x110, True)
+ei.frame(mouse)
+E.ei_device_button_button(mouse, 0x110, False)
+E.ei_device_scroll_delta(mouse, D(0), D(7))
+ei.frame(mouse)
+E.ei_device_scroll_discrete(mouse, 0, 120)
+ei.frame(mouse)
+E.ei_device_pointer_motion_absolute(mouse, D(30), D(40))
+ei.frame(mouse)
+expect("mysz przez EI", "move 4 -2.5", "button 272 1", "button 272 0", "scroll 0 7 0", "wheel 0 120", "to 30 40")
+E.ei_device_text_utf8(keys, b"aA")
+ei.frame(keys)
+expect("tekst przez EI", "key 30 1", "key 30 0", "key 42 1", "key 30 1", "key 42 0", "key 30 0")
+E.ei_device_keyboard_key(keys, 29, True)
+ei.frame(keys)
+expect("Ctrl trzymany", "key 29 1")
+E.ei_unref(ei.ei)
+expect("rozłączenie programu puszcza klawisze", "key 29 0")
+
+# zepsute i złośliwe wiadomości: połączenie się kończy, Kafel działa dalej
+def raw(data):
+    reply, fds = connect(s)
+    with socket.socket(fileno=fds.get(reply.unpack()[0])) as k:
+        k.settimeout(3)
+        try:
+            k.sendall(data)
+            while k.recv(4096):
+                pass
+            return True
+        except ConnectionError:
+            return True
+        except OSError:
+            return False
+
+
+def msg(obj, op, body=b""):
+    return struct.pack("=QII", obj, 16 + len(body), op) + body
+
+
+HELLO = msg(0, 0, struct.pack("=I", 1))
+bad = {"zła długość": struct.pack("=QII", 0, 3, 0), "ogromna długość": struct.pack("=QII", 0, 0xfffffff0, 0), "bez powitania": msg(0, 1),
+       "napis dłuższy niż wiadomość": HELLO + msg(0, 3, struct.pack("=I", 0xffffffff)), "odbiorca zamiast nadawcy": HELLO + msg(0, 1),
+       "nieznany obiekt": HELLO + msg(77, 1), "śmieci": bytes(range(256)) * 20}
+wrong = [k for k, data in bad.items() if not raw(data)]
+check("błędne wiadomości kończą połączenie", not wrong, wrong)
+ei = Ei(s, direct=True)
+check("po nich zwykły program dalej się łączy", wait(lambda: ei.pump() and len(ei.devices) == 2, 5), ei.events)
+close(s)
+check("koniec sesji rozłącza program", wait(lambda: ei.pump() and DISCONNECT in ei.events, 4), ei.events)
 
 # ---- bez zgody ----
 out = []

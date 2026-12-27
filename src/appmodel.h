@@ -62,6 +62,8 @@ signals:
     void countChanged();
 
 private:
+    AppEntry hiddenEntry(const QString &appId) const;
+    mutable QHash<QString, AppEntry> m_hidden;
     const AppEntry *matchAppId(const QString &appId) const;
     static QVariantMap toMap(const AppEntry &e);
 

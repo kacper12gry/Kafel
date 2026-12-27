@@ -111,7 +111,14 @@ KmsInput::KmsInput(Gestures *gestures, QObject *parent) : QObject(parent), m_ges
         m_remoteScroll -= pixel;
         scroll(pixel, (-d * 12).toPoint(), stop);
     };
-    remote.wheel = [this](int x, int y) { scroll({}, QPoint(-x, -y) * 120, false); };
+    remote.wheel = [this](int x, int y) { scroll({}, QPoint(-x, -y), false); };
+    remote.flush = [] { QWindowSystemInterface::flushWindowSystemEvents(); };
+    remote.keymap = [this] {
+        char *text = m_keymap ? xkb_keymap_get_as_string(m_keymap, XKB_KEYMAP_FORMAT_TEXT_V1) : nullptr;
+        const QByteArray out(text);
+        free(text);
+        return out;
+    };
 }
 
 void KmsInput::scroll(const QPoint &pixel, const QPoint &angle, bool stop)
@@ -158,7 +165,9 @@ QList<uint> KmsInput::codesFor(uint sym) const
 
 KmsInput::~KmsInput()
 {
+    const auto changed = RemoteInput::instance().changed;
     RemoteInput::instance() = {};
+    RemoteInput::instance().changed = changed;
     PointerInput::setWarp({});
     KeyAssist::instance()->setOutput({});
     KeyFilter::setTextFilter({});
@@ -187,6 +196,7 @@ void KmsInput::setKeymap(const QString &layout, const QString &variant, const QS
     const xkb_mod_mask_t locked = xkb_state_serialize_mods(m_state, XKB_STATE_MODS_LOCKED);
     xkb_state_update_mask(m_state, 0, 0, locked, 0, 0, 0);
     updateLeds();
+    if (const auto changed = RemoteInput::instance().changed) changed();
 }
 
 void KmsInput::newState()

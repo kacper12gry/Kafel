@@ -28,7 +28,7 @@ QStringList applicationDirs()
 }
 
 // Minimalny parser sekcji [Desktop Entry] z obsługą kluczy lokalizowanych (Name[pl]).
-bool parseDesktopFile(const QString &path, const QString &id, AppEntry &out)
+bool parseDesktopFile(const QString &path, const QString &id, AppEntry &out, bool alsoHidden = false)
 {
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
@@ -63,7 +63,7 @@ bool parseDesktopFile(const QString &path, const QString &id, AppEntry &out)
     };
     auto isTrue = [&](const QString &key) { return kv.value(key).compare("true", Qt::CaseInsensitive) == 0; };
 
-    if (kv.value("Type") != QLatin1String("Application") || isTrue("NoDisplay") || isTrue("Hidden"))
+    if (kv.value("Type") != QLatin1String("Application") || (!alsoHidden && isTrue("NoDisplay")) || isTrue("Hidden"))
         return false;
     if (kv.contains("OnlyShowIn") && !kv.value("OnlyShowIn").split(';').contains("Kafel"))
         return false;
@@ -104,6 +104,7 @@ void AppModel::refresh()
 {
     beginResetModel();
     m_apps.clear();
+    m_hidden.clear();
     QSet<QString> seen;
     for (const QString &dir : applicationDirs()) {
         QStringList files = QDir(dir).entryList({ "*.desktop" }, QDir::Files);
@@ -271,10 +272,23 @@ const AppEntry *AppModel::matchAppId(const QString &appId) const
     return nullptr;
 }
 
+// Program spoza menu (NoDisplay), np. usługa KDE Connect: portale podają jego nazwę pliku, a pytanie o zgodę ma pokazać nazwę dla ludzi
+AppEntry AppModel::hiddenEntry(const QString &appId) const
+{
+    if (appId.isEmpty() || appId.contains(QLatin1Char('/'))) return {};
+    const auto known = m_hidden.constFind(appId);
+    if (known != m_hidden.cend()) return *known;
+    AppEntry e;
+    const QString file = QStandardPaths::locate(QStandardPaths::ApplicationsLocation, appId + QLatin1String(".desktop"));
+    if (file.isEmpty() || !parseDesktopFile(file, appId, e, true)) e = {};
+    m_hidden.insert(appId, e);
+    return e;
+}
+
 QString AppModel::iconForAppId(const QString &appId) const
 {
     const AppEntry *e = matchAppId(appId);
-    return e ? e->icon : QString();
+    return e ? e->icon : hiddenEntry(appId).icon;
 }
 
 QString AppModel::desktopIdForAppId(const QString &appId) const
@@ -301,7 +315,9 @@ QString AppModel::idForAutostart(const QString &file, const QString &executable)
 QString AppModel::nameForAppId(const QString &appId) const
 {
     const AppEntry *e = matchAppId(appId);
-    return e ? e->name : appId;
+    if (e) return e->name;
+    const QString name = hiddenEntry(appId).name;
+    return name.isEmpty() ? appId : name;
 }
 
 QString AppModel::iconColor(const QString &iconName) const

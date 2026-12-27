@@ -11,6 +11,7 @@
 #include <QDBusAbstractAdaptor>
 #include <QDBusMessage>
 #include <QDBusObjectPath>
+#include <QDBusUnixFileDescriptor>
 #include <QDBusVariant>
 #include <QElapsedTimer>
 #include <QHash>
@@ -79,6 +80,14 @@ public:
     enum Device { Keyboard = 1, Pointer = 2 };
     bool mayControl(const QDBusObjectPath &session, Device device);
     void remoteMove(const QDBusObjectPath &session, uint stream, const QPointF &at);
+    // Wszystkie zdalne zdarzenia (D-Bus i EI) przechodzą tędy: zgoda, rodzaj urządzenia, blokada ekranu
+    void remoteMotion(const QDBusObjectPath &session, const QPointF &delta);
+    void remoteMoveTo(const QDBusObjectPath &session, const QPointF &global);
+    void remoteScroll(const QDBusObjectPath &session, const QPointF &delta, bool stop);
+    void remoteWheel(const QDBusObjectPath &session, int x, int y);      // 120 = ząbek
+    void remoteText(const QDBusObjectPath &session, const QString &text);
+    void remoteRelease(const QDBusObjectPath &session);
+    int connectEis(const QDBusObjectPath &session);
     void remoteButton(const QDBusObjectPath &session, int button, bool pressed);
     void remoteKey(const QDBusObjectPath &session, uint code, bool pressed);
     void remoteSymbol(const QDBusObjectPath &session, uint sym, bool pressed);
@@ -149,7 +158,7 @@ private:
 };
 
 // org.freedesktop.impl.portal.RemoteDesktop: mysz i klawiatura dla programu z daleka (KDE Connect, RustDesk). Sesje, okno zgody,
-// blokada i koniec są wspólne z ScreenCast. Bez ConnectToEIS (libei) – programy używają wtedy metod Notify….
+// blokada i koniec są wspólne z ScreenCast. Zdarzenia idą metodami Notify… albo gniazdem z ConnectToEIS (EisServer).
 class RemoteDesktopAdaptor : public QDBusAbstractAdaptor
 {
     Q_OBJECT
@@ -166,6 +175,7 @@ public slots:
     uint SelectDevices(const QDBusObjectPath &handle, const QDBusObjectPath &session_handle, const QString &app_id, const QVariantMap &options, QVariantMap &results);
     uint Start(const QDBusObjectPath &handle, const QDBusObjectPath &session_handle, const QString &app_id, const QString &parent_window, const QVariantMap &options,
                const QDBusMessage &message, QVariantMap &results);
+    QDBusUnixFileDescriptor ConnectToEIS(const QDBusObjectPath &session_handle, const QString &app_id, const QVariantMap &options, const QDBusMessage &message);
     void NotifyPointerMotion(const QDBusObjectPath &session_handle, const QVariantMap &options, double dx, double dy);
     void NotifyPointerMotionAbsolute(const QDBusObjectPath &session_handle, const QVariantMap &options, uint stream, double x, double y);
     void NotifyPointerButton(const QDBusObjectPath &session_handle, const QVariantMap &options, int button, uint state);
