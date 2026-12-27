@@ -9,6 +9,8 @@ Rectangle {
     property var start
     property string query: ""
     property string sortMode: "name"     // name | category
+    readonly property int margin: start.margin
+    readonly property bool narrow: width < 760      // sortowanie pod tytułem, krótsze pole wyszukiwania
 
     // główne kategorie freedesktop -> nazwy grup
     function categoryOf(app) {
@@ -139,14 +141,14 @@ Rectangle {
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.LeftButton | Qt.RightButton; onClicked: view.closeMenus() }
 
     Text {
-        x: 120; y: 44
+        x: view.margin; y: 44
         text: view.query ? qsTr("Wyniki") : qsTr("Aplikacje")
         color: "white"; font.family: KTheme.font; font.weight: Font.Light; font.pixelSize: 42
     }
     // wybór sortowania
     Item {
         id: sortSelector
-        x: 330; y: 62
+        x: view.margin + (view.narrow ? 0 : 210); y: view.narrow ? 98 : 62
         width: sortText.implicitWidth + 24
         height: 28
         visible: !view.query
@@ -199,9 +201,9 @@ Rectangle {
     // pole wyszukiwania
     Rectangle {
         anchors.right: parent.right
-        anchors.rightMargin: 40
+        anchors.rightMargin: Math.min(40, view.margin)
         y: 50
-        width: 300; height: 34
+        width: Math.max(120, Math.min(300, view.width - 2 * view.margin - 200)); height: 34
         color: "white"
         border.color: searchInput.activeFocus ? KTheme.accentLight : "#cccccc"
         border.width: 2
@@ -255,10 +257,11 @@ Rectangle {
         y: 130
         width: parent.width
         height: parent.height - y - 80
-        leftMargin: 120
-        rightMargin: 120
+        leftMargin: view.margin
+        rightMargin: view.margin
         flow: GridView.FlowTopToBottom
-        cellWidth: 260
+        // ekran pionowy: tyle całych kolumn, ile wejdzie
+        cellWidth: width < view.height ? Math.floor((width - 2 * view.margin) / Math.max(1, Math.floor((width - 2 * view.margin) / 230))) : 260
         cellHeight: 52
         clip: true
         boundsBehavior: Flickable.StopAtBounds

@@ -11,46 +11,74 @@ var SIZES = {
 var SIZE_NAMES = ["small", "medium", "wide", "large"]
 var SIZE_LABELS = { small: qsTr("Mały"), medium: qsTr("Średni"), wide: qsTr("Szeroki"), large: qsTr("Duży") }
 
-// Pakuje kafelki grupy w pasy o szerokości bandWidth jednostek i wysokości maxRows.
-// Wewnątrz pasa kafelki układają się wierszami; gdy pas jest pełny, zaczyna się kolejny po prawej.
-// Zwraca { positions: [{x, y}], width } w jednostkach.
-function pack(tiles, maxRows, bandWidth) {
-    bandWidth = bandWidth || 6
-    maxRows = Math.max(4, maxRows)
-    var occ = {}   // "x,y" -> true
-    function free(x, y, w, h) {
-        for (var i = 0; i < w; ++i)
-            for (var j = 0; j < h; ++j)
-                if (occ[(x + i) + "," + (y + j)]) return false
+// --- siatka ekranu Start ---
+// Przewija się w bok. Rząd i bok małego kafelka zależą tylko od wysokości ekranu; szerokość grupy ustawia użytkownik
+// („Dostosuj”), a kafelek zostaje w kratce, w której go położono – nic nie układa się samo od nowa.
+var GAP = 8, GROUP_GAP = 56, HEADER = 34                 // odstęp kafelków i grup, nazwa grupy nad kafelkami
+var UNIT = 70, MIN_UNIT = 58                             // bok małego kafelka: zwykły i najmniejszy
+var TOP = 112, BOTTOM = 52                               // nagłówek ekranu, pas przycisków na dole
+var BAND = 4, MIN_BAND = 2, MAX_BAND = 24                // szerokość grupy w kratkach: zwykła i granice
+
+function px(units, unit) { return units * unit + Math.max(0, units - 1) * GAP }
+function sideMargin(width) { return width < 1000 ? Math.max(24, Math.round(width * 0.06)) : 120 }
+// Dwa rzędy więcej, niż wchodzi przy zwykłej kratce i pełnych marginesach (200 px) – kosztem marginesów i kilku pikseli kratki
+function grid(height) {
+    var room = height - TOP - BOTTOM - HEADER + GAP
+    var rows = Math.max(4, Math.floor((height - 200 - HEADER + GAP) / (UNIT + GAP)) + 2)
+    while (rows > 4 && room / rows - GAP < MIN_UNIT) --rows
+    return { rows: rows, unit: Math.max(40, Math.min(UNIT, Math.floor(room / rows - GAP))) }
+}
+
+// Miejsca kafelków grupy: { positions: [{ x, y }], width } w kratkach. tiles: [{ size, x?, y? }]; first – numer kafelka,
+// któremu inne ustępują (upuszczany, powiększany) albo -1.
+//  * kafelek z zapamiętaną kratką zostaje w niej, jeśli się tam mieści i nikt jej nie zajął,
+//  * wypchnięty idzie do najbliższej wolnej kratki, nowy (bez kratki) – do pierwszej wolnej, rzędami od góry,
+//  * dopiero gdy w grupie nie ma miejsca, grupa rośnie w prawo.
+function place(tiles, rows, width, first) {
+    var occ = {}, positions = [], i
+    function size(t) { return SIZES[t.size] || SIZES.medium }
+    function free(x, y, s) {
+        for (var a = 0; a < s.w; ++a) for (var b = 0; b < s.h; ++b) if (occ[(x + a) + "," + (y + b)]) return false
         return true
     }
-    function take(x, y, w, h) {
-        for (var i = 0; i < w; ++i)
-            for (var j = 0; j < h; ++j)
-                occ[(x + i) + "," + (y + j)] = true
+    function take(n, x, y) {
+        var s = size(tiles[n])
+        for (var a = 0; a < s.w; ++a) for (var b = 0; b < s.h; ++b) occ[(x + a) + "," + (y + b)] = true
+        positions[n] = { x: x, y: y }
+        width = Math.max(width, x + s.w)
     }
-    var positions = []
-    var width = 0
-    for (var t = 0; t < tiles.length; ++t) {
-        var s = SIZES[tiles[t].size] || SIZES.medium
-        var placed = false
-        for (var band = 0; !placed && band < 64; ++band) {
-            var bx = band * bandWidth
-            for (var y = 0; !placed && y + s.h <= maxRows; ++y) {
-                for (var x = bx; !placed && x + s.w <= bx + bandWidth; ++x) {
-                    if (free(x, y, s.w, s.h)) {
-                        take(x, y, s.w, s.h)
-                        positions.push({ x: x, y: y })
-                        width = Math.max(width, x + s.w)
-                        placed = true
-                    }
-                }
+    function has(t) { return t.x !== undefined && t.y !== undefined }
+    function find(n) {
+        var t = tiles[n], s = size(t), best = null, x, y
+        for (y = 0; y + s.h <= rows; ++y)
+            for (x = 0; x + s.w <= width; ++x) {
+                if (!free(x, y, s)) continue
+                if (!has(t)) return { x: x, y: y }
+                var d = Math.abs(x - t.x) + Math.abs(y - t.y)
+                if (!best || d < best.d) best = { x: x, y: y, d: d }
             }
-        }
-        if (!placed)
-            positions.push({ x: 0, y: 0 })
+        if (best) return best
+        for (x = width; ; ++x) for (y = 0; y + s.h <= rows; ++y) if (free(x, y, s)) return { x: x, y: y }
     }
+    if (first >= 0) {
+        var f = tiles[first], fs = size(f)
+        width = Math.max(width, fs.w)
+        take(first, Math.max(0, Math.min(width - fs.w, f.x || 0)), Math.max(0, Math.min(rows - fs.h, f.y || 0)))
+    }
+    for (i = 0; i < tiles.length; ++i) {
+        var t = tiles[i], s = size(t)
+        if (i !== first && has(t) && t.x >= 0 && t.y >= 0 && t.x + s.w <= width && t.y + s.h <= rows && free(t.x, t.y, s)) take(i, t.x, t.y)
+    }
+    for (i = 0; i < tiles.length; ++i) if (!positions[i]) { var p = find(i); take(i, p.x, p.y) }
     return { positions: positions, width: width }
+}
+// Kafelki z miejscami z place(), do zapisu albo dalszego układania
+function at(tiles, placed) { return tiles.map((t, i) => Object.assign({}, t, placed.positions[i])) }
+
+// Położenia grup (px) dla gotowych układów: { cells: [{ x, w, packed }], width }
+function arrange(placed, unit) {
+    var x = 0, cells = placed.map(p => { var c = { x: x, w: px(p.width, unit), packed: p }; x += c.w + GROUP_GAP; return c })
+    return { cells: cells, width: Math.max(0, x - GROUP_GAP) }
 }
 
 // Domyślny układ ekranu Start na podstawie zainstalowanych aplikacji.

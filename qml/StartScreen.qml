@@ -12,7 +12,7 @@ FocusScope {
     readonly property bool shown: shell.startOpen
     property bool allApps: false
     property var selection: null          // { g, t }
-    property var dragInfo: null           // przeciąganie: { g, t, toG, toT } (toG = -1: nowa grupa)
+    property var dragInfo: null           // przeciąganie: { g, t, toG, x, y } – kratka docelowa (toG = -1: nowa grupa)
     property Item dragItem: null
     property var kbFocus: null            // fokus klawiatury: { g, t }
     property bool zoomedOut: false        // zoom semantyczny (widok grup)
@@ -20,6 +20,22 @@ FocusScope {
     property bool customizing: false      // tryb „Dostosuj”: nazwy grup do edycji, klik zaznacza kafelek
     property bool personalizing: false    // panel personalizacji
     property alias tilesRoot: tilesRow
+
+    // --- siatka (layout.js) ---
+    readonly property int margin: L.sideMargin(width)
+    onMarginChanged: toBeginning()            // rozmiar ekranu ustala się po starcie i zmienia przy obrocie
+    readonly property var grid: L.grid(height)
+    // układ zapisany i układ z podglądem przeciągania (różni się tylko grupą źródłową i docelową)
+    readonly property var settled: shell.groups.map(g => L.place(g.tiles, grid.rows, g.width || L.BAND, -1))
+    readonly property var previews: shell.groups.map((g, i) => previewTiles(i, g.tiles))
+    readonly property var places: L.arrange(settled.map((s, i) => {
+        const d = dragInfo
+        if (!d || (d.g !== i && d.toG !== i)) return s
+        return L.place(previews[i], grid.rows, s.width, d.toG === i ? previews[i].length - 1 : -1)
+    }), grid.unit)
+    readonly property real scrolled: tilesView.contentX      // dla testów
+    function focusedTile() { return kbFocus ? tileItemFor(kbFocus.g, kbFocus.t) : null }
+    function toBeginning() { tilesView.contentX = -margin }
 
     signal enterAnimation()
 
@@ -40,7 +56,7 @@ FocusScope {
             startBar = false
             customizing = false
             personalizing = false
-            tilesView.contentX = -tilesView.leftMargin
+            toBeginning()
             screen.forceActiveFocus()
             screen.enterAnimation()
         } else {
@@ -83,11 +99,36 @@ FocusScope {
         const g = selection ? shell.groups[selection.g] : null          // układ mógł się zmienić, gdy kafelek był zaznaczony
         return g && g.tiles[selection.t] || null
     }
+    // Zmiana układu. Najpierw utrwala to, co widać: kafelki i grupy, które nie miały jeszcze swojego miejsca albo szerokości
+    // (świeży układ), dostają je – od tej chwili nic nie rusza się samo.
     function editGroups(fn) {
         var g = L.clone(shell.groups)
+        g.forEach((group, i) => {
+            const now = settled[i]
+            if (!group.width) group.width = now.width
+            group.tiles.forEach((t, n) => { if (t.x === undefined) Object.assign(t, now.positions[n]) })
+        })
         fn(g)
         g = g.filter(x => x.tiles.length > 0)
         shell.setGroups(g)
+    }
+    // Kafelek t grupy ma pierwszeństwo (nowe miejsce albo rozmiar), zasłonięte ustępują
+    function makeRoom(group, t) {
+        const placed = L.place(group.tiles, grid.rows, group.width || L.BAND, t)
+        group.tiles = L.at(group.tiles, placed)
+        group.width = placed.width
+    }
+    // Szerokość grupy („Dostosuj”): węższa tylko wtedy, gdy kafelki się w niej zmieszczą
+    function widthPossible(gi, width) {
+        const g = shell.groups[gi]
+        return !!g && !!settled[gi] && width >= L.MIN_BAND && width <= L.MAX_BAND && L.place(L.at(g.tiles, settled[gi]), grid.rows, width, -1).width === width
+    }
+    function setGroupWidth(gi, width) {
+        if (!widthPossible(gi, width)) return
+        editGroups(g => {
+            g[gi].tiles = L.at(g[gi].tiles, L.place(L.at(g[gi].tiles, settled[gi]), grid.rows, width, -1))
+            g[gi].width = width
+        })
     }
     function unpinSelected() {
         var s = selection
@@ -96,14 +137,14 @@ FocusScope {
     }
     function resizeSelected(size) {
         var s = selection
-        editGroups(g => g[s.g].tiles[s.t].size = size)
+        editGroups(g => { g[s.g].tiles[s.t].size = size; makeRoom(g[s.g], s.t) })
     }
     function moveSelectedToNewGroup() {
         var s = selection
         selection = null
         editGroups(g => {
             var t = g[s.g].tiles.splice(s.t, 1)[0]
-            g.push({ name: qsTr("Nowa grupa"), tiles: [t] })
+            g.push({ name: qsTr("Nowa grupa"), tiles: [{ id: t.id, size: t.size, x: 0, y: 0 }], width: L.BAND })
         })
     }
     function pin(appId) {
@@ -143,76 +184,72 @@ FocusScope {
         editGroups(g => g[gi].name = name)
     }
     // --- przeciąganie z podglądem na żywo ---
-    // Lista kafelków grupy w podglądzie: bez przeciąganego, z miejscem docelowym (ref = -1).
+    // Lista kafelków grupy w podglądzie: bez przeciąganego, na końcu miejsce docelowe (ref = -1).
     function previewTiles(g, tiles) {
-        var d = dragInfo
-        var out = []
-        for (var i = 0; i < tiles.length; ++i)
-            if (!(d && d.g === g && d.t === i))
-                out.push({ size: tiles[i].size, ref: i })
-        if (d && d.toG === g)
-            out.splice(Math.min(d.toT, out.length), 0, { size: shell.groups[d.g].tiles[d.t].size, ref: -1 })
-        return out
+        const d = dragInfo, now = settled[g]
+        const out = tiles.map((t, i) => ({ size: t.size, ref: i, x: now ? now.positions[i].x : undefined, y: now ? now.positions[i].y : undefined }))
+        if (!d) return out
+        const rest = out.filter(t => !(d.g === g && d.t === t.ref))
+        if (d.toG === g) rest.push({ size: shell.groups[d.g].tiles[d.t].size, ref: -1, x: d.x, y: d.y })
+        return rest
     }
     function beginDrag(item, g, t) {
         selection = null
         dragItem = item
-        dragInfo = { g: g, t: t, toG: g, toT: t }
+        const p = settled[g].positions[t]
+        dragInfo = { g: g, t: t, toG: g, x: p.x, y: p.y }
+        dragMoved()
+    }
+    // o ile przesunęła się na ekranie grupa przeciąganego kafelka od ostatniego ruchu (przy ruchu Qt liczy położenie od nowa)
+    property real dragFrom
+    function dragMoved() {
+        const cell = dragInfo ? groupRepeater.itemAt(dragInfo.g) : null
+        if (cell) dragFrom = cell.x - tilesView.contentX
+    }
+    readonly property real dragOffset: {
+        const cell = dragInfo ? groupRepeater.itemAt(dragInfo.g) : null
+        return cell ? dragFrom - cell.x + tilesView.contentX : 0
     }
     function updateDrag() {
         if (!dragInfo || !dragItem)
             return
-        var p = dragItem.mapToItem(tilesRow, dragItem.width / 2, dragItem.height / 2)
-        var d = dragInfo
-        for (var gi = 0; gi < groupRepeater.count; ++gi) {
-            var grp = groupRepeater.itemAt(gi)
-            var local = grp.tileArea.mapFromItem(tilesRow, p.x, p.y)
-            if (local.x < -KTheme.gap * 4 || local.x > grp.tileArea.width + KTheme.gap * 4)
-                continue
-            // nad obrysem miejsca docelowego – bez zmian (inaczej podgląd by migotał)
-            var ph = grp.placeholderRect
-            if (ph && local.x >= ph.x && local.x < ph.x + ph.width && local.y >= ph.y && local.y < ph.y + ph.height)
-                return
-            var n = 0, target = -1
-            for (var ti = 0; ti < grp.tileCount; ++ti) {
-                if (d.g === gi && d.t === ti)
-                    continue
-                var it = grp.tileAt(ti)
-                if (it && local.x >= it.slotX && local.x < it.slotX + it.width && local.y >= it.slotY && local.y < it.slotY + it.height) {
-                    target = n
-                    break
-                }
-                ++n
-            }
-            setDragTarget(gi, target >= 0 ? target : n)
+        const corner = dragItem.mapToItem(tilesRow, 0, 0), middle = corner.x + dragItem.width / 2, step = grid.unit + L.GAP
+        const size = L.SIZES[shell.groups[dragInfo.g].tiles[dragInfo.t].size] || L.SIZES.medium
+        for (let gi = 0; gi < places.cells.length; ++gi) {
+            const cell = places.cells[gi]
+            if (middle < cell.x - L.GROUP_GAP / 2 || middle > cell.x + cell.w + L.GROUP_GAP / 2) continue
+            // kratka, nad którą jest lewy górny róg kafelka
+            const x = Math.round((corner.x - cell.x) / step), y = Math.round((corner.y - L.HEADER) / step)
+            setDragTarget(gi, Math.max(0, Math.min(Math.max(0, settled[gi].width - size.w), x)), Math.max(0, Math.min(grid.rows - size.h, y)))
             return
         }
-        var last = groupRepeater.itemAt(groupRepeater.count - 1)
-        if (last && p.x > last.x + last.width + KTheme.gap * 4)
-            setDragTarget(-1, 0)
+        if (middle > places.width) setDragTarget(-1, 0, 0)          // za ostatnią grupą – nowa
     }
-    function setDragTarget(g, t) {
-        if (dragInfo.toG !== g || dragInfo.toT !== t)
-            dragInfo = { g: dragInfo.g, t: dragInfo.t, toG: g, toT: t }
+    function setDragTarget(g, x, y) {
+        const d = dragInfo
+        if (d.toG !== g || d.x !== x || d.y !== y) dragInfo = { g: d.g, t: d.t, toG: g, x: x, y: y }
     }
     function endDrag() {
-        var d = dragInfo
+        const d = dragInfo
         dragItem.settle()                 // miejsce mogło się nie zmienić – wtedy lista kafelków nie powstaje od nowa
         dragInfo = null
         dragItem = null
+        const was = d ? settled[d.g].positions[d.t] : null
+        if (!d || (d.toG === d.g && d.x === was.x && d.y === was.y)) return
         editGroups(g => {
-            if (!d || (d.toG === d.g && d.toT === d.t))
-                return
-            var t = g[d.g].tiles.splice(d.t, 1)[0]
-            if (d.toG === -1)
-                g.push({ name: qsTr("Nowa grupa"), tiles: [t] })
-            else
-                g[d.toG].tiles.splice(d.toT, 0, t)
+            const t = g[d.g].tiles.splice(d.t, 1)[0]
+            t.x = d.x; t.y = d.y
+            if (d.toG === -1) { g.push({ name: qsTr("Nowa grupa"), tiles: [t], width: L.BAND }); return }
+            // reszta grupy docelowej tak, jak ją widać
+            const to = g[d.toG], shown = settled[d.toG].positions.filter((p, i) => !(d.toG === d.g && i === d.t))
+            to.tiles.forEach((o, i) => { o.x = shown[i].x; o.y = shown[i].y })
+            to.tiles.push(t)
+            makeRoom(to, to.tiles.length - 1)
         })
     }
     // Start zniknął w trakcie (Super, okno z hasłem): kafelek wraca na miejsce
     function cancelDrag() {
-        if (dragInfo) dragInfo = { g: dragInfo.g, t: dragInfo.t, toG: dragInfo.g, toT: dragInfo.t }
+        if (dragInfo) { const p = settled[dragInfo.g].positions[dragInfo.t]; dragInfo = { g: dragInfo.g, t: dragInfo.t, toG: dragInfo.g, x: p.x, y: p.y } }
         endDrag()
     }
     // przewijanie przy krawędzi podczas przeciągania
@@ -221,15 +258,18 @@ FocusScope {
         repeat: true
         running: screen.dragInfo !== null
         onTriggered: {
-            var p = screen.dragItem.mapToItem(tilesView, screen.dragItem.width / 2, 0)
-            var d = p.x < 90 ? -14 : p.x > tilesView.width - 90 ? 14 : 0
-            if (!d) return
-            var maxX = Math.max(-tilesView.leftMargin, tilesView.contentWidth - tilesView.width + tilesView.rightMargin + 400)
-            var nx = Math.max(-tilesView.leftMargin, Math.min(maxX, tilesView.contentX + d))
-            screen.dragItem.x += nx - tilesView.contentX
-            tilesView.contentX = nx
+            const p = screen.dragItem.mapToItem(tilesView, screen.dragItem.width / 2, screen.dragItem.height / 2)
+            const d = p.x < 90 ? -14 : p.x > tilesView.width - 90 ? 14 : 0
+            if (!d || !screen.scrollBy(d, 400)) return
             screen.updateDrag()
         }
+    }
+
+    // przewinięcie; true, gdy coś się ruszyło
+    function scrollBy(d, extra) {
+        const was = tilesView.contentX
+        tilesView.contentX = Math.max(-margin, Math.min(Math.max(-margin, tilesView.contentWidth - tilesView.width + margin + (extra || 0)), was + d))
+        return tilesView.contentX !== was
     }
 
     // --- nawigacja klawiaturą (strzałki: najbliższy kafelek w danym kierunku) ---
@@ -271,21 +311,19 @@ FocusScope {
     }
     function focusItem(it) {
         kbFocus = { g: it.groupIndex, t: it.tileIndex }
-        var p = it.mapToItem(tilesView.contentItem, 0, 0)
-        if (p.x - tilesView.contentX < 40)
-            tilesView.contentX = Math.max(-tilesView.leftMargin, p.x - 120)
-        else if (p.x + it.width - tilesView.contentX > tilesView.width - 40)
-            tilesView.contentX = p.x + it.width - tilesView.width + 120
+        const x = it.mapToItem(tilesView, 0, 0).x, spare = Math.min(120, margin)
+        if (x < 40) scrollBy(x - spare)
+        else if (x + it.width > tilesView.width - 40) scrollBy(x + it.width - tilesView.width + spare)
     }
 
     // --- zoom semantyczny ---
-    readonly property real zoomScale: zoomedOut ? Math.min(0.5, (tilesView.width - 240) / Math.max(1, tilesRow.width)) : 1
+    readonly property real zoomScale: zoomedOut ? Math.min(0.5, (tilesView.width - 2 * margin) / Math.max(1, places.width)) : 1
     function zoomInTo(gi) {
         zoomedOut = false
-        var grp = groupRepeater.itemAt(gi)
-        if (grp)
-            tilesView.contentX = Math.max(-tilesView.leftMargin,
-                                          Math.min(grp.x - 0, tilesRow.width - tilesView.width + tilesView.rightMargin))
+        const cell = places.cells[gi]
+        if (!cell) return
+        toBeginning()
+        scrollBy(cell.x + margin)
     }
 
     readonly property alias searchText: allAppsView.query
@@ -393,7 +431,7 @@ FocusScope {
 
     // --- nagłówek ---
     Text {
-        x: 120; y: 44
+        x: screen.margin; y: 44
         text: qsTr("Start")
         color: "white"
         font.family: KTheme.font
@@ -494,12 +532,12 @@ FocusScope {
     // --- kafelki ---
     Flickable {
         id: tilesView
-        y: 130
+        y: L.TOP
         width: parent.width
-        height: parent.height - y - 70
-        leftMargin: 120
-        rightMargin: 120
-        contentWidth: tilesRow.width * screen.zoomScale + (screen.dragInfo ? 400 : 0)
+        height: parent.height - L.TOP - L.BOTTOM
+        leftMargin: screen.margin
+        rightMargin: screen.margin
+        contentWidth: screen.places.width * screen.zoomScale + (screen.dragInfo ? 400 : 0)
         contentHeight: height
         flickableDirection: Flickable.HorizontalFlick
         boundsBehavior: Flickable.StopAtBounds
@@ -508,13 +546,10 @@ FocusScope {
         visible: opacity > 0
         Behavior on opacity { NumberAnimation { duration: Style.ms(200) } }
 
-        readonly property int maxRows: Math.max(4, Math.floor((height - 34 + KTheme.gap) / (KTheme.unit + KTheme.gap)))
-
-        Row {
+        Item {
             id: tilesRow
-            spacing: 56
-            height: tilesView.height
-            y: (tilesView.height - height * screen.zoomScale) / 2 * (screen.zoomedOut ? 1 : 0)
+            width: screen.places.width; height: tilesView.height
+            y: screen.zoomedOut ? (tilesView.height - height * screen.zoomScale) / 2 : 0
             transform: Scale { xScale: screen.zoomScale; yScale: screen.zoomScale }
             Behavior on y { NumberAnimation { duration: Style.ms(250); easing.type: Easing.OutCubic } }
 
@@ -526,10 +561,11 @@ FocusScope {
                     id: group
                     required property var modelData
                     required property int index
-                    readonly property var preview: screen.previewTiles(index, modelData.tiles)
-                    readonly property var packed: L.pack(preview, tilesView.maxRows, 6)
+                    readonly property var preview: screen.previews[index] || []
+                    readonly property var cell: screen.places.cells[index] || ({ x: 0, w: 0, packed: { positions: [] } })
+                    readonly property var packed: cell.packed
                     readonly property int tileCount: modelData.tiles.length
-                    readonly property real step: KTheme.unit + KTheme.gap
+                    readonly property real step: screen.grid.unit + L.GAP
                     property alias tileArea: area
                     function tileAt(i) { return tileRepeater.itemAt(i) }
                     function slotOf(t) {
@@ -543,18 +579,20 @@ FocusScope {
                             if (preview[i].ref === -1 && packed.positions[i]) {
                                 var s = L.SIZES[preview[i].size] || L.SIZES.medium
                                 return Qt.rect(packed.positions[i].x * step, packed.positions[i].y * step,
-                                               KTheme.span(s.w), KTheme.span(s.h))
+                                               L.px(s.w, screen.grid.unit), L.px(s.h, screen.grid.unit))
                             }
                         return null
                     }
 
-                    width: area.width
-                    height: tilesView.height
+                    x: cell.x
+                    width: cell.w; height: tilesView.height
+                    Behavior on x { enabled: screen.dragInfo !== null; NumberAnimation { duration: Style.ms(180) } }
 
                     TextInput {
                         id: groupName
-                        width: Math.max(area.width, 120)
+                        width: Math.max(area.width, 200) - (screen.customizing ? widthTools.width + 10 : 0)
                         height: 24
+                        clip: true
                         text: group.modelData.name
                         color: "white"
                         font.family: KTheme.font
@@ -577,12 +615,34 @@ FocusScope {
                         }
                     }
 
+                    // „Dostosuj”: szerokość grupy w małych kratkach, przy jej nazwie
+                    Row {
+                        id: widthTools
+                        x: Math.max(area.width, 200) - width
+                        y: -4
+                        visible: screen.customizing && !screen.zoomedOut
+                        readonly property int now: screen.settled[group.index] ? screen.settled[group.index].width : L.BAND
+                        component Step: Rectangle {
+                            property int to
+                            property string sign
+                            readonly property bool possible: screen.customizing && screen.widthPossible(group.index, to)
+                            width: 34; height: 32
+                            color: stepArea.pressed ? Qt.rgba(1, 1, 1, 0.4) : stepArea.containsMouse ? Qt.rgba(1, 1, 1, 0.25) : Qt.rgba(1, 1, 1, 0.12)
+                            opacity: possible ? 1 : 0.35
+                            Text { anchors.centerIn: parent; text: parent.sign; color: "white"; font.family: KTheme.font; font.pixelSize: 20 }
+                            MouseArea { id: stepArea; anchors.fill: parent; hoverEnabled: true; enabled: parent.possible; onClicked: screen.setGroupWidth(group.index, parent.to) }
+                        }
+                        Step { sign: "−"; to: widthTools.now - 1 }
+                        Text { width: 30; height: 32; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                               text: widthTools.now; color: "white"; font.family: KTheme.font; font.pixelSize: 15 }
+                        Step { sign: "+"; to: widthTools.now + 1 }
+                    }
+
                     Item {
                         id: area
-                        y: 34
-                        width: KTheme.span(Math.max(group.packed.width, 2))
-                        height: tilesView.height - 34
-                        Behavior on width { enabled: screen.dragInfo !== null; NumberAnimation { duration: Style.ms(180) } }
+                        y: L.HEADER
+                        width: group.width
+                        height: group.height - L.HEADER
 
                         Rectangle {
                             visible: group.placeholderRect !== null
@@ -637,13 +697,13 @@ FocusScope {
 
             // upuszczenie za ostatnią grupą = nowa grupa
             Item {
-                width: 200
-                height: tilesView.height
+                x: screen.places.width + L.GROUP_GAP
+                width: 200; height: tilesView.height
                 visible: screen.dragInfo !== null
                 Rectangle {
-                    y: 34
+                    y: L.HEADER
                     width: 6
-                    height: KTheme.span(4)
+                    height: L.px(4, screen.grid.unit)
                     color: Qt.rgba(1, 1, 1, screen.dragInfo && screen.dragInfo.toG === -1 ? 0.8 : 0.15)
                 }
             }
@@ -662,8 +722,7 @@ FocusScope {
             }
             if (screen.zoomedOut)
                 return
-            var maxX = tilesView.contentWidth - tilesView.width + tilesView.rightMargin
-            tilesView.contentX = Math.max(-tilesView.leftMargin, Math.min(maxX, tilesView.contentX - d))
+            screen.scrollBy(-d)
         }
     }
 
@@ -686,7 +745,7 @@ FocusScope {
         anchors.right: parent.right
         anchors.rightMargin: 40
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 30
+        anchors.bottomMargin: 10
         width: 32; height: 32
         visible: !screen.allApps && !screen.selection && !screen.startBar && !screen.customizing
         color: zb.containsMouse ? Qt.rgba(1, 1, 1, 0.2) : Qt.rgba(1, 1, 1, 0.08)
@@ -702,9 +761,9 @@ FocusScope {
     // przycisk „wszystkie aplikacje”
     Item {
         id: arrowArea
-        x: 120
+        x: screen.margin
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 24
+        anchors.bottomMargin: 6
         width: 40; height: 40
         opacity: !screen.allApps && !screen.selection && !screen.startBar && !screen.customizing ? 1 : 0
         visible: opacity > 0

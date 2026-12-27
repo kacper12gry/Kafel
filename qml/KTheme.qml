@@ -47,9 +47,6 @@ QtObject {
     ]
 
     // Siatka kafelków: jednostka = mały kafelek.
-    readonly property int unit: 70
-    readonly property int gap: 8
-    function span(n) { return n * unit + (n - 1) * gap }
 
     readonly property string font: Style.font
 

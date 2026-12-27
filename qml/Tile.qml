@@ -54,8 +54,8 @@ Item {
     Behavior on x { enabled: !tile.dragging && tile.start.dragInfo !== null; NumberAnimation { duration: Style.ms(200); easing.type: Easing.OutCubic } }
     Behavior on y { enabled: !tile.dragging && tile.start.dragInfo !== null; NumberAnimation { duration: Style.ms(200); easing.type: Easing.OutCubic } }
 
-    width: KTheme.span(dims.w)
-    height: KTheme.span(dims.h)
+    width: L.px(dims.w, start.grid.unit)
+    height: L.px(dims.h, start.grid.unit)
     z: dragging ? 1000 : 0
 
     // przechylenie w stronę miejsca kliknięcia
@@ -67,6 +67,8 @@ Item {
     opacity: 1
     transform: [
         Translate { id: shift },
+        // przeciągany kafelek zostaje pod palcem, choć jego grupa się przesuwa (podgląd, przewijanie)
+        Translate { x: tile.dragging ? tile.start.dragOffset : 0 },
         Rotation {
             origin.x: tile.width / 2
             origin.y: tile.height / 2
@@ -301,7 +303,7 @@ Item {
             tile.tiltX = Math.abs(dx) > 0.25 ? dx : 0
             tile.tiltY = Math.abs(dy) > 0.25 ? dy : 0
         }
-        onPositionChanged: if (drag.active) tile.start.updateDrag()
+        onPositionChanged: if (drag.active) { tile.start.dragMoved(); tile.start.updateDrag() }
         onClicked: (ev) => {
             if (ev.button === Qt.RightButton || tile.start.selection || tile.start.customizing)
                 tile.start.toggleSelection(tile.groupIndex, tile.tileIndex)

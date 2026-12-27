@@ -84,7 +84,7 @@ i wejściem (tryb KMS), bez kompozytora pod spodem. Komentarze w kodzie i komuni
 
 | Plik | Rola |
 |---|---|
-| `qml/StartScreen.qml`, `qml/Tile.qml`, `qml/LiveTile.qml`, `qml/AllApps.qml`, `qml/AppBar.qml` | ekran Start, kafelki i żywe kafelki, lista aplikacji, pasek poleceń; własna skala Start (`display.startScale`, 0 = jak reszta): w `ShellWindow` rozmiar logiczny ekranu / k i `Scale` k, gdzie k = skala Start / skala powłoki – zmiana od razu, bez ponownego logowania |
+| `qml/StartScreen.qml`, `qml/Tile.qml`, `qml/LiveTile.qml`, `qml/AllApps.qml`, `qml/AppBar.qml` | ekran Start, kafelki i żywe kafelki, lista aplikacji, pasek poleceń; własna skala Start (`display.startScale`, 0 = jak reszta): w `ShellWindow` rozmiar logiczny ekranu / k i `Scale` k, gdzie k = skala Start / skala powłoki – zmiana od razu, bez ponownego logowania; układ liczy `qml/layout.js`: `grid` – rzędy i bok kratki tylko z wysokości ekranu, `place` – kafelek zostaje w kratce, w której go położono (`x`, `y` w `start.json`), ustępują tylko zasłonięte, `arrange` – grupy obok siebie, przewijanie w bok; szerokość grupy (`width`) ustawia się w „Dostosuj” przy jej nazwie |
 | `qml/Taskbar.qml`, `qml/Tray.qml` | pasek zadań i zasobnik |
 | `qml/Charms.qml`, `qml/SidePane.qml`, `qml/PersonalizePane.qml` | pasek boczny i panele |
 | `qml/LockScreen.qml`, `src/authenticator.*` | ekran blokady (kurtyna + logowanie), PAM w osobnym wątku |
@@ -321,6 +321,7 @@ testowego; sesja Kafla żadnego innego kompozytora nie potrzebuje.
 | `scripts/test-screen-blank.sh` | wygaszanie bez ekranu („minuta” = 1 s): czas z Ustawień, wstrzymanie przez wideo, „Nigdy”, ekran blokady, budzenie – `tests/screen_blank.py` |
 | `scripts/test-vm.sh blank [software]` | wygaszanie w prawdziwej sesji: DPMS z sysfs, klawisz budzi i nie trafia do programów, zmiana konsoli przy wygaszonym ekranie, wylogowanie |
 | `scripts/test-start-scale.sh [KATALOG]` | skala ekranu Start: „jak reszta”, 75 %, 150 %, powłoka 150 % + Start 100 %, zmiana na żywo; zrzuty do porównania |
+| `scripts/test-start-shape.sh [KATALOG]` | ekran Start w kontenerze na pięciu rozmiarach naraz (od poziomego po pionowy): rzędy, swobodne układanie, szerokość grup, przeciąganie, ponowne uruchomienie, kółko, strzałki, widok grup, wyszukiwanie |
 | `scripts/test-session.sh`, `scripts/test-xwayland.sh` | sesja w izolacji (z autostartem: włączony, wyłączony w Kaflu, xwaylandvideobridge zawsze pominięty), programy X11 (Kafel w trybie headless: Qt offscreen) |
 | `scripts/test-output.sh` | zmiana rozdzielczości, gdy Kafel jest klientem innego kompozytora (cage headless) |
 | `scripts/test-capture-consent.sh [KATALOG]` | `tests/capture_consent.py`: nagrywanie spoza portalu (`wlr-screencopy`) – domyślnie odmowa i jedno powiadomienie, po włączeniu w Ustawieniach pytanie z nazwą programu, zgoda nie przechodzi na inny program ani przez przerwę |

@@ -179,6 +179,8 @@ wszystkiego naraz. Część A (ok. 30 minut) wystarczy, żeby znaleźć najpowa�
 - [ ] 13.4 Hasła w przeglądarce są zapamiętane, portfel nie pyta po zalogowaniu.
 - [ ] 13.5 Laptop w spoczynku nie grzeje się bardziej niż w Plasmie, bateria trzyma podobnie.
 - [ ] 13.6 Po kilku godzinach Kafel dalej jest płynny. Pamięć: `ps -o rss,etime,cmd -C kafel`
+- [ ] 13.7 Start: kafelek zostaje tam, gdzie go upuszczono (także z pustym miejscem obok), myszą i palcem; po obrocie ekranu do pionu i z powrotem oraz po wylogowaniu układ jest ten sam.
+- [ ] 13.8 Start → prawy przycisk → „Dostosuj”: „−” i „+” przy nazwie grupy zmieniają jej szerokość, myszą i palcem; poza tym grupa się nie zwęża ani nie poszerza.
 
 ---
 
