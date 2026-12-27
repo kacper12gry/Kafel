@@ -164,6 +164,8 @@ wszystkiego naraz. Część A (ok. 30 minut) wystarczy, żeby znaleźć najpowa�
 - [ ] 12.3 Przeciąganie plików do innego programu i z powrotem.
 - [ ] 12.4 Kosz: usunięcie i przywrócenie. Zacznij od plików, których nie szkoda.
 - [ ] 12.5 Skopiuj duży katalog w Dolphinie: karta w rogu, postęp na ikonie, „Wstrzymaj”, „Wznów”, „Anuluj”.
+- [ ] 12.6 Zdjęcia (`kafel-zdjecia`, w Plikach „Otwórz za pomocą”): strzałki, powiększanie kółkiem i dwoma palcami, pokaz slajdów (spacja), dane (I).
+- [ ] 12.7 Zdjęcia: obrót (R) z zapisaniem i usunięcie z cofnięciem (Delete, Ctrl+Z). Zacznij od kopii zdjęć.
 
 ## 13. Wrażenia ogólne
 

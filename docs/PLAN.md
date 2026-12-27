@@ -122,7 +122,8 @@ Portale:
 
 - [x] **Menedżer plików** (D, 2026-12-24) – Kafel-Pliki, osobne repozytorium: karty i dwa panele, kosz, archiwa (też z hasłem),
   udziały sieciowe, własne ikony i wygląd katalogów, szybki podgląd, zmiana wielu nazw. Zostaje: lista w jego README.
-- [ ] Przeglądarka zdjęć (Ś), terminal (D), edytor tekstu (Ś).
+- [x] Przeglądarka zdjęć: `kafel-zdjecia` w repozytorium Kafel-Pliki.
+- [ ] Terminal (D), edytor tekstu (Ś).
 - [x] Menedżer zadań: procesor, pamięć, dysk, sieć i procesy (`src/processes.*`, `scripts/test-task-manager.sh`).
 
 Zamiast brakujących wystarczą na razie programy KDE lub GNOME.
