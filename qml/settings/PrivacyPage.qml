@@ -13,6 +13,7 @@ Page {
     readonly property var cameraUsers: names(Audio.cameras).concat(CameraWatch.users.map(appName)).filter((n, i, all) => all.indexOf(n) === i)
     readonly property bool micsMuted: Audio.sources.length > 0 && Audio.sources.every((id) => (Audio.items[id] || {}).muted)
     readonly property var locationApps: Object.keys(SystemConfig.locationApps).sort((a, b) => appName(a).localeCompare(appName(b)))
+    readonly property var remoteApps: Object.keys(SystemConfig.remoteApps)
     function names(ids) { return ids.map((id) => (Audio.items[id] || {}).name).filter((n, i, all) => n && all.indexOf(n) === i) }
     function appName(id) { return Apps.nameForAppId(id) || id }
 
@@ -58,6 +59,23 @@ Page {
                     Switch { anchors.verticalCenter: parent.verticalCenter; checked: SystemConfig.locationApps[loc.modelData] === true; onToggled: (on) => SystemConfig.setLocationApp(loc.modelData, on) }
                     Button { text: qsTr("Zapomnij"); onClicked: SystemConfig.forgetLocationApp(loc.modelData) }
                 }
+            }
+        }
+    }
+
+    Section {
+        title: qsTr("Zdalne sterowanie")
+        visible: page.remoteApps.length > 0
+        description: qsTr("Te programy mogą bez pytania poruszać myszą i pisać, np. gdy telefon służy za gładzik.")
+        Repeater {
+            model: page.remoteApps
+            SettingRow {
+                id: rem
+                required property string modelData
+                readonly property string app: (SystemConfig.remoteApps[modelData] || {}).app || ""
+                image: "image://icon/" + (Apps.iconForAppId(app) || "application-x-executable")
+                title: app ? page.appName(app) : qsTr("Nieznany program")
+                Button { text: qsTr("Zapomnij"); onClicked: SystemConfig.forgetRemoteApp(rem.modelData) }
             }
         }
     }

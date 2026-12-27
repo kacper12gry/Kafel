@@ -137,6 +137,9 @@ Zrzuty (poza ekranem Start) odtwarza `scripts/zrzuty.sh` – Kafel na Xvfb w kon
   przycisk na pasku zadań tylko podświetla się, prosząc o uwagę.
 - **Maszyny wirtualne i zdalny pulpit** – okno, które o to poprosi (virt-manager, GNOME Boxes, Remmina…), dostaje
   wszystkie skróty, także Super i Alt+Tab; Kafel mówi o tym dymkiem, a **Super+Esc** przywraca skróty Kafla.
+- **Zdalne sterowanie** (portal RemoteDesktop) – program może poruszać myszą i pisać, np. gdy telefon służy za gładzik
+  albo ktoś pomaga z daleka. Kafel najpierw pyta, w zasobniku miga czerwona kropka, a kliknięcie w nią kończy
+  sterowanie. Na ekranie blokady nie działa. Zapamiętane zgody: Ustawienia → Prywatność.
 - **Skala 125 %, 150 %** – programy GTK 4, Qt 6, Firefox i Chromium rysują dokładnie w pikselach ekranu
   (skala ułamkowa), bez rozmycia; kursory programów z motywu Kafla (kształty po nazwie), jednakowe wszędzie.
 - **Portfel haseł** – KWallet otwiera się razem z logowaniem (pakiet `pam-kwallet`), korzystają z niego też programy z Flatpaka,

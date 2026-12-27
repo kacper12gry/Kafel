@@ -16,6 +16,7 @@
 #   scripts/test-vm.sh rotate       obracanie ekranu: z Ustawień i z czujnika położenia
 #   scripts/test-vm.sh share-screen udostępnianie wybranego monitora na dwóch wyjściach (vkms)
 #   scripts/test-vm.sh screencast   udostępnianie ekranu jak OBS: portal -> Kafel (wybór w oknie) -> klatka z PipeWire
+#   scripts/test-vm.sh remote       zdalne sterowanie: zgoda w oknie, klawisze i mysz przez portal, z obrazem i bez, blokada
 #   scripts/test-vm.sh screenshot   zrzuty w sesji KMS: Print (cały ekran w natywnej rozdzielczości), Shift+Print (obszar)
 #   scripts/test-vm.sh pointer      gra w sesji KMS: zablokowany wskaźnik i ruch względny myszy (libinput)
 #   scripts/test-vm.sh input        ustawienia myszy, gładzika i klawiatury na żywo (wirtualne urządzenia uinput)
@@ -1823,6 +1824,51 @@ screencast() {
     return $fail
 }
 
+# Zdalne sterowanie: portal RemoteDesktop z prawdziwą zgodą w oknie, klawisze i mysz przez KmsInput, z obrazem i bez, blokada ekranu
+remote() {
+    setup; start; portal_packages; push
+    vssh "printf 'export KAFEL_WM_STATE=/tmp/kafel-wm.json\n' | sudo tee /etc/profile.d/00-kafel-test.sh >/dev/null"
+    vssh "cat > /tmp/zdalnie.py" < tests/remote-client.py
+    session
+    local out="$V/remote" fail=0; mkdir -p "$out"; rm -f "$out"/*
+    ok() { echo "OK    $1"; }
+    bad() { echo "BŁĄD  $1"; fail=1; }
+    is() { local i; for i in $(seq "${3:-20}"); do vssh "$2" >/dev/null 2>&1 && { ok "$1"; return; }; sleep 0.3; done; bad "$1"; shot "$out/blad-$SECONDS.png"; }
+    st() { echo "python3 -c \"import json; s=json.load(open('/tmp/kafel-wm.json')); assert $1\""; }
+    spot() { vssh "python3 -c \"import json; r=json.load(open('/tmp/kafel-wm.json'))$1; print(int(r['x']+$2), int(r['y']+$3))\""; }
+    vssh "cat > /tmp/polacz.sh" <<'SH'
+pkill -f '^python3 /tmp/zdalnie'; sleep 0.5; rm -f /tmp/zdalnie.fifo /tmp/z.out; mkfifo /tmp/zdalnie.fifo
+eval $(tr '\0' '\n' < /proc/$(pgrep -x kafel)/environ | grep -E '^(DBUS_SESSION_BUS_ADDRESS|XDG_RUNTIME_DIR|XDG_CURRENT_DESKTOP)=' | sed 's/^/export /')
+nohup python3 /tmp/zdalnie.py "$@" > /tmp/z.out 2>&1 < /dev/null &
+SH
+    connect() { vssh "bash /tmp/polacz.sh $*"; }
+    far() { vssh "timeout 5 tee /tmp/zdalnie.fifo >/dev/null" <<< "$1"; }
+    done_() { is "zdalnie: $1" "grep -qxF 'zrobione: $1' /tmp/z.out" 30; }
+    key esc; sleep 0.5
+    connect; is "pytanie o sterowanie" "$(st "s['share']['open'] and s['share']['control']")" 40; sleep 0.5; shot "$out/1-pytanie.png"
+    [ $fail = 0 ] || { vssh 'tail -5 /tmp/z.out'; return 1; }
+    click $(spot "['share']['remember']" 20 10); sleep 0.3
+    click $(spot "['share']['rect']" 60 "r['h']-45"); is "zgoda dana kliknięciem" "grep -q '^start: 0' /tmp/z.out"
+    vssh "grep -q restore_token /tmp/z.out && grep -q remoteControl ~/.config/kafel/system.json" && ok "zapamiętana zgoda" || bad "zgoda niezapamiętana: $(vssh 'head -c 300 /tmp/z.out')"
+    far "klawisz Super+r"; is "Super+R z daleka otwiera „Uruchom”" "$(st "s['runDialog']")"
+    far "tekst touch /tmp/zażółć_A1"; done_ "tekst touch /tmp/zażółć_A1"; shot "$out/2-tekst.png"
+    far "klawisz Return"; is "tekst z polskimi znakami, Shiftem i Enterem" "test -e /tmp/zażółć_A1"
+    far "ruch -3000 -3000"; far "ruch 200 100"; done_ "ruch 200 100"; is "wskaźnik zdalnego sterowania" "$(st "len(s['controllers']) == 1")"; shot "$out/3-wskaznik.png"
+    key meta_l-l; is "ekran zablokowany" "$(st "s['locked']")"
+    far "tekst zdalne"; done_ "tekst zdalne"; sleep 0.5; shot "$out/4-blokada.png"
+    vssh "$(st "s.get('lockTyped', 0) == 0")" && ok "na ekranie blokady zdalna klawiatura milczy" || bad "zdalny tekst trafił do pola hasła"
+    vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel"; sleep 3; session
+    # z obrazem: mysz według położenia na strumieniu
+    key esc; sleep 0.5
+    connect ekran; is "pytanie z wyborem ekranu" "$(st "s['share']['open'] and s['share']['control']")" 40; sleep 0.5; shot "$out/5-ekran.png"
+    click $(spot "['share']['rect']" 60 "r['h']-45"); is "obraz i sterowanie w jednej sesji" "grep -q \"^start: 0.*devices': 3.*streams\" /tmp/z.out || grep -q \"^start: 0.*streams.*devices': 3\" /tmp/z.out"
+    far "klik 24 780"; is "kliknięcie w miejsce na obrazie otwiera Start" "$(st "s['start']")"; shot "$out/6-start.png"
+    far "koniec"; is "rozłączenie gasi wskaźnik" "$(st "s['controllers'] == []")"
+    vssh "grep -E 'TypeError|ReferenceError' ~/.local/state/kafel/session.log" && bad "błędy QML" || ok "brak błędów QML"
+    echo "zrzuty: $out"
+    return $fail
+}
+
 # Zmiana rozdzielczości bez wylogowania (prawdziwy KMS na virtio-gpu): przez Ustawienia i przez D-Bus
 resolution() {
     setup; start; push
@@ -2628,7 +2674,7 @@ PY
 case "${1:-}" in
     setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;  sleep) sleep_lock ;;  poweroff) poweroff_lock ;;  power) power_buttons ;;  users) users ;;  wallet) wallet ;;  keys) keys ;;  printers) printers ;;  privacy) privacy ;;  system) system_pages ;;  resolution) resolution ;;  record) record ;;
     stop) "$ENGINE" rm -f kafel-vm >/dev/null ;;
-    screencast) screencast ;;  rotate) rotate ;;  scanout) scanout ;;  share-screen) share_screen ;;  pointer) pointer ;;  input) input ;;  touch) touch_screen ;;  access) access ;;  reader) reader ;;  restore) restore ;;  crash) crash ;;  restore-screens) restore_screens ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  phone) phone ;;  bluetooth) bluetooth ;;  audio) audio ;;  notes) notes ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  layout) screens_layout ;;  lid) lid_docked ;;  mirror) mirror ;;  global-shortcuts) global_shortcuts ;;  portal-parent) portal_parent "${2:-}" ;;  screen-scale) screen_scale ;;  scale) live_scale ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
+    screencast) screencast ;;  remote) remote ;;  rotate) rotate ;;  scanout) scanout ;;  share-screen) share_screen ;;  pointer) pointer ;;  input) input ;;  touch) touch_screen ;;  access) access ;;  reader) reader ;;  restore) restore ;;  crash) crash ;;  restore-screens) restore_screens ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  phone) phone ;;  bluetooth) bluetooth ;;  audio) audio ;;  notes) notes ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  layout) screens_layout ;;  lid) lid_docked ;;  mirror) mirror ;;  global-shortcuts) global_shortcuts ;;  portal-parent) portal_parent "${2:-}" ;;  screen-scale) screen_scale ;;  scale) live_scale ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
     wheel) for _ in $(seq "${4:-1}"); do click "$2" "$3" wheel-down; done ;;
     shot) shot "$2" ;;  key) key "$2" ;;  type) typetext "$2" ;;  click) click "$2" "$3" ;;  rclick) click "$2" "$3" right ;;
     ssh) shift; vssh "$@" ;;  log) vssh "cat ~/.local/state/kafel/session.log" ;;

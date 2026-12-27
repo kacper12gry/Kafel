@@ -75,7 +75,7 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
         const QString oldTablet = m_tablet; const bool oldRestore = m_restoreWindows;
         const double oldScale = m_scale, oldSavedScale = m_savedScale; const QVariantMap oldHeads = m_heads, oldScales = m_scales, oldRotations = m_rotations; const QString oldAuto = m_autoRotate; const bool oldTearing = m_tearing;
         const QStringList oldOrder = m_order, oldOff = m_off, oldMirror = m_mirror; const QString oldPrimary = m_primary;
-        const bool oldLocation = m_location; const QVariantMap oldLocationApps = m_locationApps;
+        const bool oldLocation = m_location; const QVariantMap oldLocationApps = m_locationApps, oldRemote = m_remoteApps;
         const QStringList oldNight { m_nightMode, QString::number(m_nightTemp), m_nightFrom, m_nightTo };
         const bool oldGT = m_gTouch, oldGP = m_gTouchpad, oldInv = m_gInvert; const double oldSens = m_gSens;
         load();
@@ -88,6 +88,7 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
         if (oldClock != m_clock) emit clockChanged();
         if (oldRestore != m_restoreWindows) emit restoreWindowsChanged();
         if (oldAccess != m_accessibility) emit accessibilityChanged();
+        if (oldRemote != m_remoteApps) emit remoteAppsChanged();
         if (oldLocation != m_location || oldLocationApps != m_locationApps) emit locationChanged();
         if (oldFonts != m_look || oldLook != QStringList { m_scheme, m_qtStyle, m_gtkTheme, m_iconTheme, m_accent }) emit appearanceChanged();
         if (oldLock != m_lockMinutes || oldSleep != m_lockOnSleep || oldBlank != m_blankMinutes || oldPower != m_power) emit powerChanged();
@@ -330,6 +331,22 @@ void SystemConfig::setLocationApp(const QString &app, bool allow)
     emit locationChanged();
 }
 
+void SystemConfig::setRemoteApp(const QString &id, const QString &app, uint devices)
+{
+    // jedna zgoda na program: nowa zastępuje poprzednią
+    m_remoteApps.removeIf([&](const auto &it) { return !app.isEmpty() && it.value().toMap().value(QStringLiteral("app")).toString() == app; });
+    m_remoteApps.insert(id, QVariantMap { { "app", app }, { "devices", int(devices) } });
+    save();
+    emit remoteAppsChanged();
+}
+
+void SystemConfig::forgetRemoteApp(const QString &id)
+{
+    if (!m_remoteApps.remove(id)) return;
+    save();
+    emit remoteAppsChanged();
+}
+
 void SystemConfig::forgetLocationApp(const QString &app)
 {
     if (!m_locationApps.remove(app)) return;
@@ -442,6 +459,7 @@ void SystemConfig::load()
     m_shortcuts = root.value(QStringLiteral("shortcuts")).toMap();
     const QVariantMap location = root.value(QStringLiteral("location")).toMap();
     m_location = location.value(QStringLiteral("enabled"), false).toBool();
+    m_remoteApps = root.value(QStringLiteral("remoteControl")).toMap();
     m_locationApps = location.value(QStringLiteral("apps")).toMap();
     m_notifications = normalizeNotifications(root.value(QStringLiteral("notifications")).toMap());
     m_power = normalizePower(pw);
@@ -474,7 +492,7 @@ void SystemConfig::save() const
                       { "session", QJsonObject{ { "restoreWindows", m_restoreWindows } } },
                       { "shortcuts", QJsonObject::fromVariantMap(m_shortcuts) },
                       { "notifications", QJsonObject::fromVariantMap(m_notifications) },
-                      { "location", QJsonObject{ { "enabled", m_location }, { "apps", QJsonObject::fromVariantMap(m_locationApps) } } },
+                      { "remoteControl", QJsonObject::fromVariantMap(m_remoteApps) }, { "location", QJsonObject{ { "enabled", m_location }, { "apps", QJsonObject::fromVariantMap(m_locationApps) } } },
                       { "media", QJsonObject{ { "autoMount", m_autoMount } } },
                       { "updates", QJsonObject{ { "notify", m_updateNotify } } },
                       { "sound", QJsonObject{ { "boost", m_soundBoost } } },

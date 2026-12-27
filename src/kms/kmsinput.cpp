@@ -9,6 +9,7 @@
 #include "../keyfilter.h"
 #include "../keyassist.h"
 #include "../screenreader.h"
+#include "../remoteinput.h"
 
 #include <QGuiApplication>
 #include <QtMath>
@@ -43,6 +44,18 @@ int openRestricted(const char *path, int, void *)
 }
 void closeRestricted(int fd, void *) { Seat::instance()->closeDevice(fd); }
 const libinput_interface kInterface { openRestricted, closeRestricted };
+
+Qt::MouseButton qtButton(uint code)
+{
+    switch (code) {
+    case BTN_LEFT: return Qt::LeftButton;
+    case BTN_RIGHT: return Qt::RightButton;
+    case BTN_MIDDLE: return Qt::MiddleButton;
+    case BTN_SIDE: return Qt::BackButton;
+    case BTN_EXTRA: return Qt::ForwardButton;
+    default: return Qt::NoButton;
+    }
+}
 }
 
 KmsInput::KmsInput(Gestures *gestures, QObject *parent) : QObject(parent), m_gestures(gestures)
@@ -80,10 +93,72 @@ KmsInput::KmsInput(Gestures *gestures, QObject *parent) : QObject(parent), m_ges
                                                          QHighDpi::toNativeGlobalPosition(m_pos, w), QPoint(), QPoint(0, steps * 120), modifiers());
         },
         [this] { return m_state && xkb_state_led_name_is_active(m_state, XKB_LED_NAME_NUM) > 0; } });
+    // zdalne sterowanie (portal RemoteDesktop)
+    RemoteInput &remote = RemoteInput::instance();
+    remote.key = [this](uint code, bool pressed) {
+        // zmiana konsoli tylko z prawdziwej klawiatury: ktoś z daleka zostałby na ekranie, którego nie widzi
+        const xkb_keysym_t sym = m_state ? xkb_state_key_get_one_sym(m_state, code + 8) : XKB_KEY_NoSymbol;
+        if (sym < XKB_KEY_XF86Switch_VT_1 || sym > XKB_KEY_XF86Switch_VT_12) sendKey(code, pressed, false);
+    };
+    remote.codes = [this](uint sym) { return codesFor(sym); };
+    remote.move = KeyAssist::instance()->mover();
+    remote.moveTo = [this](const QPointF &p) { warp(p); };
+    remote.button = [this](int button, bool pressed) { if (const Qt::MouseButton b = qtButton(uint(button)); b != Qt::NoButton) pressButton(b, pressed); };
+    remote.scroll = [this](const QPointF &d, bool stop) {
+        // jak palce na gładziku: kąt to 12 × ruch; ułamki punktu przechodzą na następne zdarzenie
+        m_remoteScroll = stop ? QPointF() : m_remoteScroll - d;
+        const QPoint pixel(int(m_remoteScroll.x()), int(m_remoteScroll.y()));
+        m_remoteScroll -= pixel;
+        scroll(pixel, (-d * 12).toPoint(), stop);
+    };
+    remote.wheel = [this](int x, int y) { scroll({}, QPoint(-x, -y) * 120, false); };
+}
+
+void KmsInput::scroll(const QPoint &pixel, const QPoint &angle, bool stop)
+{
+    if (QWindow *w = targetWindow(m_pos); w && (stop || !pixel.isNull() || !angle.isNull()))
+        QWindowSystemInterface::handleWheelEvent(w, QHighDpi::toNativeLocalPosition(m_pos - QPointF(w->geometry().topLeft()), w), QHighDpi::toNativeGlobalPosition(m_pos, w),
+                                                 pixel, angle, modifiers(), stop ? Qt::ScrollEnd : Qt::NoScrollPhase);
+}
+
+// Klawisz, który w bieżącym układzie daje ten symbol, poprzedzony Shiftem i AltGr, których jeszcze nikt nie trzyma. Puste = nie ma go w układzie
+QList<uint> KmsInput::codesFor(uint sym) const
+{
+    if (!m_state) return {};
+    const auto bit = [this](const char *name) { const xkb_mod_index_t i = xkb_keymap_mod_get_index(m_keymap, name); return i == XKB_MOD_INVALID ? 0u : 1u << i; };
+    const xkb_mod_mask_t shift = bit(XKB_MOD_NAME_SHIFT), third = bit("Mod5"), held = xkb_state_serialize_mods(m_state, XKB_STATE_MODS_EFFECTIVE);
+    const xkb_layout_index_t layout = xkb_state_serialize_layout(m_state, XKB_STATE_LAYOUT_EFFECTIVE);
+    uint best = 0, bestNeed = 0, altGr = 0;
+    int cost = 99;
+    for (xkb_keycode_t kc = std::max<xkb_keycode_t>(9, xkb_keymap_min_keycode(m_keymap)); kc <= xkb_keymap_max_keycode(m_keymap); ++kc) {
+        const xkb_layout_index_t count = xkb_keymap_num_layouts_for_key(m_keymap, kc);
+        if (!count) continue;
+        const xkb_layout_index_t at = layout < count ? layout : 0;
+        for (xkb_level_index_t level = 0; level < xkb_keymap_num_levels_for_key(m_keymap, kc, at); ++level) {
+            const xkb_keysym_t *syms = nullptr;
+            if (xkb_keymap_key_get_syms_by_level(m_keymap, kc, at, level, &syms) != 1) continue;
+            if (!altGr && level == 0 && syms[0] == XKB_KEY_ISO_Level3_Shift) altGr = kc;
+            if (syms[0] != sym) continue;
+            xkb_mod_mask_t masks[16];
+            const size_t n = xkb_keymap_key_get_mods_for_level(m_keymap, kc, at, level, masks, 16);
+            for (size_t i = 0; i < n; ++i) {
+                const uint need = masks[i] & ~held;
+                const int price = qPopulationCount(need) * 2 + int(level);
+                if ((need & ~(shift | third)) || price >= cost) continue;
+                best = kc; bestNeed = need; cost = price;
+            }
+        }
+    }
+    if (!best || ((bestNeed & third) && !altGr)) return {};
+    QList<uint> out;
+    if (bestNeed & shift) out << KEY_LEFTSHIFT;
+    if (bestNeed & third) out << altGr - 8;
+    return out << best - 8;
 }
 
 KmsInput::~KmsInput()
 {
+    RemoteInput::instance() = {};
     PointerInput::setWarp({});
     KeyAssist::instance()->setOutput({});
     KeyFilter::setTextFilter({});
@@ -627,15 +702,8 @@ void KmsInput::handlePointerAbsolute(libinput_event *ev)
 void KmsInput::handleButton(libinput_event *ev)
 {
     auto *p = libinput_event_get_pointer_event(ev);
-    Qt::MouseButton b = Qt::NoButton;
-    switch (libinput_event_pointer_get_button(p)) {
-    case BTN_LEFT: b = Qt::LeftButton; break;
-    case BTN_RIGHT: b = Qt::RightButton; break;
-    case BTN_MIDDLE: b = Qt::MiddleButton; break;
-    case BTN_SIDE: b = Qt::BackButton; break;
-    case BTN_EXTRA: b = Qt::ForwardButton; break;
-    default: return;
-    }
+    const Qt::MouseButton b = qtButton(libinput_event_pointer_get_button(p));
+    if (b == Qt::NoButton) return;
     const bool pressed = libinput_event_pointer_get_button_state(p) == LIBINPUT_BUTTON_STATE_PRESSED;
     if (pressed) KeyAssist::instance()->mouseButton(true);
     pressButton(b, pressed);

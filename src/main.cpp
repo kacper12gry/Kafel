@@ -532,6 +532,7 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "InputMethods", method);
     ScreenCastPortal screenCastPortal;      // portal udostępniania ekranu (D-Bus + PipeWire)
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "ScreenCastPortal", &screenCastPortal);
+    screenCastPortal.setConfig(&sysconfig);
     // skróty programów działające w tle (bez magistrali obiekt istnieje, ale nikt go nie zawoła)
     QObject noBus;
     GlobalShortcutsPortal globalShortcuts(&shortcuts, &keys, screenCastPortal.available() ? screenCastPortal.dbusHost() : &noBus);

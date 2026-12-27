@@ -1630,5 +1630,16 @@
  "Program widzi, co piszesz, poza polami haseł. Język wybierzesz w jego ustawieniach.": "The program sees what you type, except in password fields. Choose the language in its settings.",
  "Program zamienia wpisane głoski na znaki i pokazuje listę do wyboru.": "The program turns the sounds you type into characters and shows a list to choose from.",
  "Ustawienia programu": "Program settings",
- "Wyłączona": "Off"
+ "Wyłączona": "Off",
+ "Zdalne sterowanie": "Remote control",
+ "„%1” chce sterować myszą i klawiaturą tego komputera.": "“%1” wants to control this computer's mouse and keyboard.",
+ "Program chce sterować myszą i klawiaturą tego komputera.": "An app wants to control this computer's mouse and keyboard.",
+ "„%1” chce pokazywać ekran komuś innemu i oddać mu mysz i klawiaturę.": "“%1” wants to show the screen to someone else and give them the mouse and keyboard.",
+ "Program chce pokazywać ekran komuś innemu i oddać mu mysz i klawiaturę.": "An app wants to show the screen to someone else and give them the mouse and keyboard.",
+ "Zezwól tylko wtedy, gdy to Ty zaczynasz połączenie. Sterujący może zrobić na tym komputerze to samo co Ty, poza ekranem blokady.": "Allow this only if you are starting the connection yourself. Whoever is in control can do anything on this computer that you can, except on the lock screen.",
+ "Następnym razem nie pytaj": "Don't ask next time",
+ "nieznany program": "unknown app",
+ "Komputerem steruje: %1": "The computer is controlled by: %1",
+ "Te programy mogą bez pytania poruszać myszą i pisać, np. gdy telefon służy za gładzik.": "These apps can move the mouse and type without asking, e.g. when a phone works as a touchpad.",
+ "Nieznany program": "Unknown app"
 }

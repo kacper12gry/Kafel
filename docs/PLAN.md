@@ -110,7 +110,9 @@ Portale:
   (`src/portal/backgroundportal.*`, `qml/BackgroundApps.qml`).
 - [x] Settings (M, 2026-12-27) – jasny/ciemny, akcent, kontrast i mniej animacji wprost z Kafla, także bez portalu KDE i GTK
   (`src/portal/settingsportal.*`).
-- [ ] RemoteDesktop i InputCapture (D) – zdalna pomoc, wspólna mysz.
+- [x] RemoteDesktop (D, 2026-12-27) – mysz i klawiatura dla programu z daleka, z obrazem albo bez (`src/portal/screencastportal.*`,
+  `src/remoteinput.h`). Bez libei (`ConnectToEIS`), dotyku i schowka. Z KDE Connect i RustDeskiem jeszcze niesprawdzone.
+- [ ] InputCapture (D) – wspólna mysz dla dwóch komputerów (Input Leap, Deskflow); wymaga libei.
 - [x] Własny wybór plików (D, 2026-12-24) – okno z Kafel-Pliki (`kafel-pliki --portal`); gdy Plików nie ma, okno KDE lub GTK.
   Z prawdziwym Firefoksem i Flatpakiem jeszcze niesprawdzone.
 

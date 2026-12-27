@@ -55,6 +55,9 @@ private:
     void handle(libinput_event *ev);
     void handleKey(libinput_event *ev);
     void sendKey(uint32_t code, bool pressed, bool autoRepeat);
+    QList<uint> codesFor(uint sym) const;
+    void scroll(const QPoint &pixel, const QPoint &angle, bool stop);
+    QPointF m_remoteScroll;
     void repeatKey(uint32_t code, bool repeats, bool pressed);
     void newState();                       // nowy stan klawiatury: nic nie wciśnięte, blokady i układ zostają
     void updateLeds();

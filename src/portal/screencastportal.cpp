@@ -1,4 +1,12 @@
 #include "screencastportal.h"
+#include "../osk.h"
+#include "../remoteinput.h"
+#include "../sysconfig.h"
+
+#include <QFile>
+#include <QSet>
+#include <QUuid>
+#include <xkbcommon/xkbcommon.h>
 #include "translator.h"
 #include "framegrabber.h"
 #include "pipewirestream.h"
@@ -54,7 +62,26 @@ const QDBusArgument &operator>>(const QDBusArgument &arg, PortalStream &s)
     return arg;
 }
 
+// restore_data (suv): kto zapisał, wersja, identyfikator zgody w system.json (remoteControl)
+struct PortalRestore { QString vendor; uint version = 0; QDBusVariant data; };
+Q_DECLARE_METATYPE(PortalRestore)
+QDBusArgument &operator<<(QDBusArgument &arg, const PortalRestore &r)
+{
+    arg.beginStructure();
+    arg << r.vendor << r.version << r.data;
+    arg.endStructure();
+    return arg;
+}
+const QDBusArgument &operator>>(const QDBusArgument &arg, PortalRestore &r)
+{
+    arg.beginStructure();
+    arg >> r.vendor >> r.version >> r.data;
+    arg.endStructure();
+    return arg;
+}
+
 namespace {
+constexpr qint64 kQuietMs = 30000;         // tyle po ostatnim zdalnym ruchu widać wskaźnik sterowania (KDE Connect trzyma sesję cały czas)
 constexpr uint kResponseOk = 0, kResponseCancelled = 1, kResponseOther = 2;
 constexpr uint kSourceMonitor = 1, kSourceWindow = 2;
 constexpr uint kCursorEmbedded = 2;
@@ -77,6 +104,15 @@ struct PortalSession {
     QPoint position;                         // jego położenie w układzie ekranów
     FrameGrabber *grabber = nullptr;
     PipeWireStream *stream = nullptr;
+    // zdalne sterowanie
+    bool remote = false, sources = true;     // sources: program chce też obrazu
+    uint devices = 0;                        // o co prosi
+    bool granted = false;
+    uint persist = 0;
+    QString restore;                         // identyfikator zapamiętanej zgody
+    qint64 lastInput = -1;
+    QSet<uint> keys;                         // wciśnięte zdalnie (evdev)
+    QSet<int> buttons;
 };
 
 // ================= portal =================
@@ -89,6 +125,22 @@ ScreenCastPortal::ScreenCastPortal(QObject *parent) : QObject(parent)
     qDBusRegisterMetaType<QList<PortalStream>>();
     auto *host = m_host = new QObject(this);
     new ScreenCastAdaptor(host, this);
+    qDBusRegisterMetaType<PortalRestore>();
+    new RemoteDesktopAdaptor(host, this);
+    m_clock.start();
+    m_quiet.setSingleShot(true);
+    connect(&m_quiet, &QTimer::timeout, this, &ScreenCastPortal::controllersChanged);
+    if (const QString log = qEnvironmentVariable("KAFEL_TEST_REMOTE"); !log.isEmpty()) {       // testy bez KMS: zdarzenia do pliku
+        const auto write = [log](const QString &line) { QFile f(log); if (f.open(QIODevice::Append)) f.write((line + QLatin1Char('\n')).toUtf8()); };
+        RemoteInput &r = RemoteInput::instance();
+        r.key = [write](uint c, bool on) { write(QStringLiteral("key %1 %2").arg(c).arg(int(on))); };
+        r.codes = [](uint sym) { return sym == 'a' ? QList<uint> { 30 } : sym == 'A' ? QList<uint> { 42, 30 } : QList<uint>(); };
+        r.move = [write](const QPointF &d) { write(QStringLiteral("move %1 %2").arg(d.x()).arg(d.y())); };
+        r.moveTo = [write](const QPointF &p) { write(QStringLiteral("to %1 %2").arg(p.x()).arg(p.y())); };
+        r.button = [write](int b, bool on) { write(QStringLiteral("button %1 %2").arg(b).arg(int(on))); };
+        r.scroll = [write](const QPointF &d, bool stop) { write(QStringLiteral("scroll %1 %2 %3").arg(d.x()).arg(d.y()).arg(int(stop))); };
+        r.wheel = [write](int x, int y) { write(QStringLiteral("wheel %1 %2").arg(x).arg(y)); };
+    }
     QDBusConnection bus = QDBusConnection::sessionBus();
     m_registered = bus.registerObject(QStringLiteral("/org/freedesktop/portal/desktop"), host, QDBusConnection::ExportAdaptors)
                    && bus.registerService(QStringLiteral("org.freedesktop.impl.portal.desktop.kafel"));
@@ -110,6 +162,8 @@ void ScreenCastPortal::setBlocked(bool b)
     if (b == m_blocked)
         return;
     m_blocked = b;
+    for (PortalSession *s : std::as_const(m_sessions))
+        if (b) letGo(s);
     for (PortalSession *s : std::as_const(m_sessions))
         if (s->grabber)
             s->grabber->setPaused(b);      // ekran zablokowany: strumień stoi na ostatniej klatce sprzed blokady
@@ -172,6 +226,7 @@ uint ScreenCastPortal::selectSources(const QDBusObjectPath &session, const QVari
         return kResponseOther;
     const uint types = options.value(QStringLiteral("types"), kSourceMonitor).toUInt() & (kSourceMonitor | kSourceWindow);
     s->types = types ? types : kSourceMonitor;
+    if (s->remote) { s->types = kSourceMonitor; s->sources = true; }      // położenie myszy podaje się względem obrazu całego monitora
     s->embedCursor = options.value(QStringLiteral("cursor_mode")).toUInt() == kCursorEmbedded;
     return kResponseOk;
 }
@@ -183,18 +238,28 @@ void ScreenCastPortal::start(const QDBusObjectPath &session, const QString &appI
                         : s->waiting ? "wybór już trwa"    // bez tłumaczenia
                         : s->stream ? "sesja już udostępnia"    // bez tłumaczenia
                         : m_blocked ? "ekran zablokowany"
-                        : !PipeWireStream::available() ? "PipeWire niedostępny" : nullptr;    // bez tłumaczenia
+                        : s->remote && (!s->devices || !RemoteInput::instance().available()) ? "sterowanie działa tylko w sesji Kafla"    // bez tłumaczenia
+                        : s->granted ? "sesja już steruje"    // bez tłumaczenia
+                        : s->sources && !PipeWireStream::available() ? "PipeWire niedostępny" : nullptr;    // bez tłumaczenia
     const QString who = !appId.isEmpty() ? appId : (s && !s->appId.isEmpty() ? s->appId : QStringLiteral("program"));
     if (refusal) {
         qWarning("kafel: udostępnianie ekranu dla %s odrzucone: %s", qPrintable(who), refusal);
         QDBusConnection::sessionBus().send(message.createReply(QVariantList { kResponseOther, QVariantMap() }));
         return;
     }
-    qInfo("kafel: %s prosi o udostępnienie ekranu – okno wyboru", qPrintable(who));
     if (!appId.isEmpty())
         s->appId = appId;
     s->pending = message;
     s->waiting = true;
+    if (s->remote && !s->sources && m_config && !s->restore.isEmpty()) {
+        const QVariantMap saved = m_config->remoteApps().value(s->restore).toMap();
+        if (!saved.isEmpty() && saved.value(QStringLiteral("app")).toString() == s->appId && !(s->devices & ~saved.value(QStringLiteral("devices")).toUInt())) {
+            grant(s);
+            return;
+        }
+    }
+    s->restore.clear();
+    qInfo("kafel: %s prosi o %s – okno wyboru", qPrintable(who), s->remote ? "zdalne sterowanie" : "udostępnienie ekranu");
     m_queue.append(s->path);
     if (m_queue.size() == 1)
         nextRequest();
@@ -210,7 +275,8 @@ void ScreenCastPortal::nextRequest()
         nextRequest();
         return;
     }
-    emit chooseRequested(s->appId, s->types & kSourceMonitor, s->types & kSourceWindow);
+    emit chooseRequested(s->appId, s->sources && (s->types & kSourceMonitor), s->sources && (s->types & kSourceWindow), s->remote,
+                         s->remote && !s->sources && s->persist > 0);
 }
 
 void ScreenCastPortal::choose(QObject *target)
@@ -317,7 +383,7 @@ void ScreenCastPortal::stopAll()
     const QStringList paths = m_sessions.keys();
     for (const QString &path : paths) {
         PortalSession *s = m_sessions.value(path);
-        if (!s || !s->stream)
+        if (!s || !(s->stream || s->granted))
             continue;
         emit s->adaptor->Closed();
         closeSession(path);
@@ -341,6 +407,12 @@ void ScreenCastPortal::finishStart(PortalSession *s, uint response)
         results.insert(QStringLiteral("streams"),
                        QVariant::fromValue(QList<PortalStream> { PortalStream { s->stream->nodeId(), props } }));
         results.insert(QStringLiteral("persist_mode"), QVariant::fromValue(uint(0)));
+        if (s->remote) {
+            s->granted = true;
+            results.insert(QStringLiteral("devices"), s->devices);
+            results.insert(QStringLiteral("clipboard_enabled"), false);
+            emit controllersChanged();
+        }
     } else if (response != kResponseOk) {
         stopSession(s);
     }
@@ -372,8 +444,10 @@ void ScreenCastPortal::closeSession(const QString &path)
         QDBusConnection::sessionBus().send(s->pending.createReply(QVariantList { kResponseOther, QVariantMap() }));
     }
     m_queue.removeAll(path);
+    letGo(s);
     stopSession(s);
     m_sessions.remove(path);
+    if (s->granted) emit controllersChanged();
     QDBusConnection::sessionBus().unregisterObject(path);
     s->host->deleteLater();
     delete s;
@@ -382,6 +456,179 @@ void ScreenCastPortal::closeSession(const QString &path)
         nextRequest();
     }
 }
+
+// ================= zdalne sterowanie =================
+
+void ScreenCastPortal::setConfig(SystemConfig *config)
+{
+    m_config = config;
+    connect(config, &SystemConfig::remoteAppsChanged, this, [this] {       // zgoda cofnięta w Ustawieniach: sesja też się kończy
+        QStringList gone;
+        for (const PortalSession *s : std::as_const(m_sessions))
+            if (s->granted && !s->restore.isEmpty() && !m_config->remoteApps().contains(s->restore)) gone << s->path;
+        for (const QString &path : std::as_const(gone)) endSession(path);
+    });
+}
+
+void ScreenCastPortal::setRemote(const QDBusObjectPath &session)
+{
+    if (PortalSession *s = m_sessions.value(session.path())) { s->remote = true; s->sources = false; s->devices = Keyboard | Pointer; }
+}
+
+void ScreenCastPortal::selectDevices(const QDBusObjectPath &session, const QVariantMap &options)
+{
+    PortalSession *s = m_sessions.value(session.path());
+    if (!s || !s->remote) return;
+    s->devices = options.value(QStringLiteral("types"), uint(Keyboard | Pointer)).toUInt() & (Keyboard | Pointer);
+    s->persist = options.value(QStringLiteral("persist_mode")).toUInt();
+    const auto r = qdbus_cast<PortalRestore>(options.value(QStringLiteral("restore_data")));
+    s->restore = r.vendor == QLatin1String("Kafel") && r.version == 1 ? r.data.variant().toString() : QString();
+}
+
+void ScreenCastPortal::allowControl(bool remember)
+{
+    PortalSession *s = m_queue.isEmpty() ? nullptr : m_sessions.value(m_queue.first());
+    if (!s || !s->remote || s->sources) { cancel(); return; }
+    if (remember && s->persist && m_config) {
+        s->restore = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        m_config->setRemoteApp(s->restore, s->appId, s->devices);
+    }
+    grant(s);
+}
+
+void ScreenCastPortal::grant(PortalSession *s)
+{
+    s->waiting = false;
+    s->granted = true;
+    QVariantMap results { { QStringLiteral("devices"), s->devices }, { QStringLiteral("clipboard_enabled"), false },
+                          { QStringLiteral("persist_mode"), s->restore.isEmpty() ? 0u : s->persist } };
+    if (!s->restore.isEmpty())
+        results.insert(QStringLiteral("restore_data"), QVariant::fromValue(PortalRestore { QStringLiteral("Kafel"), 1, QDBusVariant(s->restore) }));
+    QDBusConnection::sessionBus().send(s->pending.createReply(QVariantList { kResponseOk, results }));
+    s->pending = QDBusMessage();
+    qInfo("kafel: zdalne sterowanie dla %s", qPrintable(s->appId.isEmpty() ? QStringLiteral("programu") : s->appId));
+    if (m_queue.removeAll(s->path)) nextRequest();
+    emit controllersChanged();
+}
+
+QStringList ScreenCastPortal::controllers() const
+{
+    QStringList out;
+    for (const PortalSession *s : m_sessions)
+        if (s->granted && (s->stream || (s->lastInput >= 0 && m_clock.elapsed() - s->lastInput < kQuietMs)) && !out.contains(s->appId)) out << s->appId;
+    return out;
+}
+
+bool ScreenCastPortal::mayControl(const QDBusObjectPath &session, Device device)
+{
+    PortalSession *s = m_sessions.value(session.path());
+    if (!s || !s->granted || m_blocked || !(s->devices & device) || !RemoteInput::instance().available()) return false;
+    const bool quiet = s->lastInput < 0 || m_clock.elapsed() - s->lastInput >= kQuietMs;
+    s->lastInput = m_clock.elapsed();
+    m_quiet.start(int(kQuietMs) + 50);
+    if (quiet) emit controllersChanged();
+    return true;
+}
+
+void ScreenCastPortal::letGo(PortalSession *s)
+{
+    const RemoteInput &in = RemoteInput::instance();
+    const auto keys = std::exchange(s->keys, {});
+    const auto buttons = std::exchange(s->buttons, {});
+    if (!in.available()) return;
+    for (uint k : keys) in.key(k, false);
+    for (int b : buttons) in.button(b, false);
+}
+
+void ScreenCastPortal::remoteMove(const QDBusObjectPath &session, uint stream, const QPointF &at)
+{
+    if (!mayControl(session, Pointer)) return;
+    const PortalSession *s = m_sessions.value(session.path());
+    QQuickWindow *w = s->stream && s->stream->nodeId() == stream && s->grabber ? s->grabber->window() : nullptr;
+    const QSize size = w ? s->stream->size() : QSize();
+    if (!w || size.isEmpty()) return;
+    const QRectF screen = w->geometry();
+    RemoteInput::instance().moveTo({ screen.x() + std::clamp(at.x() / size.width(), 0.0, 0.99999) * screen.width(),
+                                     screen.y() + std::clamp(at.y() / size.height(), 0.0, 0.99999) * screen.height() });
+}
+
+void ScreenCastPortal::remoteButton(const QDBusObjectPath &session, int button, bool pressed)
+{
+    if (!mayControl(session, Pointer)) return;
+    PortalSession *s = m_sessions.value(session.path());
+    if (pressed == s->buttons.contains(button)) return;                // puszczenie bez wciśnięcia albo powtórzenie
+    if (pressed) s->buttons.insert(button);
+    else s->buttons.remove(button);
+    RemoteInput::instance().button(button, pressed);
+}
+
+void ScreenCastPortal::remoteKey(const QDBusObjectPath &session, uint code, bool pressed)
+{
+    if (!mayControl(session, Keyboard) || !code || code > 247) return;
+    PortalSession *s = m_sessions.value(session.path());
+    if (pressed == s->keys.contains(code)) return;
+    if (pressed) s->keys.insert(code);
+    else s->keys.remove(code);
+    RemoteInput::instance().key(code, pressed);
+}
+
+void ScreenCastPortal::remoteSymbol(const QDBusObjectPath &session, uint sym, bool pressed)
+{
+    if (!mayControl(session, Keyboard)) return;
+    const RemoteInput &in = RemoteInput::instance();
+    QList<uint> codes = in.codes(sym);
+    if (codes.isEmpty()) {                                            // znaku nie ma w układzie: sam tekst
+        const char32_t c = xkb_keysym_to_utf32(sym);                  // także stare numery, np. 0x1bf = ż
+        if (pressed && c >= 0x20 && c != 0x7f) Osk::instance()->typeText(QString::fromUcs4(&c, 1));
+        return;
+    }
+    const uint code = codes.takeLast();
+    if (pressed) for (uint mod : std::as_const(codes)) in.key(mod, true);
+    remoteKey(session, code, pressed);
+    if (pressed) for (qsizetype i = codes.size(); i > 0; --i) in.key(codes.at(i - 1), false);
+}
+
+uint RemoteDesktopAdaptor::CreateSession(const QDBusObjectPath &, const QDBusObjectPath &session, const QString &app, const QVariantMap &, QVariantMap &)
+{
+    const uint r = m_portal->createSession(session, app);
+    if (r == kResponseOk) m_portal->setRemote(session);
+    return r;
+}
+
+uint RemoteDesktopAdaptor::SelectDevices(const QDBusObjectPath &, const QDBusObjectPath &session, const QString &, const QVariantMap &options, QVariantMap &)
+{
+    m_portal->selectDevices(session, options);
+    return kResponseOk;
+}
+
+uint RemoteDesktopAdaptor::Start(const QDBusObjectPath &, const QDBusObjectPath &session, const QString &app, const QString &, const QVariantMap &, const QDBusMessage &message, QVariantMap &)
+{
+    message.setDelayedReply(true);
+    m_portal->start(session, app, message);
+    return kResponseOk;
+}
+
+void RemoteDesktopAdaptor::NotifyPointerMotion(const QDBusObjectPath &session, const QVariantMap &, double dx, double dy)
+{
+    if (m_portal->mayControl(session, ScreenCastPortal::Pointer)) RemoteInput::instance().move({ dx, dy });
+}
+
+void RemoteDesktopAdaptor::NotifyPointerMotionAbsolute(const QDBusObjectPath &session, const QVariantMap &, uint stream, double x, double y) { m_portal->remoteMove(session, stream, { x, y }); }
+void RemoteDesktopAdaptor::NotifyPointerButton(const QDBusObjectPath &session, const QVariantMap &, int button, uint state) { m_portal->remoteButton(session, button, state); }
+
+void RemoteDesktopAdaptor::NotifyPointerAxis(const QDBusObjectPath &session, const QVariantMap &options, double dx, double dy)
+{
+    if (m_portal->mayControl(session, ScreenCastPortal::Pointer)) RemoteInput::instance().scroll({ dx, dy }, options.value(QStringLiteral("finish")).toBool());
+}
+
+void RemoteDesktopAdaptor::NotifyPointerAxisDiscrete(const QDBusObjectPath &session, const QVariantMap &, uint axis, int steps)
+{
+    steps = std::clamp(steps, -50, 50);
+    if (m_portal->mayControl(session, ScreenCastPortal::Pointer)) RemoteInput::instance().wheel(axis == 1 ? steps : 0, axis == 0 ? steps : 0);
+}
+
+void RemoteDesktopAdaptor::NotifyKeyboardKeycode(const QDBusObjectPath &session, const QVariantMap &, int keycode, uint state) { m_portal->remoteKey(session, uint(keycode), state); }
+void RemoteDesktopAdaptor::NotifyKeyboardKeysym(const QDBusObjectPath &session, const QVariantMap &, int keysym, uint state) { m_portal->remoteSymbol(session, uint(keysym), state); }
 
 // ================= kursor w obrazie (cursor_mode=embedded) =================
 

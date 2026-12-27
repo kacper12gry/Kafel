@@ -10,6 +10,11 @@ Dialog {
     property string app: ""
     property bool allowScreen: true
     property bool allowWindows: true
+    property bool control: false              // program chce też sterować myszą i klawiaturą
+    property bool canRemember: false
+    property bool remembering: false
+    readonly property alias rememberSwitch: remember
+    readonly property bool controlOnly: control && !allowScreen && !allowWindows
     property var selected: undefined          // okno powłoki = cały monitor, WindowChrome = okno, undefined = nic
     readonly property bool wholeScreen: shell.hosts.indexOf(selected) >= 0
     readonly property var candidates: shell.windows.filter(w => w.client && !w.minimized)
@@ -20,13 +25,16 @@ Dialog {
     y: Math.max(20, (parent.height - height) / 2 - 40)
     function finish(ok) {
         open = false
-        if (ok) ScreenCastPortal.choose(selected)
+        if (ok && controlOnly) ScreenCastPortal.allowControl(canRemember && remembering)
+        else if (ok) ScreenCastPortal.choose(selected)
         else ScreenCastPortal.cancel()
     }
-    title: qsTr("Udostępnianie ekranu")
-    text: app ? qsTr("„%1” chce nagrywać lub transmitować obraz. Wybierz, co zobaczy odbiorca.").arg(Apps.nameForAppId(app))
+    title: control ? qsTr("Zdalne sterowanie") : qsTr("Udostępnianie ekranu")
+    text: controlOnly ? (app ? qsTr("„%1” chce sterować myszą i klawiaturą tego komputera.").arg(Apps.nameForAppId(app)) : qsTr("Program chce sterować myszą i klawiaturą tego komputera."))
+              : control ? (app ? qsTr("„%1” chce pokazywać ekran komuś innemu i oddać mu mysz i klawiaturę.").arg(Apps.nameForAppId(app)) : qsTr("Program chce pokazywać ekran komuś innemu i oddać mu mysz i klawiaturę."))
+              : app ? qsTr("„%1” chce nagrywać lub transmitować obraz. Wybierz, co zobaczy odbiorca.").arg(Apps.nameForAppId(app))
               : qsTr("Program chce nagrywać lub transmitować obraz. Wybierz, co zobaczy odbiorca.")
-    buttons: [{ id: "share", label: qsTr("Udostępnij"), kind: "accent", enabled: selected !== undefined }, { id: "cancel", label: qsTr("Anuluj") }]
+    buttons: [{ id: "share", label: control ? qsTr("Zezwól") : qsTr("Udostępnij"), kind: "accent", enabled: controlOnly || selected !== undefined }, { id: "cancel", label: control ? qsTr("Odmów") : qsTr("Anuluj") }]
     onClicked: (id) => finish(id === "share")
     onRejected: finish(false)
 
@@ -87,6 +95,17 @@ Dialog {
         ScrollBar { id: bar; flickable: list }
     }
     InfoBar {
+        visible: shareDialog.control
+        kind: "warning"
+        text: qsTr("Zezwól tylko wtedy, gdy to Ty zaczynasz połączenie. Sterujący może zrobić na tym komputerze to samo co Ty, poza ekranem blokady.")
+    }
+    Row {
+        visible: shareDialog.canRemember
+        spacing: Style.s2
+        Switch { id: remember; checked: shareDialog.remembering; onToggled: (on) => shareDialog.remembering = on }
+        Label { anchors.verticalCenter: parent.verticalCenter; text: qsTr("Następnym razem nie pytaj") }
+    }
+    InfoBar {
         visible: shareDialog.selected !== undefined
         kind: shareDialog.wholeScreen ? "warning" : "info"
         text: shareDialog.wholeScreen
@@ -107,7 +126,7 @@ Dialog {
     Binding { target: ScreenCastPortal; property: "blocked"; value: shell.locked }
     Connections {
         target: ScreenCastPortal
-        function onChooseRequested(app, screen, windows) {
+        function onChooseRequested(app, screen, windows, control, canRemember) {
             const auto = ScreenCastPortal.takeAutoChoice()     // tylko testy
             const autoHost = auto === "screen" ? shell : auto === "screen:extra" ? shell.hosts.find(h => !h.isPrimary) : auto.startsWith("screen:") ? shell.hostNamed(auto.slice(7)) : null
             if (autoHost && screen) { ScreenCastPortal.choose(autoHost); return }
@@ -115,6 +134,8 @@ Dialog {
                 const w = shell.windows.find(c => c.appId === auto)
                 if (w) { ScreenCastPortal.choose(w); return }
             }
+            if (auto === "control" && control && !screen) { ScreenCastPortal.allowControl(canRemember); return }
+            shareDialog.control = control; shareDialog.canRemember = canRemember; shareDialog.remembering = false
             shareDialog.app = app; shareDialog.allowScreen = screen; shareDialog.allowWindows = windows
             shareDialog.selected = screen ? shell : undefined
             shareDialog.open = true

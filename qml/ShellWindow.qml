@@ -929,6 +929,8 @@ Window {
 
     // portal Kafla: wybór, co udostępnić (cały monitor albo jedno okno)
     readonly property bool sharePicking: shareDialog.open
+    readonly property bool shareControl: shareDialog.control
+    readonly property var shareCard: shareDialog
     readonly property var shareTarget: shareDialog.selected
     Binding { target: GlobalShortcuts; property: "blocked"; value: shell.locked || shell.passwordShown }
     Binding { target: Recorder; property: "blocked"; value: shell.locked }

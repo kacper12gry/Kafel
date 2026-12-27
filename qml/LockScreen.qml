@@ -9,6 +9,7 @@ import Kafel.Ui
 // Po 30 s bez ruchu kurtyna wraca, a wpisane hasło znika.
 Rectangle {
     id: lock
+    readonly property int typedLength: pass.text.length      // dla testów: ile znaków jest w polu hasła
     property var shell
     property string message: ""
     property int failures: 0

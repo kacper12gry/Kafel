@@ -302,7 +302,9 @@ Row {
 
     // udostępnianie ekranu trwa (nagrywanie / transmisja)
     Rectangle {
-        visible: tray.shell.screenSharing
+        id: sharing
+        readonly property string controlledBy: ScreenCastPortal.controllers.map(a => a ? Apps.nameForAppId(a) : qsTr("nieznany program")).join(", ")
+        visible: tray.shell.screenSharing || controlledBy !== ""
         width: visible ? 30 : 0
         height: tray.height
         color: "transparent"
@@ -310,7 +312,7 @@ Row {
             id: recDot
             anchors.centerIn: parent; width: 12; height: 12; radius: 6; color: "#ff3b30"
             SequentialAnimation on opacity {
-                running: tray.shell.screenSharing; loops: Animation.Infinite
+                running: sharing.visible; loops: Animation.Infinite
                 NumberAnimation { to: 0.35; duration: 700 }
                 NumberAnimation { to: 1; duration: 700 }
             }
@@ -324,7 +326,8 @@ Row {
             color: KTheme.surface; border.color: KTheme.outline
             Text { id: rt; anchors.centerIn: parent
                    textFormat: Text.PlainText
-                   text: qsTr("Ekran jest udostępniany") + (tray.shell.screenSharingBy ? " (" + tray.shell.screenSharingBy + ")" : "")
+                   text: sharing.controlledBy !== "" ? qsTr("Komputerem steruje: %1").arg(sharing.controlledBy) + " – " + qsTr("kliknij, aby zakończyć")
+                         : qsTr("Ekran jest udostępniany") + (tray.shell.screenSharingBy ? " (" + tray.shell.screenSharingBy + ")" : "")
                          + (ScreenCastPortal.capturing ? " – " + qsTr("kliknij, aby zakończyć") : "")
                    font.family: KTheme.font; font.pixelSize: 12; color: KTheme.text }
         }

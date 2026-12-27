@@ -11,7 +11,10 @@
 #include <QDBusAbstractAdaptor>
 #include <QDBusMessage>
 #include <QDBusObjectPath>
+#include <QDBusVariant>
+#include <QElapsedTimer>
 #include <QHash>
+#include <QTimer>
 #include <QImage>
 #include <QPointF>
 #include <QSize>
@@ -27,6 +30,7 @@ class FrameGrabber;
 class PipeWireStream;
 class QQuickItem;
 class ScreenCastPortal;
+class SystemConfig;
 
 struct PortalSession;
 
@@ -36,6 +40,7 @@ class ScreenCastPortal : public QObject
     Q_PROPERTY(bool available READ available CONSTANT)
     Q_PROPERTY(bool blocked READ blocked WRITE setBlocked NOTIFY blockedChanged)
     Q_PROPERTY(bool capturing READ capturing NOTIFY capturingChanged)
+    Q_PROPERTY(QStringList controllers READ controllers NOTIFY controllersChanged)      // programy, które teraz sterują komputerem
     Q_PROPERTY(QString capturingBy READ capturingBy NOTIFY capturingChanged)
 public:
     explicit ScreenCastPortal(QObject *parent = nullptr);
@@ -48,6 +53,8 @@ public:
     void setBlocked(bool b);
     bool capturing() const;
     QString capturingBy() const;
+    QStringList controllers() const;
+    void setConfig(SystemConfig *config);          // zapamiętane zgody na zdalne sterowanie
     // testy: KAFEL_SCREENCAST_AUTO="screen;screen:NAZWA;screen:extra;app_id;…" – kolejne wybory bez okna dialogowego (robi je powłoka)
     Q_INVOKABLE QString takeAutoChoice();
 
@@ -56,6 +63,8 @@ public:
     // Zmiana monitorów (hosts = okna powłoki): udostępniany monitor rozpoznajemy po nazwie. Zamiana głównego przestawia
     // okna powłoki – strumień zostaje przy swoim monitorze; odłączony na dłużej niż kilka sekund kończy udostępnianie.
     Q_INVOKABLE void refreshScreens(const QVariantList &hosts);
+    // Zdalne sterowanie bez obrazu (KDE Connect): zgoda; remember = następnym razem bez pytania
+    Q_INVOKABLE void allowControl(bool remember);
     Q_INVOKABLE void cancel();
     Q_INVOKABLE void stopAll();      // kropka w zasobniku: zakończ wszystkie udostępnienia
     // Wskaźnik myszy (screen = okno powłoki, na którym jest, i współrzędne w nim) dla trybu cursor_mode=embedded: shape = Qt::CursorShape kursora
@@ -65,12 +74,21 @@ public:
     // wywołania z D-Bus (adaptor)
     uint createSession(const QDBusObjectPath &session, const QString &appId);
     uint selectSources(const QDBusObjectPath &session, const QVariantMap &options);
+    void selectDevices(const QDBusObjectPath &session, const QVariantMap &options);
+    void setRemote(const QDBusObjectPath &session);      // sesja z portalu RemoteDesktop: obraz tylko po SelectSources
+    enum Device { Keyboard = 1, Pointer = 2 };
+    bool mayControl(const QDBusObjectPath &session, Device device);
+    void remoteMove(const QDBusObjectPath &session, uint stream, const QPointF &at);
+    void remoteButton(const QDBusObjectPath &session, int button, bool pressed);
+    void remoteKey(const QDBusObjectPath &session, uint code, bool pressed);
+    void remoteSymbol(const QDBusObjectPath &session, uint sym, bool pressed);
     void start(const QDBusObjectPath &session, const QString &appId, const QDBusMessage &message);
     void closeSession(const QString &path);
 
 signals:
     // okno wyboru: app – program (app_id, bywa pusty), screen/windows – dozwolone rodzaje źródeł
-    void chooseRequested(const QString &app, bool screen, bool windows);
+    void chooseRequested(const QString &app, bool screen, bool windows, bool control, bool canRemember);
+    void controllersChanged();
     void screenLost(const QString &name);   // udostępniany monitor odłączony – udostępnianie zakończone
     void chooseCancelled();          // żądanie wycofane (sesja zamknięta) – zamknij okno wyboru
     void blockedChanged();
@@ -81,6 +99,8 @@ private:
     void finishStart(PortalSession *s, uint response);
     void endSession(const QString &path);      // koniec po stronie Kafla: program dostaje Closed
     void stopSession(PortalSession *s);
+    void grant(PortalSession *s);
+    void letGo(PortalSession *s);              // puszcza klawisze i przyciski wciśnięte zdalnie
     void deliver(PortalSession *s, QByteArray pixels, QSize size, int stride, bool bottomUp);
     bool drawCursor(PortalSession *s, QByteArray &pixels, QSize size, int stride, bool bottomUp);
 
@@ -90,6 +110,9 @@ private:
     bool m_clientCursor = false;
     QHash<int, QPair<QImage, QPoint>> m_cursorCache;   // (kształt << 8 | rozmiar) → obraz, punkt aktywny
 
+    SystemConfig *m_config = nullptr;
+    QElapsedTimer m_clock;
+    QTimer m_quiet;                            // chwila bez zdalnego ruchu – wskaźnik gaśnie
     bool m_registered = false;
     QObject *m_host = nullptr;
     bool m_blocked = false;
@@ -120,6 +143,36 @@ public slots:
     uint Start(const QDBusObjectPath &handle, const QDBusObjectPath &session_handle, const QString &app_id,
                const QString &parent_window, const QVariantMap &options, const QDBusMessage &message,
                QVariantMap &results);
+
+private:
+    ScreenCastPortal *m_portal;
+};
+
+// org.freedesktop.impl.portal.RemoteDesktop: mysz i klawiatura dla programu z daleka (KDE Connect, RustDesk). Sesje, okno zgody,
+// blokada i koniec są wspólne z ScreenCast. Bez ConnectToEIS (libei) – programy używają wtedy metod Notify….
+class RemoteDesktopAdaptor : public QDBusAbstractAdaptor
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.freedesktop.impl.portal.RemoteDesktop")
+    Q_PROPERTY(uint AvailableDeviceTypes READ availableDeviceTypes)
+    Q_PROPERTY(uint version READ version)
+public:
+    RemoteDesktopAdaptor(QObject *host, ScreenCastPortal *portal) : QDBusAbstractAdaptor(host), m_portal(portal) {}
+    uint availableDeviceTypes() const { return ScreenCastPortal::Keyboard | ScreenCastPortal::Pointer; }
+    uint version() const { return 2; }
+
+public slots:
+    uint CreateSession(const QDBusObjectPath &handle, const QDBusObjectPath &session_handle, const QString &app_id, const QVariantMap &options, QVariantMap &results);
+    uint SelectDevices(const QDBusObjectPath &handle, const QDBusObjectPath &session_handle, const QString &app_id, const QVariantMap &options, QVariantMap &results);
+    uint Start(const QDBusObjectPath &handle, const QDBusObjectPath &session_handle, const QString &app_id, const QString &parent_window, const QVariantMap &options,
+               const QDBusMessage &message, QVariantMap &results);
+    void NotifyPointerMotion(const QDBusObjectPath &session_handle, const QVariantMap &options, double dx, double dy);
+    void NotifyPointerMotionAbsolute(const QDBusObjectPath &session_handle, const QVariantMap &options, uint stream, double x, double y);
+    void NotifyPointerButton(const QDBusObjectPath &session_handle, const QVariantMap &options, int button, uint state);
+    void NotifyPointerAxis(const QDBusObjectPath &session_handle, const QVariantMap &options, double dx, double dy);
+    void NotifyPointerAxisDiscrete(const QDBusObjectPath &session_handle, const QVariantMap &options, uint axis, int steps);
+    void NotifyKeyboardKeycode(const QDBusObjectPath &session_handle, const QVariantMap &options, int keycode, uint state);
+    void NotifyKeyboardKeysym(const QDBusObjectPath &session_handle, const QVariantMap &options, int keysym, uint state);
 
 private:
     ScreenCastPortal *m_portal;

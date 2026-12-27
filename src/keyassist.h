@@ -34,6 +34,7 @@ public:
     explicit KeyAssist(QObject *parent = nullptr);
     static KeyAssist *instance();
     void setOutput(const Output &out) { m_out = out; }
+    std::function<void(const QPointF &)> mover() const { return m_out.move; }      // ten sam ruch dla zdalnego sterowania
     void configure(const QVariantMap &accessibility);           // pola: SystemConfig::normalizeAccessibility
 
     void key(uint code, bool pressed);
