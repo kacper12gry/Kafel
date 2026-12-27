@@ -2,7 +2,7 @@ import QtQuick
 import Kafel.Core
 import Kafel.Ui
 
-// Menu pulpitu (prawy przycisk na tapecie).
+// Menu pulpitu (prawy przycisk na tapecie albo na pliku – wtedy pozycje podaje Kafel-Pliki: DesktopFiles).
 MenuList {
     id: desktopMenu
     property var shell
@@ -10,6 +10,9 @@ MenuList {
     property var recordPanel
     z: 100002
     visible: shell.desktopMenuOpen
+    readonly property var files: shell.desktopMenuFiles
+    readonly property var fileEntries: !files ? [] : files.items.map(i => ({ id: i.n, file: true, label: i.label, icon: i.icon, image: i.app ? KTheme.icon(i.app) : "",
+                                                separator: i.separator, header: i.header, enabled: i.enabled, danger: i.danger, checked: i.checked || undefined }))
     readonly property var entries: [
         { id: "start", icon: "themes", label: qsTr("Ekran Start") },
         { id: "run", icon: "autostart", label: qsTr("Uruchom…") },
@@ -35,7 +38,8 @@ MenuList {
     }
     width: 240
     x: Math.min(shell.desktopMenuPos.x, shell.width - width)
-    y: Math.min(shell.desktopMenuPos.y, shell.height - KTheme.taskbarHeight - height)
-    items: desktopMenu.entries
-    onTriggered: (item) => run(item.id)
+    y: Math.max(0, Math.min(shell.desktopMenuPos.y, shell.height - KTheme.taskbarHeight - height))
+    maxHeight: shell.workArea.height - 20
+    items: !files ? entries : files.empty ? fileEntries.concat([{ id: "sep0", separator: true }], entries) : fileEntries
+    onTriggered: (item) => { if (item.file) { shell.hideDesktopMenu(); DesktopFiles.send({ pick: item.id }) } else run(item.id) }
 }

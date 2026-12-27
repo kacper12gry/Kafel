@@ -69,7 +69,7 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
         const int oldDelay = m_repeatDelay, oldRate = m_repeatRate; const QVariantMap oldMouse = m_mouse, oldPad = m_touchpad, oldClock = m_clock, oldAccess = m_accessibility;
         const QStringList oldLook { m_scheme, m_qtStyle, m_gtkTheme, m_iconTheme, m_accent };
         const QVariantMap oldPower = m_power, oldFonts = m_look;
-        const int oldLock = m_lockMinutes, oldBlank = m_blankMinutes; const bool oldSleep = m_lockOnSleep, oldMount = m_autoMount;
+        const int oldLock = m_lockMinutes, oldBlank = m_blankMinutes; const bool oldSleep = m_lockOnSleep, oldMount = m_autoMount, oldIcons = m_desktopIcons;
         const QVariantMap oldNotes = m_notifications, oldKeys = m_shortcuts;
         const int oldWs = m_workspaces; const QString oldLang = m_language; const bool oldSc = m_scAny; const double oldStart = m_startScale;
         const QString oldTablet = m_tablet; const bool oldRestore = m_restoreWindows;
@@ -91,6 +91,7 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
         if (oldFonts != m_look || oldLook != QStringList { m_scheme, m_qtStyle, m_gtkTheme, m_iconTheme, m_accent }) emit appearanceChanged();
         if (oldLock != m_lockMinutes || oldSleep != m_lockOnSleep || oldBlank != m_blankMinutes || oldPower != m_power) emit powerChanged();
         if (oldMount != m_autoMount) emit mediaChanged();
+        if (oldIcons != m_desktopIcons) emit desktopChanged();
         if (oldNotes != m_notifications) emit notificationsChanged();
         if (oldKeys != m_shortcuts) emit shortcutsChanged();
         if (oldWs != m_workspaces) emit workspacesChanged();
@@ -423,6 +424,7 @@ void SystemConfig::load()
     m_lockMinutes = qBound(0, pw.value(QStringLiteral("lockMinutes"), 10).toInt(), 24 * 60);
     m_lockOnSleep = pw.value(QStringLiteral("lockOnSleep"), true).toBool();
     m_autoMount = root.value(QStringLiteral("media")).toMap().value(QStringLiteral("autoMount"), true).toBool();
+    m_desktopIcons = root.value(QStringLiteral("desktop")).toMap().value(QStringLiteral("icons"), false).toBool();
     m_shortcuts = root.value(QStringLiteral("shortcuts")).toMap();
     const QVariantMap location = root.value(QStringLiteral("location")).toMap();
     m_location = location.value(QStringLiteral("enabled"), false).toBool();
@@ -460,6 +462,7 @@ void SystemConfig::save() const
                       { "notifications", QJsonObject::fromVariantMap(m_notifications) },
                       { "location", QJsonObject{ { "enabled", m_location }, { "apps", QJsonObject::fromVariantMap(m_locationApps) } } },
                       { "media", QJsonObject{ { "autoMount", m_autoMount } } },
+                      { "desktop", QJsonObject{ { "icons", m_desktopIcons } } },
                       { "language", m_language }, { "workspaces", m_workspaces }, { "tablet", QJsonObject{ { "mode", m_tablet } } }, { "screencast", QJsonObject{ { "allowAny", m_scAny } } }, { "appearance", appearance },
                       { "display", QJsonObject{ { "scale", m_savedScale }, { "scales", QJsonObject::fromVariantMap(m_scales) }, { "startScale", m_startScale }, { "mode", QJsonObject::fromVariantMap(m_mode) },
                                                 { "heads", QJsonObject::fromVariantMap(m_heads) }, { "order", QJsonArray::fromStringList(m_order) },
@@ -681,6 +684,14 @@ void SystemConfig::setNightLight(const QString &mode, int temperature, const QSt
     if (before == QStringList { m_nightMode, QString::number(m_nightTemp), m_nightFrom, m_nightTo }) return;
     save();
     emit nightLightChanged();
+}
+
+void SystemConfig::setDesktopIcons(bool on)
+{
+    if (on == m_desktopIcons) return;
+    m_desktopIcons = on;
+    save();
+    emit desktopChanged();
 }
 
 void SystemConfig::setAutoMount(bool on)

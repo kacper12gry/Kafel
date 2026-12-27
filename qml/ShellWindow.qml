@@ -108,7 +108,7 @@ Window {
     readonly property bool tabletMode: SystemConfig.tabletMode === "on" || (SystemConfig.tabletMode === "auto" && Osk.tabletMode)
     // okno główne, które teraz widać (aktywne – bez zminimalizowanych)
     readonly property var tabletFront: {
-        var w = activeWindow
+        var w = frontWindow
         return w && !w.minimized ? rootOf(w) : null
     }
     property bool windowListOpen: false
@@ -122,7 +122,7 @@ Window {
     // Brak widocznego okna w trybie tabletu: ekran Start (jak „ekran główny” telefonu)
     function tabletHomeIfEmpty() {
         if (!tabletMode || locked) return
-        var w = activeWindow
+        var w = frontWindow
         if (!w || w.minimized || w.host !== shell) startOpen = true
     }
     function openWindowList() {
@@ -145,10 +145,11 @@ Window {
     // aktywnego okna (inaczej wygląda ono na aktywne, a pisanie zaczyna działać dopiero po kliknięciu).
     function returnKeyboard() {
         var w = activeWindow
-        if (locked || startOpen || popupGrab.active || passwordShown || !w || w.minimized) return
+        if (locked || startOpen || popupGrab.active || passwordShown || (!desktopFocused && (!w || w.minimized))) return
         var idle = !activeFocusItem || activeFocusItem === contentItem
         for (var i = activeFocusItem; i && !idle; i = i.parent) idle = i === startScreen
         if (!idle) return
+        if (desktopFocused) { desktopLayer.takeFocusIfFree(); return }
         if (w.host && !w.host.active) w.host.requestActivate()
         w.takeFocus()
     }
@@ -264,10 +265,15 @@ Window {
         return null
     }
     function windowsOn(ws) { return windows.filter(w => w.workspace === ws) }
-    readonly property var activeWindow: lastOnWorkspace(focusHistory, currentWorkspace)
+    readonly property var frontWindow: lastOnWorkspace(focusHistory, currentWorkspace)
+    // kliknięty pulpit (pliki, DesktopLayer): klawiatura jest przy nim, żadne okno nie jest aktywne
+    property bool desktopFocused: false
+    onDesktopFocusedChanged: if (desktopFocused) popupGrab.dismissAll()
+    readonly property var activeWindow: desktopFocused ? null : frontWindow
+    readonly property alias desktopLayer: desktopLayer
     // aktywne okno na pełnym ekranie (film, gra): pasek zadań nie może go przykrywać
-    readonly property bool fullscreenActive: !!activeWindow && activeWindow.fullscreen && !activeWindow.minimized && !startOpen
-                                             && activeWindow.host === shell
+    readonly property bool fullscreenActive: !!frontWindow && frontWindow.fullscreen && !frontWindow.minimized && !startOpen
+                                             && frontWindow.host === shell
 
     // --- trwałość ---
     function loadState() {
@@ -452,6 +458,7 @@ Window {
         if (!chrome)
             return
         windowListOpen = false
+        desktopFocused = false
         if (tabletMode && tabletFront && tabletFront !== rootOf(chrome)) tabletFront.updateThumbnail()
         // okno z otwartym dialogiem modalnym: aktywny jest dialog
         for (var guard = 0; guard < 16; ++guard) {
@@ -503,7 +510,7 @@ Window {
             familyOf(rootOf(dragged)).forEach(w => w.workspace = n)
         }
         currentWorkspace = n
-        var w = activeWindow
+        var w = frontWindow             // na pulpicie bez okien klawiatura zostaje przy plikach
         if (w && !w.minimized) activate(w)
     }
     function moveToWorkspace(chrome, n, follow) {
@@ -708,6 +715,7 @@ Window {
     function authClosed() {
         for (const d of [authDialog, diskPrompt, pairingDialog, locationDialog, shortcutAsk]) if (d.ownsKeyboard()) { d.focusField(); return }
         if (!locked && activeWindow && !activeWindow.minimized && !startOpen) activate(activeWindow)
+        else if (desktopFocused && !locked && !startOpen) desktopLayer.takeFocusIfFree()
     }
     readonly property bool passwordShown: authDialog.opened || diskPrompt.opened || pairingDialog.opened || locationDialog.opened || shortcutAsk.opened
 
@@ -732,17 +740,18 @@ Window {
         locked = true
         lockedAt = Date.now()
         // żadne okno nie dostaje klawiszy, dopóki ekran jest zablokowany
-        compositor.defaultSeat.keyboardFocus = null
+        seatFocus.clear()
     }
     // Ostatnia zapora: skądkolwiek okno dostałoby klawiaturę za blokadą (nowe okno, menu, zamknięcie innego), od razu ją
     // traci – inaczej hasło z ekranu blokady trafiłoby do programu. Fokus w powłoce trzyma LockScreen.holdKeyboard().
-    Connections {
-        target: shell.compositor.defaultSeat
-        function onKeyboardFocusChanged() {
-            const seat = shell.compositor.defaultSeat
-            if (!shell.locked || !seat.keyboardFocus) return
+    readonly property alias seatFocus: seatFocus
+    SeatFocus {
+        id: seatFocus
+        compositor: shell.compositor
+        onSurfaceChanged: {
+            if (!shell.locked || !surface) return
             console.warn("kafel: okno za blokadą próbowało przejąć klawiaturę")
-            seat.keyboardFocus = null
+            clear()
         }
     }
     function unlock() {
@@ -750,6 +759,7 @@ Window {
         locked = false
         ShellKeys.resetIdle()
         if (activeWindow && !activeWindow.minimized) activate(activeWindow)      // zminimalizowane zostaje zminimalizowane
+        else if (desktopFocused) desktopLayer.takeFocusIfFree()
     }
     // Historia schowka: wybrany wpis staje się schowkiem i trafia do okna aktywnego przed otwarciem (Ctrl+V;
     // terminale wklejają Ctrl+Shift+V)
@@ -998,7 +1008,8 @@ Window {
     // --- menu pulpitu (prawy przycisk na tapecie) ---
     property bool desktopMenuOpen: false
     property point desktopMenuPos: Qt.point(0, 0)
-    function showDesktopMenu(x, y) { hideTaskMenu(); hideTrayPanel(); desktopMenuPos = Qt.point(x, y); desktopMenuOpen = true }
+    property var desktopMenuFiles: null        // menu plików (DesktopFiles.menuWanted); null = tapeta bez plików
+    function showDesktopMenu(x, y, files) { hideTaskMenu(); hideTrayPanel(); hideWindowMenu(); desktopMenuFiles = files || null; desktopMenuPos = Qt.point(x, y); desktopMenuOpen = true }
     function hideDesktopMenu() { desktopMenuOpen = false }
 
     // --- menu okna (prawy przycisk na pasku tytułu) ---
@@ -1143,6 +1154,8 @@ Window {
                 acceptedButtons: Qt.RightButton
                 onClicked: (m) => shell.showDesktopMenu(m.x, m.y)
             }
+
+            DesktopLayer { id: desktopLayer; shell: shell }
 
             Item {
                 id: primaryLayer

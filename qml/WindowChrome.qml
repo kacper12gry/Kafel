@@ -157,8 +157,7 @@ Item {
     onPresentChanged: if (!present) releaseFocus()
     function releaseFocus() {
         if (surfaceItem.activeFocus) (host || shell).contentRoot.forceActiveFocus()
-        const seat = shell.compositor.defaultSeat
-        if (xdgSurface && seat.keyboardFocus && seat.keyboardFocus === xdgSurface.surface) seat.keyboardFocus = null
+        if (xdgSurface && xdgSurface.surface && shell.seatFocus.surface === xdgSurface.surface) shell.seatFocus.clear()
     }
     function close() { toplevel.sendClose() }
 

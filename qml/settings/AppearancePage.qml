@@ -91,6 +91,12 @@ Page {
             onClicked: win.current = "themes"
         }
         SettingRow {
+            icon: "display"
+            title: qsTr("Ikony na pulpicie")
+            description: qsTr("Pliki, katalogi i skróty programów z katalogu Pulpit. Pokazuje je program Kafel Pliki.")
+            Switch { checked: SystemConfig.desktopIcons; onToggled: (v) => SystemConfig.setDesktopIcons(v) }
+        }
+        SettingRow {
             icon: "monitors"
             title: qsTr("Pulpity wirtualne")
             description: qsTr("Przełączanie: Ctrl+Alt+← / →, gest trzema palcami w bok.")

@@ -123,8 +123,11 @@ KafelCompositor {
     Component.onCompleted: {
         setKeyRepeat(SystemConfig.repeatRate, SystemConfig.repeatDelay)
         Launcher.startSession()
+        DesktopFiles.setWanted(SystemConfig.desktopIcons)
         Qt.callLater(() => shell.restorer.begin())      // po starcie powłoki (ta otwiera ekran Start)
     }
+
+    Connections { target: SystemConfig; function onDesktopChanged() { DesktopFiles.setWanted(SystemConfig.desktopIcons) } }
 
     // wlr-screencopy dla narzędzi spoza portalu (grim…), tylko po włączeniu w Ustawieniach; portal: ScreenCastPortal
     ScreenCast {
@@ -237,7 +240,7 @@ KafelCompositor {
 
     XdgShell {
         id: xdg
-        onToplevelCreated: (toplevel, xdgSurface) => shell.addWindow(toplevel, xdgSurface)
+        onToplevelCreated: (toplevel, xdgSurface) => { if (!shell.desktopLayer.take(toplevel, xdgSurface)) shell.addWindow(toplevel, xdgSurface) }
         onPopupCreated: (popup, xdgSurface) => shell.addPopup(popup, xdgSurface)
     }
 

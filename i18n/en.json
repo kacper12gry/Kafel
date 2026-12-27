@@ -1558,5 +1558,7 @@
  "wymiana %1 z %2": "swap %1 of %2",
  "Dysk": "Disk",
  "odczyt %1  ·  zapis %2 (linia przerywana)": "read %1  ·  write %2 (dashed line)",
- "pobieranie %1  ·  wysyłanie %2 (linia przerywana)": "download %1  ·  upload %2 (dashed line)"
+ "pobieranie %1  ·  wysyłanie %2 (linia przerywana)": "download %1  ·  upload %2 (dashed line)",
+ "Ikony na pulpicie": "Desktop icons",
+ "Pliki, katalogi i skróty programów z katalogu Pulpit. Pokazuje je program Kafel Pliki.": "Files, folders and program shortcuts from the Desktop folder. Shown by the Kafel Files program."
 }

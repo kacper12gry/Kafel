@@ -67,6 +67,7 @@ Q_IMPORT_PLUGIN(KafelPixelPlugin)
 #include "screenrotation.h"
 #include "search.h"
 #include "launcherentries.h"
+#include "desktopfiles.h"
 #include "jobviews.h"
 #include "media.h"
 #include <QtQml/qqmlextensionplugin.h>
@@ -111,6 +112,7 @@ Q_IMPORT_QML_PLUGIN(Kafel_UiPlugin)
 #include "portal/globalshortcutsportal.h"
 #include "wm/windowgeometry.h"
 #include "wm/popupgrab.h"
+#include "wm/seatfocus.h"
 #ifdef KAFEL_HAVE_KMS
 #include "kms/kms.h"
 #include "kms/seat.h"
@@ -465,10 +467,13 @@ int main(int argc, char *argv[])
     static WindowGeometry windowGeometry;     // obliczenia geometrii okien (testy: tests/tst_windowgeometry.cpp)
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "WindowGeometry", &windowGeometry);
     qmlRegisterType<PopupGrab>("Kafel.Core", 1, 0, "PopupGrab");
+    qmlRegisterType<SeatFocus>("Kafel.Core", 1, 0, "SeatFocus");
     // wp_viewporter (QtWayland nie eksportuje go do QML) – potrzebny xwayland-satellite
     qmlRegisterType<QWaylandViewporter>("Kafel.Core", 1, 0, "Viewporter");
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Apps", &apps);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Launcher", &launcher);
+    DesktopFiles desktopFiles(&launcher);     // pliki z katalogu Pulpit
+    qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "DesktopFiles", &desktopFiles);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "StartLayout", &layout);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "SessionStore", &sessionStore);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Recovery", &recovery);

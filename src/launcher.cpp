@@ -410,18 +410,11 @@ void Launcher::moveToScope(const QString &appId, qint64 pid)
     });
 }
 
-bool Launcher::start(const QString &program, const QStringList &args, bool activate, const QString &appId, const QString &autostart)
+QProcessEnvironment Launcher::clientEnvironment() const
 {
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
     env.remove("XDG_ACTIVATION_TOKEN");
     env.remove("DESKTOP_STARTUP_ID");
-    if (activate) {
-        if (XdgActivation *xa = XdgActivation::instance()) {
-            const QString token = xa->issueToken(QFileInfo(program).fileName());
-            env.insert("XDG_ACTIVATION_TOKEN", token);
-            env.insert("DESKTOP_STARTUP_ID", token);       // starsze GTK / programy X11
-        }
-    }
     env.insert("WAYLAND_DISPLAY", m_socketName);
     env.insert("XDG_SESSION_TYPE", "wayland");
     env.insert("XDG_CURRENT_DESKTOP", "Kafel");
@@ -453,6 +446,19 @@ bool Launcher::start(const QString &program, const QStringList &args, bool activ
             || k == "QT_WAYLAND_HARDWARE_INTEGRATION" || k == "QT_WAYLAND_DISABLE_WINDOWDECORATION"
             || k == "QT_SCALE_FACTOR")      // skala Kafla nie może podwójnie skalować aplikacji
             env.remove(k);
+    return env;
+}
+
+bool Launcher::start(const QString &program, const QStringList &args, bool activate, const QString &appId, const QString &autostart)
+{
+    QProcessEnvironment env = clientEnvironment();
+    if (activate) {
+        if (XdgActivation *xa = XdgActivation::instance()) {
+            const QString token = xa->issueToken(QFileInfo(program).fileName());
+            env.insert("XDG_ACTIVATION_TOKEN", token);
+            env.insert("DESKTOP_STARTUP_ID", token);       // starsze GTK / programy X11
+        }
+    }
 
     // Własna jednostka systemd: proces zatrzymuje się sam jeszcze przed uruchomieniem programu, a moveToScope go budzi.
     // Inaczej to, co program zrobi na początku (np. procesy potomne), zostawałoby poza jednostką. Brak programu – zwykłą

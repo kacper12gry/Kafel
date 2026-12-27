@@ -18,6 +18,7 @@ qt_add_executable(kafel
     src/xwayland.h src/xwayland.cpp
     src/wm/windowgeometry.h src/wm/windowgeometry.cpp
     src/wm/popupgrab.h src/wm/popupgrab.cpp
+    src/wm/seatfocus.h
     src/wm/dragdrop.h src/wm/dragdrop.cpp
     src/globalversion.cpp
     src/startlayout.h src/startlayout.cpp
@@ -60,6 +61,7 @@ qt_add_executable(kafel
     src/search.h src/search.cpp
     src/media.h src/media.cpp
     src/launcherentries.h src/launcherentries.cpp
+    src/desktopfiles.h src/desktopfiles.cpp
     src/jobviews.h src/jobviews.cpp
     src/idleinhibit.h src/idleinhibit.cpp
     src/pointerinput.h src/pointerconstraints.h src/pointerconstraints.cpp
@@ -106,6 +108,7 @@ qt_add_qml_module(kafel
         qml/ShellWindow.qml
         qml/WindowMenu.qml
         qml/DesktopMenu.qml
+        qml/DesktopLayer.qml
         qml/TaskMenu.qml
         qml/LaunchSplash.qml
         qml/WindowSwitcher.qml

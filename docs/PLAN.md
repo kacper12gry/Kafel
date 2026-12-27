@@ -123,7 +123,11 @@ Portale:
 - [x] **Menedżer plików** (D, 2026-12-24) – Kafel-Pliki, osobne repozytorium: karty i dwa panele, kosz, archiwa (też z hasłem),
   udziały sieciowe, własne ikony i wygląd katalogów, szybki podgląd, zmiana wielu nazw. Zostaje: lista w jego README.
 - [x] Przeglądarka zdjęć: `kafel-zdjecia` w repozytorium Kafel-Pliki.
-- [ ] Terminal (D), edytor tekstu (Ś).
+- [x] Edytor tekstu: `kafel-edytor` w repozytorium Kafel-Pliki.
+- [x] Pliki z katalogu Pulpit na pulpicie (D, 2026-12-27) – rysuje je `kafel-pliki --desktop` w osobnym procesie, Kafel kładzie jego okno
+  pod innymi (`src/desktopfiles.*`, `qml/DesktopLayer.qml`); domyślnie wyłączone, włącza się w Ustawieniach → Wygląd. Tylko na ekranie głównym, ikon nie da się
+  ustawić w dowolnym miejscu.
+- [ ] Terminal (D).
 - [x] Menedżer zadań: procesor, pamięć, dysk, sieć i procesy (`src/processes.*`, `scripts/test-task-manager.sh`).
 
 Zamiast brakujących wystarczą na razie programy KDE lub GNOME.

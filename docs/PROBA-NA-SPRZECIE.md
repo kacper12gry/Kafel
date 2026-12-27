@@ -166,6 +166,10 @@ wszystkiego naraz. Część A (ok. 30 minut) wystarczy, żeby znaleźć najpowa�
 - [ ] 12.5 Skopiuj duży katalog w Dolphinie: karta w rogu, postęp na ikonie, „Wstrzymaj”, „Wznów”, „Anuluj”.
 - [ ] 12.6 Zdjęcia (`kafel-zdjecia`, w Plikach „Otwórz za pomocą”): strzałki, powiększanie kółkiem i dwoma palcami, pokaz slajdów (spacja), dane (I).
 - [ ] 12.7 Zdjęcia: obrót (R) z zapisaniem i usunięcie z cofnięciem (Delete, Ctrl+Z). Zacznij od kopii zdjęć.
+- [ ] 12.8 Edytor tekstu (`kafel-edytor`): otwarcie i zapis przez okno wyboru, polskie litery, szukanie (Ctrl+F), kopiowanie do innego programu i z powrotem.
+- [ ] 12.9 Edytor: napisz coś, odczekaj 3 s, zabij program w Menedżerze zadań i uruchom ponownie – tekst ma wrócić.
+- [ ] 12.10 Pliki na pulpicie (włącz: Ustawienia → Wygląd → „Ikony na pulpicie”): otwarcie dwukliknięciem, przeciągnięcie z okna Plików na pulpit i z powrotem, menu prawego przycisku, Delete i Ctrl+Z.
+  Zacznij od plików, których nie szkoda. To samo po podłączeniu drugiego monitora i po zmianie skali.
 
 ## 13. Wrażenia ogólne
 

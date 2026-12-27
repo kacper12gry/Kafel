@@ -4,6 +4,7 @@
 #include <QMutex>
 #include <atomic>
 #include <QObject>
+#include <QProcessEnvironment>
 #include <QVariantList>
 
 class AppModel;
@@ -29,6 +30,7 @@ public:
     bool session() const;
     // ekran X dla programów X11 (":N", gdy działa XWayland Kafla)
     QString x11Display() const;
+    QProcessEnvironment clientEnvironment() const;      // środowisko programu uruchamianego w Kaflu
     QString qtPlatform() const;                 // QT_QPA_PLATFORM dla programów
     // Włącza XWayland (xwayland-satellite na żądanie): w sesji domyślnie, poza nią z KAFEL_XWAYLAND=1
     Q_INVOKABLE void startXWayland();
