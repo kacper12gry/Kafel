@@ -12,6 +12,7 @@
 #include "xwayland.h"
 #include "distro.h"
 #include "autostart.h"
+#include "notedata.h"
 #include "recovery.h"
 
 #include <QCoreApplication>
@@ -513,6 +514,12 @@ bool Launcher::launch(const QString &desktopId, bool activate)
     if (start(program, parts, activate, e->id)) return true;
     emit launchFailed(e->name, tl("Nie znaleziono programu: ") + program);
     return false;
+}
+
+bool Launcher::openLink(const QString &address)
+{
+    const QString url = NoteData::link(address);
+    return !url.isEmpty() && start(QStringLiteral("xdg-open"), { url }, true);
 }
 
 bool Launcher::openFile(const QString &path)

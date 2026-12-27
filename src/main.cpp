@@ -56,6 +56,7 @@ Q_IMPORT_PLUGIN(KafelPixelPlugin)
 #include "quiethours.h"
 #include "sounds.h"
 #include "sysconfig.h"
+#include "updatewatch.h"
 #include "sharedconfig.h"
 #include "authenticator.h"
 #include "sessionevents.h"
@@ -294,6 +295,9 @@ int main(int argc, char *argv[])
     cameraWatch.start();
     Network network;                        // VPN w panelu sieci
     Audio audio;                            // głośność w zasobniku i klawisze
+    audio.setBoost(sysconfig.soundBoost());
+    QObject::connect(&sysconfig, &SystemConfig::soundBoostChanged, &audio, [&] { audio.setBoost(sysconfig.soundBoost()); });
+    UpdateWatch updateWatch(&sysconfig);    // powiadomienie o aktualizacjach
     audio.start();
     Disks disks;                            // pendrive'y, karty, płyty (UDisks2)
     disks.setAutoMount(sysconfig.autoMount());
@@ -313,6 +317,7 @@ int main(int argc, char *argv[])
     // Sesja: migawka wspólnych ustawień wyglądu, potem wygląd Kafla (w tle – gsettings/plasma-apply-colorscheme trwają);
     // przy wyjściu przywracamy stan sprzed sesji, żeby wygląd Kafla nie został w Plasmie/GNOME.
     const bool realSession = qEnvironmentVariableIntValue("KAFEL_SESSION") == 1 && qEnvironmentVariableIntValue("KAFEL_SAFE_POWER") != 1;
+    if (const int test = qEnvironmentVariableIntValue("KAFEL_UPDATES_DELAY"); test > 0 || realSession) updateWatch.start(test > 0 ? test : 5 * 60 * 1000);
     if (realSession) {                      // próby (KAFEL_SAFE_POWER) nie zabierają przycisków komputerowi, na którym działają
 #ifdef KAFEL_HAVE_KMS
         powerControl.takeButtons(Kms::requested());
@@ -503,6 +508,7 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Processes", &processes);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Network", &network);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Audio", &audio);
+    qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "UpdateWatch", &updateWatch);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Sounds", &sounds);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Gestures", &gestures);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "OutputControl", &outputControl);

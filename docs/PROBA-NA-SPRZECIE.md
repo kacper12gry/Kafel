@@ -156,6 +156,8 @@ wszystkiego naraz. Część A (ok. 30 minut) wystarczy, żeby znaleźć najpowa�
 - [ ] 11.11 Partycja innego systemu (np. Windows), jeśli jest: Pliki → panel boczny, hasło administratora, odmontowanie.
 - [ ] 11.12 Menedżer zadań (Ctrl+Shift+Esc) przy filmie i kilku kartach przeglądarki: liczby są sensowne, wykresy się przesuwają, zakończenie
   zbędnego programu działa.
+- [ ] 11.13 Powiadomienie „Są aktualizacje” kilka minut po zalogowaniu (gdy są nowe): „Pokaż” otwiera stronę Aktualizacje, następnego dnia nie wraca bez nowych poprawek bezpieczeństwa.
+- [ ] 11.14 Ustawienia → Dźwięk: balans słychać po właściwej stronie; po włączeniu „Głośność do 150%” suwaki i klawisze idą ponad 100%, po wyłączeniu głośność wraca do 100%.
 
 ## 12. Pliki (Kafel-Pliki)
 

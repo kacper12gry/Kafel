@@ -29,10 +29,10 @@ Wielkość pracy: **M** mała, **Ś** średnia, **D** duża. Zrobione pozycje za
 - [x] **Sieć** (Ś) – Wi-Fi (ukryte, WPA3, firmowe 802.1X), adresy IP, WireGuard i OpenVPN wprost na NetworkManagerze
   (`src/network.*`, `qml/settings/NetworkPage.qml`, 2026-12-22). Zostaje: hasła jednorazowe do VPN, hasła trzymane w cudzym portfelu, proxy, punkt dostępu.
 - [x] **Dźwięk** (Ś) – własny klient PipeWire zamiast pactl i wpctl: głośność i wyjście każdego programu, gniazda, profile kart,
-  klawisz mikrofonu (`src/audio.*`, `qml/settings/SoundPage.qml`, 2026-12-22). Wskaźnik używanego mikrofonu: ikony w zasobniku (Prywatność). Zostaje: wzmocnienie ponad 100%, balans.
+  klawisz mikrofonu (`src/audio.*`, `qml/settings/SoundPage.qml`, 2026-12-22). Wskaźnik używanego mikrofonu: ikony w zasobniku (Prywatność). Głośność do 150% i balans (2026-12-27).
 - [x] **Powiadomienia** (Ś) – obrazki w danych (`image-data`), odpowiedź w dymku i z listy, dźwięki, reguły dla programów
   (`src/notifications.*`, `src/notedata.*`, `src/sounds.*`, `qml/NoteContent.qml`, `qml/settings/NotificationsPage.qml`, 2026-12-22).
-  „Nie przeszkadzaj” według godzin i powiadomienia na ekranie blokady (2026-12-26). Zostaje: pasek postępu, odnośniki w treści.
+  „Nie przeszkadzaj” według godzin i powiadomienia na ekranie blokady (2026-12-26). Pasek postępu i odnośniki w treści (2026-12-27).
 - [x] **Własne skróty klawiszowe** (Ś) – zmiana skrótów Kafla i własne: program albo polecenie (`src/shortcuts.*`,
   `qml/settings/ShortcutsPage.qml`, 2026-12-22). Zostaje: Alt+Tab na innym klawiszu.
 - [x] **Zasilanie** (M) – hibernacja, uśpienie po bezczynności, pokrywa i przycisk zasilania (`src/powercontrol.*`,
@@ -66,8 +66,8 @@ Wielkość pracy: **M** mała, **Ś** średnia, **D** duża. Zrobione pozycje za
   ostatnio używanych plików, mikrofon otwarty wprost przez ALSA.
 - [x] **Pozostałe** (M/Ś) – czcionki, wybór i rozmiar kursora (od razu, także sprzętowy), zajętość dysku z opróżnianiem kosza,
   aktualizacje systemu (PackageKit, instalacja przy uruchamianiu) i programów z Flatpaka (`src/storageusage.*`,
-  `src/updates.*`, `src/cursortheme.*`, `src/sharedconfig.*`, 2026-12-22). Zostaje: powiadomienie o nowych
-  aktualizacjach, oprogramowanie układowe (fwupd), kursor w trybie programowym, wygładzanie czcionek.
+  `src/updates.*`, `src/cursortheme.*`, `src/sharedconfig.*`, 2026-12-22). Powiadomienie o nowych
+  aktualizacjach raz dziennie (`src/updatewatch.*`, 2026-12-27). Zostaje: oprogramowanie układowe (fwupd), kursor w trybie programowym, wygładzanie czcionek.
 
 ## 4. Monitory i obraz
 

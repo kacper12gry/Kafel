@@ -241,7 +241,7 @@ Rectangle {
                         Text {
                             width: parent.width; elide: Text.ElideRight; textFormat: Text.StyledText; maximumLineCount: 2; wrapMode: Text.Wrap
                             visible: text !== ""
-                            text: card.modelData.body
+                            text: card.modelData.body; linkColor: color
                             color: Qt.rgba(1, 1, 1, 0.85); font.family: KTheme.font; font.pixelSize: 13
                         }
                     }

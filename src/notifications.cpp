@@ -43,7 +43,7 @@ NotificationServer::NotificationServer(QObject *parent) : QObject(parent)
 
 QStringList NotificationServer::GetCapabilities()
 {
-    return { QStringLiteral("body"), QStringLiteral("body-markup"), QStringLiteral("actions"), QStringLiteral("icon-static"),
+    return { QStringLiteral("body"), QStringLiteral("body-markup"), QStringLiteral("body-hyperlinks"), QStringLiteral("actions"), QStringLiteral("icon-static"),
              QStringLiteral("persistence"), QStringLiteral("sound"), QStringLiteral("inline-reply") };
 }
 
@@ -103,7 +103,9 @@ uint NotificationServer::Notify(const QString &appName, uint replacesId, const Q
     const bool loud = !m_config.value(QStringLiteral("dnd")).toBool() || urgency == 2 || rule.value(QStringLiteral("priority")).toBool();
     // pilne zostają na ekranie do kliknięcia, pozostałe bez podanego czasu – 6 s, a „bez końca” – 15 s (potem są na liście)
     const int timeout = expireTimeout > 0 ? qMax(expireTimeout, 1000) : urgency == 2 ? 0 : expireTimeout == 0 ? 15000 : 6000;
-    emit notified({ { "nid", id }, { "app", appName.left(100) }, { "icon", icon }, { "picture", picture.isNull() ? QString() : storePicture(id, picture) },
+    const QVariant value = hint("value");                                // postęp 0–100 (notify-send -h int:value:40)
+    const int progress = value.isValid() && value.canConvert<int>() ? std::clamp(value.toInt(), 0, 100) : -1;
+    emit notified({ { "nid", id }, { "progress", progress }, { "app", appName.left(100) }, { "icon", icon }, { "picture", picture.isNull() ? QString() : storePicture(id, picture) },
                     { "summary", summary.left(500) }, { "body", NoteData::body(body) }, { "timeout", timeout }, { "actions", buttons }, { "hasDefault", hasDefault },
                     { "reply", live.reply }, { "replyHint", hint("x-kde-reply-placeholder-text").toString().left(100) },
                     { "replyLabel", hint("x-kde-reply-submit-button-text").toString().left(40) }, { "banner", loud && show == QLatin1String("all") } });

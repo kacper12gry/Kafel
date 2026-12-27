@@ -27,8 +27,18 @@ QImage NoteData::image(const QVariant &hint)
     return image(width, height, stride, alpha, bits, channels, data);
 }
 
+QString NoteData::link(const QString &address)
+{
+    const QUrl url(address.trimmed(), QUrl::StrictMode);
+    const QString scheme = url.scheme();
+    const bool web = (scheme == QLatin1String("http") || scheme == QLatin1String("https")) && !url.host().isEmpty();
+    return url.isValid() && address.size() <= 2000 && (web || (scheme == QLatin1String("mailto") && !url.path().isEmpty())) ? url.toString(QUrl::FullyEncoded) : QString();
+}
+
 QString NoteData::body(const QString &text)
 {
+    static const QRegularExpression href(QStringLiteral("\\shref\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')"), QRegularExpression::CaseInsensitiveOption);
+    bool open = false;                                                  // odnośnik w toku
     static const QRegularExpression token(QStringLiteral("<(/?)([A-Za-z]+)(?:\\s[^<>]*)?(/?)>|&(?:[A-Za-z]{2,8}|#[0-9]{1,7}|#x[0-9A-Fa-f]{1,6});|[<>&\\n]"));
     const QString in = text.left(4000).trimmed();
     QString out;
@@ -40,11 +50,21 @@ QString NoteData::body(const QString &text)
         const QString t = m.captured(), tag = m.captured(2).toLower();
         if (!tag.isEmpty()) {
             if (tag == QLatin1String("br") || (tag == QLatin1String("p") && !m.captured(1).isEmpty())) out += QLatin1String("<br>");
-            else if (tag == QLatin1String("b") || tag == QLatin1String("i") || tag == QLatin1String("u")) out += QLatin1Char('<') + m.captured(1) + tag + QLatin1Char('>');
+            else if (tag == QLatin1String("a")) {
+                if (open) out += QLatin1String("</a>");
+                open = false;
+                const auto h = href.match(t);
+                QString address = h.captured(1) + h.captured(2);
+                address.replace(QLatin1String("&amp;"), QLatin1String("&"));
+                address = m.captured(1).isEmpty() && m.captured(3).isEmpty() ? link(address) : QString();
+                // bez zamiany & na &amp;: StyledText oddaje adres dosłownie, a adres z " < > link() odrzuca
+                if (!address.isEmpty()) { out += QLatin1String("<a href=\"") + address + QLatin1String("\">"); open = true; }
+            } else if (tag == QLatin1String("b") || tag == QLatin1String("i") || tag == QLatin1String("u")) out += QLatin1Char('<') + m.captured(1) + tag + QLatin1Char('>');
         } else if (t == QLatin1String("\n")) out += QLatin1String("<br>");
         else out += t.size() > 1 ? t : t.toHtmlEscaped();
     }
     out += QStringView(in).mid(at);
+    if (open) out += QLatin1String("</a>");
     while (out.endsWith(QLatin1String("<br>"))) out.chop(4);
     return out;
 }

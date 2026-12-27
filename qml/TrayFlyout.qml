@@ -113,7 +113,7 @@ Flyout {
                     live: entry.live
                     visible: fly.panel === "notifications"
                     note: ({ app: entry.model.app, icon: entry.model.icon, picture: entry.model.picture, summary: entry.model.summary, body: entry.model.body,
-                             actions: entry.model.actions, replyHint: entry.model.replyHint, replyLabel: entry.model.replyLabel, when: entry.model.when })
+                             actions: entry.model.actions, replyHint: entry.model.replyHint, replyLabel: entry.model.replyLabel, progress: entry.model.progress, when: entry.model.when })
                     onInvoked: (key) => {
                         if (!entry.live || (key === "default" && !entry.model.hasDefault)) return
                         const sh = fly.shell
@@ -121,6 +121,7 @@ Flyout {
                         if (key === "default") sh.hideTrayPanel()
                     }
                     onReplied: (text) => Notifications.reply(entry.nid, text)
+                    onLinkOpened: fly.shell.hideTrayPanel()
                     onCloseRequested: fly.shell.dropHistory(entry.index)
                 }
             }
@@ -202,7 +203,7 @@ Flyout {
             width: parent.width; height: Style.controlHeight
             Button { id: muteBtn; icon: vol.icon; kind: "subtle"; checked: vol.info.muted === true; onClicked: Audio.toggleMuted(vol.target) }
             LevelSlider { x: muteBtn.width + Style.s2; width: parent.width - x - pct.width - Style.s2; anchors.verticalCenter: parent.verticalCenter
-                          level: vol.info.volume || 0; onMoved: (v) => Audio.setVolume(vol.target, v) }
+                          to: Audio.maximum; level: vol.info.volume || 0; onMoved: (v) => Audio.setVolume(vol.target, v) }
             Label { id: pct; width: 44; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                     horizontalAlignment: Text.AlignRight; text: vol.info.muted ? qsTr("wycisz.") : Math.round((vol.info.volume || 0) * 100) + "%" }
         }

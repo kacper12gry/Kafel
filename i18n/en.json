@@ -1560,5 +1560,16 @@
  "odczyt %1  ·  zapis %2 (linia przerywana)": "read %1  ·  write %2 (dashed line)",
  "pobieranie %1  ·  wysyłanie %2 (linia przerywana)": "download %1  ·  upload %2 (dashed line)",
  "Ikony na pulpicie": "Desktop icons",
- "Pliki, katalogi i skróty programów z katalogu Pulpit. Pokazuje je program Kafel Pliki.": "Files, folders and program shortcuts from the Desktop folder. Shown by the Kafel Files program."
+ "Pliki, katalogi i skróty programów z katalogu Pulpit. Pokazuje je program Kafel Pliki.": "Files, folders and program shortcuts from the Desktop folder. Shown by the Kafel Files program.",
+ "poprawki bezpieczeństwa: ": "security fixes: ",
+ "programy z Flatpaka: ": "Flatpak apps: ",
+ "Balans": "Balance",
+ "Lewa i prawa strona tak samo głośno": "Left and right are equally loud",
+ "Głośniej z lewej: ": "Louder on the left: ",
+ "Głośniej z prawej: ": "Louder on the right: ",
+ "Środek": "Center",
+ "Głośność do 150%": "Volume up to 150%",
+ "Dla cichych nagrań i słabych głośników. Powyżej 100% dźwięk może trzeszczeć.": "For quiet recordings and weak speakers. Above 100% the sound may crackle.",
+ "Powiadamiaj o aktualizacjach": "Notify about updates",
+ "Kafel sprawdza raz dziennie, ale nie na połączeniu z limitem danych. Niczego sam nie pobiera ani nie instaluje.": "Kafel checks once a day, but not on a metered connection. It never downloads or installs anything on its own."
 }

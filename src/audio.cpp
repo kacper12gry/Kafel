@@ -30,14 +30,29 @@ double Audio::level(const QVector<float> &channels)
     return top == channels.end() ? 0 : std::cbrt(double(std::max(0.f, *top)));
 }
 
-QVector<float> Audio::scaled(const QVector<float> &channels, double v)
+QVector<float> Audio::scaled(const QVector<float> &channels, double v, double maximum)
 {
-    const float gain = float(std::pow(std::clamp(v, 0.0, 1.0), 3));
+    const float gain = float(std::pow(std::clamp(v, 0.0, maximum), 3));
     QVector<float> out = channels;
     const auto top = std::max_element(channels.begin(), channels.end());
     const float old = top == channels.end() ? 0 : *top;
     for (float &c : out) c = old > 0 ? c / old * gain : gain;
     return out;
+}
+
+double Audio::balance(const QVector<float> &c)
+{
+    if (c.size() != 2 || std::max(c[0], c[1]) <= 0 || qFuzzyCompare(1 + c[0], 1 + c[1])) return 0;
+    const double quiet = std::cbrt(double(std::max(0.f, std::min(c[0], c[1]))) / std::max(c[0], c[1]));
+    return c[0] > c[1] ? quiet - 1 : 1 - quiet;
+}
+
+QVector<float> Audio::balanced(const QVector<float> &c, double b)
+{
+    if (c.size() != 2) return c;
+    b = std::clamp(b, -1.0, 1.0);
+    const float top = std::max(c[0], c[1]), quiet = top * float(std::pow(1 - std::abs(b), 3));
+    return { b > 0 ? quiet : top, b < 0 ? quiet : top };
 }
 
 static bool hidden(const Audio::Strings &p)
@@ -62,6 +77,7 @@ Audio::State Audio::describe(const Graph &g)
             for (const char *k : keys) if (const QString v = p.value(QLatin1String(k)); !v.isEmpty()) return v;
             return QString(); };
         QVariantMap m { { "volume", level(it->volumes) }, { "muted", it->muted } };
+        if (it->volumes.size() == 2) m.insert(QStringLiteral("balance"), balance(it->volumes));
         const bool output = cls == QLatin1String("Stream/Output/Audio");
         if (cls == QLatin1String("Stream/Input/Video")) {
             // obraz z kamery, a nie udostępniany ekran
@@ -522,10 +538,37 @@ void Audio::setVolume(int id, double v)
     if (!m_graph.nodes.contains(id)) return;
     Node &n = m_graph.nodes[id];
     if (n.volumes.isEmpty()) return;
-    n.volumes = scaled(n.volumes, v);
+    if (level(n.volumes) > 0) m_balance.insert(id, balance(n.volumes));
+    const bool silent = level(n.volumes) <= 0;
+    n.volumes = scaled(n.volumes, v, m_maximum);
+    if (silent) n.volumes = balanced(n.volumes, m_balance.value(id));
     if (v > 0) n.muted = false;
     apply(id);
     publish();                              // od razu, bez czekania na potwierdzenie
+}
+
+void Audio::setBalance(int id, double b)
+{
+    if (!m_graph.nodes.contains(id)) return;
+    Node &n = m_graph.nodes[id];
+    if (n.volumes.size() != 2) return;
+    m_balance.insert(id, b);
+    n.volumes = balanced(n.volumes, b);
+    apply(id);
+    publish();
+}
+
+void Audio::setBoost(bool on)
+{
+    const double maximum = on ? 1.5 : 1;
+    if (maximum == m_maximum) return;
+    m_maximum = maximum;
+    if (!on && volume() > 1) {
+        const bool silent = muted();
+        setVolume(sink(), 1);
+        if (silent) setMuted(sink(), true);
+    }
+    emit changed();
 }
 
 void Audio::setMuted(int id, bool on)

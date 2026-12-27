@@ -1001,7 +1001,14 @@ P
     # strona Dźwięk
     key esc; key meta_l-r; sleep 0.8; typetext "/opt/kafel/kafel-settings --page sound"; key ret; sleep 2.5; key meta_l-up; sleep 1; shot "$out/2-strona.png"
     local DEF="wpctl inspect @DEFAULT_AUDIO_SINK@ | grep -c drugie"
-    click 600 350; is "wybór wyjścia" "$DEF" 1; click 600 288; is "…i powrót" "$DEF" 0
+    click 600 478; is "wybór wyjścia" "$DEF" 1; click 600 415; is "…i powrót" "$DEF" 0
+    # balans i wzmocnienie: głośność kanałów wg PipeWire (port karty), pierwiastek sześcienny jak na suwaku
+    local CH="pw-dump | python3 -c 'import json,sys; print(*[round(v**(1/3),2) for o in json.load(sys.stdin) for r in o.get(\"info\",{}).get(\"params\",{}).get(\"Route\",[]) if r[\"direction\"]==\"Output\" for v in r[\"props\"][\"channelVolumes\"]])'"
+    is "kanały równo" "$CH" "0.4 0.4"; click 925 288; is "balans w lewo: prawy kanał ciszej, lewy bez zmian" "$CH" "0.4 0.2*"; shot "$out/2b-balans.png"
+    key volumeup; is "…zostaje przy zmianie głośności" "$CH" "0.45 0.2*"; click 1122 288; is "…„Środek”" "$CH" "0.45 0.45"
+    vssh "wpctl set-volume @DEFAULT_AUDIO_SINK@ 1.0"; sleep 0.4; key volumeup; is "bez wzmocnienia najwyżej 100%" "wpctl get-volume @DEFAULT_AUDIO_SINK@" "Volume: 1.00" 2
+    click 1142 352; sleep 0.6; key volumeup; key volumeup; is "wzmocnienie: klawisz ponad 100%" "wpctl get-volume @DEFAULT_AUDIO_SINK@" "Volume: 1.10"; shot "$out/2c-wzmocnienie.png"
+    click 1142 352; is "…wyłączone: z powrotem 100%" "wpctl get-volume @DEFAULT_AUDIO_SINK@" "Volume: 1.00"; vssh "wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.40"
     for _ in 1 2 3 4 5 6 7 8; do click 1240 600 wheel-down; done; sleep 0.6
     click 974 312; is "głośność jednego programu" "$(vol Gra)" "Volume: 0.5*"; is "…drugi bez zmian" "$(vol Odtwarzacz)" "Volume: 1.00" 1
     click 1122 376; is "wyciszenie programu" "$(vol Odtwarzacz)" "*MUTED*"; click 1122 376; is "…i włączenie" "$(vol Odtwarzacz)" "Volume: 1.00"

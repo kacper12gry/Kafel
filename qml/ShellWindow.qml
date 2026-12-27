@@ -876,6 +876,16 @@ Window {
         function onPasswordNeeded() { shell.openSettings("network") }
     }
 
+    Connections {
+        target: UpdateWatch
+        function onAvailable(packages, security, apps) {
+            const parts = []
+            if (packages) parts.push(qsTr("%n pakiet", "", packages) + (security ? " (" + qsTr("poprawki bezpieczeństwa: ") + security + ")" : ""))
+            if (apps) parts.push(qsTr("programy z Flatpaka: ") + apps)
+            shell.toast(qsTr("Są aktualizacje"), parts.join(", "), false, [{ key: "show", label: qsTr("Pokaż") }], () => shell.openSettings("updates"))
+        }
+    }
+
     GestureActions { shell: shell; charms: charms; startScreen: startScreen; edgeHint: edgeHint }
 
     // --- udostępnianie ekranu: zgoda, odmowy, wskaźnik ---

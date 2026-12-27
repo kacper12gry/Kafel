@@ -25,6 +25,7 @@ Rectangle {
                                   : zoom ? (shell.magnifier.target - 1) / (shell.magnifier.maximum - 1) : pointerMode ? (KeyAssist.pointerMode ? 1 : 0)
                                   : shell.osdKind === "mic" ? (Audio.micMuted ? 0 : (Audio.items[Audio.source] || {}).volume || 0)
                                   : Audio.muted ? 0 : Audio.volume
+    readonly property real full: shell.osdKind === "volume" || shell.osdKind === "mic" ? Audio.maximum : 1      // koniec paska
     // odtwarzacz: stan i tytuł zamiast paska
     Column {
         visible: osd.media
@@ -55,5 +56,5 @@ Rectangle {
         color: KTheme.text; font.family: KTheme.font; font.pixelSize: 13
     }
     Rectangle { visible: !osd.media; x: 14; y: 40; width: parent.width - 28; height: 6; color: KTheme.track }
-    Rectangle { visible: !osd.media; x: 14; y: 40; width: (parent.width - 28) * osd.level; height: 6; color: KTheme.accent }
+    Rectangle { visible: !osd.media; x: 14; y: 40; width: (parent.width - 28) * Math.max(0, Math.min(1, osd.level / osd.full)); height: 6; color: KTheme.accent }
 }

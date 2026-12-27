@@ -41,6 +41,8 @@ class SystemConfig : public QObject
     Q_PROPERTY(QVariantMap look READ look NOTIFY appearanceChanged)
     Q_PROPERTY(bool desktopIcons READ desktopIcons NOTIFY desktopChanged)              // pliki z katalogu Pulpit na pulpicie (domyślnie nie)
     Q_PROPERTY(bool autoMount READ autoMount NOTIFY mediaChanged)                      // nowe nośniki montują się same
+    Q_PROPERTY(bool updateNotify READ updateNotify NOTIFY updateNotifyChanged)         // raz dziennie sprawdza aktualizacje i mówi o nich
+    Q_PROPERTY(bool soundBoost READ soundBoost NOTIFY soundBoostChanged)               // głośność do 150%
     // { dnd, quietHours, quietFrom, quietTo (godziny „Nie przeszkadzaj”), lock: count | apps | all (co widać na ekranie blokady), sounds, volume, apps: { program: { name, icon, show: all | list | off, sound, priority } } }
     Q_PROPERTY(QVariantMap notifications READ notifications NOTIFY notificationsChanged)
     Q_PROPERTY(QVariantMap shortcuts READ shortcuts NOTIFY shortcutsChanged)          // opis i sprawdzanie: src/shortcuts.*
@@ -200,6 +202,8 @@ public:
     static QVariantMap normalizePower(const QVariantMap &m);
     Q_INVOKABLE void setPowerOption(const QString &name, const QVariant &value);
     bool autoMount() const { return m_autoMount; }
+    bool updateNotify() const { return m_updateNotify; }
+    bool soundBoost() const { return m_soundBoost; }
     bool desktopIcons() const { return m_desktopIcons; }
     QVariantMap shortcuts() const { return m_shortcuts; }
     void setShortcuts(const QVariantMap &map);
@@ -208,6 +212,8 @@ public:
     Q_INVOKABLE void setNotificationRule(const QString &app, const QString &key, const QVariant &value);
     void addNotificationApp(const QString &app, const QString &name, const QString &icon);     // pierwszy raz widziany program
     Q_INVOKABLE void setAutoMount(bool on);
+    Q_INVOKABLE void setUpdateNotify(bool on);
+    Q_INVOKABLE void setSoundBoost(bool on);
     Q_INVOKABLE void setDesktopIcons(bool on);
     int blankMinutes() const { return m_blankMinutes; }
     Q_INVOKABLE void setBlankMinutes(int minutes);
@@ -260,6 +266,8 @@ signals:
     void accessibilityChanged();
     void restoreWindowsChanged();
     void mediaChanged();
+    void updateNotifyChanged();
+    void soundBoostChanged();
     void desktopChanged();
     void notificationsChanged();
     void shortcutsChanged();
@@ -318,7 +326,7 @@ private:
     bool m_lockOnSleep = true;
     int m_blankMinutes = 15;
     QVariantMap m_power = normalizePower({});
-    bool m_autoMount = true, m_desktopIcons = false;
+    bool m_autoMount = true, m_desktopIcons = false, m_updateNotify = true, m_soundBoost = false;
     QVariantMap m_notifications, m_shortcuts;
     static QVariantMap normalizeNotifications(const QVariantMap &map);
     double m_startScale = 0;

@@ -3,7 +3,7 @@
 #include "../src/sharedconfig.h"
 #include "../src/storageusage.h"
 #include "../src/sysinfo.h"
-#include "../src/updates.h"
+#include "../src/updatewatch.h"
 
 #include <QDataStream>
 #include <QDateTime>
@@ -95,6 +95,20 @@ private slots:
         const QVariantList a = Updates::parseApps("Discord\tcom.discordapp.Discord\t0.0.99\nMesa\torg.freedesktop.Platform.GL.default\t\n\n");
         QCOMPARE(a.size(), 2);
         QCOMPARE(a.at(0).toMap().value("version").toString(), QString("0.0.99"));
+    }
+
+    void updateNotice()
+    {
+        const auto pkg = [](const char *id, bool security) { return QVariant(QVariantMap{ { "id", id }, { "security", security } }); };
+        const QDateTime now = QDateTime::currentDateTimeUtc();
+        const QVariantList plain{ pkg("a", false) }, urgent{ pkg("a", false), pkg("b", true) };
+        QVERIFY(!UpdateWatch::worthTelling({}, {}, {}, now));
+        QVERIFY(UpdateWatch::worthTelling(plain, {}, {}, now));                                      // pierwszy raz
+        QVERIFY(!UpdateWatch::worthTelling(plain, {}, { now.addDays(-2), {} }, now));
+        QVERIFY(UpdateWatch::worthTelling(plain, {}, { now.addDays(-7), {} }, now));
+        QVERIFY(UpdateWatch::worthTelling(urgent, {}, { now.addDays(-1), {} }, now));                // nowa poprawka bezpieczeństwa
+        QVERIFY(!UpdateWatch::worthTelling(urgent, {}, { now.addDays(-1), { "b" } }, now));
+        QVERIFY(UpdateWatch::worthTelling({}, plain, { now.addDays(3), {} }, now));                  // zegar cofnięty
     }
 
     void cursors()

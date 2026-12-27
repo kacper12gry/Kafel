@@ -18,7 +18,7 @@ Item {
     // wpis dymka i listy: wszystkie pola (ListModel nie dodaje ról później), akcje jako JSON – nie trzyma list obiektów
     function note(fields) {
         var n = { nid: 0, app: "Kafel", icon: "", picture: "", summary: "", body: "", timeout: 6000, actions: "[]", hasDefault: false,
-                  reply: false, replyHint: "", replyLabel: "", when: Date.now(), live: false, banner: false }
+                  reply: false, replyHint: "", replyLabel: "", progress: -1, when: Date.now(), live: false, banner: false }
         for (var k in fields) if (n[k] !== undefined) n[k] = k === "actions" ? JSON.stringify(fields[k] || []) : fields[k]
         return n
     }
@@ -154,7 +154,7 @@ Item {
                     width: parent.width
                     host: shell
                     note: ({ app: toast.model.app, icon: toast.model.icon, picture: toast.model.picture, summary: toast.model.summary, body: toast.model.body,
-                             actions: toast.model.actions, replyHint: toast.model.replyHint, replyLabel: toast.model.replyLabel })
+                             actions: toast.model.actions, replyHint: toast.model.replyHint, replyLabel: toast.model.replyLabel, progress: toast.model.progress })
                     // bez akcji domyślnej kliknięcie tylko zamyka dymek
                     onInvoked: (key) => invokeToast(toast.nid, key, body.buttons)
                     onReplied: (text) => Notifications.reply(toast.nid, text)

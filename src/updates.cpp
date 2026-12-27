@@ -76,11 +76,14 @@ void Updates::transaction(const QString &method, const QVariantList &args, Done 
         for (const char *s : { "Package", "Packages", "ErrorCode", "Finished", "Destroy" }) bus.connect(kPk, m_path, kTransaction, QLatin1String(s), this, SLOT(onTransaction(QDBusMessage)));
         bus.connect(kPk, m_path, kProps, QStringLiteral("PropertiesChanged"), this, SLOT(onTransaction(QDBusMessage)));
         QDBusMessage hints = QDBusMessage::createMethodCall(kPk, m_path, kTransaction, QStringLiteral("SetHints"));
-        hints << QStringList{ QStringLiteral("locale=") + QLocale::system().name() + QStringLiteral(".UTF-8"), QStringLiteral("background=false"), QStringLiteral("interactive=true") };
+        QStringList h{ QStringLiteral("locale=") + QLocale::system().name() + QStringLiteral(".UTF-8") };
+        if (m_background) h << QStringLiteral("background=true") << QStringLiteral("interactive=false") << QStringLiteral("cache-age=86400");
+        else h << QStringLiteral("background=false") << QStringLiteral("interactive=true");
+        hints << h;
         bus.asyncCall(hints);
         QDBusMessage m = QDBusMessage::createMethodCall(kPk, m_path, kTransaction, method);
         m.setArguments(args);
-        m.setInteractiveAuthorizationAllowed(true);
+        m.setInteractiveAuthorizationAllowed(!m_background);
         auto *c = new QDBusPendingCallWatcher(bus.asyncCall(m, 10 * 60 * 1000), this);         // czeka też na hasło administratora
         connect(c, &QDBusPendingCallWatcher::finished, this, [this, c, path = m_path] {
             c->deleteLater();
@@ -152,7 +155,8 @@ void Updates::loadOffline()
     auto *w = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(m), this);
     connect(w, &QDBusPendingCallWatcher::finished, this, [this, w] {
         w->deleteLater();
-        if (w->isError()) return;
+        m_offlineKnown = true;
+        if (w->isError()) { emit changed(); return; }
         const QVariantMap v = qdbus_cast<QVariantMap>(w->reply().arguments().value(0));
         m_prepared = v.value(QStringLiteral("UpdatePrepared")).toBool();
         m_scheduled = m_prepared && v.value(QStringLiteral("UpdateTriggered")).toBool();
@@ -180,6 +184,7 @@ void Updates::check()
 {
     if (!m_busy.isEmpty()) return;
     m_error.clear();
+    m_offlineKnown = false;
     setBusy(QStringLiteral("check"));
     const auto list = [this](bool) {
         m_found.clear();                                                // bez sieci zostaje lista z ostatniego odświeżenia

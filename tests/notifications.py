@@ -54,10 +54,25 @@ def main():
     k.procs.append(subprocess.Popen(["Xvfb", k.DISPLAY, "-screen", "0", f"{k.SW}x{k.SH}x24", "-nolisten", "tcp"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
     time.sleep(1)
     log = open(os.path.join(k.OUT, "kafel.log"), "w")
+    pk_log = os.path.join(k.run, "pk.log")
+    k.procs.append(subprocess.Popen(["python3", os.path.join(k.ROOT, "tests", "fake_packagekit.py"), pk_log], stdout=log, stderr=log))
+    os.makedirs(os.path.join(k.home, "bin")); opened = os.path.join(k.home, "opened")
+    with open(os.path.join(k.home, "bin", "xdg-open"), "w") as f: f.write(f'#!/bin/sh\necho "$1" >> {opened}\n')
+    os.chmod(os.path.join(k.home, "bin", "xdg-open"), 0o755)
+    env.update(KAFEL_UPDATES_DELAY="1500", PATH=os.path.join(k.home, "bin") + ":" + env["PATH"])
     kafel = subprocess.Popen([os.path.join(k.BUILD, "kafel")], env=env, stdout=log, stderr=subprocess.STDOUT)
     k.procs.append(kafel)
     if not wait(lambda s: s.get("screens") and s, 15): check("Kafel wystartował", False); return
     away(); xdo("key", "Escape"); pump(0.5)
+
+    # aktualizacje: Kafel sprawdza w tle (PackageKit to atrapa) i mówi o nich raz
+    check("powiadomienie o aktualizacjach", wait(lambda s: any("Są aktualizacje" in t and "poprawki bezpieczeństwa: 1" in t for t in s["toastTexts"]), 10), state()["toastTexts"])
+    shot("0-aktualizacje")
+    asked = open(pk_log).read()
+    check("…sprawdzone w tle, bez pytań do użytkownika", "background=true" in asked and "interactive=false" in asked and "UpdatePackages" not in asked, asked)
+    told = os.path.join(k.home, ".local", "state", "kafel", "updates.json")
+    check("…zapamiętane", until(lambda: json.load(open(told))["security"] == ["openssl;2;x86_64;updates"]), os.path.exists(told))
+    click(button("zamknij")); away()
     bus.signal_subscribe(None, NAME, None, PATH, None, Gio.DBusSignalFlags.NONE, lambda c, s, p, i, n, a: signals.append((n, a.unpack())))
     caps = bus.call_sync(NAME, PATH, NAME, "GetCapabilities", None, None, Gio.DBusCallFlags.NONE, 3000, None).unpack()[0]
     check("serwer zgłasza odpowiedzi i dźwięk", {"inline-reply", "sound", "persistence"} <= set(caps), caps)
@@ -69,10 +84,19 @@ def main():
     shot("1-obrazek")
     notify(replaces=nid, summary="Zmienione", image_data=image(64, 64, b"za krotko"))
     check("aktualizacja: jeden dymek i jeden wpis, zły obrazek pominięty",
-          wait(lambda s: s["toastTexts"] == ["Zmienione: Cześć!"] and len(s["notes"]) == 1 and s["notePictures"] == [False]), state()["toastTexts"])
+          wait(lambda s: s["toastTexts"] == ["Zmienione: Cześć!"] and len(s["notes"]) == 2 and s["notePictures"] == [False]), state()["toastTexts"])
     click(button("zamknij"))
     check("krzyżyk zamyka", until(lambda: ("NotificationClosed", (nid, 2)) in signals), signals)
     away()
+
+    # postęp i odnośniki
+    nid = notify(summary="Pobieranie", body='<a href="https://example.org/a?b=1&amp;c=2">Strona wydania</a>', value=GLib.Variant("i", 40), timeout=20000)
+    check("postęp z programu", wait(lambda s: s["noteProgress"] == [40]), state()["noteProgress"]); shot("1b-postep")
+    link = state()["noteLinks"][0]; click(link)
+    check("odnośnik otwiera stronę", until(lambda: open(opened).read().split() == ["https://example.org/a?b=1&c=2"]), os.path.exists(opened) and open(opened).read())
+    check("…a powiadomienie zostaje", state()["toasts"] == 1, state()["toasts"])
+    notify(replaces=nid, summary="Pobrane"); check("…bez postępu po zakończeniu", wait(lambda s: s["noteProgress"] == [-1]), state()["noteProgress"])
+    click(button("zamknij")); away()
 
     # odpowiedź w dymku
     nid = notify(actions=["default", "Otwórz", "inline-reply", "Odpowiedz", "read", "Przeczytane"], x_kde_reply_placeholder_text=S("Odpowiedz Ali"))

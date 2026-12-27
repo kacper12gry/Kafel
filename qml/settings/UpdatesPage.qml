@@ -31,6 +31,11 @@ Page {
             Button { visible: page.idle; text: qsTr("Sprawdź ponownie"); onClicked: Updates.check() }
             Button { visible: Updates.busy === "download"; text: qsTr("Przerwij"); onClicked: Updates.cancel() }
         }
+        SettingRow {
+            title: qsTr("Powiadamiaj o aktualizacjach")
+            description: qsTr("Kafel sprawdza raz dziennie, ale nie na połączeniu z limitem danych. Niczego sam nie pobiera ani nie instaluje.")
+            Switch { checked: SystemConfig.updateNotify; onToggled: (v) => SystemConfig.setUpdateNotify(v) }
+        }
     }
 
     Section {

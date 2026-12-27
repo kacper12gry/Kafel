@@ -26,6 +26,7 @@ class Updates : public QObject
 public:
     explicit Updates(QObject *parent = nullptr);
 
+    void setBackground(bool on) { m_background = on; }      // bez okna z hasłem, z listą pakietów nie starszą niż doba
     bool supported() const { return m_supported; }
     QString command() const;
     QString busy() const { return m_busy; }
@@ -36,6 +37,7 @@ public:
     bool checkingApps() const { return m_checkingApps; }
     bool prepared() const { return m_prepared; }
     bool scheduled() const { return m_scheduled; }
+    bool offlineKnown() const { return m_offlineKnown; }     // prepared i scheduled są po ostatnim sprawdzeniu
     QString error() const { return m_error; }
     QVariantMap last() const { return m_last; }
 
@@ -70,5 +72,5 @@ private:
     QVariantMap m_last;
     Done m_done;
     int m_progress = -1;
-    bool m_supported = true, m_checked = false, m_prepared = false, m_scheduled = false, m_cancelled = false, m_checkingApps = false;
+    bool m_supported = true, m_checked = false, m_prepared = false, m_scheduled = false, m_cancelled = false, m_checkingApps = false, m_background = false, m_offlineKnown = false;
 };

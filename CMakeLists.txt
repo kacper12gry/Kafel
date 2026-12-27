@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(kafel VERSION 0.5.0 LANGUAGES C CXX)
+project(kafel VERSION 0.6.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -89,6 +89,7 @@ qt_add_executable(kafel
     src/securitycontext.h src/securitycontext.cpp
     src/screenpower.h src/screenpower.cpp
     src/nightlight.h src/nightlight.cpp src/quiethours.h src/quiethours.cpp
+    src/updates.h src/updates.cpp src/updatewatch.h src/updatewatch.cpp
     src/processes.h src/processes.cpp
     src/clipboard.h src/clipboard.cpp
     src/osk.h src/osk.cpp
@@ -736,7 +737,7 @@ if(TARGET Qt6::Test)
     qt_add_executable(tst_privacy tests/tst_privacy.cpp src/flatpakaccess.h src/flatpakaccess.cpp src/camerawatch.h src/camerawatch.cpp src/appmodel.h src/appmodel.cpp)
     target_link_libraries(tst_privacy PRIVATE kafeluibase Qt6::Core Qt6::Gui Qt6::DBus Qt6::Test)
     add_test(NAME privacy COMMAND tst_privacy)
-    qt_add_executable(tst_system tests/tst_system.cpp src/storageusage.h src/storageusage.cpp src/updates.h src/updates.cpp src/distro.h src/distro.cpp
+    qt_add_executable(tst_system tests/tst_system.cpp src/storageusage.h src/storageusage.cpp src/updates.h src/updates.cpp src/updatewatch.h src/updatewatch.cpp src/sysconfig.h src/sysconfig.cpp src/distro.h src/distro.cpp
                       src/cursortheme.h src/cursortheme.cpp src/sharedconfig.h src/sharedconfig.cpp src/sysinfo.h src/sysinfo.cpp)
     target_compile_definitions(tst_system PRIVATE KAFEL_VERSION="${PROJECT_VERSION}")
     target_link_libraries(tst_system PRIVATE kafeluibase kafeldisks Qt6::Core Qt6::Gui Qt6::DBus Qt6::Test)

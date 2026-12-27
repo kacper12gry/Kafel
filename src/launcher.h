@@ -48,6 +48,7 @@ public:
     Q_INVOKABLE bool run(const QString &commandLine);
     // plik albo katalog w domyślnym programie (xdg-open – ten sam wybór co w Ustawieniach → Domyślne aplikacje)
     Q_INVOKABLE bool openFile(const QString &path);
+    Q_INVOKABLE bool openLink(const QString &address);                  // strona albo poczta z powiadomienia; inne adresy odrzuca
     // Zakończenie programu klienta (SIGKILL) – tylko własne procesy użytkownika, nigdy Kafel ani PID 1
     Q_INVOKABLE bool killPid(qint64 pid);
     // okno programu X11: jego PID to wspólny pośrednik (xwayland-satellite) wszystkich programów X11

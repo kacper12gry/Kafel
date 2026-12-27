@@ -17,7 +17,7 @@ Page {
         property int target: 0
         readonly property var info: page.item(target)
         spacing: Style.s2
-        LevelSlider { width: 200; anchors.verticalCenter: parent.verticalCenter; level: parent.info.volume || 0; onMoved: (v) => Audio.setVolume(parent.target, v) }
+        LevelSlider { width: 200; anchors.verticalCenter: parent.verticalCenter; to: Audio.maximum; level: parent.info.volume || 0; onMoved: (v) => Audio.setVolume(parent.target, v) }
         Button { text: parent.info.muted ? qsTr("Włącz") : qsTr("Wycisz"); width: 84; onClicked: Audio.toggleMuted(parent.target) }
     }
 
@@ -34,6 +34,24 @@ Page {
             title: qsTr("Głośność")
             description: page.percent(sec.info)
             Level { target: sec.current }
+        }
+        SettingRow {
+            id: balanceRow
+            readonly property real now: Math.abs(sec.info.balance || 0) < 0.01 ? 0 : sec.info.balance
+            visible: sec.output && sec.current !== 0 && sec.info.balance !== undefined
+            title: qsTr("Balans")
+            description: now === 0 ? qsTr("Lewa i prawa strona tak samo głośno") : (now < 0 ? qsTr("Głośniej z lewej: ") : qsTr("Głośniej z prawej: ")) + Math.round(Math.abs(now) * 100) + "%"
+            Row {
+                spacing: Style.s2
+                LevelSlider { width: 200; anchors.verticalCenter: parent.verticalCenter; from: -1; to: 1; stepSize: 0.05; level: balanceRow.now; onMoved: (v) => Audio.setBalance(sec.current, Math.abs(v) < 0.01 ? 0 : v) }
+                Button { text: qsTr("Środek"); width: 84; enabled: balanceRow.now !== 0; onClicked: Audio.setBalance(sec.current, 0) }
+            }
+        }
+        SettingRow {
+            visible: sec.output && sec.current !== 0
+            title: qsTr("Głośność do 150%")
+            description: qsTr("Dla cichych nagrań i słabych głośników. Powyżej 100% dźwięk może trzeszczeć.")
+            Switch { checked: SystemConfig.soundBoost; onToggled: (v) => SystemConfig.setSoundBoost(v) }
         }
         SettingRow {
             visible: (sec.info.ports || []).length > 1

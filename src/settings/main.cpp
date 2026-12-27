@@ -106,6 +106,8 @@ int main(int argc, char *argv[])
     Updates updates;
     Network network;
     Audio audio;
+    audio.setBoost(config.soundBoost());
+    QObject::connect(&config, &SystemConfig::soundBoostChanged, &audio, [&] { audio.setBoost(config.soundBoost()); });
     Sounds sounds;
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "Backend", &backend);
     qmlRegisterSingletonInstance("KafelSettings.Core", 1, 0, "Disks", &disks);

@@ -37,7 +37,12 @@ private slots:
     {
         QCOMPARE(NoteData::body("<b>Ala</b> ma <i>kota</i>"), "<b>Ala</b> ma <i>kota</i>");
         QCOMPARE(NoteData::body("a <img src=\"http://x/y.png\"/> b"), "a  b");
-        QCOMPARE(NoteData::body("<a href=\"http://x\">link</a>"), "link");
+        QCOMPARE(NoteData::body("<a href=\"http://x\">link</a>"), "<a href=\"http://x\">link</a>");
+        QCOMPARE(NoteData::body("<a class='q' HREF='https://x.pl/?a=1&amp;b=2'>t"), "<a href=\"https://x.pl/?a=1&b=2\">t</a>");
+        QVERIFY(NoteData::link("https://x.pl/\"><b>").isEmpty());             // nie wyjdzie poza href="…"
+        QCOMPARE(NoteData::body("<a href=\"file:///etc/passwd\">p</a> <a href='javascript:x'>j</a></a>"), "p j");
+        QCOMPARE(NoteData::link("mailto:ala@x.pl"), "mailto:ala@x.pl");
+        QVERIFY(NoteData::link("https://").isEmpty() && NoteData::link("--help").isEmpty() && NoteData::link("kafel-x:cos").isEmpty());
         QCOMPARE(NoteData::body("2 < 3 & 5 > 4"), "2 &lt; 3 &amp; 5 &gt; 4");
         QCOMPARE(NoteData::body("a &amp; b &lt;c&gt;"), "a &amp; b &lt;c&gt;");
         QCOMPARE(NoteData::body("raz\ndwa<br/>trzy\n"), "raz<br>dwa<br>trzy");

@@ -40,7 +40,7 @@ signals:
     Q_SCRIPTABLE void ActionInvoked(uint id, const QString &actionKey);
     Q_SCRIPTABLE void ActivationToken(uint id, const QString &activationToken);     // przed ActionInvoked (specyfikacja 1.2)
     Q_SCRIPTABLE void NotificationReplied(uint id, const QString &text);            // rozszerzenie KDE (inline-reply)
-    // QML: { nid, app, icon, picture, summary, body, timeout, actions: [{ key, label }], hasDefault, reply, replyHint, replyLabel, banner }
+    // QML: { nid, app, icon, picture, summary, body, timeout, actions: [{ key, label }], hasDefault, reply, replyHint, replyLabel, banner, progress (-1 = brak) }
     void notified(const QVariantMap &note);
     void closed(uint id);                                               // program nie czeka już na akcje
     void soundWanted(const QString &name, const QString &file);

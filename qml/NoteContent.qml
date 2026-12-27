@@ -15,6 +15,7 @@ Item {
     signal invoked(string key)
     signal replied(string text)
     signal closeRequested()
+    signal linkOpened()
 
     implicitHeight: Math.max(64, col.implicitHeight + 20)
     height: implicitHeight
@@ -32,6 +33,7 @@ Item {
         out.push(at(close, "zamknij"))
         return out
     }
+    function bodyPoint() { const p = bodyText.mapToItem(null, 20, 8); return { x: Math.round(p.x), y: Math.round(p.y) } }     // początek treści (dla testów)
     onVisibleChanged: if (!visible) stopReply()
     onLiveChanged: if (!live) stopReply()
     Component.onDestruction: if (replying && host) Qt.callLater(host.authClosed)
@@ -64,8 +66,18 @@ Item {
         }
         Label { width: parent.width; visible: text !== ""; text: content.note.summary || ""; textFormat: Text.PlainText; font.weight: Font.DemiBold
                 maximumLineCount: 2; elide: Text.ElideRight }
-        Label { width: parent.width; visible: text !== ""; text: content.note.body || ""; textFormat: Text.StyledText; secondary: true
-                font.pixelSize: 13; maximumLineCount: 4; elide: Text.ElideRight }
+        // nie Label: ten otwiera odnośniki sam, bez sprawdzenia adresu
+        Text { id: bodyText; width: parent.width; visible: text !== ""; text: content.note.body || ""; textFormat: Text.StyledText
+                color: Style.subtext; font.family: Style.font; wrapMode: Text.WordWrap; font.pixelSize: 13; maximumLineCount: 4; elide: Text.ElideRight; linkColor: Style.accentInk
+                onLinkActivated: (link) => { if (Launcher.openLink(link)) content.linkOpened() } }
+        Item {      // postęp podany przez program
+            width: parent.width; height: 16
+            visible: content.note.progress >= 0
+            Rectangle { width: parent.width - amount.width - 8; height: 4; anchors.verticalCenter: parent.verticalCenter; color: Style.lineStrong
+                        Rectangle { width: parent.width * Math.max(0, content.note.progress || 0) / 100; height: parent.height; color: Style.accent } }
+            Label { id: amount; width: 34; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; horizontalAlignment: Text.AlignRight
+                    level: "caption"; secondary: true; text: (content.note.progress || 0) + "%" }
+        }
         Item { width: 1; height: 1; visible: content.buttons.length > 0 }
         Row {
             width: parent.width; spacing: 6

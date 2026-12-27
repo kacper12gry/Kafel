@@ -19,6 +19,22 @@ private slots:
         QVERIFY(qFuzzyCompare(half[0], 0.125f) && qFuzzyCompare(half[1], 0.0625f));
         QCOMPARE(Audio::scaled({ 0.0f, 0.0f }, 1.0), (QVector<float>{ 1.0f, 1.0f }));
         QCOMPARE(Audio::scaled({ 0.5f }, 7.0), QVector<float>{ 1.0f });
+        QVERIFY(qFuzzyCompare(Audio::scaled({ 0.5f }, 7.0, 1.5)[0], 3.375f));       // wzmocnienie do 150%
+    }
+
+    void balance()
+    {
+        QCOMPARE(Audio::balance({ 0.5f, 0.5f }), 0.0);
+        QCOMPARE(Audio::balance({ 0.5f }), 0.0);
+        QCOMPARE(Audio::balance({ 0.0f, 0.0f }), 0.0);
+        QCOMPARE(Audio::balanced({ 0.5f, 0.2f }, -1), (QVector<float>{ 0.5f, 0.0f }));
+        QCOMPARE(Audio::balanced({ 0.5f, 0.2f }, 0), (QVector<float>{ 0.5f, 0.5f }));
+        for (double b : { -0.9, -0.3, 0.45, 1.0 }) {
+            const auto c = Audio::balanced({ 0.125f, 0.125f }, b);
+            QVERIFY(std::abs(Audio::balance(c) - b) < 1e-4);
+            QCOMPARE(Audio::level(c), 0.5);                              // głośność się nie zmienia
+            QVERIFY(std::abs(Audio::balance(Audio::scaled(c, 0.2)) - b) < 1e-4);
+        }
     }
 
     void ordered()

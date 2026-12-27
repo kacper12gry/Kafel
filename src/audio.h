@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QElapsedTimer>
+#include <QHash>
 #include <QJsonObject>
 #include <QMap>
 #include <QObject>
@@ -23,7 +24,7 @@ class Audio : public QObject
     Q_PROPERTY(QVariantList recorders READ recorders NOTIFY listsChanged)   // programy, które nagrywają
     Q_PROPERTY(QVariantList cameras READ cameras NOTIFY listsChanged)   // programy, które biorą obraz z kamery przez PipeWire
     Q_PROPERTY(QVariantList cards READ cards NOTIFY listsChanged)       // karty z więcej niż jednym profilem
-    // urządzenie: { name, detail, volume, muted, isDefault, port, ports: [{ id, label }] }; program: { name, detail, icon, volume, muted, target };
+    // urządzenie: { name, detail, volume, balance (-1 lewo … 1 prawo; tylko stereo), muted, isDefault, port, ports: [{ id, label }] }; program: { name, detail, icon, volume, muted, target };
     // karta: { name, profile, profiles: [{ id, label }] }
     Q_PROPERTY(QVariantMap items READ items NOTIFY changed)
     Q_PROPERTY(int sink READ sink NOTIFY changed)                       // domyślne wyjście (0 = brak)
@@ -31,6 +32,7 @@ class Audio : public QObject
     Q_PROPERTY(double volume READ volume NOTIFY changed)                // domyślnego wyjścia, 0..1
     Q_PROPERTY(bool muted READ muted NOTIFY changed)
     Q_PROPERTY(bool micMuted READ micMuted NOTIFY changed)
+    Q_PROPERTY(double maximum READ maximum NOTIFY changed)              // koniec suwaka: 1 albo 1.5 (wzmocnienie)
 public:
     using Strings = QMap<QString, QString>;
     struct Node { Strings props; QVector<float> volumes; bool muted = false; };
@@ -66,10 +68,13 @@ public:
     int source() const { return m_state.source; }
     double volume() const { return value(m_state.sink, "volume").toDouble(); }
     bool muted() const { return value(m_state.sink, "muted").toBool(); }
+    double maximum() const { return m_maximum; }
+    void setBoost(bool on);                                             // wyłączenie ścisza domyślne wyjście do 100%
     bool micMuted() const { return value(m_state.source, "muted").toBool(); }
 
     Q_INVOKABLE void start();
     Q_INVOKABLE void setVolume(int id, double v);                       // urządzenie albo program; v > 0 zdejmuje wyciszenie
+    Q_INVOKABLE void setBalance(int id, double b);
     Q_INVOKABLE void setMuted(int id, bool on);
     Q_INVOKABLE void toggleMuted(int id) { setMuted(id, !value(id, "muted").toBool()); }
     Q_INVOKABLE void setDefault(int id);
@@ -78,7 +83,9 @@ public:
     Q_INVOKABLE void setTarget(int stream, int id);                     // 0 = domyślne urządzenie
 
     static State describe(const Graph &graph);
-    static QVector<float> scaled(const QVector<float> &channels, double v);    // nowa głośność z zachowaniem balansu
+    static QVector<float> scaled(const QVector<float> &channels, double v, double maximum = 1);    // nowa głośność z zachowaniem balansu
+    static double balance(const QVector<float> &channels);
+    static QVector<float> balanced(const QVector<float> &channels, double b);  // głośniejszy kanał zostaje, drugi cichnie
     static double level(const QVector<float> &channels);
     // Pętle „ról” WirePlumbera (pakiet feedbackd) połączone ze sobą, choć jest prawdziwe wyjście. Zostaje tak, gdy karta
     // zniknie i wróci (ekran logowania, inna konsola, zmiana profilu): rola „alert” wstrzymuje wtedy zwykły dźwięk,
@@ -102,5 +109,7 @@ private:
     State m_state;
     QTimer m_timer, m_retry, m_tangled;
     QElapsedTimer m_repaired;
+    QHash<int, double> m_balance;                                       // sprzed ściszenia do zera – same zera go nie niosą
+    double m_maximum = 1;
     bool m_connected = false, m_known = false, m_started = false;
 };
