@@ -1,4 +1,5 @@
 #include "securitycontext.h"
+#include "inputmethod.h"
 
 #include <QHash>
 #include <QtWaylandCompositor/QWaylandCompositor>
@@ -25,6 +26,7 @@ bool privileged(const char *interface)
 
 bool globalFilter(const wl_client *client, const wl_global *global, void *)
 {
+    if (InputMethod::restricted(wl_global_get_interface(global)->name)) return InputMethod::allowed(client);
     if (!g_sandboxed.contains(const_cast<wl_client *>(client))) return true;
     return !privileged(wl_global_get_interface(global)->name);
 }

@@ -641,7 +641,7 @@ Window {
         shell: shell; authDialog: authDialog; batteryWatch: batteryWatch; clientCursor: clientCursor; clipboardPanel: clipboardPanel; consentDialog: consentDialog; diskPrompt: diskPrompt; locationDialog: locationDialog
         mouseTracker: mouseTracker; osk: osk; pairingDialog: pairingDialog; popupGrab: popupGrab; powerMenu: powerMenu; recordPanel: recordPanel; runDialog: runDialog
         screenPicker: screenPicker; sessionEnd: sessionEnd; shortcutAsk: shortcutAsk; startScreen: startScreen; taskbar: taskbar; trayFlyout: trayFlyout
-        notes: notes; lockScreen: lockScreen; taskManager: taskManager; oskControl: oskControl; idleControl: idleControl
+        notes: notes; lockScreen: lockScreen; taskManager: taskManager; oskControl: oskControl; inputPopups: inputPopups; idleControl: idleControl
     }
 
     // --- menu i podpowiedzi klientów (xdg_popup) ---
@@ -1111,6 +1111,10 @@ Window {
         function onSwitched(profile) { if (shell.trayPanel !== "battery") shell.showOsd("profile") }
         function onFailed(message) { shell.toast(qsTr("Tryb zasilania"), message) }
     }
+    Connections {
+        target: InputMethods
+        function onFailed(label) { shell.toast(qsTr("Metoda wprowadzania nie działa"), qsTr("%1 kończy się zaraz po uruchomieniu.").arg(label), true) }
+    }
     function showOsd(kind) {
         if (kind === "brightness" && !SysStatus.hasBrightness) return
         if ((kind === "volume" && !Audio.sink) || (kind === "mic" && !Audio.source)) return
@@ -1428,6 +1432,8 @@ Window {
                 shown: shell.oskShown
                 onHideRequested: shell.oskHide()
             }
+
+            InputPopups { id: inputPopups; shell: shell; z: 880000 }
 
             // wybór obszaru / okna / ekranu / koloru dla zrzutów – pod ekranem blokady
             ScreenPicker {

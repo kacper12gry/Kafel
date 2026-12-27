@@ -1,4 +1,5 @@
 #include "backend.h"
+#include "../inputmethodlist.h"
 #include "translator.h"
 #include "../cursortheme.h"
 #include <QBuffer>
@@ -80,6 +81,7 @@ void SettingsBackend::queueAction(std::function<void()> work, std::function<void
     }, Qt::QueuedConnection);
 }
 
+QVariantList SettingsBackend::inputMethods() const { return InputMethodList::available(); }
 bool SettingsBackend::screenReaderInstalled() const { return !QStandardPaths::findExecutable(QStringLiteral("orca")).isEmpty(); }
 
 QString SettingsBackend::exec(const QString &program, const QStringList &args, int timeoutMs)

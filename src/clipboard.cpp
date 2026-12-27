@@ -1,6 +1,7 @@
 #include "clipboard.h"
 #include "tablet.h"
 #include "osk.h"
+#include "inputmethod.h"
 #include "pipewriter.h"
 #include "protocolcompat.h"
 #include "wm/dragdrop.h"
@@ -341,6 +342,7 @@ void protocolLogger(void *, wl_protocol_logger_type type, const wl_protocol_logg
 void KafelCompositor::create()
 {
     QWaylandQuickCompositorQuickExtensionContainer::create();
+    InputMethod::instance()->setCompositor(this);
     Osk::instance()->setCompositor(this);         // klawiatura ekranowa: fokus, pola tekstowe, pisanie
     if (display()) {
         wl_display_add_protocol_logger(display(), protocolLogger, nullptr);

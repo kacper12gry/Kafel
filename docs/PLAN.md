@@ -98,7 +98,8 @@ Protokoły Wayland:
   Qt), dialog przechodzi na pulpit i monitor rodzica, za duże nowe okno mieści się nad paskiem (2026-12-23).
 - [x] `content_type`, `tearing_control` (M) – gry i wideo (`src/surfacehints.*`): gra bez synchronizacji pionowej na pełnym
   ekranie zmienia obraz od razu, telewizor na HDMI dostaje rodzaj treści (2026-12-23; na prawdziwej karcie do sprawdzenia).
-- [ ] `input_method_v2` (D) – fcitx5/IBus: chiński, japoński, koreański.
+- [x] `input_method_v2` (D, 2026-12-27) – fcitx5/IBus: chiński, japoński, koreański (`src/inputmethod.*`, `qml/InputPopups.qml`), wybór
+  w Ustawieniach → Klawiatura. Z fcitx5 sprawdzone w teście, na prawdziwym sprzęcie jeszcze nie.
 - [ ] `layer-shell` (D) – zewnętrzne paski i nakładki; do decyzji, pasek Kafla go nie potrzebuje.
 
 Portale:

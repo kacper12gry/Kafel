@@ -65,7 +65,7 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
     m_watcher.addPath(dir);
     if (QFile::exists(path())) m_watcher.addPath(path());
     auto reload = [this] {
-        const auto oldLayouts = m_layouts; const auto oldToggle = m_toggle, oldCaps = m_capsLock, oldCompose = m_compose; const bool oldNum = m_numLock;
+        const auto oldLayouts = m_layouts; const auto oldToggle = m_toggle, oldCaps = m_capsLock, oldCompose = m_compose, oldMethod = m_inputMethod; const bool oldNum = m_numLock;
         const int oldDelay = m_repeatDelay, oldRate = m_repeatRate; const QVariantMap oldMouse = m_mouse, oldPad = m_touchpad, oldClock = m_clock, oldAccess = m_accessibility;
         const QStringList oldLook { m_scheme, m_qtStyle, m_gtkTheme, m_iconTheme, m_accent };
         const QVariantMap oldPower = m_power, oldFonts = m_look;
@@ -82,6 +82,7 @@ SystemConfig::SystemConfig(QObject *parent) : QObject(parent)
         if (!QFile::exists(path())) return;
         if (!m_watcher.files().contains(path())) m_watcher.addPath(path());
         if (oldLayouts != m_layouts || oldToggle != m_toggle || oldCaps != m_capsLock || oldCompose != m_compose || oldNum != m_numLock) emit keyboardChanged();
+        if (oldMethod != m_inputMethod) emit inputMethodChanged();
         if (oldDelay != m_repeatDelay || oldRate != m_repeatRate) emit keyRepeatChanged();
         if (oldMouse != m_mouse || oldPad != m_touchpad) emit pointerChanged();
         if (oldClock != m_clock) emit clockChanged();
@@ -336,6 +337,14 @@ void SystemConfig::forgetLocationApp(const QString &app)
     emit locationChanged();
 }
 
+void SystemConfig::setInputMethod(const QString &id)
+{
+    if (id == m_inputMethod) return;
+    m_inputMethod = id;
+    save();
+    emit inputMethodChanged();
+}
+
 void SystemConfig::setCompose(const QString &key)
 {
     if (normalizeCompose(key) == m_compose) return;
@@ -371,6 +380,7 @@ void SystemConfig::load()
     m_toggle = kb.value(QStringLiteral("toggle"), QStringLiteral("alt_shift")).toString();
     m_capsLock = normalizeCaps(kb.value(QStringLiteral("capsLock")).toString());
     m_numLock = kb.value(QStringLiteral("numLock"), false).toBool();
+    m_inputMethod = kb.value(QStringLiteral("inputMethod")).toString();
     m_compose = normalizeCompose(kb.value(QStringLiteral("compose")).toString());
     m_repeatDelay = qBound(150, kb.value(QStringLiteral("repeatDelay"), 400).toInt(), 1000);
     m_repeatRate = qBound(0, kb.value(QStringLiteral("repeatRate"), 40).toInt(), 60);
@@ -449,7 +459,7 @@ void SystemConfig::load()
 
 void SystemConfig::save() const
 {
-    QJsonObject kb{ { "layouts", QJsonArray::fromVariantList(m_layouts) }, { "toggle", m_toggle }, { "capsLock", m_capsLock }, { "numLock", m_numLock }, { "compose", m_compose },
+    QJsonObject kb{ { "layouts", QJsonArray::fromVariantList(m_layouts) }, { "toggle", m_toggle }, { "capsLock", m_capsLock }, { "numLock", m_numLock }, { "compose", m_compose }, { "inputMethod", m_inputMethod },
                     { "repeatDelay", m_repeatDelay }, { "repeatRate", m_repeatRate } };
     QJsonObject power = QJsonObject::fromVariantMap(m_power);
     power.insert(QStringLiteral("lockMinutes"), m_lockMinutes);

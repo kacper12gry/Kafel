@@ -6,7 +6,7 @@ import json, os, subprocess, sys, time
 import desktop_protocols as k
 from desktop_protocols import check, env, pump, state, wait, xdo
 
-k.DISPLAY = env["DISPLAY"] = ":87"
+k.DISPLAY = env["DISPLAY"] = ":90"
 cfg = os.path.join(k.home, ".config", "kafel", "system.json")
 heard = os.path.join(k.run, "orka.log")
 bindir = os.path.join(k.run, "bin")

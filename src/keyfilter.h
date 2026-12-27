@@ -97,6 +97,7 @@ protected:
     bool eventFilter(QObject *obj, QEvent *event) override;
 
 private:
+    bool handle(QEvent *event);
     QString m_layoutToggle = QStringLiteral("alt_shift");
     QElapsedTimer m_idle;
     bool m_track = false;

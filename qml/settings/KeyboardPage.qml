@@ -173,6 +173,31 @@ Page {
     }
 
     Section {
+        id: methods
+        title: qsTr("Metoda wprowadzania")
+        readonly property var installed: Backend.inputMethods()
+        readonly property var chosen: installed.find(m => m.id === SystemConfig.inputMethod)
+        SettingRow {
+            icon: "keyboard"
+            title: qsTr("Pismo chińskie, japońskie i koreańskie")
+            description: !methods.installed.length ? qsTr("Zainstaluj program Fcitx 5 albo IBus razem z wybranym językiem, np. pakiety „fcitx5” i „fcitx5-chinese-addons”.")
+                       : methods.chosen ? qsTr("Program widzi, co piszesz, poza polami haseł. Język wybierzesz w jego ustawieniach.")
+                       : qsTr("Program zamienia wpisane głoski na znaki i pokazuje listę do wyboru.")
+            Button {
+                visible: !!methods.chosen && methods.chosen.setup !== ""
+                text: qsTr("Ustawienia programu")
+                onClicked: Backend.launch(methods.chosen.setup)
+            }
+            Dropdown {
+                visible: methods.installed.length > 0
+                model: [{ id: "", label: qsTr("Wyłączona") }].concat(methods.installed)
+                current: methods.chosen ? SystemConfig.inputMethod : ""
+                onSelected: (id) => SystemConfig.setInputMethod(id)
+            }
+        }
+    }
+
+    Section {
         title: qsTr("Test pisania")
         CardBlock {
             TextField { width: parent.width; placeholder: qsTr("Wpisz tutaj, np. zażółć gęślą jaźń (AltGr + litera)") }

@@ -4,6 +4,7 @@
 #include <QMutex>
 #include <atomic>
 #include <QObject>
+#include <functional>
 #include <QProcessEnvironment>
 #include <QVariantList>
 
@@ -30,6 +31,7 @@ public:
     bool session() const;
     // ekran X dla programów X11 (":N", gdy działa XWayland Kafla)
     QString x11Display() const;
+    void setInputMethod(std::function<QString()> id) { m_inputMethod = std::move(id); }      // „fcitx5”, „ibus” albo puste
     QProcessEnvironment clientEnvironment() const;      // środowisko programu uruchamianego w Kaflu
     QString qtPlatform() const;                 // QT_QPA_PLATFORM dla programów
     // Włącza XWayland (xwayland-satellite na żądanie): w sesji domyślnie, poza nią z KAFEL_XWAYLAND=1
@@ -121,6 +123,7 @@ private:
     XWayland *m_xwayland = nullptr;
     std::atomic<qint64> m_xwaylandPid { 0 };   // dla strażnika w osobnym wątku
     Recovery *m_recovery = nullptr;
+    std::function<QString()> m_inputMethod;
     struct Child { double start; QString autostart; };
     QHash<qint64, Child> m_childInfo;  // chwila startu i wpis autostartu – stan na wypadek awarii
     QList<qint64> m_children;   // procesy uruchomione przez Kafel – kończone przy wylogowaniu

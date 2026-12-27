@@ -416,6 +416,7 @@ QProcessEnvironment Launcher::clientEnvironment() const
     if (Recovery::guarded()) env.insert("QT_WAYLAND_RECONNECT", "1");
     // Wayland najpierw, ale program, który go nie obsługuje, ma jeszcze XWaylanda. SDL wybiera sam (starsze nie zna listy)
     const QString x11 = x11Display();
+    if (m_inputMethod) if (const QString im = m_inputMethod(); !im.isEmpty()) env.insert("XMODIFIERS", im == QLatin1String("ibus") ? "@im=ibus" : "@im=fcitx");      // programy X11
     env.insert("GDK_BACKEND", x11.isEmpty() ? "wayland" : "wayland,x11");
     env.insert("MOZ_ENABLE_WAYLAND", "1");
     if (x11.isEmpty()) env.insert("SDL_VIDEODRIVER", "wayland");

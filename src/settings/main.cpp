@@ -103,6 +103,7 @@ int main(int argc, char *argv[])
         const QString program = a.takeFirst();
         QProcess::startDetached(program, a);
     });
+    QObject::connect(&backend, &SettingsBackend::programWanted, &backend, [](const QString &program) { QProcess::startDetached(program, {}); });
     Updates updates;
     Network network;
     Audio audio;

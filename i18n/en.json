@@ -31,7 +31,10 @@
   "%n desktop",
   "%n desktops"
  ],
- "%n wynik": ["%n result", "%n results"],
+ "%n wynik": [
+  "%n result",
+  "%n results"
+ ],
  "(indeksowanie plików…)": "(indexing files…)",
  "1 godzina": "1 hour",
  "1 minuta": "1 minute",
@@ -1618,5 +1621,14 @@
  "Głośność do 150%": "Volume up to 150%",
  "Dla cichych nagrań i słabych głośników. Powyżej 100% dźwięk może trzeszczeć.": "For quiet recordings and weak speakers. Above 100% the sound may crackle.",
  "Powiadamiaj o aktualizacjach": "Notify about updates",
- "Kafel sprawdza raz dziennie, ale nie na połączeniu z limitem danych. Niczego sam nie pobiera ani nie instaluje.": "Kafel checks once a day, but not on a metered connection. It never downloads or installs anything on its own."
+ "Kafel sprawdza raz dziennie, ale nie na połączeniu z limitem danych. Niczego sam nie pobiera ani nie instaluje.": "Kafel checks once a day, but not on a metered connection. It never downloads or installs anything on its own.",
+ "Metoda wprowadzania nie działa": "The input method isn't working",
+ "%1 kończy się zaraz po uruchomieniu.": "%1 quits right after starting.",
+ "Metoda wprowadzania": "Input method",
+ "Pismo chińskie, japońskie i koreańskie": "Chinese, Japanese and Korean",
+ "Zainstaluj program Fcitx 5 albo IBus razem z wybranym językiem, np. pakiety „fcitx5” i „fcitx5-chinese-addons”.": "Install Fcitx 5 or IBus with the language you want, e.g. the “fcitx5” and “fcitx5-chinese-addons” packages.",
+ "Program widzi, co piszesz, poza polami haseł. Język wybierzesz w jego ustawieniach.": "The program sees what you type, except in password fields. Choose the language in its settings.",
+ "Program zamienia wpisane głoski na znaki i pokazuje listę do wyboru.": "The program turns the sounds you type into characters and shows a list to choose from.",
+ "Ustawienia programu": "Program settings",
+ "Wyłączona": "Off"
 }

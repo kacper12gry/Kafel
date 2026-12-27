@@ -19,6 +19,7 @@ class SystemConfig : public QObject
     Q_PROPERTY(QStringList layoutCodes READ layoutCodes NOTIFY keyboardChanged)       // ["pl","us"]
     Q_PROPERTY(QString layoutToggle READ layoutToggle NOTIFY keyboardChanged)         // alt_shift | ctrl_shift | win_space | caps | none
     Q_PROPERTY(bool numLock READ numLock NOTIFY keyboardChanged)                      // włączany po zalogowaniu
+    Q_PROPERTY(QString inputMethod READ inputMethod NOTIFY inputMethodChanged)       // "" | fcitx5 | ibus
     Q_PROPERTY(QString compose READ compose NOTIFY keyboardChanged)                   // off | menu | rctrl | rwin | ralt
     Q_PROPERTY(QString capsLock READ capsLock NOTIFY keyboardChanged)                 // default | ctrl | escape | backspace | off
     Q_PROPERTY(int repeatDelay READ repeatDelay NOTIFY keyRepeatChanged)              // ms do pierwszego powtórzenia
@@ -111,6 +112,8 @@ public:
     Q_INVOKABLE void setLocationEnabled(bool on);
     Q_INVOKABLE void setLocationApp(const QString &app, bool allow);
     Q_INVOKABLE void forgetLocationApp(const QString &app);
+    QString inputMethod() const { return m_inputMethod; }
+    Q_INVOKABLE void setInputMethod(const QString &id);
     QString compose() const { return m_compose; }
     Q_INVOKABLE void setCompose(const QString &key);
     int repeatDelay() const { return m_repeatDelay; }
@@ -264,6 +267,7 @@ signals:
     void pointerChanged();
     void clockChanged();
     void accessibilityChanged();
+    void inputMethodChanged();
     void restoreWindowsChanged();
     void mediaChanged();
     void updateNotifyChanged();
@@ -292,7 +296,7 @@ private:
 
     QVariantList m_layouts;
     QString m_toggle = QStringLiteral("alt_shift");
-    QString m_capsLock = QStringLiteral("default"), m_compose = QStringLiteral("off");
+    QString m_capsLock = QStringLiteral("default"), m_compose = QStringLiteral("off"), m_inputMethod;
     bool m_numLock = false, m_location = false;
     QVariantMap m_locationApps, m_look;
     int m_repeatDelay = 400, m_repeatRate = 40;      // jak dotąd w programach (domyślne Qt)

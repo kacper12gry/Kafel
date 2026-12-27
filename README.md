@@ -75,6 +75,8 @@ Zrzuty (poza ekranem Start) odtwarza `scripts/zrzuty.sh` – Kafel na Xvfb w kon
 - **Dostępność** (Ustawienia → Dostępność) – lupa na cały ekran (Super i „+”, „-”, „0” albo Super z kółkiem), wysoki kontrast
   i mniej animacji także w programach GTK, Qt i KDE, klawisze trwałe (Shift, Ctrl, Alt, Super po kolei zamiast naraz), wskaźnik
   sterowany klawiaturą numeryczną albo strzałkami (Super + M). Klawisze trwałe i wskaźnik z klawiatury: sesja na karcie graficznej.
+- **Pismo chińskie, japońskie i koreańskie** (Ustawienia → Klawiatura) – Fcitx 5 albo IBus; lista znaków przy kursorze, w programach
+  i w polach Kafla, nigdy w polach haseł.
 - **Czytnik ekranu** (Ustawienia → Dostępność, Super + Alt + S) – Kafel uruchamia Orkę przy logowaniu, daje jej klawisze poleceń
   i mówi przez nią to, co pokazuje sam: ekran Start, menu, Alt+Tab, pytania, powiadomienia, blokadę. Super + Alt + I podaje godzinę,
   baterię i sieć. Wpisywanego hasła czytnik nie widzi. Potrzebny pakiet `orca`: sprawdzone z wersją 50; 48 (Debian 13) nie przyjmuje zdań powłoki.

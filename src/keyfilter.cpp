@@ -1,4 +1,5 @@
 #include "keyfilter.h"
+#include "inputmethod.h"
 #include "screenreader.h"
 #include "shortcuts.h"
 
@@ -26,6 +27,16 @@ bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
     // Każde zdarzenie klawiatury trafia najpierw do okna – reagujemy tylko tam, żeby nie liczyć podwójnie.
     if (!obj->isWindowType())
         return false;
+    // metoda wprowadzania: widzi stan klawiatury zawsze, a klawisze dopiero po skrótach powłoki; oddane przez nią idą prosto do okna
+    InputMethod *im = InputMethod::instance();
+    if (im->injecting()) return false;
+    const bool keyboard = event->type() == QEvent::KeyPress || event->type() == QEvent::KeyRelease;
+    if (keyboard) im->track(static_cast<QKeyEvent *>(event));
+    return handle(event) || (keyboard && im->key(static_cast<QKeyEvent *>(event)));
+}
+
+bool KeyFilter::handle(QEvent *event)
+{
 
     switch (event->type()) {   // aktywność użytkownika
     case QEvent::MouseMove: case QEvent::MouseButtonPress: case QEvent::MouseButtonRelease:
@@ -290,6 +301,7 @@ bool KeyFilter::eventFilter(QObject *obj, QEvent *event)
 void KeyFilter::releaseHeld()
 {
     ScreenReader::instance()->resetKeys();
+    InputMethod::instance()->resetKeys();
     const QList<Held> held = std::exchange(m_held, {});
     for (const Held &h : held) if (h.down) emit programKey(h.action, false);
 }

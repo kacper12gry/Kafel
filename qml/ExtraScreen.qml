@@ -107,6 +107,7 @@ Window {
             }
         }
 
+        InputPopups { host: root.hostWindow; shell: root.hostWindow.shell; z: 290000 }
         ShareFrame { host: root.hostWindow; shell: root.hostWindow.shell; z: 276000 }
 
         // ekran zablokowany: na dodatkowym ekranie tylko zasłona z godziną (logowanie jest na głównym)

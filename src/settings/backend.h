@@ -73,6 +73,8 @@ public:
     Q_INVOKABLE QStringList accents() const;                   // kolory akcentu do wyboru (jak w Personalizuj)
 
     // --- autostart (wyłączenie dotyczy tylko Kafla) ---
+    Q_INVOKABLE void launch(const QString &program) { emit programWanted(program); }
+    Q_INVOKABLE QVariantList inputMethods() const;           // [{ id, label, setup }] – fcitx5, IBus
     Q_INVOKABLE bool screenReaderInstalled() const;          // Orca
     Q_INVOKABLE QVariantList autostartEntries() const;      // [{file, name, comment, icon, exec, enabled, hiddenEverywhere, userEntry, systemd}]
     Q_INVOKABLE bool setAutostartEnabled(const QString &file, bool on);
@@ -96,6 +98,7 @@ public:
     Q_INVOKABLE QString run(const QString &program, const QStringList &args, int timeoutMs = 4000) const;
 
 signals:
+    void programWanted(const QString &program);
     void outputModeApplied(bool ok);
     void outputLayoutApplied(bool ok);     // false = tylko po zalogowaniu (tryb programowy, Kafel w oknie)
     void defaultAppsChanged();

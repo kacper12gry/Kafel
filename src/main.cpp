@@ -37,6 +37,7 @@ Q_IMPORT_PLUGIN(KafelPixelPlugin)
 #include "keyfilter.h"
 #include "keyassist.h"
 #include "screenreader.h"
+#include "inputmethod.h"
 #include "shortcuts.h"
 #include "launcher.h"
 #include "startlayout.h"
@@ -522,6 +523,13 @@ int main(int argc, char *argv[])
     QObject::connect(reader, &ScreenReader::activity, &keys, [&keys] { keys.resetIdle(); emit keys.activity(); });
     QObject::connect(&app, &QCoreApplication::aboutToQuit, reader, &ScreenReader::shutdown);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "ScreenReader", reader);
+    InputMethod *method = InputMethod::instance();          // fcitx5 / IBus: pisanie po chińsku, japońsku, koreańsku
+    method->environment = [&launcher] { return launcher.clientEnvironment(); };
+    launcher.setInputMethod([&sysconfig] { return sysconfig.inputMethod(); });
+    method->setMethod(sysconfig.inputMethod());
+    QObject::connect(&sysconfig, &SystemConfig::inputMethodChanged, method, [method, &sysconfig] { method->setMethod(sysconfig.inputMethod()); });
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, method, &InputMethod::shutdown);
+    qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "InputMethods", method);
     ScreenCastPortal screenCastPortal;      // portal udostępniania ekranu (D-Bus + PipeWire)
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "ScreenCastPortal", &screenCastPortal);
     // skróty programów działające w tle (bez magistrali obiekt istnieje, ale nikt go nie zawoła)

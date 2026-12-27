@@ -72,6 +72,7 @@ qt_add_executable(kafel
     src/surfacehints.h src/surfacehints.cpp
     src/primaryselection.h src/primaryselection.cpp
     src/shortcutsinhibit.h src/shortcutsinhibit.cpp
+    src/inputmethod.h src/inputmethod.cpp src/inputmethodlist.h src/inputmethodlist.cpp
     src/fractionalscale.h src/fractionalscale.cpp
     src/cursorshape.h src/cursorshape.cpp
     src/tabletinput.h src/tablet.h src/tablet.cpp
@@ -118,6 +119,7 @@ qt_add_qml_module(kafel
         qml/OskHandle.qml
         qml/EdgeHint.qml
         qml/OskControl.qml
+        qml/InputPopups.qml
         qml/TaskItems.qml
         qml/IdleControl.qml
         qml/Notes.qml
@@ -291,6 +293,9 @@ find_package(Qt6 QUIET OPTIONAL_COMPONENTS GuiPrivate)
 pkg_check_modules(LIBSEAT IMPORTED_TARGET libseat)
 pkg_check_modules(LIBUDEV IMPORTED_TARGET libudev)
 pkg_check_modules(XKBCOMMON_KMS IMPORTED_TARGET xkbcommon)
+if(XKBCOMMON_KMS_FOUND)
+    target_link_libraries(kafel PRIVATE PkgConfig::XKBCOMMON_KMS)      # też poza trybem KMS: metody wprowadzania
+endif()
 pkg_check_modules(GBM_KMS IMPORTED_TARGET gbm)
 # Biblioteki eglfs Qt podpinamy bezpośrednio (pliki .so + prywatne nagłówki): ich konfiguracja CMake bywa
 # niekompletna w dystrybucjach (np. Fedora: brak Qt6DeviceDiscoverySupportPrivate), choć same moduły są.
@@ -386,6 +391,10 @@ qt6_generate_wayland_protocol_server_sources(kafel
     FILES "${WAYLAND_PROTOCOLS_DIR}/stable/presentation-time/presentation-time.xml"
           "${WAYLAND_PROTOCOLS_DIR}/staging/fifo/fifo-v1.xml"
           "${WAYLAND_PROTOCOLS_DIR}/staging/commit-timing/commit-timing-v1.xml")
+# Metody wprowadzania (fcitx5, IBus) – własne kopie XML, w wayland-protocols ich nie ma
+qt6_generate_wayland_protocol_server_sources(kafel
+    FILES "${CMAKE_CURRENT_SOURCE_DIR}/protocols/input-method-unstable-v2.xml"
+          "${CMAKE_CURRENT_SOURCE_DIR}/protocols/virtual-keyboard-unstable-v1.xml")
 # Bezczynność dla programów, dzwonek, ikony okien od programów, narzędzia schowka (wl-clipboard, cliphist)
 qt6_generate_wayland_protocol_server_sources(kafel
     FILES "${WAYLAND_PROTOCOLS_DIR}/staging/ext-idle-notify/ext-idle-notify-v1.xml"
@@ -452,7 +461,7 @@ endif()
 
 qt_add_executable(kafel-settings
     src/settings/main.cpp
-    src/settings/backend.h src/settings/backend.cpp
+    src/inputmethodlist.h src/inputmethodlist.cpp src/settings/backend.h src/settings/backend.cpp
     src/sysconfig.h src/sysconfig.cpp
     src/sharedconfig.h src/sharedconfig.cpp
     src/distro.h src/distro.cpp
