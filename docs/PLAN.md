@@ -107,6 +107,8 @@ Portale:
   z menu i autostartu we własnych jednostkach systemd, żeby portal znał ich nazwy (2026-12-23).
 - [x] Background (M, 2026-12-25) – programy z Flatpaka bez okna: Kafel mówi portalowi, kto ma okna, i pyta w powiadomieniu
   (`src/portal/backgroundportal.*`, `qml/BackgroundApps.qml`).
+- [x] Settings (M, 2026-12-27) – jasny/ciemny, akcent, kontrast i mniej animacji wprost z Kafla, także bez portalu KDE i GTK
+  (`src/portal/settingsportal.*`).
 - [ ] RemoteDesktop i InputCapture (D) – zdalna pomoc, wspólna mysz.
 - [x] Własny wybór plików (D, 2026-12-24) – okno z Kafel-Pliki (`kafel-pliki --portal`); gdy Plików nie ma, okno KDE lub GTK.
   Z prawdziwym Firefoksem i Flatpakiem jeszcze niesprawdzone.

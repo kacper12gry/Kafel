@@ -41,6 +41,7 @@ qt_add_executable(kafel
     src/portal/screencastportal.h src/portal/screencastportal.cpp
     src/portal/globalshortcutsportal.h src/portal/globalshortcutsportal.cpp
     src/portal/backgroundportal.h src/portal/backgroundportal.cpp
+    src/portal/settingsportal.h src/portal/settingsportal.cpp
     src/portal/pipewirestream.h src/portal/pipewirestream.cpp
     src/portal/framegrabber.h src/portal/framegrabber.cpp
     src/sessionevents.h src/sessionevents.cpp

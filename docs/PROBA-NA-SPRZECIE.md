@@ -187,6 +187,7 @@ wszystkiego naraz. Część A (ok. 30 minut) wystarczy, żeby znaleźć najpowa�
 - [ ] 13.10 Przytrzymanie wskaźnika na przycisku z samą ikoną (Pliki, Zdjęcia, Edytor, Ustawienia) pokazuje podpowiedź.
 - [ ] 13.11 Czytnik ekranu (pakiet `orca`, Super+Alt+S): słychać polski głos; czyta ekran Start, menu, Alt+Tab, blokadę i okna programów. Insert+T podaje godzinę, a w układzie laptopa Caps Lock z literą nie przełącza wielkich liter.
 - [ ] 13.12 Po wylogowaniu i zalogowaniu czytnik wraca sam; po wyłączeniu nie wraca.
+- [ ] 13.13 Zmiana jasny/ciemny, koloru akcentu i wysokiego kontrastu w Ustawieniach działa od razu w otwartym Firefoksie i programach z Flatpaka.
 
 ---
 

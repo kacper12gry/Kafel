@@ -111,6 +111,7 @@ Q_IMPORT_QML_PLUGIN(Kafel_UiPlugin)
 #include "osk.h"
 #include "portal/screencastportal.h"
 #include "portal/backgroundportal.h"
+#include "portal/settingsportal.h"
 #include "portal/globalshortcutsportal.h"
 #include "wm/windowgeometry.h"
 #include "wm/popupgrab.h"
@@ -527,6 +528,7 @@ int main(int argc, char *argv[])
     QObject noBus;
     GlobalShortcutsPortal globalShortcuts(&shortcuts, &keys, screenCastPortal.available() ? screenCastPortal.dbusHost() : &noBus);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "GlobalShortcuts", &globalShortcuts);
+    if (screenCastPortal.available()) new SettingsPortalAdaptor(screenCastPortal.dbusHost(), &sysconfig);      // jasny/ciemny, akcent, kontrast
     // programy z Flatpaka bez okna
     BackgroundPortal backgroundPortal(screenCastPortal.available() ? screenCastPortal.dbusHost() : &noBus);
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "BackgroundPortal", &backgroundPortal);
