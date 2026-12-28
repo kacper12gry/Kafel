@@ -8,6 +8,10 @@
 #include <QPainter>
 #include "../autostart.h"
 #include "../distro.h"
+#include "../sysinfo.h"
+#include <QDate>
+#include <QFileInfo>
+#include <QLocale>
 #include <QLibraryInfo>
 
 #include "../sysconfig.h"
@@ -131,16 +135,46 @@ QString SettingsBackend::cpuModel() const
     return {};
 }
 
+static QString sysText(const QString &path)
+{
+    QFile f(path);
+    return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()).trimmed() : QString();
+}
+
 QString SettingsBackend::gpuName() const
 {
-    // pierwsze urządzenie DRM z nazwą sterownika
+    // każda karta: nazwa z bazy PCI i sterownik; bez nazwy sam sterownik
+    QStringList out;
     for (const QString &card : QDir(QStringLiteral("/sys/class/drm")).entryList({ QStringLiteral("card?") })) {
-        QFile f(QStringLiteral("/sys/class/drm/%1/device/uevent").arg(card));
-        if (f.open(QIODevice::ReadOnly))
-            for (const QByteArray &l : f.readAll().split('\n'))
-                if (l.startsWith("DRIVER=")) return QString::fromUtf8(l.mid(7));
+        const QString dev = QStringLiteral("/sys/class/drm/%1/device/").arg(card);
+        const QString driver = QFileInfo(QFile::symLinkTarget(dev + QStringLiteral("driver"))).fileName();
+        const QString name = SysInfo::pciName(sysText(dev + QStringLiteral("vendor")), sysText(dev + QStringLiteral("device")));
+        const QString text = name.isEmpty() ? driver : driver.isEmpty() ? name : name + QStringLiteral(" (") + driver + QLatin1Char(')');
+        if (!text.isEmpty()) out << text;
     }
-    return {};
+    return out.join(QLatin1Char('\n'));
+}
+
+QString SettingsBackend::computerModel() const
+{
+    return SysInfo::modelName(sysText(QStringLiteral("/sys/class/dmi/id/sys_vendor")), sysText(QStringLiteral("/sys/class/dmi/id/product_name")),
+                              sysText(QStringLiteral("/sys/class/dmi/id/product_version")));
+}
+
+QVariantMap SettingsBackend::distro() const
+{
+    QVariantMap d = Distro::about();
+    for (const QString &name : d.value(QStringLiteral("logos")).toStringList()) {
+        QString found = QIcon::fromTheme(name).isNull() ? QString() : name;
+        for (const char *end : { ".svg", ".png" })
+            if (const QString p = QStringLiteral("/usr/share/pixmaps/") + name + QLatin1String(end); found.isEmpty() && QFile::exists(p)) found = p;
+        if (!found.isEmpty()) { d.insert(QStringLiteral("logo"), QStringLiteral("image://icon/") + found); break; }
+    }
+    if (const QDate end = QDate::fromString(d.value(QStringLiteral("supportEnd")).toString(), Qt::ISODate); end.isValid()) {
+        const QString day = QLocale().toString(end, QStringLiteral("d MMMM yyyy"));
+        d.insert(QStringLiteral("support"), end < QDate::currentDate() ? tl("%1 (już się skończyło)").arg(day) : day);
+    }
+    return d;
 }
 
 // ---------- klawiatura ----------

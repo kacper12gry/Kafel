@@ -51,6 +51,48 @@ QString SysInfo::osName() const
     return QSysInfo::prettyProductName();
 }
 
+QString SysInfo::pciName(const QString &vendor, const QString &device, const QString &file)
+{
+    const QByteArray v = vendor.mid(2).toLower().toLatin1(), d = device.mid(2).toLower().toLatin1();
+    if (v.size() != 4 || d.size() != 4) return {};
+    for (const QString &path : file.isEmpty() ? QStringList{ "/usr/share/hwdata/pci.ids", "/usr/share/misc/pci.ids", "/usr/share/pci.ids" } : QStringList{ file }) {
+        QFile f(path);
+        if (!f.open(QIODevice::ReadOnly)) continue;
+        QString maker;
+        while (!f.atEnd()) {
+            const QByteArray l = f.readLine();
+            if (l.startsWith('#') || l.trimmed().isEmpty()) continue;
+            if (maker.isEmpty()) { if (l.startsWith(v + "  ")) maker = QString::fromUtf8(l.mid(6)).trimmed(); continue; }
+            if (!l.startsWith('\t')) break;                                         // następny producent
+            if (!l.startsWith('\t' + d + "  ")) continue;
+            QString name = QString::fromUtf8(l.mid(7)).trimmed();
+            // „Navi 23 [Radeon RX 6600]” – nazwa handlowa jest w nawiasie
+            if (const int open = name.lastIndexOf('['); open >= 0 && name.endsWith(']')) name = name.mid(open + 1).chopped(1);
+            maker = v == "1002" ? QStringLiteral("AMD") : v == "8086" ? QStringLiteral("Intel") : v == "10de" ? QStringLiteral("NVIDIA") : maker;
+            return name.startsWith(maker) ? name : maker + QLatin1Char(' ') + name;
+        }
+        return {};
+    }
+    return {};
+}
+
+QString SysInfo::modelName(const QString &vendor, const QString &product, const QString &version)
+{
+    const auto real = [](const QString &s) {                                       // składaki mają tu zapychacze
+        static const QStringList filler { "to be filled by o.e.m.", "system product name", "system manufacturer", "system version", "default string",
+                                          "not applicable", "not specified", "none", "o.e.m.", "oem", "invalid", "unknown" };
+        return filler.contains(s.trimmed().toLower()) ? QString() : s.trimmed();
+    };
+    QString maker = real(vendor), name = real(product);
+    // Lenovo: product_name to numer typu („82XX”), a nazwa jest w wersji
+    if (maker.compare(QLatin1String("LENOVO"), Qt::CaseInsensitive) == 0) {
+        maker = QStringLiteral("Lenovo");
+        if (const QString v = real(version); v.contains(QLatin1Char(' '))) name = v;
+    }
+    if (name.isEmpty()) return maker;
+    return maker.isEmpty() || name.startsWith(maker, Qt::CaseInsensitive) ? name : maker + QLatin1Char(' ') + name;
+}
+
 double SysInfo::memoryUsage() const
 {
     qint64 total = 0, avail = 0;

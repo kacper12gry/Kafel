@@ -46,7 +46,7 @@ Window {
         { id: "autostart",  label: qsTr("Autostart"),         icon: "autostart",   comp: "AutostartPage.qml",   keys: qsTr("uruchamianie programy startowe") },
         { id: "storage",    label: qsTr("Miejsce na dysku"),  icon: "storage",     comp: "StoragePage.qml",     keys: qsTr("dysk wolne zajętość kosz pliki pamięć porządki") },
         { id: "updates",    label: qsTr("Aktualizacje"),      icon: "updates",     comp: "UpdatesPage.qml",     keys: qsTr("update pakiety flatpak system nowa wersja") },
-        { id: "about",      label: qsTr("O systemie"),        icon: "about",       comp: "AboutPage.qml",       keys: qsTr("wersja komputer procesor pamięć") },
+        { id: "about",      label: qsTr("O systemie"),        icon: "about",       comp: "AboutPage.qml",       keys: qsTr("wersja komputer procesor pamięć dystrybucja linux karta graficzna") },
         // katalog komponentów Kafel.Ui (dla twórców; tylko z --page ui)
         { id: "ui",         label: qsTr("Komponenty"),        icon: "themes",      comp: "UiGalleryPage.qml",   keys: "", hidden: true }
     ]

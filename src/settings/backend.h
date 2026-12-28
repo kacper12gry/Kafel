@@ -18,6 +18,8 @@ class SettingsBackend : public QObject
     Q_PROPERTY(bool hasBattery READ hasBattery CONSTANT)
     Q_PROPERTY(QString cpuModel READ cpuModel CONSTANT)
     Q_PROPERTY(QString gpuName READ gpuName CONSTANT)
+    Q_PROPERTY(QString computerModel READ computerModel CONSTANT)
+    Q_PROPERTY(QVariantMap distro READ distro CONSTANT)          // Distro::about oraz logo (adres obrazka albo "") i support (data słownie)
 
 public:
     explicit SettingsBackend(const QString &initialPage, QObject *parent = nullptr);
@@ -30,6 +32,8 @@ public:
     QString initialPage() const { return m_page; }
     QString cpuModel() const;
     QString gpuName() const;
+    QString computerModel() const;
+    QVariantMap distro() const;
 
     // --- klawiatura ---
     bool hasTouchpad() const;     // wg udev (podłączony przy otwarciu Ustawień)

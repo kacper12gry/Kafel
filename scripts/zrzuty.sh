@@ -11,7 +11,7 @@ TMP=$(mktemp -d) || exit 1
 # programy na pasku zadań z ikonami: pliki .desktop dla Ustawień i demo stylu (katalog widoczny w kontenerze)
 APPS="$(mktemp -d "$PWD/build/zrzuty-apps-XXXX")"; DATA="$(mktemp -d "$PWD/build/zrzuty-dane-XXXX")"
 trap 'rm -rf "$TMP" "$APPS" "$DATA"' EXIT
-sed "s|^Exec=.*|Exec=$PWD/build/kafel-settings|" build/kafel-settings.desktop > "$APPS/kafel-settings.desktop"
+sed -e "s|^Icon=.*|Icon=$PWD/data/kafel-settings.svg|" -e "s|^Exec=.*|Exec=$PWD/build/kafel-settings|" build/kafel-settings.desktop > "$APPS/kafel-settings.desktop"
 printf '[Desktop Entry]\nType=Application\nName=Demo stylu Qt\nExec=kafel-style-demo\nIcon=applications-graphics\n' > "$APPS/kafel-style-demo.desktop"
 export KAFEL_TEST_APPS="$APPS" KAFEL_TEST_USER=Ania
 SETTINGS="run build/kafel-settings --page"

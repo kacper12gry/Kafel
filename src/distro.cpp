@@ -9,11 +9,11 @@
 
 namespace {
 
-QHash<QString, QString> osRelease()
+QHash<QString, QString> osRelease(const QString &file = {})
 {
     QHash<QString, QString> kv;
-    for (const char *path : { "/etc/os-release", "/usr/lib/os-release" }) {
-        QFile f { QString::fromLatin1(path) };
+    for (const QString &path : file.isEmpty() ? QStringList{ QStringLiteral("/etc/os-release"), QStringLiteral("/usr/lib/os-release") } : QStringList{ file }) {
+        QFile f(path);
         if (!f.open(QIODevice::ReadOnly)) continue;
         for (const QString &line : QString::fromUtf8(f.readAll()).split(QLatin1Char('\n'))) {
             const int eq = line.indexOf(QLatin1Char('='));
@@ -59,6 +59,30 @@ QString prettyName()
 {
     const auto os = osRelease();
     return os.value(QStringLiteral("PRETTY_NAME"), os.value(QStringLiteral("NAME"), QStringLiteral("Linux")));
+}
+
+QVariantMap about(const QString &file)
+{
+    const auto os = osRelease(file);
+    const auto get = [&os](const char *key) { return os.value(QLatin1String(key)); };
+    const QString id = get("ID").toLower(), variant = get("VARIANT");
+    QString name = os.value(QStringLiteral("PRETTY_NAME"), os.value(QStringLiteral("NAME"), QStringLiteral("Linux")));
+    if (const QString tail = QStringLiteral(" (") + variant + QLatin1Char(')'); !variant.isEmpty() && name.endsWith(tail)) name.chop(tail.size());
+    // ID_LIKE: od najbliższej; znamy tylko te, które coś mówią
+    QString base;
+    for (const QString &like : get("ID_LIKE").toLower().split(QLatin1Char(' '), Qt::SkipEmptyParts)) {
+        static const QHash<QString, QString> names { { "debian", "Debian" }, { "ubuntu", "Ubuntu" }, { "fedora", "Fedora" }, { "arch", "Arch Linux" },
+                                                     { "rhel", "Red Hat Enterprise Linux" }, { "opensuse", "openSUSE" }, { "suse", "SUSE" } };
+        if (like != id && names.contains(like) && !(id.startsWith(QLatin1String("opensuse")) && like.endsWith(QLatin1String("suse")))) { base = names.value(like); break; }
+    }
+    QStringList logos { get("LOGO") };
+    if (!id.isEmpty()) logos << QStringLiteral("distributor-logo-") + id << id + QStringLiteral("-logo-icon") << id + QStringLiteral("-logo") << QStringLiteral("emblem-") + id;
+    logos << QStringLiteral("distributor-logo");
+    logos.removeAll(QString());
+    logos.removeDuplicates();
+    const QString site = get("HOME_URL");
+    return { { "name", name }, { "variant", variant }, { "base", base }, { "logos", logos }, { "supportEnd", get("SUPPORT_END") },
+             { "website", site.startsWith(QLatin1String("https://")) || site.startsWith(QLatin1String("http://")) ? site : QString() } };
 }
 
 QStringList helperDirs()

@@ -1,5 +1,6 @@
 // Miejsce na dysku, aktualizacje, kursory i migawka wspólnych ustawień. Prawdziwy PackageKit i kursor sprzętowy: scripts/test-vm.sh system.
 #include "../src/cursortheme.h"
+#include "../src/distro.h"
 #include "../src/sharedconfig.h"
 #include "../src/storageusage.h"
 #include "../src/sysinfo.h"
@@ -145,6 +146,40 @@ private slots:
         QCOMPARE(own.size(), 100);
         QCOMPARE(own.first(2), (QStringList{ "Nowa.JPG", "Zrzuty/0.png" }));
         QCOMPARE(own.last(), QString("Zrzuty/98.png"));
+    }
+
+    // strona „O systemie”
+    void about()
+    {
+        const QString d = m_dir.path() + "/about/";
+        put(d + "fedora", "NAME=\"Fedora Linux\"\nID=fedora\nPRETTY_NAME=\"Fedora Linux 44 (KDE Plasma Mobile)\"\nVARIANT=\"KDE Plasma Mobile\"\nLOGO=fedora-logo-icon\n"
+                          "HOME_URL=\"https://fedoraproject.org/\"\nSUPPORT_END=2027-05-19\n");
+        QVariantMap a = Distro::about(d + "fedora");
+        QCOMPARE(a.value("name").toString(), QString("Fedora Linux 44"));
+        QCOMPARE(a.value("variant").toString(), QString("KDE Plasma Mobile"));
+        QCOMPARE(a.value("logos").toStringList().first(), QString("fedora-logo-icon"));
+        QCOMPARE(a.value("supportEnd").toString(), QString("2027-05-19"));
+        QVERIFY(a.value("base").toString().isEmpty());
+        put(d + "mint", "ID=linuxmint\nID_LIKE=\"ubuntu debian\"\nPRETTY_NAME='Linux Mint 22'\nHOME_URL=javascript:x\n");
+        a = Distro::about(d + "mint");
+        QCOMPARE(a.value("base").toString(), QString("Ubuntu"));
+        QVERIFY(a.value("website").toString().isEmpty() && a.value("variant").toString().isEmpty());
+        put(d + "suse", "ID=opensuse-tumbleweed\nID_LIKE=\"opensuse suse\"\nPRETTY_NAME=\"openSUSE Tumbleweed\"\n");
+        QVERIFY(Distro::about(d + "suse").value("base").toString().isEmpty());
+        QCOMPARE(Distro::about(d + "brak").value("name").toString(), QString("Linux"));
+
+        const QString ids = d + "pci.ids";
+        put(ids, "# baza\n1002  Advanced Micro Devices, Inc. [AMD/ATI]\n\t15e7  Barcelo\n\t73ff  Navi 23 [Radeon RX 6600/6600 XT/6600M]\n\t\t1002 0001  Podsystem\n8086  Intel Corporation\n\t9a49  TigerLake-LP GT2 [Iris Xe Graphics]\n");
+        QCOMPARE(SysInfo::pciName("0x1002", "0x15e7", ids), QString("AMD Barcelo"));
+        QCOMPARE(SysInfo::pciName("0x1002", "0x73ff", ids), QString("AMD Radeon RX 6600/6600 XT/6600M"));
+        QCOMPARE(SysInfo::pciName("0x8086", "0x9A49", ids), QString("Intel Iris Xe Graphics"));
+        QVERIFY(SysInfo::pciName("0x1002", "0x9a49", ids).isEmpty());                 // urządzenie innego producenta
+        QVERIFY(SysInfo::pciName("", "", ids).isEmpty());
+
+        QCOMPARE(SysInfo::modelName("LENOVO", "82XX", "IdeaPad Flex 5 14ABR8"), QString("Lenovo IdeaPad Flex 5 14ABR8"));
+        QCOMPARE(SysInfo::modelName("Dell Inc.", "XPS 13 9310", ""), QString("Dell Inc. XPS 13 9310"));
+        QCOMPARE(SysInfo::modelName("HP", "HP ProBook 450", ""), QString("HP ProBook 450"));
+        QVERIFY(SysInfo::modelName("To Be Filled By O.E.M.", "Default string", "x").isEmpty());
     }
 
     void snapshot()

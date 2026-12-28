@@ -537,6 +537,7 @@ qt_add_qml_module(kafel-settings
         qml/settings/Modal.qml
         qml/settings/FormRow.qml
         qml/settings/AboutPage.qml
+        qml/KafelLogo.qml
         qml/settings/UiGalleryPage.qml
 )
 # nagrywanie skrótu: Ustawienia proszą kompozytor o wszystkie klawisze (klient protokołu)
@@ -564,6 +565,7 @@ if(TARGET Qt6::Widgets)
 endif()
 install(TARGETS kafel-settings RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 configure_file(data/kafel-settings.desktop.in kafel-settings.desktop @ONLY)
+install(FILES data/kafel-settings.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/kafel-settings.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 
 
