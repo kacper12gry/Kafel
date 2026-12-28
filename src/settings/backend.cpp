@@ -1,6 +1,7 @@
 #include "backend.h"
 #include "../inputmethodlist.h"
 #include "translator.h"
+#include "terminals.h"
 #include "../cursortheme.h"
 #include <QBuffer>
 #include <QFontDatabase>
@@ -324,11 +325,21 @@ QVariantList SettingsBackend::defaultApps() const
         out << QVariantMap{ { "id", QLatin1String(c.id) }, { "label", tl(c.label) }, { "current", cur },
                             { "currentName", curName.isEmpty() ? cur : curName }, { "candidates", cands } };
     }
+    // terminal nie ma typu MIME – osobna lista (Kafel-Ui: terminals.h)
+    const QString terminal = Terminals::current();
+    QVariantList cands;
+    QString name;
+    for (const Terminals::Terminal &t : Terminals::installed()) {
+        if (t.id == terminal) name = t.name;
+        cands << QVariantMap{ { "id", t.id }, { "name", t.name } };
+    }
+    out << QVariantMap{ { "id", "terminal" }, { "label", tl("Terminal") }, { "current", terminal }, { "currentName", name }, { "candidates", cands } };
     return out;
 }
 
 void SettingsBackend::setDefaultApp(const QString &categoryId, const QString &desktopId)
 {
+    if (categoryId == QLatin1String("terminal")) { Terminals::choose(desktopId); emit defaultAppsChanged(); return; }
     QStringList mimes;
     for (const MimeCategory &c : mimeCategories())
         if (categoryId == QLatin1String(c.id)) mimes = c.mimes;

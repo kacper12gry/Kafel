@@ -42,7 +42,7 @@ Window {
         { id: "network",    label: qsTr("Sieć"),              icon: "network",     comp: "NetworkPage.qml",     keys: qsTr("wifi wi-fi internet hasło vpn wireguard openvpn adres ip dns kabel eduroam") },
         { id: "printers",   label: qsTr("Drukarki"),          icon: "printer",     comp: "PrintersPage.qml",    keys: qsTr("drukowanie wydruk kolejka cups tusz toner") },
         { id: "privacy",    label: qsTr("Prywatność"),        icon: "privacy",     comp: "PrivacyPage.qml",     keys: qsTr("uprawnienia kamera mikrofon lokalizacja położenie gps flatpak dostęp zgody") },
-        { id: "defaults",   label: qsTr("Domyślne aplikacje"), icon: "defaults",   comp: "DefaultAppsPage.qml", keys: qsTr("przeglądarka poczta otwieranie pendrive dysk nośnik montowanie") },
+        { id: "defaults",   label: qsTr("Domyślne aplikacje"), icon: "defaults",   comp: "DefaultAppsPage.qml", keys: qsTr("przeglądarka poczta terminal konsola otwieranie pendrive dysk nośnik montowanie") },
         { id: "autostart",  label: qsTr("Autostart"),         icon: "autostart",   comp: "AutostartPage.qml",   keys: qsTr("uruchamianie programy startowe") },
         { id: "storage",    label: qsTr("Miejsce na dysku"),  icon: "storage",     comp: "StoragePage.qml",     keys: qsTr("dysk wolne zajętość kosz pliki pamięć porządki") },
         { id: "updates",    label: qsTr("Aktualizacje"),      icon: "updates",     comp: "UpdatesPage.qml",     keys: qsTr("update pakiety flatpak system nowa wersja") },

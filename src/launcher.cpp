@@ -1,5 +1,6 @@
 #include "launcher.h"
 #include "translator.h"
+#include "terminals.h"
 #include "cursortheme.h"
 #include "wallet.h"
 #include "xdgactivation.h"
@@ -483,17 +484,6 @@ bool Launcher::start(const QString &program, const QStringList &args, bool activ
     return ok;
 }
 
-// Pierwszy zainstalowany terminal i to, co poprzedza w nim polecenie
-static QStringList terminalCommand()
-{
-    static const QList<QStringList> known {
-        { "xdg-terminal-exec" }, { "kafel-terminal", "-e" }, { "foot", "-e" }, { "konsole", "-e" }, { "ptyxis", "--" }, { "kitty" }, { "alacritty", "-e" }, { "ghostty", "-e" },
-        { "wezterm", "start", "--" }, { "gnome-terminal", "--" }, { "kgx", "--" }, { "xfce4-terminal", "-x" }, { "x-terminal-emulator", "-e" }, { "xterm", "-e" },
-    };
-    for (const QStringList &t : known) if (!QStandardPaths::findExecutable(t.first()).isEmpty()) return t;
-    return {};
-}
-
 bool Launcher::launch(const QString &desktopId, bool activate)
 {
     const AppEntry *e = m_apps->find(desktopId);
@@ -503,7 +493,7 @@ bool Launcher::launch(const QString &desktopId, bool activate)
     if (parts.isEmpty())
         return false;
     if (e->terminal) {
-        const QStringList terminal = terminalCommand();
+        const QStringList terminal = Terminals::runPrefix();
         if (terminal.isEmpty()) {
             emit launchFailed(e->name, tl("Ten program działa w terminalu, a żaden terminal nie jest zainstalowany."));
             return false;

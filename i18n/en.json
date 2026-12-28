@@ -1455,7 +1455,6 @@
  "prawy": "right",
  "prywatnosc uprawnienia kamera mikrofon dostep zgody": "privacy permissions camera microphone access consent",
  "przed chwilą": "just now",
- "przeglądarka poczta otwieranie pendrive dysk nośnik montowanie": "browser mail opening usb drive disk mounting",
  "przewijanie naturalne kolko kierunek odwrotne scroll": "scroll natural wheel direction reverse",
  "przycisk %1": "button %1",
  "przycisk": "button",
@@ -1650,5 +1649,8 @@
  "Mysz i klawiaturę dzieli z innym komputerem: %1": "The mouse and keyboard are shared with another computer by: %1",
  "Dzieli mysz i klawiaturę z innym komputerem.": "Shares the mouse and keyboard with another computer.",
  "Steruje tym komputerem.": "Controls this computer.",
- "Te programy nie pytają już o zgodę.": "These apps no longer ask for permission."
+ "Te programy nie pytają już o zgodę.": "These apps no longer ask for permission.",
+ "przeglądarka poczta terminal konsola otwieranie pendrive dysk nośnik montowanie": "browser mail opening usb drive disk mounting terminal console",
+ "Terminal": "Terminal",
+ "Do „Otwórz terminal” w Plikach i do programów, które działają w terminalu": "For “Open terminal” in Files and for programs that run in a terminal"
 }

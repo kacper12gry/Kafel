@@ -122,6 +122,22 @@ def main():
     click(1028, 277 + y); check("sekundy na pasku", wait(lambda c: c["clock"]["seconds"] is True), conf().get("clock"))
     click(1005, 401 + y); check("tydzień od niedzieli", wait(lambda c: c["clock"]["weekStart"] == 7), conf().get("clock"))
     shot("09-czas-po")
+    # Domyślne aplikacje: terminal (dwa udawane; wybór w kafel-xdg-terminals.list)
+    procs[-1].terminate(); procs[-1].wait()
+    apps = os.path.join(home, ".local/share/applications"); os.makedirs(apps, exist_ok=True); os.makedirs(home + "/bin")
+    for name, prog in (("Alfa", "alfaterm"), ("Beta", "betaterm")):
+        with open(f"{home}/bin/{prog}", "w") as f: f.write("#!/bin/sh\n")
+        os.chmod(f"{home}/bin/{prog}", 0o755)
+        with open(f"{apps}/{prog}.desktop", "w") as f: f.write(f"[Desktop Entry]\nType=Application\nName={name}\nExec={prog}\nCategories=System;TerminalEmulator;\n")
+    procs.append(subprocess.Popen([BIN, "--page", "defaults"], env=dict(env, PATH=home + "/bin:" + env["PATH"], XDG_DATA_DIRS=home + "/nic"), stdout=open(os.path.join(OUT, "defaults.log"), "w"),
+                                  stderr=subprocess.STDOUT))
+    time.sleep(3); xdo("mousemove", 600, 500)
+    for _ in range(10): xdo("click", 5)
+    time.sleep(0.5); shot("10-domyslne")
+    click(960, 593); shot("11-terminale"); click(960, 630)
+    chosen = os.path.join(home, ".config/kafel-xdg-terminals.list")
+    check("domyślny terminal zapisany", wait(lambda c: open(chosen).read() == "betaterm.desktop\n" if os.path.exists(chosen) else False), os.path.exists(chosen) and open(chosen).read())
+    shot("12-terminal-po")
 
 
 try:

@@ -18,7 +18,8 @@ Page {
                 id: cat
                 required property var modelData
                 title: modelData.label
-                description: modelData.candidates.length === 0 ? qsTr("Brak zainstalowanych aplikacji dla tego typu") : ""
+                description: modelData.candidates.length === 0 ? qsTr("Brak zainstalowanych aplikacji dla tego typu")
+                           : modelData.id === "terminal" ? qsTr("Do „Otwórz terminal” w Plikach i do programów, które działają w terminalu") : ""
                 Dropdown {
                     visible: cat.modelData.candidates.length > 0
                     model: cat.modelData.candidates.map(c => ({ id: c.id, label: c.name }))
