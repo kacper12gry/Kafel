@@ -93,7 +93,7 @@ function defaultGroups(apps) {
     var system = [{ id: "live:system", size: "wide" }]
     var preferred = {
         "firefox-esr": "wide", "firefox": "wide", "org.kde.dolphin": "medium",
-        "org.kde.konsole": "medium", "foot": "medium", "org.kde.kate": "medium",
+        "org.kde.konsole": "medium", "kafel-terminal": "medium", "foot": "medium", "org.kde.kate": "medium",
         "libreoffice-writer": "medium", "org.kde.gwenview": "medium", "org.kde.okular": "medium"
     }
     for (var i = 0; i < apps.length; ++i) {

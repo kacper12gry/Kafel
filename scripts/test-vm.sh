@@ -15,6 +15,7 @@
 #   scripts/test-vm.sh scanout      program na pełnym ekranie wprost z jego bufora
 #   scripts/test-vm.sh rotate       obracanie ekranu: z Ustawień i z czujnika położenia
 #   scripts/test-vm.sh share-screen udostępnianie wybranego monitora na dwóch wyjściach (vkms)
+#   scripts/test-vm.sh terminal     kafel-terminal z ../Kafel-Pliki: klawiatura, vim, htop, mc, karty, skala
 #   scripts/test-vm.sh screencast   udostępnianie ekranu jak OBS: portal -> Kafel (wybór w oknie) -> klatka z PipeWire
 #   scripts/test-vm.sh remote       zdalne sterowanie: zgoda w oknie, klawisze i mysz przez portal, z obrazem i bez, blokada
 #   scripts/test-vm.sh kdeconnect   prawdziwy KDE Connect: drugi egzemplarz jako telefon steruje myszą i pisze
@@ -149,7 +150,7 @@ session() {   # (ponowny) start sesji na tty1; $1 = tryb z ~/.config/kafel/sessi
 shot() { qmp "{\"execute\":\"screendump\",\"arguments\":{\"filename\":\"$V/shot.png\",\"format\":\"png\"}}" >/dev/null; sleep 0.5; cp "$V/shot.png" "$1"; }
 key() { hmp "sendkey $1"; }
 typetext() { local t="$1" c k i; for ((i = 0; i < ${#t}; i++)); do c="${t:$i:1}"
-    case "$c" in " ") k=spc ;; ".") k=dot ;; "-") k=minus ;; "/") k=slash ;; ":") k=shift-semicolon ;; [A-Z]) k="shift-${c,,}" ;; *) k="$c" ;; esac; hmp "sendkey $k"; sleep 0.05; done; }
+    case "$c" in " ") k=spc ;; ".") k=dot ;; "-") k=minus ;; "/") k=slash ;; ":") k=shift-semicolon ;; ">") k=shift-dot ;; [A-Z]) k="shift-${c,,}" ;; *) k="$c" ;; esac; hmp "sendkey $k"; sleep 0.05; done; }
 click() { local b=${3:-left}
     # najpierw piksel obok: ta sama pozycja co ostatnio (np. z poprzedniej sesji) nie daje zdarzenia ruchu,
     # a świeżo uruchomiony Kafel nie zna stanu urządzenia absolutnego – kliknięcie trafiłoby w środek ekranu
@@ -1801,6 +1802,41 @@ portal_packages() {   # portal, PipeWire i GStreamer w maszynie, pliki portalu K
     vssh "cat > /tmp/sc.py" < tests/screencast-client.py
 }
 
+terminal() {   # kafel-terminal z ../Kafel-Pliki: prawdziwa klawiatura, vim, mysz, schowek, skala 150%
+    setup; start; push
+    local bin=../Kafel-Pliki/build-host/kafel-terminal
+    [ -x $bin ] || { echo "brak $bin – najpierw scripts/build.sh w Kafel-Pliki"; exit 1; }
+    vssh "rpm -q vim-enhanced htop mc >/dev/null || sudo dnf -y -q install --setopt=install_weak_deps=False vim-enhanced htop mc >/dev/null"
+    vssh "pkill -x kafel-terminal; rm -f /opt/kafel/kafel-terminal; cat > /opt/kafel/kafel-terminal && chmod +x /opt/kafel/kafel-terminal" < $bin
+    vssh "printf 'export KAFEL_WM_STATE=/tmp/kafel-wm.json\n' | sudo tee /etc/profile.d/00-kafel-test.sh >/dev/null; rm -f /tmp/t-*"
+    session
+    local out="$V/terminal" fail=0; mkdir -p "$out"; rm -f "$out"/*
+    ok() { echo "OK    $1"; }
+    bad() { echo "BŁĄD  $1"; fail=1; }
+    is() { local i; for i in $(seq "${3:-20}"); do vssh "$2" >/dev/null 2>&1 && { ok "$1"; return; }; sleep 0.3; done; bad "$1"; shot "$out/blad-$SECONDS.png"; }
+    key esc; key meta_l-r; sleep 0.8; typetext /opt/kafel/kafel-terminal; key ret
+    is "terminal działa" "pgrep -x kafel-terminal && pgrep -P \$(pgrep -xo kafel-terminal) bash" 30; sleep 1; key meta_l-up; sleep 1.2
+    typetext "tty > /tmp/t-a"; key ret; is "pisanie klawiaturą trafia do powłoki" "grep -q /dev/pts /tmp/t-a"
+    typetext "stty size > /tmp/t-b"; key ret; is "powłoka zna wielkość okna" "awk '{exit !(\$1 > 20 && \$2 > 80)}' /tmp/t-b"
+    typetext "ls --color /etc"; key ret; sleep 0.7; shot "$out/1-ls.png"
+    typetext "vim /tmp/t-c"; key ret; is "vim" "pgrep -x vim"; sleep 0.5; typetext i; typetext "pierwszy"; key ret; typetext "drugi"; key up; key home; typetext "x"; sleep 0.3; shot "$out/2-vim.png"
+    key esc; sleep 0.3; typetext ":wq"; key ret; is "strzałki, Home i Esc w vimie" "printf 'xpierwszy\ndrugi\n' | cmp - /tmp/t-c"
+    typetext htop; key ret; is "htop" "pgrep -x htop"; sleep 1.5; shot "$out/3-htop.png"; key f10; is "F10 kończy htop" "! pgrep -x htop"
+    typetext mc; key ret; is "mc" "pgrep -x mc"; sleep 1; shot "$out/4-mc.png"; key f10; sleep 0.5; key ret; is "F10 kończy mc" "! pgrep -x mc"
+    typetext "sleep 99"; key ret; is "program na pierwszym planie" "pgrep -x sleep"; key ctrl-c; is "Ctrl+C przerywa" "! pgrep -x sleep"
+    key ctrl-shift-t; sleep 1; typetext "tty > /tmp/t-d"; key ret; is "druga karta to osobny terminal" "test -s /tmp/t-d && ! cmp -s /tmp/t-a /tmp/t-d"
+    typetext exit; key ret; sleep 0.7; typetext "tty > /tmp/t-e"; key ret; is "po exit wraca pierwsza" "cmp /tmp/t-a /tmp/t-e"
+    # skala na żywo: litery ostre, wielkość dla programów zmieniona
+    vssh "python3 -c \"import json,os; p=os.path.expanduser('~/.config/kafel/system.json'); d=json.load(open(p)) if os.path.exists(p) else {}; d.setdefault('display',{})['scale']=1.5; json.dump(d,open(p+'.t','w')); os.replace(p+'.t',p)\""
+    sleep 2.5; typetext "clear"; key ret; typetext "stty size > /tmp/t-f"; key ret; is "skala 150%: mniej kolumn" "awk 'NR==FNR {c=\$2; next} {exit !(\$2 < c)}' /tmp/t-b /tmp/t-f"; typetext "ls --color /etc"; key ret; sleep 0.7; shot "$out/5-skala.png"
+    typetext "seq 3000000"; key ret; sleep 1; key ctrl-c; typetext "echo a > /tmp/t-g"; key ret; is "Ctrl+C działa też przy powodzi tekstu" "test -s /tmp/t-g" 12
+    typetext exit; key ret; is "exit zamyka okno" "! pgrep -x kafel-terminal"
+    vssh "grep -i 'kafel-terminal.*error\|protocol error' ~/.local/state/kafel/session.log" && bad "błędy w dzienniku" || ok "dziennik czysty"
+    vssh "sudo rm -f /etc/profile.d/00-kafel-test.sh"
+    echo "zrzuty: $out/"
+    return $fail
+}
+
 screencast() {
     setup; start; portal_packages
     push; session
@@ -2765,7 +2801,7 @@ PY
 case "${1:-}" in
     setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;  sleep) sleep_lock ;;  poweroff) poweroff_lock ;;  power) power_buttons ;;  users) users ;;  wallet) wallet ;;  keys) keys ;;  printers) printers ;;  privacy) privacy ;;  system) system_pages ;;  resolution) resolution ;;  record) record ;;
     stop) "$ENGINE" rm -f kafel-vm >/dev/null ;;
-    screencast) screencast ;;  remote) remote ;;  kdeconnect) kdeconnect ;;  capture) capture "${2:-}" ;;  rotate) rotate ;;  scanout) scanout ;;  share-screen) share_screen ;;  pointer) pointer ;;  input) input ;;  touch) touch_screen ;;  access) access ;;  reader) reader ;;  restore) restore ;;  crash) crash ;;  restore-screens) restore_screens ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  phone) phone ;;  bluetooth) bluetooth ;;  audio) audio ;;  notes) notes ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  layout) screens_layout ;;  lid) lid_docked ;;  mirror) mirror ;;  global-shortcuts) global_shortcuts ;;  portal-parent) portal_parent "${2:-}" ;;  screen-scale) screen_scale ;;  scale) live_scale ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
+    screencast) screencast ;;  terminal) terminal ;;  remote) remote ;;  kdeconnect) kdeconnect ;;  capture) capture "${2:-}" ;;  rotate) rotate ;;  scanout) scanout ;;  share-screen) share_screen ;;  pointer) pointer ;;  input) input ;;  touch) touch_screen ;;  access) access ;;  reader) reader ;;  restore) restore ;;  crash) crash ;;  restore-screens) restore_screens ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  phone) phone ;;  bluetooth) bluetooth ;;  audio) audio ;;  notes) notes ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  layout) screens_layout ;;  lid) lid_docked ;;  mirror) mirror ;;  global-shortcuts) global_shortcuts ;;  portal-parent) portal_parent "${2:-}" ;;  screen-scale) screen_scale ;;  scale) live_scale ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
     wheel) for _ in $(seq "${4:-1}"); do click "$2" "$3" wheel-down; done ;;
     shot) shot "$2" ;;  key) key "$2" ;;  type) typetext "$2" ;;  click) click "$2" "$3" ;;  rclick) click "$2" "$3" right ;;
     ssh) shift; vssh "$@" ;;  log) vssh "cat ~/.local/state/kafel/session.log" ;;

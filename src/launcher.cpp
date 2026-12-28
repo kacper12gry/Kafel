@@ -487,7 +487,7 @@ bool Launcher::start(const QString &program, const QStringList &args, bool activ
 static QStringList terminalCommand()
 {
     static const QList<QStringList> known {
-        { "xdg-terminal-exec" }, { "foot", "-e" }, { "konsole", "-e" }, { "ptyxis", "--" }, { "kitty" }, { "alacritty", "-e" }, { "ghostty", "-e" },
+        { "xdg-terminal-exec" }, { "kafel-terminal", "-e" }, { "foot", "-e" }, { "konsole", "-e" }, { "ptyxis", "--" }, { "kitty" }, { "alacritty", "-e" }, { "ghostty", "-e" },
         { "wezterm", "start", "--" }, { "gnome-terminal", "--" }, { "kgx", "--" }, { "xfce4-terminal", "-x" }, { "x-terminal-emulator", "-e" }, { "xterm", "-e" },
     };
     for (const QStringList &t : known) if (!QStandardPaths::findExecutable(t.first()).isEmpty()) return t;
