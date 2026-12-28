@@ -516,7 +516,7 @@ void KafelStyle::drawControl(ControlElement ce, const QStyleOption *opt, QPainte
     }
     case CE_PushButtonLabel: {
         const auto *btn = qstyleoption_cast<const QStyleOptionButton *>(opt);
-        if (btn && (btn->features & QStyleOptionButton::DefaultButton || (opt->state & State_On))) {
+        if (btn && enabled && (btn->features & QStyleOptionButton::DefaultButton)) {      // tylko on ma tło w kolorze akcentu
             QStyleOptionButton b = *btn;
             b.palette.setColor(QPalette::ButtonText, c.accentText);
             QProxyStyle::drawControl(ce, &b, p, w);

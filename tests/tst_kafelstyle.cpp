@@ -5,6 +5,7 @@
 #include <QFontDatabase>
 #include <QFontInfo>
 #include <QIcon>
+#include <QPushButton>
 #include <QStandardPaths>
 #include <QStyleHints>
 #include <QTest>
@@ -81,6 +82,31 @@ private slots:
         QVERIFY(QGuiApplication::styleHints()->colorScheme() != Qt::ColorScheme::Unknown);
         QVERIFY(!QIcon::themeName().isEmpty());
         QVERIFY(!QIcon::themeSearchPaths().isEmpty());
+    }
+    void buttonText_data()
+    {
+        QTest::addColumn<bool>("checked");
+        QTest::addColumn<bool>("isDefault");
+        QTest::addColumn<bool>("enabled");
+        QTest::newRow("wciśnięty") << true << false << true;
+        QTest::newRow("domyślny") << false << true << true;
+        QTest::newRow("domyślny wyłączony") << false << true << false;
+    }
+    void buttonText()      // napis odcina się od tła przycisku (jasny motyw)
+    {
+        QFETCH(bool, checked); QFETCH(bool, isDefault); QFETCH(bool, enabled);
+        QWidget window;
+        QPushButton button(QStringLiteral("MMMMMMMM"), &window);
+        button.setCheckable(true); button.setChecked(checked);
+        button.setDefault(isDefault); button.setEnabled(enabled);
+        button.resize(200, 40);
+        window.show();
+        const QImage im = window.grab(button.geometry()).toImage();
+        const int back = qGray(im.pixel(12, 20));
+        int most = 0;
+        for (int x = 12; x < im.width() - 12; ++x)
+            for (int y = 10; y < 30; ++y) most = qMax(most, qAbs(qGray(im.pixel(x, y)) - back));
+        QVERIFY2(most > 60, qPrintable(QString::number(most)));
     }
     void foreignPaletteIsFixed()
     {
