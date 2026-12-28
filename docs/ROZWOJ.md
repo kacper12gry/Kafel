@@ -234,6 +234,7 @@ zalogowania. Dziennik i błędy protokołu Wayland zostają po polsku. Nowy jęz
 scripts/build-host.sh          # na hoście -> build-host/ (instalacja: scripts/install.sh)
 scripts/build.sh               # w kontenerze „debian” (distrobox) -> build/ – do testów bez ekranu
 scripts/build-distro.sh arch   # czysty kontener: budowanie + próba uruchomienia (arch|suse|ubuntu|debian|fedora)
+scripts/test-install.sh debian  # czysty kontener: scripts/install.sh jak u nowej osoby, start, aktualizacja, odinstalowanie
 ```
 
 ## Testy

@@ -77,7 +77,7 @@ if busctl --system list --no-legend 2>/dev/null | grep -q '^org.freedesktop.Acco
 else warn "brak AccountsService (pakiet accountsservice) – w Ustawieniach zmienisz tylko własne hasło"; fi
 if command -v ffmpeg >/dev/null; then ok "nagrywanie ekranu: ffmpeg"
 else warn "brak ffmpeg (Fedora: ffmpeg-free) – nagrywanie ekranu nie zadziała"; fi
-if ls /usr/lib64/security/pam_kwallet5.so /usr/lib/security/pam_kwallet5.so /usr/lib/*/security/pam_kwallet5.so >/dev/null 2>&1; then ok "portfel haseł otwiera się przy logowaniu: pam-kwallet"
+if [ -n "$(ls /usr/lib64/security/pam_kwallet5.so /usr/lib/security/pam_kwallet5.so /usr/lib/*/security/pam_kwallet5.so 2>/dev/null)" ]; then ok "portfel haseł otwiera się przy logowaniu: pam-kwallet"
 else warn "brak pam-kwallet (Debian: libpam-kwallet5, Arch: kwallet-pam) – portfel haseł zapyta o hasło po zalogowaniu"; fi
 # okno z hasłem administratora rysuje Kafel; hasło sprawdza pomocnik z pakietu polkit
 pa=$(findhelper polkit-agent-helper-1 polkit-1 policykit-1)
@@ -90,7 +90,6 @@ if [ -x build-host/kafel ] && build-host/kafel --has-kms; then ok "gesty gładzi
 [ -f protocols/wlr-output-management-unstable-v1.xml ] && ok "protokół zarządzania wyjściami (zmiana rozdzielczości)" || warn "brak protocols/wlr-output-management-unstable-v1.xml – bez zmiany rozdzielczości"
 if [ -n "$(findhelper xdg-desktop-portal)" ]; then ok "xdg-desktop-portal (przez niego OBS, Meet… proszą o udostępnienie ekranu)"; else warn "brak xdg-desktop-portal – bez udostępniania ekranu w OBS/przeglądarkach ($(inst xdg-desktop-portal))"; fi
 [ -e /usr/share/xdg-desktop-portal/portals/kafel.portal ] && ok "portal udostępniania ekranu Kafla (kafel.portal)" || warn "brak /usr/share/xdg-desktop-portal/portals/kafel.portal – instaluje go scripts/install.sh"
-if [ -S "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/pipewire-0" ]; then ok "PipeWire działa (obraz udostępnianego ekranu)"; else warn "PipeWire nie działa – udostępnianie ekranu nie zadziała"; fi
 [ -f build-host/qt-plugins/styles/libkafel.so ] && ok "styl Qt „Kafel” zbudowany (motywy aplikacji)" || warn "brak stylu Qt „Kafel” (build-host/qt-plugins/styles/libkafel.so) – programy Qt użyją motywu KDE"
 if have xwayland-satellite && have Xwayland; then ok "xwayland-satellite + Xwayland (programy X11: Steam, Java, starsze aplikacje)"
 else

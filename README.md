@@ -68,52 +68,37 @@ Gotowych paczek jeszcze nie ma, Kafel buduje się ze źródeł. Sprawdzone budow
 | Fedora 44/45 | 6.11 | wszystko z repozytorium |
 | Arch Linux | 6.12 | wszystko z repozytorium |
 | openSUSE Tumbleweed | 6.12 | wszystko z repozytorium |
-| Ubuntu 26.04 LTS | 6.10 | `xwayland-satellite` ze źródeł (`cargo install`) |
-| Debian 13 | 6.8 | `xwayland-satellite` ze źródeł |
+| Ubuntu 26.04 LTS | 6.10 | programy X11: `xwayland-satellite` ze źródeł (`cargo install`) |
+| Debian 13 | 6.8 | programy X11: `xwayland-satellite` ze źródeł |
 
 ## Instalacja
 
-### 1. Zależności
-
-Fedora:
+Zainstaluj `git`, a potem:
 
 ```bash
-sudo dnf install git cmake gcc-c++ pkgconf qt6-qtbase-devel qt6-qtbase-private-devel qt6-qtdeclarative-devel \
-    qt6-qtwayland-devel libdrm-devel wayland-devel wayland-protocols-devel libinput-devel libxkbcommon-devel \
-    mesa-libEGL-devel mesa-libgbm-devel libseat-devel systemd-devel pipewire-devel
-# zalecane w czasie działania: programy X11, udostępnianie ekranu
-sudo dnf install xwayland-satellite xdg-desktop-portal
-```
-
-Listy pakietów dla Arch, openSUSE, Ubuntu i Debiana są w [`scripts/build-distro.sh`](scripts/build-distro.sh).
-
-### 2. Budowanie i instalacja
-
-Repozytoria mają leżeć obok siebie, w jednym katalogu:
-
-```bash
-git clone https://github.com/kacper12gry/Kafel-Ui.git      # wspólny wygląd
+mkdir -p ~/kafel && cd ~/kafel          # obok Kafla znajdą się tu jeszcze dwa repozytoria
 git clone https://github.com/kacper12gry/Kafel.git
 cd Kafel
-scripts/build-host.sh        # budowanie -> build-host/
-scripts/check-session.sh     # czego brakuje w systemie i jak to doinstalować
-scripts/install.sh           # instalacja do /usr/local i sesja „Kafel” (pyta o hasło sudo)
+scripts/install.sh
 ```
 
-Programy (opcjonalnie):
+Skrypt pokazuje każdy krok i nie uruchamia się go przez `sudo` – sam poprosi o hasło, gdy będzie potrzebne. Po kolei:
 
-```bash
-cd ..
-git clone https://github.com/kacper12gry/Kafel-Pliki.git
-cd Kafel-Pliki
-scripts/build.sh
-sudo cmake --install build-host
-```
+1. instaluje brakujące pakiety na Fedorze, Arch, openSUSE, Debianie i Ubuntu (menedżer pakietów pyta o zgodę),
+2. pobiera do katalogu obok [Kafel-Ui](https://github.com/kacper12gry/Kafel-Ui) i [Kafel-Pliki](https://github.com/kacper12gry/Kafel-Pliki),
+3. buduje wszystko i sprawdza, czy sesja będzie mogła działać (kilka do kilkunastu minut),
+4. kopiuje pliki do `/usr/local` i dodaje sesję „Kafel” na ekranie logowania. Inne pulpity zostają bez zmian.
 
-Po aktualizacji Qt do nowszej wersji zbuduj i zainstaluj Kafla ponownie. Odinstalowanie: `scripts/uninstall.sh`
-(korzysta z listy plików w `build-host/`, więc nie usuwaj wcześniej tego katalogu).
+| | |
+|---|---|
+| `scripts/install.sh --no-apps` | bez Plików, Zdjęć, Edytora tekstu i Terminala |
+| `scripts/install.sh --update` | nowa wersja wszystkich trzech repozytoriów; także po aktualizacji Qt w systemie |
+| `scripts/uninstall.sh` | usuwa Kafla i jego programy, ustawienia w `~/.config/kafel` zostają |
 
-### 3. Uruchomienie i wyjście
+Na innej dystrybucji zainstaluj zależności samodzielnie (listy: [`install-lib.sh`](https://github.com/kacper12gry/Kafel-Ui/blob/main/scripts/install-lib.sh))
+i dodaj `--no-deps`.
+
+### Uruchomienie i wyjście
 
 - **Z ekranu logowania:** wyloguj się i wybierz sesję **Kafel**.
 - **Na próbę, bez wylogowania:** przejdź na konsolę (Ctrl+Alt+F3), zaloguj się i wpisz `kafel-session`. Do poprzedniego pulpitu
@@ -179,16 +164,16 @@ user interface is available in Polish and English.
 are checked by automated tests and in a virtual machine, only some on real hardware. Intel and AMD graphics are supported, NVIDIA only
 with the Nouveau driver. There are no packages yet.
 
-To build it, install the [dependencies](#1-zależności), then:
+To install it on Fedora, Arch, openSUSE, Debian or Ubuntu, install `git`, then:
 
 ```bash
-git clone https://github.com/kacper12gry/Kafel-Ui.git
+mkdir -p ~/kafel && cd ~/kafel
 git clone https://github.com/kacper12gry/Kafel.git
 cd Kafel
-scripts/build-host.sh && scripts/check-session.sh && scripts/install.sh
+scripts/install.sh          # packages, the other two repositories, build, install to /usr/local; not with sudo
 ```
 
-Log out and pick the **Kafel** session. To leave: Start → power button → log out, or Ctrl+Alt+Backspace in an emergency (this does not ask
+Update with `scripts/install.sh --update`, remove with `scripts/uninstall.sh`. Log out and pick the **Kafel** session. To leave: Start → power button → log out, or Ctrl+Alt+Backspace in an emergency (this does not ask
 about unsaved work). The file manager, photo viewer, text editor and terminal are in
 [Kafel-Pliki](https://github.com/kacper12gry/Kafel-Pliki). The documentation is in Polish; bug reports in English are welcome.
 
