@@ -11,7 +11,7 @@ OUT="$(readlink -f "$1")"; mkdir -p "$OUT"
 STEPS="$(cat)"
 # KAFEL_TEST_SCHEME=light|dark – tryb wyglądu na starcie (system.json w czystym HOME); KAFEL_TEST_GAMMA=plik – światło
 # nocne bez karty (mnożniki krzywych do pliku)
-docker exec -i -u "$(id -u)" -e LANG=C.UTF-8 -e KAFEL_TEST_SCHEME="${KAFEL_TEST_SCHEME:-}" -e KAFEL_TEST_GAMMA="${KAFEL_TEST_GAMMA:-}" -e KAFEL_TEST_TABLET="${KAFEL_TEST_TABLET:-}" -e KAFEL_TEST_MONITORS="${KAFEL_TEST_MONITORS:-}" -e KAFEL_WM_STATE="${KAFEL_WM_STATE:-}" -e KAFEL_TEST_APPS="${KAFEL_TEST_APPS:-}" -w "$PWD" "${CONTAINER:-debian}" bash -s "$OUT" "$STEPS" <<'INNER'
+docker exec -i -u "$(id -u)" -e LANG=C.UTF-8 -e KAFEL_TEST_SCHEME="${KAFEL_TEST_SCHEME:-}" -e KAFEL_TEST_GAMMA="${KAFEL_TEST_GAMMA:-}" -e KAFEL_TEST_TABLET="${KAFEL_TEST_TABLET:-}" -e KAFEL_TEST_MONITORS="${KAFEL_TEST_MONITORS:-}" -e KAFEL_WM_STATE="${KAFEL_WM_STATE:-}" -e KAFEL_TEST_APPS="${KAFEL_TEST_APPS:-}" -e KAFEL_TEST_SIZE="${KAFEL_TEST_SIZE:-1366x768}" -e KAFEL_TEST_HOME="${KAFEL_TEST_HOME:-}" -e KAFEL_TEST_USER="${KAFEL_TEST_USER:-}" -w "$PWD" "${CONTAINER:-debian}" bash -s "$OUT" "$STEPS" <<'INNER'
 OUT=$1; STEPS=$2
 # wolny ekran 60–79: kilka takich testów może iść naraz (blokada znika z ich procesami). Nie -displayfd – /tmp jest wspólne
 # z hostem i serwer X w kontenerze uznałby blokadę ekranu działającej sesji za porzuconą
@@ -23,6 +23,8 @@ chmod 700 "$XDG_RUNTIME_DIR"
 if [ -n "$KAFEL_TEST_APPS" ]; then mkdir -p "$HOME/.local/share/applications"; cp "$KAFEL_TEST_APPS"/*.desktop "$HOME/.local/share/applications/"; fi
 if [ -n "$KAFEL_TEST_SCHEME" ]; then mkdir -p "$HOME/.config/kafel"
     printf '{ "appearance": { "scheme": "%s" } }\n' "$KAFEL_TEST_SCHEME" > "$HOME/.config/kafel/system.json"; fi
+# KAFEL_TEST_SIZE=1920x1080 – inny rozmiar ekranu; KAFEL_TEST_HOME=katalog – jego zawartość trafia do katalogu domowego
+if [ -n "$KAFEL_TEST_HOME" ]; then cp -a "$KAFEL_TEST_HOME"/. "$HOME/"; fi
 # KAFEL_TEST_MONITORS="1366x768,1024x768": kilka monitorów obok siebie (od lewej; pierwszy główny) – Xorg z atrapą
 # karty (tests/xorg-dummy.conf), bo Xvfb ma tylko jedno wyjście RandR
 if [ -n "$KAFEL_TEST_MONITORS" ]; then
@@ -42,7 +44,7 @@ if [ -n "$KAFEL_TEST_MONITORS" ]; then
   xrandr --fb "${X}x${H}" "${ARGS[@]}" 2>>"$OUT/xrandr.log"
   xrandr --listmonitors >>"$OUT/xrandr.log" 2>&1
 else
-Xvfb $DISPLAY -screen 0 1366x768x24 -nolisten tcp >/dev/null 2>&1 & XPID=$!
+Xvfb $DISPLAY -screen 0 ${KAFEL_TEST_SIZE}x24 -nolisten tcp >/dev/null 2>&1 & XPID=$!
 fi
 # prywatna magistrala sesji (portal udostępniania ekranu, powiadomienia…)
 # (--print-pid: magistralę trzeba zamknąć na końcu – pozostawiona trzyma instancję inotify użytkownika, a limit
@@ -50,7 +52,12 @@ fi
 BUS=$(dbus-daemon --session --fork --print-address=1 --print-pid=1 2>/dev/null) && {
   DBUS_SESSION_BUS_ADDRESS=$(echo "$BUS" | sed -n 1p); DBUS_PID=$(echo "$BUS" | sed -n 2p); export DBUS_SESSION_BUS_ADDRESS; }
 sleep 1
-./build/kafel >"$OUT/kafel.log" 2>&1 & KPID=$!
+# KAFEL_TEST_USER="Imię" – Kafel widzi zmyśloną nazwę konta i komputera (własna przestrzeń nazw; prawdziwe konto bez zmian)
+AS=(); if [ -n "$KAFEL_TEST_USER" ]; then
+  sed "s|^\([^:]*:[^:]*:$(id -u):[^:]*:\)[^:]*|\1$KAFEL_TEST_USER|" /etc/passwd > "$XDG_RUNTIME_DIR/passwd"
+  AS=(unshare --map-current-user --mount --uts --keep-caps sh -c 'mount --bind "$XDG_RUNTIME_DIR/passwd" /etc/passwd && hostname kafel; exec "$@"' sh)
+fi
+"${AS[@]}" ./build/kafel >"$OUT/kafel.log" 2>&1 & KPID=$!
 sleep 3
 SOCK=$(ls "$XDG_RUNTIME_DIR" | grep -m1 '^kafel-[0-9]*$' || true)
 while IFS= read -r line; do
