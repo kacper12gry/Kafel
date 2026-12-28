@@ -9,6 +9,7 @@
 #include <QTimer>
 #include <cmath>
 #include <cstring>
+#include <ctime>
 #include <fcntl.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
@@ -87,8 +88,8 @@ private:
     bool m_ok = true;
 };
 
-EisServer::EisServer(ScreenCastPortal *portal, const QString &session, uint devices, QObject *parent)
-    : QObject(parent), m_portal(portal), m_session(session), m_allowed(devices)
+EisServer::EisServer(ScreenCastPortal *portal, const QString &session, uint devices, Mode mode, QObject *parent)
+    : QObject(parent), m_portal(portal), m_session(session), m_mode(mode), m_allowed(devices)
 {
     int pair[2];
     if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0, pair) != 0) return;
@@ -213,6 +214,7 @@ bool EisServer::request(quint64 id, uint opcode, Reader &in)
     case Device: {
         DeviceState &d = m_devices[id];
         if (opcode == 0) { removeDevice(id); return m_fd >= 0; }
+        if (m_mode == Receiver && opcode < 4) return fail(ReasonMode, "receivers cannot send events");
         if (opcode == 1) {
             in.u32(); in.u32();
             if (!in.done()) return fail(ReasonProtocol, "bad start_emulating");
@@ -233,6 +235,7 @@ bool EisServer::request(quint64 id, uint opcode, Reader &in)
     }
     default:
         if (opcode == 0) { send(Message(id, 0).u32(++m_serial)); m_objects.remove(id); return m_fd >= 0; }
+        if (m_mode == Receiver) return fail(ReasonMode, "receivers cannot send events");
         return input(id, object, opcode, in);
     }
     return fail(ReasonProtocol, "unknown request");
@@ -247,7 +250,7 @@ bool EisServer::handshake(uint opcode, Reader &in)
         m_greeted = true;
         return true;
     case 1:
-        if (!m_sender) return fail(ReasonMode, "only sender contexts are supported");
+        if (m_sender != (m_mode == Sender)) return fail(ReasonMode, m_mode == Sender ? "only sender contexts are supported" : "only receiver contexts are supported");
         if (!version(Connection)) return fail(ReasonProtocol, "missing ei_connection");
         introduce();
         return m_fd >= 0;
@@ -286,6 +289,7 @@ void EisServer::introduce()
     send(Message(m_seat, 1).str("kafel"));
     for (int t = Pointer; t < TypeCount; ++t) {
         const bool allowed = m_allowed & (t == Keyboard || t == Text ? ScreenCastPortal::Keyboard : ScreenCastPortal::Pointer);
+        if (m_mode == Receiver && (t == Absolute || t == Text)) continue;
         if (m_versions[t] && allowed) send(Message(m_seat, 2).u64(1ull << t).str(kInterfaces[t].name));
     }
     send(Message(m_seat, 3));
@@ -296,6 +300,7 @@ void EisServer::bind(quint64 caps)
     quint64 offered = 0;
     if (m_allowed & ScreenCastPortal::Keyboard) offered |= 1ull << Keyboard | 1ull << Text;
     if (m_allowed & ScreenCastPortal::Pointer) offered |= 1ull << Pointer | 1ull << Absolute | 1ull << Scroll | 1ull << Button;
+    if (m_mode == Receiver) offered &= ~(1ull << Absolute | 1ull << Text);
     for (int t = 0; t < TypeCount; ++t)
         if (!m_versions[t]) offered &= ~(1ull << t);
     caps &= offered;
@@ -321,7 +326,7 @@ void EisServer::addDevice(quint64 caps, const char *name)
     send(Message(m_seat, 4).u64(id).u32(version(Device)));
     send(Message(id, 1).str(name));
     send(Message(id, 2).u32(1));                                     // urządzenie wirtualne
-    if (caps & 1ull << Absolute) {
+    if (caps & 1ull << Absolute || (m_mode == Receiver && caps & 1ull << Pointer)) {        // Input Leap bierze stąd rozmiar pulpitu
         // współrzędne pulpitu; obszar rozpoznaje się po mapping_id z obrazu (ScreenCast)
         const auto screens = QGuiApplication::screens();
         bool any = false;
@@ -351,7 +356,7 @@ void EisServer::addDevice(quint64 caps, const char *name)
         if (fd >= 0) ::close(fd);
     }
     send(Message(id, 6));
-    if (version(Device) < 3) resume(id);                             // nowsze programy najpierw potwierdzają (ready)
+    if (version(Device) < 3 || m_mode == Receiver) resume(id);                             // nowsze programy najpierw potwierdzają (ready)
 }
 
 void EisServer::resume(quint64 id)
@@ -419,4 +424,77 @@ bool EisServer::input(quint64, const Object &object, uint opcode, Reader &in)
     if (d.pending.size() >= kMaxPending) return fail(ReasonProtocol, "too many events in one frame");
     d.pending << event;
     return true;
+}
+
+// ================= odbiorca =================
+
+quint64 EisServer::part(Type type) const
+{
+    for (auto it = m_objects.cbegin(); it != m_objects.cend(); ++it)
+        if (it->type == type) return it.key();
+    return 0;
+}
+
+void EisServer::frame(quint64 part)
+{
+    timespec now {};
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    send(Message(m_objects.value(part).device, 11).u32(++m_serial).u64(quint64(now.tv_sec) * 1000000 + quint64(now.tv_nsec) / 1000));
+}
+
+void EisServer::startCapture(uint sequence)
+{
+    for (auto it = m_devices.begin(); it != m_devices.end(); ++it) {
+        it->emulating = true;
+        send(Message(it.key(), 9).u32(++m_serial).u32(sequence));
+    }
+}
+
+void EisServer::stopCapture()
+{
+    // trzymane klawisze i przyciski puszczamy sami: ich puszczenia program już nie zobaczy
+    const auto keys = m_downKeys;
+    const auto buttons = m_downButtons;
+    for (uint k : keys) sendKey(k, false);
+    for (uint b : buttons) sendButton(b, false);
+    for (auto it = m_devices.begin(); it != m_devices.end(); ++it)
+        if (std::exchange(it->emulating, false)) send(Message(it.key(), 10).u32(++m_serial));
+}
+
+void EisServer::sendMotion(const QPointF &d)
+{
+    if (const quint64 id = part(Pointer)) { send(Message(id, 1).f32(float(d.x())).f32(float(d.y()))); frame(id); }
+}
+
+void EisServer::sendButton(uint code, bool pressed)
+{
+    if (pressed) m_downButtons.insert(code);
+    else if (!m_downButtons.remove(code)) return;
+    if (const quint64 id = part(Button)) { send(Message(id, 1).u32(code).u32(pressed)); frame(id); }
+}
+
+void EisServer::sendKey(uint code, bool pressed)
+{
+    if (pressed) m_downKeys.insert(code);
+    else if (!m_downKeys.remove(code)) return;
+    if (const quint64 id = part(Keyboard)) { send(Message(id, 2).u32(code).u32(pressed)); frame(id); }
+}
+
+void EisServer::sendModifiers(uint depressed, uint latched, uint locked, uint group)
+{
+    if (const quint64 id = part(Keyboard)) send(Message(id, 3).u32(++m_serial).u32(depressed).u32(locked).u32(latched).u32(group));
+}
+
+void EisServer::sendScroll(const QPointF &d, bool stop)
+{
+    const quint64 id = part(Scroll);
+    if (!id) return;
+    if (stop) send(Message(id, 3).u32(1).u32(1).u32(0));
+    else send(Message(id, 1).f32(float(d.x())).f32(float(d.y())));
+    frame(id);
+}
+
+void EisServer::sendWheel(int x, int y)
+{
+    if (const quint64 id = part(Scroll)) { send(Message(id, 2).u32(uint(x)).u32(uint(y))); frame(id); }
 }

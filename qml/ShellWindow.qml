@@ -191,7 +191,7 @@ Window {
     onEffectiveCursorChanged: { scheduleCursor(); pushPointer() }
     onClientCursorShownChanged: { scheduleCursor(); pushPointer() }
     function applyCursor() {
-        ShellKeys.setCursor(clientCursorShown ? Qt.BlankCursor : effectiveCursor)
+        ShellKeys.setCursor(clientCursorShown || InputCapture.active ? Qt.BlankCursor : effectiveCursor)
     }
     property bool clientCursorShown: false
     readonly property bool clientCursorHidden: clientCursorShown && !clientCursor.surface      // program schował kursor (film, gra)
@@ -1173,7 +1173,7 @@ Window {
                 // przy pustej powierzchni kursora, a wtedy pokazałaby się strzałka zamiast ukrytego kursora
                 readonly property bool wanted: !!mouseTracker.mouseInside && shell.clientUnderCursor
                                                && shell.clientShape < 0 && shell.clientHasCursor && !shell.capturing
-                visible: wanted
+                visible: wanted && !InputCapture.active
                 onWantedChanged: shell.clientCursorShown = wanted
             }
 

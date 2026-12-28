@@ -15,7 +15,7 @@ cp data/kafel.portal data/kafel-portals.conf "$RUN/portals/"
 echo '{ "appearance": { "scheme": "light", "accent": "#1080ff" } }' > "$RUN/home/.config/kafel/system.json"
 export XDG_RUNTIME_DIR="$RUN" HOME="$RUN/home" XDG_CONFIG_HOME="$RUN/home/.config" XDG_DATA_HOME="$RUN/home/.local/share" XDG_CONFIG_DIRS=/nonexistent
 export XDG_CURRENT_DESKTOP=Kafel XDG_DESKTOP_PORTAL_DIR="$RUN/portals"
-export KAFEL_TEST_REMOTE="$RUN/zdarzenia.txt" "KAFEL_SCREENCAST_AUTO=control;control"
+export KAFEL_TEST_REMOTE="$RUN/zdarzenia.txt" "KAFEL_SCREENCAST_AUTO=control;control;control"
 export KAFEL_SESSION=1 KAFEL_SAFE_POWER=1 KAFEL_SKIP_AGENT=1 QT_FORCE_STDERR_LOGGING=1 KAFEL_WM_STATE="$RUN/state.json"
 unset WAYLAND_DISPLAY DISPLAY DBUS_SESSION_BUS_ADDRESS
 dbus-run-session -- bash -c '

@@ -41,7 +41,8 @@ qt_add_executable(kafel
     src/portal/screencastportal.h src/portal/screencastportal.cpp
     src/portal/globalshortcutsportal.h src/portal/globalshortcutsportal.cpp
     src/portal/backgroundportal.h src/portal/backgroundportal.cpp
-    src/remoteinput.h
+    src/remoteinput.h src/inputcapture.h
+    src/portal/inputcaptureportal.h src/portal/inputcaptureportal.cpp
     src/portal/eisserver.h src/portal/eisserver.cpp
     src/portal/settingsportal.h src/portal/settingsportal.cpp
     src/portal/pipewirestream.h src/portal/pipewirestream.cpp

@@ -66,7 +66,7 @@ Page {
     Section {
         title: qsTr("Zdalne sterowanie")
         visible: page.remoteApps.length > 0
-        description: qsTr("Te programy mogą bez pytania poruszać myszą i pisać, np. gdy telefon służy za gładzik.")
+        description: qsTr("Te programy nie pytają już o zgodę.")
         Repeater {
             model: page.remoteApps
             SettingRow {
@@ -75,6 +75,7 @@ Page {
                 readonly property string app: (SystemConfig.remoteApps[modelData] || {}).app || ""
                 image: "image://icon/" + (Apps.iconForAppId(app) || "application-x-executable")
                 title: app ? page.appName(app) : qsTr("Nieznany program")
+                description: (SystemConfig.remoteApps[modelData] || {}).capture ? qsTr("Dzieli mysz i klawiaturę z innym komputerem.") : qsTr("Steruje tym komputerem.")
                 Button { text: qsTr("Zapomnij"); onClicked: SystemConfig.forgetRemoteApp(rem.modelData) }
             }
         }

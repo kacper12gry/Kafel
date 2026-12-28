@@ -110,6 +110,7 @@ Q_IMPORT_QML_PLUGIN(Kafel_UiPlugin)
 #include "nightlight.h"
 #include "clipboard.h"
 #include "osk.h"
+#include "portal/inputcaptureportal.h"
 #include "portal/screencastportal.h"
 #include "portal/backgroundportal.h"
 #include "portal/settingsportal.h"
@@ -533,6 +534,9 @@ int main(int argc, char *argv[])
     ScreenCastPortal screenCastPortal;      // portal udostępniania ekranu (D-Bus + PipeWire)
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "ScreenCastPortal", &screenCastPortal);
     screenCastPortal.setConfig(&sysconfig);
+    InputCapturePortal inputCapture(&screenCastPortal);      // wspólna mysz i klawiatura (Deskflow, Input Leap)
+    qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "InputCapture", &inputCapture);
+    QObject::connect(&inputCapture, &InputCapturePortal::activity, &keys, [&keys] { keys.resetIdle(); emit keys.activity(); });
     // skróty programów działające w tle (bez magistrali obiekt istnieje, ale nikt go nie zawoła)
     QObject noBus;
     GlobalShortcutsPortal globalShortcuts(&shortcuts, &keys, screenCastPortal.available() ? screenCastPortal.dbusHost() : &noBus);

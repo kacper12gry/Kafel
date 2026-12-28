@@ -113,7 +113,7 @@ public:
     Q_INVOKABLE void setLocationEnabled(bool on);
     Q_INVOKABLE void setLocationApp(const QString &app, bool allow);
     QVariantMap remoteApps() const { return m_remoteApps; }
-    void setRemoteApp(const QString &id, const QString &app, uint devices);
+    void setRemoteApp(const QString &id, const QString &app, uint devices, bool capture = false);
     Q_INVOKABLE void forgetRemoteApp(const QString &id);
     Q_INVOKABLE void forgetLocationApp(const QString &app);
     QString inputMethod() const { return m_inputMethod; }

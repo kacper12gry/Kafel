@@ -18,6 +18,7 @@
 #   scripts/test-vm.sh screencast   udostępnianie ekranu jak OBS: portal -> Kafel (wybór w oknie) -> klatka z PipeWire
 #   scripts/test-vm.sh remote       zdalne sterowanie: zgoda w oknie, klawisze i mysz przez portal, z obrazem i bez, blokada
 #   scripts/test-vm.sh kdeconnect   prawdziwy KDE Connect: drugi egzemplarz jako telefon steruje myszą i pisze
+#   scripts/test-vm.sh capture [deskflow]  wspólna mysz i klawiatura: Input Leap, przejście przez krawędź ekranu, powrót, Super+Esc
 #   scripts/test-vm.sh screenshot   zrzuty w sesji KMS: Print (cały ekran w natywnej rozdzielczości), Shift+Print (obszar)
 #   scripts/test-vm.sh pointer      gra w sesji KMS: zablokowany wskaźnik i ruch względny myszy (libinput)
 #   scripts/test-vm.sh input        ustawienia myszy, gładzika i klawiatury na żywo (wirtualne urządzenia uinput)
@@ -1905,6 +1906,60 @@ kdeconnect() {
     return $fail
 }
 
+# Wspólna mysz i klawiatura: prawdziwy Input Leap, portal InputCapture, prawdziwe urządzenia (libinput) i Xvfb jako drugi komputer
+capture() {   # $1 = deskflow: Deskflow zamiast Input Leap (nowsza wersja portalu, zapamiętana zgoda)
+    local program="${1:-}"
+    setup; start; portal_packages; push
+    vssh "rpm -q input-leap $program xdotool xterm xorg-x11-server-Xvfb >/dev/null" || vssh "sudo dnf -y -q install --setopt=install_weak_deps=False input-leap $program xdotool xterm xorg-x11-server-Xvfb >/dev/null"
+    vssh "printf 'export KAFEL_WM_STATE=/tmp/kafel-wm.json\n' | sudo tee /etc/profile.d/00-kafel-test.sh >/dev/null"
+    vssh "cat > /tmp/drugi.sh; chmod +x /tmp/drugi.sh" < tests/second-computer.sh
+    session
+    local out="$V/capture" fail=0; mkdir -p "$out"; rm -f "$out"/*
+    ok() { echo "OK    $1"; }
+    bad() { echo "BŁĄD  $1"; fail=1; }
+    is() { local i; for i in $(seq "${3:-20}"); do vssh "$2" >/dev/null 2>&1 && { ok "$1"; return; }; sleep 0.3; done; bad "$1"; shot "$out/blad-$SECONDS.png"; }
+    st() { echo "python3 -c \"import json; s=json.load(open('/tmp/kafel-wm.json')); assert $1\""; }
+    spot() { vssh "python3 -c \"import json; r=json.load(open('/tmp/kafel-wm.json'))$1; print(int(r['x']+$2), int(r['y']+$3))\""; }
+    # ruch względny myszy virtio, jak w pointer()
+    rel() { local i; for i in $(seq "${3:-1}"); do qmp "{\"execute\":\"input-send-event\",\"arguments\":{\"events\":[{\"type\":\"rel\",\"data\":{\"axis\":\"x\",\"value\":$1}},{\"type\":\"rel\",\"data\":{\"axis\":\"y\",\"value\":$2}}]}}" >/dev/null; sleep 0.02; done; }
+    btn() { qmp "{\"execute\":\"input-send-event\",\"arguments\":{\"events\":[{\"type\":\"btn\",\"data\":{\"down\":$1,\"button\":\"left\"}}]}}" >/dev/null; sleep 0.1; }
+    local gone="$(st "s['capture']['active']")" home="$(st "not s['capture']['active']")"
+    key esc; sleep 0.5
+    vssh "/tmp/drugi.sh start $program"; is "pytanie o wspólną mysz i klawiaturę" "$(st "s['share']['open'] and 'krawędź' in s['share']['text']")" 40; sleep 0.5; shot "$out/1-pytanie.png"
+    [ $fail = 0 ] || { vssh 'tail -n 15 /tmp/drugi/serwer.log'; return 1; }
+    # Deskflow bez portalowego schowka pyta za pierwszym razem dwa razy
+    local n; for n in 1 2; do
+        [ -z "$program" ] || { click $(spot "['share']['remember']" 20 10); sleep 0.3; }
+        click $(spot "['share']['rect']" 60 "r['h']-45"); sleep 2
+        vssh "$(st "s['share']['open']")" 2>/dev/null || break
+    done
+    is "program ma zgodę i bariery" "$(st "len(s['capture']['programs']) == 1")" 40
+    is "drugi komputer połączony" "grep -q 'connected to server' /tmp/drugi/klient.log" 40
+    click 640 400; rel -40 0 3; rel 0 10 2; vssh "$home" && ok "zwykły ruch zostaje tutaj" || bad "zwykły ruch oddał mysz"
+    # z wciśniętym przyciskiem (przeciąganie) krawędź nie oddaje myszy
+    btn true; rel 60 0 25; vssh "$home" && ok "przeciąganie do krawędzi zostaje tutaj" || bad "przeciąganie oddało mysz"; btn false; rel -60 0 3
+    rel 60 0 25; is "prawa krawędź oddaje mysz" "$gone"; sleep 0.5; shot "$out/2-oddana.png"
+    rel 20 10 10; sleep 0.5; local at; at="$(vssh '/tmp/drugi.sh wskaznik')"; [[ "$at" =~ x:([0-9]+)\ y:([0-9]+) ]] && [ "${BASH_REMATCH[1]}" -gt 100 ] && [ "${BASH_REMATCH[2]}" -gt 50 ] && ok "wskaźnik chodzi po drugim komputerze ($at)" || bad "wskaźnik na drugim komputerze: $at"
+    btn true; btn false; typetext "Kafel dwa.3"; key ret; is "klawiatura pisze na drugim komputerze" "grep -qx 'Kafel dwa.3' /tmp/drugi/tekst"
+    [ -n "$program" ] || qmp '{"execute":"input-send-event","arguments":{"events":[{"type":"btn","data":{"down":true,"button":"wheel-down"}}]}}' >/dev/null
+    [ -n "$program" ] || is "kółko dochodzi do programu" "grep -qi 'scroll' /tmp/drugi/serwer.log" 6
+    key meta_l-r; sleep 0.6; vssh "$(st "not s['runDialog']")" && ok "skróty Kafla też idą na drugi komputer" || bad "Super+R zadziałał tutaj"
+    rel -60 0 40; is "powrót przez lewą krawędź" "$home"; key meta_l-r; is "klawiatura znowu tutaj" "$(st "s['runDialog']")"; key esc
+    rel 60 0 40; is "drugi raz na drugi komputer" "$gone"; key meta_l-esc; is "Super+Esc odbiera mysz i klawiaturę" "$home"
+    key meta_l-r; is "po Super+Esc żaden klawisz nie utknął" "$(st "s['runDialog']")"; key esc; sleep 0.3
+    if [ -n "$program" ]; then
+        vssh "pkill -x deskflow-core"; is "zamknięty program nie trzyma barier" "$(st "s['capture']['programs'] == []")"; vssh "/tmp/drugi.sh serwer $program"
+        is "uruchomiony ponownie nie pyta" "$(st "len(s['capture']['programs']) == 1 and not s['share']['open']")" 40
+        is "drugi komputer połączony ponownie" "ss -tn | grep -q 'ESTAB.*:24800'" 40; sleep 1
+    fi
+    rel 60 0 40; is "trzeci raz" "$gone"; vssh "sudo loginctl lock-sessions"; is "blokada ekranu odbiera mysz i klawiaturę" "$(st "s['locked'] and not s['capture']['active']")"
+    rel -30 0 5; rel 60 0 40; vssh "$home" && ok "na ekranie blokady krawędź nic nie oddaje" || bad "krawędź działa na ekranie blokady"; shot "$out/3-blokada.png"
+    vssh "/tmp/drugi.sh stop"; is "koniec programu zdejmuje bariery" "$(st "s['capture']['programs'] == []")"
+    vssh "grep -E 'TypeError|ReferenceError|połączenie EI' ~/.local/state/kafel/session.log" && bad "błędy w dzienniku" || ok "dziennik bez błędów"
+    echo "zrzuty: $out"
+    return $fail
+}
+
 # Zmiana rozdzielczości bez wylogowania (prawdziwy KMS na virtio-gpu): przez Ustawienia i przez D-Bus
 resolution() {
     setup; start; push
@@ -2710,7 +2765,7 @@ PY
 case "${1:-}" in
     setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;  sleep) sleep_lock ;;  poweroff) poweroff_lock ;;  power) power_buttons ;;  users) users ;;  wallet) wallet ;;  keys) keys ;;  printers) printers ;;  privacy) privacy ;;  system) system_pages ;;  resolution) resolution ;;  record) record ;;
     stop) "$ENGINE" rm -f kafel-vm >/dev/null ;;
-    screencast) screencast ;;  remote) remote ;;  kdeconnect) kdeconnect ;;  rotate) rotate ;;  scanout) scanout ;;  share-screen) share_screen ;;  pointer) pointer ;;  input) input ;;  touch) touch_screen ;;  access) access ;;  reader) reader ;;  restore) restore ;;  crash) crash ;;  restore-screens) restore_screens ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  phone) phone ;;  bluetooth) bluetooth ;;  audio) audio ;;  notes) notes ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  layout) screens_layout ;;  lid) lid_docked ;;  mirror) mirror ;;  global-shortcuts) global_shortcuts ;;  portal-parent) portal_parent "${2:-}" ;;  screen-scale) screen_scale ;;  scale) live_scale ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
+    screencast) screencast ;;  remote) remote ;;  kdeconnect) kdeconnect ;;  capture) capture "${2:-}" ;;  rotate) rotate ;;  scanout) scanout ;;  share-screen) share_screen ;;  pointer) pointer ;;  input) input ;;  touch) touch_screen ;;  access) access ;;  reader) reader ;;  restore) restore ;;  crash) crash ;;  restore-screens) restore_screens ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  phone) phone ;;  bluetooth) bluetooth ;;  audio) audio ;;  notes) notes ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  layout) screens_layout ;;  lid) lid_docked ;;  mirror) mirror ;;  global-shortcuts) global_shortcuts ;;  portal-parent) portal_parent "${2:-}" ;;  screen-scale) screen_scale ;;  scale) live_scale ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
     wheel) for _ in $(seq "${4:-1}"); do click "$2" "$3" wheel-down; done ;;
     shot) shot "$2" ;;  key) key "$2" ;;  type) typetext "$2" ;;  click) click "$2" "$3" ;;  rclick) click "$2" "$3" right ;;
     ssh) shift; vssh "$@" ;;  log) vssh "cat ~/.local/state/kafel/session.log" ;;

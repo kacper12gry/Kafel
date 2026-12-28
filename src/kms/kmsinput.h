@@ -6,6 +6,7 @@
 #include <QPointer>
 #include <QWindow>
 #include <QPointF>
+#include <QSet>
 #include <QTimer>
 #include <QVariantMap>
 
@@ -56,6 +57,13 @@ private:
     void handleKey(libinput_event *ev);
     void sendKey(uint32_t code, bool pressed, bool autoRepeat);
     QList<uint> codesFor(uint sym) const;
+    // mysz i klawiatura oddane innemu komputerowi (portal InputCapture)
+    bool captureKey(uint code, bool pressed);          // true = zdarzenie nie jest dla tego komputera
+    bool captureButton(uint code, bool pressed);
+    void beginCapture();
+    xkb_state *m_captureState = nullptr;
+    QSet<uint> m_capturedKeys, m_capturedButtons;      // ich puszczenia też nie są dla tego komputera
+    bool m_injected = false;                           // ruch z portalu RemoteDesktop, nie z prawdziwej myszy
     void scroll(const QPoint &pixel, const QPoint &angle, bool stop);
     QPointF m_remoteScroll;
     void repeatKey(uint32_t code, bool repeats, bool pressed);

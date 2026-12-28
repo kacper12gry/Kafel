@@ -300,6 +300,24 @@ Row {
         }
     }
 
+    // wspólna mysz i klawiatura (Deskflow): krawędź ekranu prowadzi na drugi komputer
+    Rectangle {
+        id: capture
+        visible: InputCapture.programs.length > 0
+        width: visible ? 30 : 0; height: tray.height
+        color: InputCapture.active ? KTheme.accentLight : "transparent"
+        Icon { anchors.centerIn: parent; name: "mouse"; size: 18; color: "white" }
+        MouseArea { id: captureMa; anchors.fill: parent; hoverEnabled: true; onClicked: InputCapture.stop() }
+        Rectangle {
+            visible: captureMa.containsMouse && !InputCapture.active
+            y: -height - 6; x: (parent.width - width) / 2
+            width: captureTip.implicitWidth + 16; height: captureTip.implicitHeight + 10
+            color: KTheme.surface; border.color: KTheme.outline
+            Text { id: captureTip; anchors.centerIn: parent; textFormat: Text.PlainText; font.family: KTheme.font; font.pixelSize: 12; color: KTheme.text
+                   text: qsTr("Mysz i klawiaturę dzieli z innym komputerem: %1").arg(InputCapture.programs.map(a => a ? Apps.nameForAppId(a) : qsTr("nieznany program")).join(", ")) + " – " + qsTr("kliknij, aby zakończyć") }
+        }
+    }
+
     // udostępnianie ekranu trwa (nagrywanie / transmisja)
     Rectangle {
         id: sharing

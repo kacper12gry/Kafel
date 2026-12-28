@@ -331,11 +331,12 @@ void SystemConfig::setLocationApp(const QString &app, bool allow)
     emit locationChanged();
 }
 
-void SystemConfig::setRemoteApp(const QString &id, const QString &app, uint devices)
+void SystemConfig::setRemoteApp(const QString &id, const QString &app, uint devices, bool capture)
 {
-    // jedna zgoda na program: nowa zastępuje poprzednią
-    m_remoteApps.removeIf([&](const auto &it) { return !app.isEmpty() && it.value().toMap().value(QStringLiteral("app")).toString() == app; });
-    m_remoteApps.insert(id, QVariantMap { { "app", app }, { "devices", int(devices) } });
+    // jedna zgoda każdego rodzaju na program: nowa zastępuje poprzednią
+    m_remoteApps.removeIf([&](const auto &it) { return !app.isEmpty() && it.value().toMap().value(QStringLiteral("app")).toString() == app
+                                                             && it.value().toMap().value(QStringLiteral("capture")).toBool() == capture; });
+    m_remoteApps.insert(id, QVariantMap { { "app", app }, { "devices", int(devices) }, { "capture", capture } });
     save();
     emit remoteAppsChanged();
 }

@@ -140,6 +140,9 @@ Zrzuty (poza ekranem Start) odtwarza `scripts/zrzuty.sh` – Kafel na Xvfb w kon
 - **Zdalne sterowanie** (portal RemoteDesktop) – program może poruszać myszą i pisać, np. gdy telefon służy za gładzik
   albo ktoś pomaga z daleka. Kafel najpierw pyta, w zasobniku miga czerwona kropka, a kliknięcie w nią kończy
   sterowanie. Na ekranie blokady nie działa. Zapamiętane zgody: Ustawienia → Prywatność.
+- **Jedna mysz i klawiatura do kilku komputerów** (Deskflow, Input Leap) – wskaźnik wypchnięty za krawędź ekranu
+  przechodzi na drugi komputer razem z klawiaturą. Wraca tą samą drogą albo po **Super+Esc**; ikona myszy w zasobniku
+  pokazuje, że krawędź jest zajęta, a kliknięcie w nią to kończy.
 - **Skala 125 %, 150 %** – programy GTK 4, Qt 6, Firefox i Chromium rysują dokładnie w pikselach ekranu
   (skala ułamkowa), bez rozmycia; kursory programów z motywu Kafla (kształty po nazwie), jednakowe wszędzie.
 - **Portfel haseł** – KWallet otwiera się razem z logowaniem (pakiet `pam-kwallet`), korzystają z niego też programy z Flatpaka,
@@ -234,7 +237,7 @@ To skróty domyślne. Zmienisz je i dodasz własne w **Ustawienia → Skróty kl
 | Historia schowka | **Super+V** (strzałki, Enter wkleja do okna, Delete usuwa) |
 | Menedżer zadań | **Ctrl+Shift+Esc** |
 | Blokada ekranu | **Super+L** |
-| Przywrócenie skrótów Kafla | **Super+Esc** (gdy przejęła je maszyna wirtualna albo zdalny pulpit) |
+| Przywrócenie skrótów Kafla | **Super+Esc** (gdy przejęła je maszyna wirtualna albo zdalny pulpit; także powrót myszy i klawiatury z drugiego komputera) |
 | Odtwarzacz | klawisze ⏯ ⏭ ⏮ ⏹ (działający odtwarzacz MPRIS; inaczej trafiają do programu) |
 | Zrzut ekranu | **Print** (cały ekran), **Alt+Print** (okno), **Shift+Print** (obszar) → `~/Obrazy/Zrzuty ekranu/` i schowek |
 | Nagrywanie ekranu | **Super+Shift+R** (początek i koniec) → `~/Wideo/Nagrania ekranu/` |

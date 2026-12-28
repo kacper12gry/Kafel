@@ -1640,6 +1640,15 @@
  "Następnym razem nie pytaj": "Don't ask next time",
  "nieznany program": "unknown app",
  "Komputerem steruje: %1": "The computer is controlled by: %1",
- "Te programy mogą bez pytania poruszać myszą i pisać, np. gdy telefon służy za gładzik.": "These apps can move the mouse and type without asking, e.g. when a phone works as a touchpad.",
- "Nieznany program": "Unknown app"
+ "Nieznany program": "Unknown app",
+ "Wspólna mysz i klawiatura": "Shared mouse and keyboard",
+ "„%1” chce przenosić mysz i klawiaturę na inny komputer, gdy wskaźnik wyjdzie za krawędź ekranu.": "“%1” wants to move the mouse and keyboard to another computer when the pointer leaves the edge of the screen.",
+ "Program chce przenosić mysz i klawiaturę na inny komputer, gdy wskaźnik wyjdzie za krawędź ekranu.": "An app wants to move the mouse and keyboard to another computer when the pointer leaves the edge of the screen.",
+ "Wszystko, co wtedy wpiszesz, także hasła, dostanie ten program i drugi komputer. Super+Esc zawsze przywraca mysz i klawiaturę.": "Everything you type then, including passwords, goes to this app and the other computer. Super+Esc always brings the mouse and keyboard back.",
+ "Mysz i klawiatura są na drugim komputerze": "The mouse and keyboard are on the other computer",
+ "Wrócą, gdy przesuniesz wskaźnik z powrotem albo naciśniesz Super+Esc.": "They come back when you move the pointer back or press Super+Esc.",
+ "Mysz i klawiaturę dzieli z innym komputerem: %1": "The mouse and keyboard are shared with another computer by: %1",
+ "Dzieli mysz i klawiaturę z innym komputerem.": "Shares the mouse and keyboard with another computer.",
+ "Steruje tym komputerem.": "Controls this computer.",
+ "Te programy nie pytają już o zgodę.": "These apps no longer ask for permission."
 }

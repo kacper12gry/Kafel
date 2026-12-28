@@ -10,6 +10,7 @@
 #include "../keyassist.h"
 #include "../screenreader.h"
 #include "../remoteinput.h"
+#include "../inputcapture.h"
 
 #include <QGuiApplication>
 #include <QtMath>
@@ -101,7 +102,8 @@ KmsInput::KmsInput(Gestures *gestures, QObject *parent) : QObject(parent), m_ges
         if (sym < XKB_KEY_XF86Switch_VT_1 || sym > XKB_KEY_XF86Switch_VT_12) sendKey(code, pressed, false);
     };
     remote.codes = [this](uint sym) { return codesFor(sym); };
-    remote.move = KeyAssist::instance()->mover();
+    remote.move = [this, move = KeyAssist::instance()->mover()](const QPointF &d) { m_injected = true; move(d); m_injected = false; };
+    InputCapture::instance().warp = [this](const QPointF &p) { warp(p); };
     remote.moveTo = [this](const QPointF &p) { warp(p); };
     remote.button = [this](int button, bool pressed) { if (const Qt::MouseButton b = qtButton(uint(button)); b != Qt::NoButton) pressButton(b, pressed); };
     remote.scroll = [this](const QPointF &d, bool stop) {
@@ -168,6 +170,8 @@ KmsInput::~KmsInput()
     const auto changed = RemoteInput::instance().changed;
     RemoteInput::instance() = {};
     RemoteInput::instance().changed = changed;
+    InputCapture::instance().warp = nullptr;
+    if (m_captureState) xkb_state_unref(m_captureState);
     PointerInput::setWarp({});
     KeyAssist::instance()->setOutput({});
     KeyFilter::setTextFilter({});
@@ -340,6 +344,7 @@ bool KmsInput::start()
 
 void KmsInput::suspend()
 {
+    if (const InputCapture &c = InputCapture::instance(); c.active) c.giveBack();
     m_repeat.stop();
     m_repeatCode = 0;
     m_buttons = Qt::NoButton;
@@ -569,7 +574,53 @@ void KmsInput::handleKey(libinput_event *ev)
             m_powerTime = now;
         }
     }
+    if (code != KEY_POWER && captureKey(code, pressed)) return;
     KeyAssist::instance()->key(code, pressed);
+}
+
+void KmsInput::beginCapture()
+{
+    if (m_captureState) xkb_state_unref(m_captureState);
+    m_captureState = m_keymap ? xkb_state_new(m_keymap) : nullptr;
+    if (!m_captureState) return;
+    const xkb_mod_mask_t locked = xkb_state_serialize_mods(m_state, XKB_STATE_MODS_LOCKED);
+    const xkb_layout_index_t layout = xkb_state_serialize_layout(m_state, XKB_STATE_LAYOUT_LOCKED);
+    xkb_state_update_mask(m_captureState, 0, 0, locked, 0, 0, layout);
+    if (const auto &c = InputCapture::instance(); locked || layout) c.modifiers(0, 0, locked, layout);
+}
+
+bool KmsInput::captureKey(uint code, bool pressed)
+{
+    const InputCapture &c = InputCapture::instance();
+    if (!pressed && !m_capturedKeys.remove(code)) return false;       // naciśnięty jeszcze na tym komputerze
+    if (pressed) {
+        if (!c.active) return false;
+        const auto held = [this](uint a, uint b) { return m_capturedKeys.contains(a) || m_capturedKeys.contains(b); };
+        const int console = code >= KEY_F1 && code <= KEY_F10 ? int(code - KEY_F1) + 1 : code == KEY_F11 ? 11 : code == KEY_F12 ? 12 : 0;
+        const bool vt = console && held(KEY_LEFTCTRL, KEY_RIGHTCTRL) && held(KEY_LEFTALT, KEY_LEFTALT);
+        const bool back = code == KEY_ESC && held(KEY_LEFTMETA, KEY_RIGHTMETA);
+        m_capturedKeys.insert(code);
+        if (back || vt) {                                             // te skróty należą do tego komputera zawsze
+            c.giveBack();
+            if (vt) Seat::instance()->switchSession(console);
+            return true;
+        }
+    }
+    if (!c.active) return true;
+    c.key(code, pressed);
+    if (m_captureState && xkb_state_update_key(m_captureState, code + 8, pressed ? XKB_KEY_DOWN : XKB_KEY_UP) & (XKB_STATE_MODS_EFFECTIVE | XKB_STATE_LAYOUT_EFFECTIVE))
+        c.modifiers(xkb_state_serialize_mods(m_captureState, XKB_STATE_MODS_DEPRESSED), xkb_state_serialize_mods(m_captureState, XKB_STATE_MODS_LATCHED),
+                    xkb_state_serialize_mods(m_captureState, XKB_STATE_MODS_LOCKED), xkb_state_serialize_layout(m_captureState, XKB_STATE_LAYOUT_EFFECTIVE));
+    return true;
+}
+
+bool KmsInput::captureButton(uint code, bool pressed)
+{
+    const InputCapture &c = InputCapture::instance();
+    if (pressed ? !c.active : !m_capturedButtons.remove(code)) return false;
+    if (pressed) m_capturedButtons.insert(code);
+    if (c.active) c.button(code, pressed);
+    return true;
 }
 
 void KmsInput::sendKey(uint32_t code, bool pressed, bool autoRepeat)
@@ -681,11 +732,18 @@ void KmsInput::sendMouse(Qt::MouseButton button, QEvent::Type type)
 
 void KmsInput::handlePointerMotion(const PointerInput::Motion &m)
 {
+    const InputCapture &c = InputCapture::instance();
+    if (c.active && !m_injected) { c.motion(m.delta); return; }
     // ruch względny dla gier; zablokowany wskaźnik (kamera w grze) – kursor stoi, okno nie dostaje ruchu
     const QPointF to = PointerInput::motion(m_pos, m);
     if (PointerInput::locked()) return;
-    m_pos = clampToScreens(m_pos, to);
+    const QPointF next = clampToScreens(m_pos, to);
+    const auto screenOf = [](const QPointF &p) { return QGuiApplication::screenAt(QPoint(qFloor(p.x()), qFloor(p.y()))); };
+    const bool out = next != to && screenOf(next) == screenOf(m_pos);      // ekran się skończył (przejście na sąsiedni to nie krawędź)
+    m_pos = next;
     sendMouse(Qt::NoButton, QEvent::MouseMove);
+    // przeciąganie zostaje na tym komputerze
+    if (out && !m_injected && m_buttons == Qt::NoButton && c.crossed && c.crossed(next, to)) beginCapture();
 }
 
 void KmsInput::warp(const QPointF &global)
@@ -698,6 +756,7 @@ void KmsInput::warp(const QPointF &global)
 void KmsInput::handlePointerAbsolute(libinput_event *ev)
 {
     auto *p = libinput_event_get_pointer_event(ev);
+    if (InputCapture::instance().active) return;
     QRect all;
     for (const QScreen *s : ActiveScreens::list()) all |= s->handle()->geometry();
     const QRectF g = all.isEmpty() ? QRectF(0, 0, 1024, 768) : QRectF(all);
@@ -712,6 +771,7 @@ void KmsInput::handlePointerAbsolute(libinput_event *ev)
 void KmsInput::handleButton(libinput_event *ev)
 {
     auto *p = libinput_event_get_pointer_event(ev);
+    if (captureButton(libinput_event_pointer_get_button(p), libinput_event_pointer_get_button_state(p) == LIBINPUT_BUTTON_STATE_PRESSED)) return;
     const Qt::MouseButton b = qtButton(libinput_event_pointer_get_button(p));
     if (b == Qt::NoButton) return;
     const bool pressed = libinput_event_pointer_get_button_state(p) == LIBINPUT_BUTTON_STATE_PRESSED;
@@ -732,6 +792,15 @@ void KmsInput::handleScroll(libinput_event *ev)
     const bool wheel = libinput_event_get_type(ev) == LIBINPUT_EVENT_POINTER_SCROLL_WHEEL;
     const double speed = (isTouchpad(libinput_event_get_device(ev)) ? m_touchpadConfig : m_mouseConfig)
                              .value(QStringLiteral("scrollSpeed"), 1.0).toDouble();
+    if (const InputCapture &c = InputCapture::instance(); c.active) {
+        const auto axis = [p](libinput_pointer_axis a, bool v120) {
+            return !libinput_event_pointer_has_axis(p, a) ? 0.0 : v120 ? libinput_event_pointer_get_scroll_value_v120(p, a) : libinput_event_pointer_get_scroll_value(p, a);
+        };
+        const QPointF d(axis(LIBINPUT_POINTER_AXIS_SCROLL_HORIZONTAL, wheel) * speed, axis(LIBINPUT_POINTER_AXIS_SCROLL_VERTICAL, wheel) * speed);
+        if (wheel) c.wheel(qRound(d.x()), qRound(d.y()));
+        else c.scroll(d, d.isNull());
+        return;
+    }
     QPoint angle, pixel;
     // Reszty przechodzą na następne zdarzenie. Kółko: Qt wysyła programom kąt / 12 jako liczbę całkowitą, więc krok to 12.
     // Gładzik: kąt to 12 × ruch, a ProtocolCompat wysyła go programom dokładnie (z ułamkiem) – krok 1/12 punktu.

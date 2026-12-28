@@ -113,7 +113,9 @@ Portale:
 - [x] RemoteDesktop (D, 2026-12-27) – mysz i klawiatura dla programu z daleka, z obrazem albo bez (`src/portal/screencastportal.*`,
   `src/remoteinput.h`), także przez `ConnectToEIS` – własny serwer protokołu EI (`src/portal/eisserver.*`). Prawdziwy KDE Connect
   sprawdzony w maszynie (drugi egzemplarz jako telefon); z telefonem i RustDeskiem jeszcze nie. Bez dotyku i schowka.
-- [ ] InputCapture (D) – wspólna mysz dla dwóch komputerów (Input Leap, Deskflow); serwer EI już jest, brakuje wysyłania zdarzeń do programu i granic ekranu.
+- [x] InputCapture (D, 2026-12-28) – jedna mysz i klawiatura dla kilku komputerów (`src/portal/inputcaptureportal.*`): krawędź ekranu
+  prowadzi na drugi komputer, Super+Esc wraca. Input Leap i Deskflow sprawdzone w maszynie; na dwóch prawdziwych komputerach,
+  z kilkoma monitorami i skalą jeszcze nie. Bez dotyku, gestów i schowka.
 - [x] Własny wybór plików (D, 2026-12-24) – okno z Kafel-Pliki (`kafel-pliki --portal`); gdy Plików nie ma, okno KDE lub GTK.
   Z prawdziwym Firefoksem i Flatpakiem jeszcze niesprawdzone.
 

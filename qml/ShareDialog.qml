@@ -11,6 +11,7 @@ Dialog {
     property bool allowScreen: true
     property bool allowWindows: true
     property bool control: false              // program chce też sterować myszą i klawiaturą
+    property bool capture: false              // program chce dostawać mysz i klawiaturę (wspólne dla kilku komputerów)
     property bool canRemember: false
     property bool remembering: false
     readonly property alias rememberSwitch: remember
@@ -29,8 +30,9 @@ Dialog {
         else if (ok) ScreenCastPortal.choose(selected)
         else ScreenCastPortal.cancel()
     }
-    title: control ? qsTr("Zdalne sterowanie") : qsTr("Udostępnianie ekranu")
-    text: controlOnly ? (app ? qsTr("„%1” chce sterować myszą i klawiaturą tego komputera.").arg(Apps.nameForAppId(app)) : qsTr("Program chce sterować myszą i klawiaturą tego komputera."))
+    title: capture ? qsTr("Wspólna mysz i klawiatura") : control ? qsTr("Zdalne sterowanie") : qsTr("Udostępnianie ekranu")
+    text: capture ? (app ? qsTr("„%1” chce przenosić mysz i klawiaturę na inny komputer, gdy wskaźnik wyjdzie za krawędź ekranu.").arg(Apps.nameForAppId(app)) : qsTr("Program chce przenosić mysz i klawiaturę na inny komputer, gdy wskaźnik wyjdzie za krawędź ekranu."))
+              : controlOnly ? (app ? qsTr("„%1” chce sterować myszą i klawiaturą tego komputera.").arg(Apps.nameForAppId(app)) : qsTr("Program chce sterować myszą i klawiaturą tego komputera."))
               : control ? (app ? qsTr("„%1” chce pokazywać ekran komuś innemu i oddać mu mysz i klawiaturę.").arg(Apps.nameForAppId(app)) : qsTr("Program chce pokazywać ekran komuś innemu i oddać mu mysz i klawiaturę."))
               : app ? qsTr("„%1” chce nagrywać lub transmitować obraz. Wybierz, co zobaczy odbiorca.").arg(Apps.nameForAppId(app))
               : qsTr("Program chce nagrywać lub transmitować obraz. Wybierz, co zobaczy odbiorca.")
@@ -97,7 +99,8 @@ Dialog {
     InfoBar {
         visible: shareDialog.control
         kind: "warning"
-        text: qsTr("Zezwól tylko wtedy, gdy to Ty zaczynasz połączenie. Sterujący może zrobić na tym komputerze to samo co Ty, poza ekranem blokady.")
+        text: shareDialog.capture ? qsTr("Wszystko, co wtedy wpiszesz, także hasła, dostanie ten program i drugi komputer. Super+Esc zawsze przywraca mysz i klawiaturę.")
+              : qsTr("Zezwól tylko wtedy, gdy to Ty zaczynasz połączenie. Sterujący może zrobić na tym komputerze to samo co Ty, poza ekranem blokady.")
     }
     Row {
         visible: shareDialog.canRemember
@@ -123,10 +126,20 @@ Dialog {
                 shareDialog.selected = undefined
         }
     }
+    Connections {
+        target: InputCapture
+        property bool told: false             // raz na sesję: jak wrócić
+        function onChanged() {
+            shell.scheduleCursor()
+            if (!InputCapture.active || told) return
+            told = true
+            shell.toast(qsTr("Mysz i klawiatura są na drugim komputerze"), qsTr("Wrócą, gdy przesuniesz wskaźnik z powrotem albo naciśniesz Super+Esc."))
+        }
+    }
     Binding { target: ScreenCastPortal; property: "blocked"; value: shell.locked }
     Connections {
         target: ScreenCastPortal
-        function onChooseRequested(app, screen, windows, control, canRemember) {
+        function onChooseRequested(app, screen, windows, control, canRemember, capture) {
             const auto = ScreenCastPortal.takeAutoChoice()     // tylko testy
             const autoHost = auto === "screen" ? shell : auto === "screen:extra" ? shell.hosts.find(h => !h.isPrimary) : auto.startsWith("screen:") ? shell.hostNamed(auto.slice(7)) : null
             if (autoHost && screen) { ScreenCastPortal.choose(autoHost); return }
@@ -135,7 +148,7 @@ Dialog {
                 if (w) { ScreenCastPortal.choose(w); return }
             }
             if (auto === "control" && control && !screen) { ScreenCastPortal.allowControl(canRemember); return }
-            shareDialog.control = control; shareDialog.canRemember = canRemember; shareDialog.remembering = false
+            shareDialog.control = control; shareDialog.capture = capture; shareDialog.canRemember = canRemember; shareDialog.remembering = false
             shareDialog.app = app; shareDialog.allowScreen = screen; shareDialog.allowWindows = windows
             shareDialog.selected = screen ? shell : undefined
             shareDialog.open = true

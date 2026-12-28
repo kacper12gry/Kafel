@@ -67,7 +67,7 @@ Window {
                 scale: host.output && host.output.scaleFactor > 0 ? host.pixelRatio / host.output.scaleFactor : 1
                 readonly property bool wanted: !!mouseTracker.mouseInside && !!host.shell && host.shell.clientUnderCursor
                                                && !host.shell.locked && host.shell.clientShape < 0 && host.shell.clientHasCursor && !host.shell.capturing
-                visible: wanted
+                visible: wanted && !InputCapture.active
                 onWantedChanged: if (host.shell) host.shell.clientCursorShown = wanted
             }
 

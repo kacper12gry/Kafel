@@ -35,15 +35,15 @@ def wait(cond, timeout=6.0):
     return got
 
 
-def request(method, sig, *args):
-    """Metoda z odpowiedzią przez org.freedesktop.portal.Request; ostatni argument to opcje."""
+def request(method, sig, *args, api=API):
+    """Metoda z odpowiedzią przez org.freedesktop.portal.Request; ostatni słownik to opcje."""
     global count
     count += 1
     token, out = f"t{count}", []
     path = f"/org/freedesktop/portal/desktop/request/{bus.get_unique_name()[1:].replace('.', '_')}/{token}"
     sub = bus.signal_subscribe(NAME, "org.freedesktop.portal.Request", "Response", path, None, 0, lambda *a: out.append(a[5].unpack()))
-    args[-1]["handle_token"] = V("s", token)
-    bus.call_sync(NAME, PATH, API, method, V(sig, args), None, 0, 8000, None)
+    next(a for a in reversed(args) if isinstance(a, dict))["handle_token"] = V("s", token)
+    bus.call_sync(NAME, PATH, api, method, V(sig, args), None, 0, 8000, None)
     wait(lambda: out)
     bus.signal_unsubscribe(sub)
     return out[0] if out else (None, {})
@@ -161,7 +161,7 @@ expect("…i nic już nie przechodzi")
 
 # ---- ConnectToEIS: prawdziwe libei jako program ----
 E = ctypes.CDLL("libei.so.1")
-for name in ("new_sender", "get_event", "event_get_seat", "event_get_device", "device_keyboard_get_keymap", "device_get_name", "device_get_region",
+for name in ("new_sender", "new_receiver", "get_event", "event_get_seat", "event_get_device", "device_keyboard_get_keymap", "device_get_name", "device_get_region",
              "region_get_mapping_id", "device_ref"):
     getattr(E, "ei_" + name).restype = ctypes.c_void_p
 E.ei_now.restype = ctypes.c_uint64
@@ -177,9 +177,10 @@ def connect(s):
 
 
 class Ei:
-    def __init__(self, s, direct=False):
-        reply, fds = connect(s) if direct else bus.call_with_unix_fd_list_sync(NAME, PATH, API, "ConnectToEIS", V("(oa{sv})", (s, {})), None, 0, 4000, None, None)
-        self.ei, self.events, self.devices = P(E.ei_new_sender(None)), [], []
+    def __init__(self, s, direct=False, api=API, receiver=False):
+        reply, fds = connect(s) if direct else bus.call_with_unix_fd_list_sync(NAME, PATH, api, "ConnectToEIS", V("(oa{sv})", (s, {})), None, 0, 4000, None, None)
+        self.ei, self.events, self.devices = P(E.ei_new_receiver(None) if receiver else E.ei_new_sender(None)), [], []
+        self.receiver = receiver
         E.ei_configure_name(self.ei, b"test")
         E.ei_setup_backend_fd(self.ei, fds.get(reply.unpack()[0]))
 
@@ -193,7 +194,8 @@ class Ei:
                 E.ei_seat_bind_capabilities(P(E.ei_event_get_seat(e)), KEYBOARD, TEXT, POINTER, ABSOLUTE, BUTTON, SCROLL, None)
             elif kind == RESUMED:
                 self.devices.append(P(E.ei_device_ref(P(E.ei_event_get_device(e)))))
-                E.ei_device_start_emulating(self.devices[-1], 1)
+                if not self.receiver:
+                    E.ei_device_start_emulating(self.devices[-1], 1)
             elif kind == REMOVED:
                 gone = E.ei_event_get_device(e)
                 self.devices = [d for d in self.devices if d.value != gone]
@@ -274,6 +276,45 @@ ei = Ei(s, direct=True)
 check("po nich zwykły program dalej się łączy", wait(lambda: ei.pump() and len(ei.devices) == 2, 5), ei.events)
 close(s)
 check("koniec sesji rozłącza program", wait(lambda: ei.pump() and DISCONNECT in ei.events, 4), ei.events)
+
+# ---- InputCapture: wspólna mysz i klawiatura (samo przejęcie: scripts/test-vm.sh capture) ----
+CAPTURE = "org.freedesktop.portal.InputCapture"
+
+
+def capture(token):
+    return bus.call_sync(NAME, PATH, CAPTURE, "CreateSession2", V("(a{sv})", ({"session_handle_token": V("s", token)},)), None, 0, 4000, None).unpack()[0]["session_handle"]
+
+
+def barriers(s, zone_set, *lines):
+    items = [{"barrier_id": V("u", i + 1), "position": V("(iiii)", line)} for i, line in enumerate(lines)]
+    return request("SetPointerBarriers", "(oa{sv}aa{sv}u)", s, {}, items, zone_set, api=CAPTURE)
+
+
+s = capture("przejmij")
+code, res = request("Start", "(osa{sv})", s, "", {"capabilities": V("u", 3), "persist_mode": V("u", 2)}, api=CAPTURE)
+check("InputCapture: zgoda na mysz i klawiaturę", code == 0 and res.get("capabilities") == 3, (code, res))
+check("zgoda zapisana osobno od zdalnego sterowania", [g.get("capture") for g in grants().values()].count(True) == 1, grants())
+code, res = request("GetZones", "(oa{sv})", s, {}, api=CAPTURE)
+w, h, x, y = res["zones"][0] if res.get("zones") else (0, 0, 0, 0)
+check("obszary ekranów", code == 0 and len(res["zones"]) == 1 and w and h, res)
+code, bad = barriers(s, res["zone_set"], (x + w, y, x + w, y + h - 1), (x, y, x, y + h - 1), (x, y, x + w - 1, y), (x + 50, y, x + 50, y + h - 1),
+                     (x, y, x + w, y + h), (x + w, y, x + w, y + h + 500))
+check("bariery tylko na krawędziach ekranu", code == 0 and sorted(bad["failed_barriers"]) == [4, 5, 6], bad)
+code, bad = barriers(s, res["zone_set"] + 7, (x, y, x, y + h - 1))
+check("nieaktualne obszary odrzucone", code != 0 or bad["failed_barriers"] == [1], (code, bad))
+barriers(s, res["zone_set"], (x + w, y, x + w, y + h - 1))
+ei = Ei(s, api=CAPTURE, receiver=True)
+check("libei jako odbiorca: mysz i klawiatura", wait(lambda: ei.pump() and len(ei.devices) == 2, 5), ei.events)
+bus.call_sync(NAME, PATH, CAPTURE, "Enable", V("(oa{sv})", (s, {})), None, 0, 4000, None)
+check("program z barierami widać w pasku", wait(lambda: len(state().get("capture", {}).get("programs", [])) == 1, 4), state().get("capture"))
+at = len(lines())
+try:
+    bus.call_with_unix_fd_list_sync("org.freedesktop.impl.portal.desktop.kafel", PATH, "org.freedesktop.impl.portal.RemoteDesktop", "ConnectToEIS", V("(osa{sv})", (s, "", {})), None, 0, 4000, None, None)
+    check("ta zgoda nie daje sterowania", False)
+except GLib.Error:
+    check("ta zgoda nie daje sterowania", True)
+close(s)
+check("koniec sesji: rozłączony, bariery zdjęte", wait(lambda: ei.pump() and DISCONNECT in ei.events and state()["capture"]["programs"] == [], 4), state().get("capture"))
 
 # ---- bez zgody ----
 out = []

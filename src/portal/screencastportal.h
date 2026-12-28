@@ -77,6 +77,13 @@ public:
     uint selectSources(const QDBusObjectPath &session, const QVariantMap &options);
     void selectDevices(const QDBusObjectPath &session, const QVariantMap &options);
     void setRemote(const QDBusObjectPath &session);      // sesja z portalu RemoteDesktop: obraz tylko po SelectSources
+    // sesja z portalu InputCapture (InputCapturePortal): ta sama zgoda, ale to program dostaje mysz i klawiaturę
+    void setCapture(const QDBusObjectPath &session, const QVariantMap &options);
+    void endSession(const QString &path);      // koniec po stronie Kafla: program dostaje Closed
+    bool isCapture(const QString &path) const;
+    bool captureGranted(const QString &path) const;
+    QString sessionApp(const QString &path) const;
+    uint sessionDevices(const QString &path) const;
     enum Device { Keyboard = 1, Pointer = 2 };
     bool mayControl(const QDBusObjectPath &session, Device device);
     void remoteMove(const QDBusObjectPath &session, uint stream, const QPointF &at);
@@ -96,7 +103,9 @@ public:
 
 signals:
     // okno wyboru: app – program (app_id, bywa pusty), screen/windows – dozwolone rodzaje źródeł
-    void chooseRequested(const QString &app, bool screen, bool windows, bool control, bool canRemember);
+    void chooseRequested(const QString &app, bool screen, bool windows, bool control, bool canRemember, bool capture);
+    void sessionClosed(const QString &path);
+    void inputChanged();                       // nowy układ klawiatury albo ekrany
     void controllersChanged();
     void screenLost(const QString &name);   // udostępniany monitor odłączony – udostępnianie zakończone
     void chooseCancelled();          // żądanie wycofane (sesja zamknięta) – zamknij okno wyboru
@@ -106,7 +115,6 @@ signals:
 private:
     void nextRequest();
     void finishStart(PortalSession *s, uint response);
-    void endSession(const QString &path);      // koniec po stronie Kafla: program dostaje Closed
     void stopSession(PortalSession *s);
     void grant(PortalSession *s);
     void letGo(PortalSession *s);              // puszcza klawisze i przyciski wciśnięte zdalnie

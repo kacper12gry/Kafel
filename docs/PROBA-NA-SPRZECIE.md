@@ -190,6 +190,7 @@ wszystkiego naraz. Część A (ok. 30 minut) wystarczy, żeby znaleźć najpowa�
 - [ ] 13.13 Zmiana jasny/ciemny, koloru akcentu i wysokiego kontrastu w Ustawieniach działa od razu w otwartym Firefoksie i programach z Flatpaka.
 - [ ] 13.14 Ustawienia → Klawiatura → „Metoda wprowadzania” (po zainstalowaniu `fcitx5`, `fcitx5-chinese-addons`): pisanie w Firefoksie, Dolphinie i na ekranie Start, lista znaków przy kursorze; po uśpieniu i zmianie konsoli dalej działa.
 - [ ] 13.15 Zdalne sterowanie: telefon z KDE Connect jako gładzik i klawiatura (pytanie, „Następnym razem nie pytaj”, czerwona kropka, koniec po kliknięciu), RustDesk z obrazem; po zablokowaniu ekranu nic nie działa.
+- [ ] 13.16 Wspólna mysz i klawiatura (Deskflow lub Input Leap) z drugim komputerem: przejście przez krawędź, pisanie, przewijanie gładzikiem, powrót, Super+Esc, dwa monitory i skala inna niż 100 %; ekran nie gaśnie podczas pracy na drugim komputerze.
 
 ---
 
