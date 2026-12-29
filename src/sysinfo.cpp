@@ -1,4 +1,5 @@
 #include "sysinfo.h"
+#include "translator.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -127,7 +128,7 @@ QString SysInfo::uptimeText() const
         return QStringLiteral("%1 d %2 h").arg(d).arg(h);
     if (h > 0)
         return QStringLiteral("%1 h %2 min").arg(h).arg(m);
-    return QStringLiteral("%1 min").arg(m);
+    return tl("%1 min").arg(m);
 }
 
 double SysInfo::cpuLoad() const

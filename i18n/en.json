@@ -1658,5 +1658,10 @@
  "Te programy nie pytają już o zgodę.": "These apps no longer ask for permission.",
  "przeglądarka poczta terminal konsola otwieranie pendrive dysk nośnik montowanie": "browser mail opening usb drive disk mounting terminal console",
  "Terminal": "Terminal",
- "Do „Otwórz terminal” w Plikach i do programów, które działają w terminalu": "For “Open terminal” in Files and for programs that run in a terminal"
+ "Do „Otwórz terminal” w Plikach i do programów, które działają w terminalu": "For “Open terminal” in Files and for programs that run in a terminal",
+ "%1 min": "%1 min",
+ "%1 godz.": "%1 h",
+ "%1 godz. %2 min": "%1 h %2 min",
+ "Zostało około %1": "About %1 left",
+ "Do pełna około %1": "About %1 until full"
 }

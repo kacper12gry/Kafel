@@ -164,6 +164,29 @@ def t_two():
     s.close()
 
 
+def t_time():
+    # 30 Wh przy 9 W = 200 min; do pełna (45 Wh) przy 30 W = 30 min
+    s = Session("czas", [dict(status=DIS, capacity=66, energy_full=45000000, energy_now=30000000, power_now=9000000)])
+    minutes = lambda n: s.wait(lambda s: s["battery"]["minutes"] == n)
+    check("czas pracy na baterii: 3 godz. 20 min", minutes(200), s.state()["battery"])
+    subprocess.run(["xdotool", "key", "Escape"], env=s.env); time.sleep(0.8)       # ekran Start
+    x = s.state()["traySlots"]["battery"]
+    subprocess.run(["xdotool", "mousemove", str(x), "748", "click", "1"], env=s.env); time.sleep(1)
+    s.shot("czas-panel")
+    s.battery(power_now=18000000); time.sleep(0.4)
+    check("…skok poboru nie zmienia go od razu o połowę", 130 < s.state()["battery"]["minutes"] <= 200, s.state()["battery"])
+    s.battery(status="Charging", power_now=30000000)
+    check("ładowanie: czas do pełna", minutes(30), s.state()["battery"])
+    s.battery(status="Not charging", power_now=0)
+    check("próg ładowania: bez czasu", minutes(-1), s.state()["battery"])
+    s.battery(status=DIS, power_now=0); time.sleep(1)
+    check("sterownik bez poboru: bez czasu", s.state()["battery"]["minutes"] == -1, s.state()["battery"])
+    s.close()
+    s = Session("czas-prad", [dict(status=DIS, capacity=50, charge_full=4000000, charge_now=2000000, current_now=-1000000)])
+    check("bateria w µAh i ujemny prąd: 2 godz.", s.wait(lambda s: s["battery"]["minutes"] == 120), s.state()["battery"])
+    s.close()
+
+
 def t_window():
     s = Session("okno-kafla", [dict(status=DIS, capacity=4)], session=False)
     check("Kafel w oknie na innym pulpicie: ostrzega", s.wait(lambda s: s["battery"]["shown"]))
@@ -172,7 +195,7 @@ def t_window():
 
 
 with ThreadPoolExecutor(3) as pool:
-    jobs = [pool.submit(t) for t in (t_critical, t_low, t_sleep, t_locked, t_off, t_two, t_window)]
+    jobs = [pool.submit(t) for t in (t_critical, t_low, t_sleep, t_locked, t_off, t_two, t_time, t_window)]
 for job in jobs:
     if job.exception():
         check("scenariusz bez wyjątku", False, repr(job.exception()))

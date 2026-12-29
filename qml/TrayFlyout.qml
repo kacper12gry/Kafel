@@ -333,12 +333,15 @@ Flyout {
         width: parent.width; spacing: Style.s2
         Item {
             visible: SysStatus.hasBattery
-            width: parent.width; height: 40
+            width: parent.width; height: Math.max(40, batText.height)
             Icon { id: bat; anchors.verticalCenter: parent.verticalCenter; name: "battery"; size: 22 }
             Column {
+                id: batText
                 x: bat.width + Style.s3; anchors.verticalCenter: parent.verticalCenter
                 Label { text: SysStatus.batteryPercent + "%"; level: "title" }
-                Label { text: SysStatus.charging ? qsTr("Ładowanie / zasilanie sieciowe") : qsTr("Na baterii"); level: "caption"; secondary: true }
+                Label { text: SysStatus.discharging ? qsTr("Na baterii") : qsTr("Ładowanie / zasilanie sieciowe"); level: "caption"; secondary: true }
+                Label { visible: SysStatus.batteryTime !== ""; level: "caption"
+                        text: (SysStatus.discharging ? qsTr("Zostało około %1") : qsTr("Do pełna około %1")).arg(SysStatus.batteryTime) }
             }
         }
         Label { visible: PowerProfiles.available; topPadding: SysStatus.hasBattery ? Style.s2 : 0; text: qsTr("Tryb zasilania"); font.weight: Font.DemiBold }

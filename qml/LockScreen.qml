@@ -179,6 +179,7 @@ Rectangle {
                 Text {
                     visible: SysStatus.hasBattery
                     text: qsTr("Bateria %1%").arg(SysStatus.batteryPercent) + (SysStatus.charging ? " · " + qsTr("ładowanie") : "")
+                          + (SysStatus.discharging && SysStatus.batteryTime ? " · " + SysStatus.batteryTime : "")
                     color: SysStatus.batteryPercent <= 15 && !SysStatus.charging ? "#ffb3ad" : Qt.rgba(1, 1, 1, 0.85)
                     font.family: KTheme.font; font.pixelSize: 15
                 }

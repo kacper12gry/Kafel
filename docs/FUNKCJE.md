@@ -79,6 +79,8 @@ Pełna lista funkcji. Skrót, instalacja i znane ograniczenia: [README](../READM
 - **Usypianie i hibernacja** – uśpienie po bezczynności (osobno na baterii i przy zasilaczu), wybór, co robi przycisk
   zasilania i zamknięcie pokrywy, hibernacja tam, gdzie system ją obsługuje. Z podłączonym monitorem zamknięcie pokrywy
   gasi tylko ekran laptopa: pulpit przechodzi na monitor, a po otwarciu wraca
+- **Czas pracy na baterii** – szacowany z uśrednionego poboru: w panelu baterii (przy ładowaniu czas do pełna), na ekranie
+  blokady i w czytniku ekranu.
 - **Słaba bateria** – przypomnienie o ładowarce przy 15%, a przy 5% ostrzeżenie z odliczaniem i uśpienie, żeby otwarte
   programy przetrwały (do wyłączenia w Ustawieniach).
 - **Spójny wygląd programów** – własny styl Qt „Kafel” i motyw GTK „Kafel” w kolorach akcentu; jasny/ciemny

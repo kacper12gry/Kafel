@@ -1,4 +1,5 @@
 #include "sysstatus.h"
+#include "translator.h"
 
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -8,6 +9,7 @@
 #include <QProcess>
 #include <QRegularExpression>
 
+#include <cmath>
 #include <functional>
 
 static QString readFile(const QString &path)
@@ -73,12 +75,34 @@ void SysStatus::runTool(const QString &program, const QStringList &args, std::fu
     p->start(program, args);
 }
 
+// Pobór skacze z sekundy na sekundę, więc liczymy ze średniej kroczącej (odczyt co 15 s: ok. dwóch minut). Pierwszy odczyt
+// po podłączeniu lub odłączeniu ładowarki pomijamy – sterownik podaje wtedy jeszcze poprzednią wartość albo zero.
+int SysStatus::estimateMinutes(double amount, double rate, bool stateChanged)
+{
+    if (stateChanged) m_rateSamples = 0;
+    if (rate <= 0 || amount <= 0) return -1;
+    if (++m_rateSamples < 2) return -1;
+    m_rate = m_rateSamples == 2 ? rate : m_rate + 0.15 * (rate - m_rate);
+    const double minutes = amount / m_rate * 60;
+    if (minutes >= 48 * 60) return -1;                  // prawie zerowy pobór – liczba bez znaczenia
+    // dokładność taka, jaką ma szacunek: do 10 minut, poniżej godziny do 5, na końcu co minutę
+    const int step = minutes >= 60 ? 10 : minutes >= 10 ? 5 : 1;
+    return qMax(1, int(std::lround(minutes / step)) * step);
+}
+
+QString SysStatus::batteryTime() const
+{
+    if (m_minutes < 0) return {};
+    const int h = m_minutes / 60, m = m_minutes % 60;
+    return h == 0 ? tl("%1 min").arg(m) : m == 0 ? tl("%1 godz.").arg(h) : tl("%1 godz. %2 min").arg(h).arg(m);
+}
+
 // Wszystkie baterie laptopa razem (ThinkPady mają dwie: jedna pusta nie znaczy, że komputer zaraz zgaśnie).
 void SysStatus::readBattery()
 {
     static const QString root = qEnvironmentVariable("KAFEL_TEST_POWER_SUPPLY", QStringLiteral("/sys/class/power_supply"));
     int count = 0, full = 0, percents = 0;
-    double now = 0, max = 0;
+    double now = 0, max = 0, rate = 0;
     bool charging = false, discharging = false, sameUnit = true;
     QString unit;
     const auto supplies = QDir(root).entryList(QDir::Dirs | QDir::NoDotAndDotDot);
@@ -105,14 +129,22 @@ void SysStatus::readBattery()
         unit = u;
         max += m;
         now += readFile(base + QLatin1Char('/') + u + QStringLiteral("_now")).toDouble();
+        // pobór w jednostce pojemności na godzinę; niektóre sterowniki podają tylko drugą wielkość albo minus przy rozładowaniu
+        const double power = qAbs(readFile(base + QStringLiteral("/power_now")).toDouble());
+        const double current = qAbs(readFile(base + QStringLiteral("/current_now")).toDouble());
+        const double volts = readFile(base + QStringLiteral("/voltage_now")).toDouble() / 1e6;
+        rate += u == QLatin1String("energy") ? (power > 0 ? power : current * volts) : current > 0 ? current : volts > 0 ? power / volts : 0;
     }
     const bool has = count > 0;
     // jedna bateria: liczba od sterownika (ta sama co w innych programach)
     const int pct = count > 1 && sameUnit ? qBound(0, qRound(100 * now / max), 100) : has ? percents / count : 0;
     if (discharging) charging = false;
     else if (has && full == count) charging = true;
-    if (has != m_hasBattery || pct != m_battery || charging != m_charging || discharging != m_discharging) {
-        m_hasBattery = has; m_battery = pct; m_charging = charging; m_discharging = discharging;
+    const bool known = has && sameUnit && (discharging || (charging && full < count));
+    const int minutes = estimateMinutes(discharging ? now : max - now, known ? rate : 0,
+                                        charging != m_charging || discharging != m_discharging);
+    if (has != m_hasBattery || minutes != m_minutes || pct != m_battery || charging != m_charging || discharging != m_discharging) {
+        m_hasBattery = has; m_battery = pct; m_charging = charging; m_discharging = discharging; m_minutes = minutes;
         emit batteryChanged();
     }
 }

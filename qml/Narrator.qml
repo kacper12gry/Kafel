@@ -159,7 +159,8 @@ Item {
     function clock() { const now = new Date(); return Qt.formatTime(now, SystemConfig.timeFormat) + ", " + Qt.locale().toString(now, qsTr("dddd, d MMMM")) }
     function status() {
         const net = SysStatus.networkKind
-        return [clock(), SysStatus.hasBattery ? qsTr("Bateria %1%").arg(SysStatus.batteryPercent) + (SysStatus.charging ? ", " + qsTr("ładowanie") : "") : "",
+        return [clock(), SysStatus.hasBattery ? qsTr("Bateria %1%").arg(SysStatus.batteryPercent) + (SysStatus.charging ? ", " + qsTr("ładowanie") : "")
+                         + (SysStatus.discharging && SysStatus.batteryTime ? ", " + qsTr("Zostało około %1").arg(SysStatus.batteryTime) : "") : "",
                 net === "none" ? qsTr("Brak sieci") : net === "wifi" ? "Wi-Fi: " + SysStatus.networkName : qsTr("Sieć przewodowa"),
                 shell.unread > 0 ? qsTr("%n nowe powiadomienie", "", shell.unread) : ""].filter(x => x).join(". ")
     }
