@@ -107,24 +107,24 @@ wszystkiego naraz. Część A (ok. 30 minut) wystarczy, żeby znaleźć najpowa�
 - [X] 7.4 To samo okno przeciągnięte myszą przez granicę: nie skacze i trzyma się kursora.
 - [X] 7.5 Kursor zmienia rozmiar przy przejściu i nie miga.
 - [ ] 7.6 Print przy różnych skalach daje poprawny zrzut.
-- [ ] 7.7 Program X11 przy różnych skalach: zapisz, czy jest rozmyty i czy da się go używać.
+- [X] 7.7 Program X11 przy różnych skalach: zapisz, czy jest rozmyty i czy da się go używać.
 - [X] 7.8 Lupa na dwóch monitorach: powiększenie podąża za wskaźnikiem na oba, klik trafia.
 
 ## 8. Odłączanie i usypianie
 
-- [ ] 8.1 Wyjęcie kabla dodatkowego monitora: okna wracają na laptop, sesja działa.
-- [ ] 8.2 Wyjęcie kabla monitora **głównego**: pasek przechodzi na laptop. Podłączenie: układ i skala wracają.
-- [ ] 8.3 Szybkie wyjęcie i włożenie kabla kilka razy z rzędu.
-- [ ] 8.4 Uśpienie i wybudzenie z podłączonym monitorem.
+- [X] 8.1 Wyjęcie kabla dodatkowego monitora: okna wracają na laptop, sesja działa.
+- [X] 8.2 Wyjęcie kabla monitora **głównego**: pasek przechodzi na laptop. Podłączenie: układ i skala wracają.
+- [X] 8.3 Szybkie wyjęcie i włożenie kabla kilka razy z rzędu.
+- [X] 8.4 Uśpienie i wybudzenie z podłączonym monitorem.
 - [ ] 8.5 Uśpienie, odłączenie monitora w czasie snu, wybudzenie.
-- [ ] 8.6 Zamknięcie klapy z podłączonym monitorem: ekran laptopa gaśnie, pasek i okna są na monitorze, laptop nie zasypia.
+- [X] 8.6 Zamknięcie klapy z podłączonym monitorem: ekran laptopa gaśnie, pasek i okna są na monitorze, laptop nie zasypia.
   Otwarcie: wszystko wraca na laptop. Potem zamknij klapę i wyjmij kabel: laptop zasypia.
 - [ ] 8.7 Ctrl+Alt+F3 i powrót z jednym ekranem wyłączonym w Ustawieniach: dalej jest zgaszony.
 
 ## 9. Koniec i początek sesji
 
-- [ ] 9.1 Wylogowanie, gdy ekran główny **nie** jest pierwszy z lewej: wraca ekran logowania.
-- [ ] 9.2 Ponowne zalogowanie: ten sam układ, rozdzielczości i skale, okna na swoich ekranach.
+- [X] 9.1 Wylogowanie, gdy ekran główny **nie** jest pierwszy z lewej: wraca ekran logowania.
+- [X] 9.2 Ponowne zalogowanie: ten sam układ, rozdzielczości i skale, okna na swoich ekranach.
 - [ ] 9.3 Zalogowanie bez monitora, który był główny: pasek i okna są na laptopie.
 
 ---
@@ -161,7 +161,7 @@ wszystkiego naraz. Część A (ok. 30 minut) wystarczy, żeby znaleźć najpowa�
 
 ## 12. Pliki (Kafel-Pliki)
 
-- [ ] 12.1 Otwieranie plików różnych typów, miniatury zdjęć, filmów i PDF.
+- [X] 12.1 Otwieranie plików różnych typów, miniatury zdjęć, filmów i PDF.
 - [ ] 12.2 Dwa panele: kopiowanie i przenoszenie między nimi.
 - [ ] 12.3 Przeciąganie plików do innego programu i z powrotem.
 - [ ] 12.4 Kosz: usunięcie i przywrócenie. Zacznij od plików, których nie szkoda.

@@ -119,6 +119,7 @@ qt_add_qml_module(kafel
         qml/TaskMenu.qml
         qml/LaunchSplash.qml
         qml/WindowSwitcher.qml
+        qml/WindowPreview.qml
         qml/Osd.qml
         qml/OskHandle.qml
         qml/EdgeHint.qml

@@ -213,6 +213,26 @@ def main():
     check("okno otwarte z kursorem na głównym stoi na głównym", b is not None, win("B"))
     shot("02-dwa-okna")
 
+    # --- podgląd okna z drugiego ekranu (Alt+Tab na głównym): obraz okna, nie puste miejsce ---
+    def colors(name, crop):
+        return int(sh("convert", os.path.join(OUT, name + ".png"), "-crop", crop, "+repage", "-format", "%k", "info:").split()[-1])
+    focus("B")
+    xdo("keydown", "alt"); xdo("key", "Tab"); time.sleep(1.2)
+    shot("02b-alt-tab")
+    xdo("key", "Escape"); xdo("keyup", "alt"); time.sleep(0.4)
+    # dwie miniatury 220x140 co 12 px na środku ekranu, nad nimi margines 20, pod nimi 70
+    x0, y0 = (P_W - 452) // 2, (P_H - 230) // 2 + 20
+    seen = [colors("02b-alt-tab", f"180x60+{x0 + i * 232 + 20}+{y0 + 40}") for i in range(2)]
+    check("Alt+Tab pokazuje podgląd okien z obu ekranów", min(seen) > 1, seen)
+    # to samo nad przyciskiem programu na pasku zadań: miniatury 190x118 co 10 px, od lewego brzegu ekranu
+    xdo("mousemove", 70, P_H - 25); xdo("mousemove", 78, P_H - 20); time.sleep(1.6)
+    shot("02c-pasek")
+    seen = [colors("02c-pasek", f"150x80+{10 + i * 200 + 20}+{P_H - 206 + 20}") for i in range(2)]
+    check("podgląd na pasku zadań pokazuje okna z obu ekranów", min(seen) > 1, seen)
+    xdo("mousemove", 600, 100); time.sleep(0.3)
+    said = open(os.path.join(OUT, "kafel.log")).read()
+    check("…bez ostrzeżeń ShaderEffectSource", "must both be children of the same window" not in said)
+
     # --- klawiatura w oknie na drugim ekranie: M w programie = prośba o maksymalizację ---
     focus("A")
     check("kliknięte okno na drugim ekranie jest aktywne", wait(lambda s: (w := win("A", s)) and w["active"]) is not None, win("A"))

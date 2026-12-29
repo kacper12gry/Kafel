@@ -38,23 +38,10 @@ Rectangle {
                     color: index === shell.switcherIndex ? KTheme.hover : "transparent"
                     border.color: index === shell.switcherIndex ? KTheme.text : "transparent"
                     border.width: 2
-                    // miniatura na żywo (tylko gdy przełącznik jest widoczny)
-                    ShaderEffectSource {
-                        anchors.centerIn: parent
-                        readonly property real sc: Math.min((parent.width - 16) / Math.max(1, thumb.modelData.width),
-                                                            (parent.height - 16) / Math.max(1, thumb.modelData.height))
-                        width: thumb.modelData.width * sc
-                        height: thumb.modelData.height * sc
-                        sourceItem: thumb.modelData.minimized ? null : thumb.modelData
-                        visible: !thumb.modelData.minimized
-                        live: true
-                    }
-                    Image {
-                        anchors.centerIn: parent
-                        visible: thumb.modelData.minimized
-                        width: 64; height: 64
-                        sourceSize: Qt.size(64, 64)
-                        source: KTheme.icon(thumb.modelData.icon || "application-x-executable")
+                    WindowPreview {
+                        anchors.fill: parent
+                        anchors.margins: 8
+                        win: thumb.modelData
                     }
                     MouseArea {
                         anchors.fill: parent

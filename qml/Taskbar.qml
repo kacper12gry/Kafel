@@ -247,21 +247,13 @@ Rectangle {
                                     width: preview.tw; height: preview.th
                                     color: KTheme.surfaceAlt
                                     border.color: pv.modelData === bar.shell.activeWindow ? KTheme.accentInk : "transparent"
-                                    ShaderEffectSource {
-                                        anchors.centerIn: parent
-                                        readonly property real sc: Math.min((preview.tw - 8) / Math.max(1, pv.modelData.width),
-                                                                            (preview.th - 8) / Math.max(1, pv.modelData.height))
-                                        width: pv.modelData.width * sc
-                                        height: pv.modelData.height * sc
-                                        sourceItem: pv.modelData.minimized || !preview.visible ? null : pv.modelData
-                                        visible: !pv.modelData.minimized
+                                    WindowPreview {
+                                        anchors.fill: parent
+                                        anchors.margins: 4
+                                        win: pv.modelData
+                                        icon: task.modelData.icon
+                                        iconSize: 48
                                         live: preview.visible
-                                    }
-                                    Image {
-                                        anchors.centerIn: parent
-                                        visible: pv.modelData.minimized
-                                        width: 48; height: 48; sourceSize: Qt.size(48, 48)
-                                        source: KTheme.icon(task.modelData.icon || "application-x-executable")
                                     }
                                 }
                                 Text {
