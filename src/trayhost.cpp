@@ -68,20 +68,33 @@ TrayHost::TrayHost(TrayPixProvider *pix, QObject *parent)
         return;
     }
     m_sniWatcher = new StatusNotifierWatcher(this);
-    if (!bus.registerService(QStringLiteral("org.kde.StatusNotifierWatcher"))) {
-        qInfo("kafel: StatusNotifierWatcher już działa w sesji – zasobnik aplikacji wyłączony");
-        return;
-    }
-    bus.registerObject(QStringLiteral("/StatusNotifierWatcher"), m_sniWatcher,
-                       QDBusConnection::ExportAllSlots | QDBusConnection::ExportAllProperties | QDBusConnection::ExportAllSignals);
-    bus.registerService(QStringLiteral("org.kde.StatusNotifierHost-%1").arg(QCoreApplication::applicationPid()));
-    m_active = true;
-    emit m_sniWatcher->StatusNotifierHostRegistered();
-
     connect(&m_watcher, &QDBusServiceWatcher::serviceUnregistered, this, [this](const QString &svc) {
         for (int i = m_items.size() - 1; i >= 0; --i)
             if (m_items[i].service == svc) removeItem(m_items[i].key);
     });
+    // Zajęta nazwa: czekamy w kolejce. Po awarii magistrala jeszcze przez chwilę trzyma ją dla poprzedniego Kafla –
+    // bez kolejki zasobnik nie działał już do wylogowania.
+    const QString name = QStringLiteral("org.kde.StatusNotifierWatcher");
+    connect(bus.interface(), &QDBusConnectionInterface::serviceRegistered, this, [this, name](const QString &got) {
+        if (got == name) start();
+    });
+    const auto reply = bus.interface()->registerService(name, QDBusConnectionInterface::QueueService);
+    if (reply.isValid() && reply.value() == QDBusConnectionInterface::ServiceRegistered)
+        start();
+    else
+        qInfo("kafel: StatusNotifierWatcher już działa w sesji – zasobnik aplikacji czeka na zwolnienie nazwy");
+}
+
+void TrayHost::start()
+{
+    if (m_active) return;
+    auto bus = QDBusConnection::sessionBus();
+    bus.registerObject(QStringLiteral("/StatusNotifierWatcher"), m_sniWatcher,
+                       QDBusConnection::ExportAllSlots | QDBusConnection::ExportAllProperties | QDBusConnection::ExportAllSignals);
+    bus.registerService(QStringLiteral("org.kde.StatusNotifierHost-%1").arg(QCoreApplication::applicationPid()));
+    m_active = true;
+    emit activeChanged();
+    emit m_sniWatcher->StatusNotifierHostRegistered();
 }
 
 QHash<int, QByteArray> TrayHost::roleNames() const

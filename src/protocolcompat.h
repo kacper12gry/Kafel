@@ -14,7 +14,8 @@ class QWaylandCompositor;
 //    dwa – GTK i własny – i nie dało się w nim pisać);
 //  - wl_touch: „up” dla palca, pod którym zniknęło okno albo menu (Qt go gubi, a program przez to następne stuknięcie);
 //  - wl_data_device_manager 3: negocjacja akcji przeciągania (source_actions, action, dnd_drop_performed,
-//    dnd_finished) – bez niej programy v3 (GTK, Qt) odrzucałyby upuszczenie.
+//    dnd_finished) – bez niej programy v3 (GTK, Qt) odrzucałyby upuszczenie;
+//  - zxdg_output_v1 dla ekranu, który właśnie zniknął: pusty obiekt zamiast rozłączenia programu.
 // Działa przez rejestrator protokołu libwayland (widzi żądania i zdarzenia), wersje globali podnosi
 // src/globalversion.cpp.
 namespace ProtocolCompat {

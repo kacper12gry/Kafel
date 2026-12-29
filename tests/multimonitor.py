@@ -11,7 +11,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KAFEL = os.environ.get("KAFEL_BIN", os.path.join(ROOT, "build", "kafel"))
 CLIENT = os.path.join(ROOT, "tests", "wm-client.qml")
 OUT = sys.argv[1] if len(sys.argv) > 1 else tempfile.mkdtemp(prefix="kafel-mm-")
-DISPLAY = ":94"
+DISPLAY = os.environ.get("KAFEL_TEST_DISPLAY", ":94")      # inny numer = dwa przebiegi naraz
 P_W, P_H = 1280, 720          # główny (DUMMY0)
 S_W, S_H = 1024, 768          # dodatkowy (DUMMY1), na prawo od głównego
 
@@ -300,6 +300,34 @@ def main():
     xdo("key", "f")
     wait(lambda s: (w := win("A", s)) and w["mode"] == "normal")
 
+    # --- okno z teksturą GL z ekranu, którego już nie ma (sam błąd z ~QOpenGLTexture odtwarza tests/tst_gltextures.cpp) ---
+    def pixel(title):
+        log = os.path.join(OUT, title + ".log")
+        p = subprocess.Popen([os.path.join(os.path.dirname(KAFEL), "kafel-pixel-test"), title, "60"], env=we,
+                             stdout=open(log, "w"), stderr=subprocess.STDOUT)
+        procs.append(p)
+        ok = wait(lambda s: "changed" in open(log).read() and win(title, s), 8)      # drugi bufor: pierwszy już zwolniony
+        time.sleep(0.4)
+        return p, ok
+    xdo("mousemove", P_W + 500, 300)
+    time.sleep(0.2)
+    p1, ok1 = pixel("Piksel1")
+    check("okno z buforem GL na drugim ekranie", ok1 is not None and on("Piksel1", S) is not None, win("Piksel1"))
+    sh("xrandr", "--output", "DUMMY1", "--off", "--fb", f"{P_W}x{P_H}")
+    wait(lambda s: len(s["screens"]) == 1, 8)
+    check("…po odłączeniu ekranu przechodzi na główny", wait(lambda s: on("Piksel1", P, s)) is not None, win("Piksel1"))
+    p1.terminate()
+    wait(lambda s: not win("Piksel1", s))
+    xdo("mousemove", 500, 300)
+    p2, ok2 = pixel("Piksel2")
+    check("…a po jego zamknięciu następne okno nie wywraca Kafla", ok2 is not None and kafel.poll() is None, kafel.poll())
+    p2.terminate()
+    if kafel.poll() is not None:
+        return
+    sh("xrandr", "--fb", f"{P_W + S_W}x{max(P_H, S_H)}", "--output", "DUMMY1", "--mode", "k1", "--pos", f"{P_W}x0")
+    wait(lambda s: len(s["screens"]) == 2, 8)
+    time.sleep(0.5)
+
     # --- blokada: okna drugiego ekranu zasłonięte ---
     xdo("key", "super+l")
     wait(lambda s: s["locked"])
@@ -307,6 +335,11 @@ def main():
     shot("07-blokada")
 
     # --- odłączenie monitora: okna wracają na główny ---
+    late_log = os.path.join(OUT, "late-output.log")
+    late = subprocess.Popen([os.path.join(os.path.dirname(KAFEL), "kafel-proto-test"), "late-output", "-"], env=we,
+                            stdout=open(late_log, "w"), stderr=subprocess.STDOUT)
+    procs.append(late)
+    time.sleep(0.5)
     sh("xrandr", "--output", "DUMMY1", "--off", "--fb", f"{P_W}x{P_H}")
     gone = wait(lambda s: len(s["screens"]) == 1 and s, 8)
     check("po odłączeniu monitora powłoka ma jeden ekran", gone is not None, state()["screens"])
@@ -315,6 +348,12 @@ def main():
         check("wszystkie okna wróciły na główny ekran", not names, names)
         check("okna na głównym są w obszarze roboczym", all(0 <= w["frame"]["x"] < P_W and 0 <= w["frame"]["y"] < P_H for w in gone["windows"]),
               [(w["title"], w["frame"]) for w in gone["windows"]])
+    try:
+        late.wait(8)
+    except subprocess.TimeoutExpired:
+        pass
+    said = open(late_log).read().split()
+    check("program, który spóźnił się z prośbą o odłączony ekran, działa dalej", said == ["ready", "removed", "late-ok"], said)
     # i ponowne podłączenie
     sh("xrandr", "--fb", f"{P_W + S_W}x{max(P_H, S_H)}", "--output", "DUMMY1", "--mode", "k1", "--pos", f"{P_W}x0")
     again = wait(lambda s: len(s["screens"]) == 2 and s, 8)

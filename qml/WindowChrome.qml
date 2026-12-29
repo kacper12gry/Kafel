@@ -605,7 +605,9 @@ Item {
     Connections {
         target: chrome.toplevel
         function onActivatedChanged() {
-            if (chrome.toplevel.activated && chrome.shell.activeWindow !== chrome)
+            // spóźnione potwierdzenie (klawiatura jest już gdzie indziej) nie wraca do tego okna
+            if (chrome.toplevel.activated && chrome.shell.activeWindow !== chrome
+                && (!chrome.shell.seatFocus.surface || chrome.shell.seatFocus.surface === (chrome.xdgSurface && chrome.xdgSurface.surface)))
                 chrome.shell.activate(chrome)
         }
         function onSetMaximized() { chrome.maximize() }

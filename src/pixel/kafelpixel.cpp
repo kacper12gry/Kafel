@@ -58,7 +58,8 @@ KafelPixelBuffer::KafelPixelBuffer(KafelPixelIntegration *integration, wl_resour
 
 KafelPixelBuffer::~KafelPixelBuffer()
 {
-    if (m_texture) m_integration->orphanTexture(m_texture);
+    m_integration->orphanTexture(m_texture, m_owner);
+    for (const auto &s : std::as_const(m_stale)) m_integration->orphanTexture(s.first, s.second);
 }
 
 QImage KafelPixelBuffer::image() const
@@ -73,7 +74,9 @@ QOpenGLTexture *KafelPixelBuffer::toOpenGlTexture(int plane)
 {
     if (plane != 0) return nullptr;
     m_integration->deleteOrphanedTextures();
+    if (m_texture && m_owner && !m_owner->alive) { m_stale.append({ m_texture, m_owner }); m_texture = nullptr; }
     if (!m_texture) {
+        m_owner = KafelGlOwner::current();
         // dane wprost (bez konwersji QImage – ta zdjęłaby premnożenie alfy, a Qt rysuje bufory jako premnożone)
         m_texture = new QOpenGLTexture(QOpenGLTexture::Target2D);
         m_texture->setFormat(QOpenGLTexture::RGBA8_UNorm);
@@ -115,20 +118,6 @@ QtWayland::ClientBuffer *KafelPixelIntegration::createBufferFor(wl_resource *buf
     if (!wl_resource_instance_of(buffer, &wl_buffer_interface, &kPixelBufferImpl))
         return nullptr;
     return new KafelPixelBuffer(this, buffer, static_cast<PixelData *>(wl_resource_get_user_data(buffer))->rgba);
-}
-
-void KafelPixelIntegration::orphanTexture(QOpenGLTexture *texture)
-{
-    QMutexLocker lock(&m_orphansMutex);
-    m_orphans.append(texture);
-}
-
-void KafelPixelIntegration::deleteOrphanedTextures()
-{
-    QMutexLocker lock(&m_orphansMutex);
-    if (!QOpenGLContext::currentContext()) return;
-    qDeleteAll(m_orphans);
-    m_orphans.clear();
 }
 
 QtWayland::ClientBufferIntegration *KafelPixelPlugin::create(const QString &key, const QStringList &)

@@ -149,6 +149,9 @@ Window {
         var idle = !activeFocusItem || activeFocusItem === contentItem
         for (var i = activeFocusItem; i && !idle; i = i.parent) idle = i === startScreen
         if (!idle) return
+        // powłoka straciła klawiaturę, bo kliknięto na innym ekranie: nie odbieramy jej temu, co kliknięto
+        const other = shell.active ? null : hosts.find(h => h !== shell && h.active)
+        if (other && (desktopFocused || w.host !== other)) return
         if (desktopFocused) { desktopLayer.takeFocusIfFree(); return }
         if (w.host && !w.host.active) w.host.requestActivate()
         w.takeFocus()
@@ -454,6 +457,7 @@ Window {
         chrome.z = ++topZ
         familyOf(chrome).slice(1).forEach(w => w.z = ++topZ)
     }
+    property bool activating: false
     function activate(chrome) {
         if (!chrome)
             return
@@ -476,7 +480,9 @@ Window {
         if (!locked && !passwordOwnsKeyboard() && !pairingDialog.ownsKeyboard() && !locationDialog.ownsKeyboard() && !shortcutAsk.ownsKeyboard()) {
             // klawiatura trafia do okna Qt z fokusem: okno programu na innym ekranie – fokus na tamto okno powłoki
             if (chrome.host && !chrome.host.active) chrome.host.requestActivate()
+            activating = true
             chrome.takeFocus()
+            activating = false
         }
         focusHistory = focusHistory.filter(w => w !== chrome).concat([chrome])
     }
@@ -758,9 +764,17 @@ Window {
         id: seatFocus
         compositor: shell.compositor
         onSurfaceChanged: {
-            if (!shell.locked || !surface) return
-            console.warn("kafel: okno za blokadą próbowało przejąć klawiaturę")
-            clear()
+            if (!surface) return
+            if (shell.locked) {
+                console.warn("kafel: okno za blokadą próbowało przejąć klawiaturę")
+                clear()
+                return
+            }
+            // Kliknięte okno jest aktywne od razu. Potwierdzenie programu (toplevel.activated) przychodzi później,
+            // a do tego czasu za aktywne uchodziło poprzednie i powłoka oddawała mu klawiaturę.
+            if (shell.activating) return
+            const w = shell.windows.find(x => x.xdgSurface && x.xdgSurface.surface === surface)
+            if (w && w !== shell.activeWindow) shell.activate(w)
         }
     }
     function unlock() {

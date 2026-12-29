@@ -52,6 +52,7 @@
 #   scripts/test-vm.sh portal-parent [v1]  okno wyboru pliku z portalu GTK przypięte do programu (xdg_foreign)
 #   scripts/test-vm.sh mirror       kopia ekranu głównego na drugim (vkms): obraz, kursor, dotyk, obrót, zmiany układu
 #                                       screen-scale – osobna skala każdego ekranu
+#   scripts/test-vm.sh focus        klikanie w okna na dwóch monitorach (vkms): klawiatura od razu trafia do klikniętego
 #   scripts/test-vm.sh multi        dwa monitory w trybie KMS: wirtualna karta vkms z dwoma wyjściami (configfs),
 #                                   okna na obu ekranach, odłączenie i podłączenie monitora w trakcie sesji
 #   scripts/test-vm.sh ssh POLECENIE | log
@@ -2651,6 +2652,51 @@ lid_docked() {
     echo "dziennik: $out/session.log"; return $fail
 }
 
+# Kliknięcie w treść okna na drugim ekranie (karta vkms, dwa okna Qt): klawiatura ma trafić do klikniętego programu od
+# razu, bez Alt+Tab. Program potwierdza aktywację z opóźnieniem – stare okno nie może w tym czasie odebrać klawiatury.
+screens_focus() {
+    setup; start; push
+    local out="$V/focus" fail=0 L='~/.local/state/kafel/session.log' W=2048 H=768 t; mkdir -p "$out"; rm -f "$out"/*
+    ok() { echo "OK    $1"; }
+    bad() { echo "BŁĄD  $1"; fail=1; }
+    two_screens || return 1
+    tar -C build-host -cf - kafel-proto-test | vssh "tar -C /opt/kafel -xf -"
+    session; key esc; sleep 0.7
+    vssh "cat > /tmp/okna.py" <<'PY'
+import json, sys
+s = json.load(open('/tmp/kafel-wm.json')); w = {x['title']: x for x in s['windows']}
+if len(sys.argv) > 1: f = w[sys.argv[2]]['frame']; print(f['gx'] + 60, f['gy'] + 70)
+else: print(' '.join(f"{t}:{x['screen']}{'*' if x['active'] else ''}" for t, x in w.items()))
+PY
+    program() {   # tytuł x y klawisze – okno otwiera się na ekranie z kursorem
+        click "$2" "$3"; sleep 0.3
+        vssh "export XDG_RUNTIME_DIR=/run/user/\$(id -u) WAYLAND_DISPLAY=\$(sed -n 's/.*gniazdo Wayland \([^, ]*\).*/\1/p' $L | tail -1); setsid nohup /opt/kafel/kafel-proto-test keys $1 > /tmp/$1.out 2>&1 < /dev/null &"
+        for _ in $(seq 20); do vssh "python3 /tmp/okna.py at $1" >/dev/null 2>&1 && break; sleep 0.2; done; sleep 0.4
+        [ -z "${4:-}" ] || { key "$4"; sleep 0.6; }
+    }
+    program Lewe 500 700; program Prawe1 1500 700 meta_l-left; program Prawe2 1500 700 meta_l-right
+    echo "      $(vssh 'python3 /tmp/okna.py')"
+    local -A at; for t in Lewe Prawe1 Prawe2; do at[$t]="$(vssh "python3 /tmp/okna.py at $t")"; done
+    hit() {       # opis tytuł: klawisz „a” po kliknięciu dostaje tylko kliknięty program
+        vssh "for t in Lewe Prawe1 Prawe2; do : > /tmp/\$t.out; done"
+        click ${at[$2]}; sleep 0.35; key a; sleep 0.25
+        local got; got="$(vssh "grep -l '^key 30 1' /tmp/Lewe.out /tmp/Prawe1.out /tmp/Prawe2.out | xargs -rn1 basename -s .out | tr '\n' ' '; python3 /tmp/okna.py")"
+        [[ "$got" == "$2 "* && "$got" == *"$2:"*"*"* ]] && ok "$1" || bad "$1 – klawisz dostał: $got"
+    }
+    for t in 1 2 3; do
+        hit "($t) okno na głównym" Lewe
+        hit "($t) z głównego na drugi ekran" Prawe1
+        hit "($t) z drugiego na główny" Lewe
+        hit "($t) z głównego na inne okno drugiego ekranu" Prawe2
+        hit "($t) między oknami drugiego ekranu" Prawe1
+    done
+    # po kliknięciu w pusty pulpit głównego ekranu okno drugiego też dostaje klawiaturę od razu
+    click 900 650; sleep 0.4; hit "z pustego pulpitu na drugi ekran" Prawe2
+    vssh "cat $L" > "$out/session.log"
+    vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel; sleep 2; sudo rm -f /etc/profile.d/00-kafel-test.sh"
+    return $fail
+}
+
 # Układ dwóch ekranów (kolejność, główny, wyłączony) na działającej sesji, karta vkms jak w multi
 screens_layout() {
     setup; start; push
@@ -2801,7 +2847,7 @@ PY
 case "${1:-}" in
     setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;  sleep) sleep_lock ;;  poweroff) poweroff_lock ;;  power) power_buttons ;;  users) users ;;  wallet) wallet ;;  keys) keys ;;  printers) printers ;;  privacy) privacy ;;  system) system_pages ;;  resolution) resolution ;;  record) record ;;
     stop) "$ENGINE" rm -f kafel-vm >/dev/null ;;
-    screencast) screencast ;;  terminal) terminal ;;  remote) remote ;;  kdeconnect) kdeconnect ;;  capture) capture "${2:-}" ;;  rotate) rotate ;;  scanout) scanout ;;  share-screen) share_screen ;;  pointer) pointer ;;  input) input ;;  touch) touch_screen ;;  access) access ;;  reader) reader ;;  restore) restore ;;  crash) crash ;;  restore-screens) restore_screens ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  phone) phone ;;  bluetooth) bluetooth ;;  audio) audio ;;  notes) notes ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  layout) screens_layout ;;  lid) lid_docked ;;  mirror) mirror ;;  global-shortcuts) global_shortcuts ;;  portal-parent) portal_parent "${2:-}" ;;  screen-scale) screen_scale ;;  scale) live_scale ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
+    screencast) screencast ;;  terminal) terminal ;;  remote) remote ;;  kdeconnect) kdeconnect ;;  capture) capture "${2:-}" ;;  rotate) rotate ;;  scanout) scanout ;;  share-screen) share_screen ;;  pointer) pointer ;;  input) input ;;  touch) touch_screen ;;  access) access ;;  reader) reader ;;  restore) restore ;;  crash) crash ;;  restore-screens) restore_screens ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  phone) phone ;;  bluetooth) bluetooth ;;  audio) audio ;;  notes) notes ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  layout) screens_layout ;;  focus) screens_focus ;;  lid) lid_docked ;;  mirror) mirror ;;  global-shortcuts) global_shortcuts ;;  portal-parent) portal_parent "${2:-}" ;;  screen-scale) screen_scale ;;  scale) live_scale ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
     wheel) for _ in $(seq "${4:-1}"); do click "$2" "$3" wheel-down; done ;;
     shot) shot "$2" ;;  key) key "$2" ;;  type) typetext "$2" ;;  click) click "$2" "$3" ;;  rclick) click "$2" "$3" right ;;
     ssh) shift; vssh "$@" ;;  log) vssh "cat ~/.local/state/kafel/session.log" ;;

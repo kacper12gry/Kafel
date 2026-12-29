@@ -1,4 +1,5 @@
 #include "protocolcompat.h"
+#include "globalversion.h"
 
 #include <QCoreApplication>
 #include <QHash>
@@ -8,6 +9,7 @@
 #include <QtWaylandCompositor/QWaylandClient>
 #include <QtWaylandCompositor/QWaylandCompositor>
 #include <QtWaylandCompositor/QWaylandKeyboard>
+#include <QtWaylandCompositor/QWaylandOutput>
 #include <QtWaylandCompositor/QWaylandQuickItem>
 #include <QtWaylandCompositor/QWaylandSeat>
 #include <QtWaylandCompositor/QWaylandSurface>
@@ -368,10 +370,26 @@ void offerAction(wl_resource *offer, uint32_t dndActions, uint32_t preferred)
     g_sending = false;
 }
 
+// xdg_output dla ekranu, którego już nie ma: Qt 6.8 rozłącza program („output not found”), nowsze tylko ostrzega i nie tworzy
+// obiektu, więc rozłączyłoby go następne żądanie (choćby destroy). Tworzymy pusty obiekt, zanim żądanie dostanie Qt.
+void deadXdgOutput(const wl_protocol_logger_message *msg)
+{
+    auto *output = msg->arguments_count >= 2 ? reinterpret_cast<wl_resource *>(msg->arguments[1].o) : nullptr;
+    const wl_interface *type = msg->message->types[0];
+    if (!output || !type || QWaylandOutput::fromResource(output)) return;
+    using Destroy = void (*)(wl_client *, wl_resource *);
+    static const Destroy requests[] = { [](wl_client *, wl_resource *r) { wl_resource_destroy(r); } };     // jedyne żądanie zxdg_output_v1
+    wl_client *client = wl_resource_get_client(msg->resource);
+    if (wl_resource *r = wl_resource_create(client, type, wl_resource_get_version(msg->resource), msg->arguments[0].n))
+        wl_resource_set_implementation(r, requests, nullptr, nullptr);
+    kafelIgnoreError(msg->resource);           // do następnego żądania
+}
+
 void onRequest(const wl_protocol_logger_message *msg)
 {
     wl_resource *r = msg->resource;
     const char *name = msg->message->name;
+    kafelIgnoreError(nullptr);
     if (is(r, "wl_data_device") && std::strcmp(name, "start_drag") == 0) {
         g_dragSource = msg->arguments_count > 0 ? msg->arguments[0].o ? reinterpret_cast<wl_resource *>(msg->arguments[0].o) : nullptr : nullptr;
         watch(g_dragSource);
@@ -387,6 +405,8 @@ void onRequest(const wl_protocol_logger_message *msg)
             wl_data_source_send_dnd_finished(source);
             g_sending = false;
         }
+    } else if (is(r, "zxdg_output_manager_v1") && std::strcmp(name, "get_xdg_output") == 0) {
+        deadXdgOutput(msg);
     }
 }
 

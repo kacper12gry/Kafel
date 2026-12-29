@@ -114,8 +114,13 @@ private slots:
         qDBusRegisterMetaType<Pix>(); qDBusRegisterMetaType<QList<Pix>>(); qDBusRegisterMetaType<Pair>(); qDBusRegisterMetaType<QList<Pair>>();
         qDBusRegisterMetaType<Half>(); qDBusRegisterMetaType<QList<Half>>(); qDBusRegisterMetaType<Node>(); qDBusRegisterMetaType<BadNode>();
         qDBusRegisterMetaType<QMap<QString, QString>>();
+        // start po awarii: nazwę trzyma jeszcze poprzedni Kafel – zasobnik rusza, gdy magistrala ją zwolni
+        const QString before = QStringLiteral("poprzedni");
+        QVERIFY(QDBusConnection::connectToBus(QDBusConnection::SessionBus, before).registerService(QStringLiteral("org.kde.StatusNotifierWatcher")));
         m_tray = new TrayHost(&m_pix, this);
-        QVERIFY(m_tray->active());
+        QVERIFY(!m_tray->active());
+        QDBusConnection::disconnectFromBus(before);
+        QTRY_VERIFY(m_tray->active());
     }
     void cleanupTestCase()
     {

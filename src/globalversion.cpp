@@ -9,10 +9,16 @@
 //    protokół; nazwa wysłana dopiero po done wywracała np. GStreamer (waylandsink). Wersja 4 nie dodaje
 //    żądań (release jest od wersji 3).
 //
+// Zniknięcie ekranu: Qt od razu niszczy global wl_output, a program, który właśnie dostał jego ogłoszenie i prosi
+// o wyjście, dostaje błąd protokołu i jest rozłączany (zamknięcie pokrywy albo powielanie ekranu zamykało naraz
+// większość programów). Global tylko przestaje być ogłaszany (wl_global_remove), a spóźnione prośby dostają pusty
+// obiekt. Zostaje w pamięci do końca sesji (kilkadziesiąt bajtów na odłączenie) – program mógł być długo wstrzymany.
+//
 // Qt tworzy globale przez wl_global_create z libwayland-server; definicja w pliku wykonywalnym przesłania
 // tę z biblioteki (zwykła interpozycja ELF), a oryginał wołamy przez dlsym(RTLD_NEXT).
 // KAFEL_QT_GLOBAL_VERSIONS=1 wyłącza zmiany (wersje jak w Qt).
 
+#include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -30,19 +36,33 @@ namespace {
 struct OutputBind
 {
     wl_global_bind_func_t qtBind;
-    void *qtData;
+    void *qtData;              // nullptr = ekranu już nie ma
     char name[32];
+    wl_global *global;
 };
+
+// wl_output po zniknięciu ekranu: bez zdarzeń (program i tak dostaje global_remove), tylko release
+void deadOutputRelease(wl_client *, wl_resource *resource) { wl_resource_destroy(resource); }
+const struct wl_output_interface kDeadOutput = { deadOutputRelease };
 
 // wyjście, którego bind właśnie obsługuje Qt (wątek kompozytora – jeden naraz)
 const OutputBind *g_binding = nullptr;
 // wszystkie wyjścia (nazwy ustawia kafelSetOutputName) i nazwy zamówione przed powstaniem globalu
 std::vector<OutputBind *> g_outputs;
 std::map<const void *, QByteArray> g_names;
+// żądanie obsłużone już przez Kafla (kafelIgnoreError)
+const wl_resource *g_ignoreError = nullptr;
 
 void outputBind(wl_client *client, void *data, uint32_t version, uint32_t id)
 {
     auto *ob = static_cast<OutputBind *>(data);
+    if (!ob->qtData) {
+        if (wl_resource *res = wl_resource_create(client, &wl_output_interface, int(version), id))
+            wl_resource_set_implementation(res, &kDeadOutput, nullptr, nullptr);
+        else
+            wl_client_post_no_memory(client);
+        return;
+    }
     g_binding = ob;
     ob->qtBind(client, ob->qtData, version, id);
     g_binding = nullptr;
@@ -121,18 +141,55 @@ WL_EXPORT struct wl_global *wl_global_create(struct wl_display *display, const s
 
     if (version < 4 && named(interface, "wl_output") && interface->version >= 4 && bind) {
         static int counter = 0;
-        // żyje tyle co global wyjścia (Kafel ma jedno wyjście przez całą sesję)
-        auto *ob = new OutputBind { bind, data, {} };
+        // żyje do końca sesji, także po zniknięciu ekranu (wl_global_destroy niżej)
+        auto *ob = new OutputBind { bind, data, {}, nullptr };
         ++counter;
         if (auto it = g_names.find(data); it != g_names.end()) std::snprintf(ob->name, sizeof ob->name, "%s", it->second.constData());
         else std::snprintf(ob->name, sizeof ob->name, "KAFEL-%d", counter);
         g_outputs.push_back(ob);
-        return real(display, interface, 4, ob, outputBind);
+        ob->global = real(display, interface, 4, ob, outputBind);
+        return ob->global;
     }
     return real(display, interface, version, data, bind);
 }
 
+WL_EXPORT void wl_global_destroy(struct wl_global *global)
+{
+    using Fn = void (*)(wl_global *);
+    static Fn real = reinterpret_cast<Fn>(dlsym(RTLD_NEXT, "wl_global_destroy"));
+    if (!real)
+        abort();
+    const auto it = std::find_if(g_outputs.begin(), g_outputs.end(), [global](const OutputBind *ob) { return ob->global == global; });
+    if (!global || it == g_outputs.end()) {
+        real(global);
+        return;
+    }
+    OutputBind *ob = *it;
+    g_outputs.erase(it);
+    g_names.erase(ob->qtData);         // pod tym adresem może powstać inne wyjście
+    ob->qtData = nullptr;
+    wl_global_remove(global);
 }
+
+WL_EXPORT void wl_resource_post_error(struct wl_resource *resource, uint32_t code, const char *msg, ...)
+{
+    using Fn = void (*)(wl_resource *, uint32_t, const char *, ...);
+    static Fn real = reinterpret_cast<Fn>(dlsym(RTLD_NEXT, "wl_resource_post_error"));
+    if (!real)
+        abort();
+    if (resource && resource == g_ignoreError)
+        return;
+    char text[256];
+    va_list ap;
+    va_start(ap, msg);
+    std::vsnprintf(text, sizeof text, msg, ap);
+    va_end(ap);
+    real(resource, code, "%s", text);
+}
+
+}
+
+void kafelIgnoreError(const wl_resource *resource) { g_ignoreError = resource; }
 
 void kafelSetOutputName(const void *qtBindData, const QByteArray &name)
 {

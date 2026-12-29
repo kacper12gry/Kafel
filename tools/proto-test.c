@@ -26,6 +26,8 @@
  *   hints TYTUŁ [twice]      – gra (wp_content_type_v1) bez synchronizacji (wp_tearing_control_v1); SIGUSR1: film
  *                              z synchronizacją, bez commit ("set"), drugi SIGUSR1: commit, trzeci: koniec obu obiektów
  *                              i commit; twice – drugi obiekt dla tej samej powierzchni (błąd protokołu)
+ *   late-output -            – po zniknięciu ekranu wiąże jego wl_output (spóźniony program) i prosi o xdg_output dla
+ *                              niego i dla związanego wcześniej: "ready", "removed", "late-ok"; błąd protokołu: "error"
  *   globals -                – wypisuje widoczne globale ("global NAZWA") i kończy
  *   secctx - GNIAZDO         – jak Flatpak: gniazdo nasłuchujące GNIAZDO zgłoszone przez wp_security_context_v1
  *                              (org.flatpak, org.example.Piaskownica): "listening"; koniec procesu = koniec gniazda
@@ -57,6 +59,7 @@
 #include "xdg-dialog-v1-client-protocol.h"
 #include "tearing-control-v1-client-protocol.h"
 #include "content-type-v1-client-protocol.h"
+#include "xdg-output-unstable-v1-client-protocol.h"
 #include <signal.h>
 #include <sys/socket.h>
 #include <sys/un.h>
@@ -99,9 +102,21 @@ static int done_once;
 
 static void out(const char *s) { puts(s); fflush(stdout); }
 
+static struct zxdg_output_manager_v1 *xom;
+static struct { uint32_t name; struct wl_output *o; } outputs[8];
+static int n_outputs;
+static uint32_t gone_output;
+
 static void reg_global(void *d, struct wl_registry *r, uint32_t name, const char *iface, uint32_t ver)
 {
 	if (!strcmp(mode, "globals")) { printf("global %s\n", iface); fflush(stdout); }
+	if (!strcmp(mode, "late-output")) {
+		if (!strcmp(iface, "zxdg_output_manager_v1")) xom = wl_registry_bind(r, name, &zxdg_output_manager_v1_interface, 2);
+		if (!strcmp(iface, "wl_output") && n_outputs < 8) {
+			outputs[n_outputs].name = name;
+			outputs[n_outputs++].o = wl_registry_bind(r, name, &wl_output_interface, 3);
+		}
+	}
 	if (!strcmp(iface, "wp_security_context_manager_v1"))
 		scm = wl_registry_bind(r, name, &wp_security_context_manager_v1_interface, 1);
 	if (!strcmp(iface, "wl_compositor")) comp = wl_registry_bind(r, name, &wl_compositor_interface, 4);
@@ -132,7 +147,10 @@ static void reg_global(void *d, struct wl_registry *r, uint32_t name, const char
 	else if (!strcmp(iface, "xdg_toplevel_icon_manager_v1")) iconm = wl_registry_bind(r, name, &xdg_toplevel_icon_manager_v1_interface, 1);
 	else if (!strcmp(iface, "ext_data_control_manager_v1")) dcm = wl_registry_bind(r, name, &ext_data_control_manager_v1_interface, 1);
 }
-static void reg_remove(void *d, struct wl_registry *r, uint32_t n) {}
+static void reg_remove(void *d, struct wl_registry *r, uint32_t n)
+{
+	for (int i = 0; i < n_outputs; i++) if (outputs[i].name == n) gone_output = n;
+}
 static const struct wl_registry_listener reg_l = { reg_global, reg_remove };
 
 static void wm_ping(void *d, struct xdg_wm_base *b, uint32_t serial) { xdg_wm_base_pong(b, serial); }
@@ -489,6 +507,22 @@ int main(int argc, char **argv)
 	if (!strcmp(mode, "bell") && !bellm) { fprintf(stderr, "brak xdg_system_bell_v1\n"); return 2; }
 	if (!strcmp(mode, "icon") && !iconm) { fprintf(stderr, "brak xdg_toplevel_icon_manager_v1\n"); return 2; }
 	if (!strcmp(mode, "globals")) { out("end"); return 0; }
+	if (!strcmp(mode, "late-output")) {
+		if (!xom || !n_outputs) { fprintf(stderr, "brak zxdg_output_manager_v1/wl_output\n"); return 2; }
+		out("ready");
+		while (!gone_output) if (wl_display_dispatch(dpy) < 0) { out("error"); return 1; }
+		out("removed");
+		sleep(1);
+		struct wl_output *late = wl_registry_bind(reg, gone_output, &wl_output_interface, 3), *early = NULL;
+		for (int i = 0; i < n_outputs; i++) if (outputs[i].name == gone_output) early = outputs[i].o;
+		struct zxdg_output_v1 *a = zxdg_output_manager_v1_get_xdg_output(xom, late), *b = zxdg_output_manager_v1_get_xdg_output(xom, early);
+		if (wl_display_roundtrip(dpy) < 0) { out("error"); return 1; }
+		zxdg_output_v1_destroy(a); zxdg_output_v1_destroy(b);
+		wl_output_release(late); wl_output_release(early);
+		if (wl_display_roundtrip(dpy) < 0) { out("error"); return 1; }
+		out("late-ok");
+		return 0;
+	}
 	const char *opts = argc > 4 ? argv[4] : "";
 	const int v1 = strstr(opts, "v1") != NULL, foreign_import = !strcmp(mode, "foreign-import");
 	if (!strncmp(mode, "foreign-", 8) && (!expo1 || !expo2 || !imp1 || !imp2 || !dlgm)) { fprintf(stderr, "brak xdg_foreign/xdg_dialog\n"); return 2; }

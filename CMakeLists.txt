@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(kafel VERSION 0.7.0 LANGUAGES C CXX)
+project(kafel VERSION 0.7.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -600,7 +600,8 @@ if(WAYLAND_SCANNER_BIN AND EXISTS "${WAYLAND_PROTOCOLS_DIR}/stable/xdg-shell/xdg
             "staging/security-context/security-context-v1" "stable/presentation-time/presentation-time"
             "staging/single-pixel-buffer/single-pixel-buffer-v1" "staging/fifo/fifo-v1" "staging/commit-timing/commit-timing-v1"
             "unstable/xdg-foreign/xdg-foreign-unstable-v1" "unstable/xdg-foreign/xdg-foreign-unstable-v2" "staging/xdg-dialog/xdg-dialog-v1"
-            "staging/tearing-control/tearing-control-v1" "staging/content-type/content-type-v1")
+            "staging/tearing-control/tearing-control-v1" "staging/content-type/content-type-v1"
+            "unstable/xdg-output/xdg-output-unstable-v1")
         get_filename_component(_n "${_x}" NAME)
         add_custom_command(
             OUTPUT "${II_GEN}/${_n}-client-protocol.h" "${II_GEN}/${_n}-client.c"
@@ -686,7 +687,8 @@ if(WAYLAND_SCANNER_BIN AND EXISTS "${WAYLAND_PROTOCOLS_DIR}/stable/xdg-shell/xdg
         "${II_GEN}/xdg-foreign-unstable-v2-client.c" "${II_GEN}/xdg-foreign-unstable-v2-client-protocol.h"
         "${II_GEN}/xdg-dialog-v1-client.c" "${II_GEN}/xdg-dialog-v1-client-protocol.h"
         "${II_GEN}/tearing-control-v1-client.c" "${II_GEN}/tearing-control-v1-client-protocol.h"
-        "${II_GEN}/content-type-v1-client.c" "${II_GEN}/content-type-v1-client-protocol.h")
+        "${II_GEN}/content-type-v1-client.c" "${II_GEN}/content-type-v1-client-protocol.h"
+        "${II_GEN}/xdg-output-unstable-v1-client.c" "${II_GEN}/xdg-output-unstable-v1-client-protocol.h")
     target_include_directories(kafel-proto-test PRIVATE "${II_GEN}")
     target_link_libraries(kafel-proto-test PRIVATE PkgConfig::WAYLAND_CLIENT)
 endif()
@@ -728,6 +730,12 @@ if(TARGET Qt6::Test)
     qt_add_executable(tst_windowgeometry tests/tst_windowgeometry.cpp src/wm/windowgeometry.h src/wm/windowgeometry.cpp)
     target_link_libraries(tst_windowgeometry PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
     add_test(NAME windowgeometry COMMAND tst_windowgeometry)
+    find_package(Qt6 QUIET OPTIONAL_COMPONENTS OpenGL)
+    if(TARGET Qt6::OpenGL)
+        qt_add_executable(tst_gltextures tests/tst_gltextures.cpp src/gltextures.h)
+        target_link_libraries(tst_gltextures PRIVATE Qt6::OpenGL Qt6::Test)
+        add_test(NAME gltextures COMMAND tst_gltextures)
+    endif()
     get_target_property(KAFEL_UI_SOURCES kafeluibase SOURCE_DIR)
     add_test(NAME i18n COMMAND python3 -B ${KAFEL_UI_SOURCES}/scripts/i18n.py ${CMAKE_SOURCE_DIR})
     qt_add_executable(tst_appsearch tests/tst_appsearch.cpp src/appmodel.h src/appmodel.cpp)

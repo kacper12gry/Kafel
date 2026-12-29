@@ -200,11 +200,11 @@ KafelDmabufBuffer::KafelDmabufBuffer(KafelDmabufIntegration *integration, wl_res
 KafelDmabufBuffer::~KafelDmabufBuffer()
 {
     m_integration->forget(this);
-    if (m_texture)
-        m_integration->orphanTexture(m_texture);
+    m_integration->orphanTexture(m_texture, m_owner);
     for (QOpenGLTexture *t : m_planeTex)
-        if (t)
-            m_integration->orphanTexture(t);
+        m_integration->orphanTexture(t, m_owner);
+    for (const auto &s : std::as_const(m_stale))
+        m_integration->orphanTexture(s.first, s.second);
     if (m_fbo)
         m_integration->orphanFramebuffer(m_fbo, m_fboCtx);
     if (m_image != EGL_NO_IMAGE_KHR)
@@ -226,11 +226,35 @@ QWaylandSurface::Origin KafelDmabufBuffer::origin() const
     return (m_attrs.flags & 1 /* y_invert */) ? QWaylandSurface::OriginBottomLeft : QWaylandSurface::OriginTopLeft;
 }
 
+// Ekran, w którego kontekście powstały tekstury, zniknął: QOpenGLTexture odwołuje się do niego także przy bind(),
+// więc bufor dostaje nowe tekstury w bieżącym kontekście
+void KafelDmabufBuffer::dropDeadContext()
+{
+    if (!m_texture || !m_owner || m_owner->alive) return;
+    m_stale.append({ m_texture, m_owner });
+    m_texture = nullptr;
+    for (QOpenGLTexture *&t : m_planeTex) {
+        m_integration->orphanTexture(t, m_owner);
+        t = nullptr;
+    }
+    if (m_image != EGL_NO_IMAGE_KHR) m_integration->destroyImage(m_image);
+    m_image = EGL_NO_IMAGE_KHR;
+    for (EGLImageKHR &image : m_planeImages) {
+        if (image != EGL_NO_IMAGE_KHR) m_integration->destroyImage(image);
+        image = EGL_NO_IMAGE_KHR;
+    }
+    if (m_fbo) m_integration->orphanFramebuffer(m_fbo, m_fboCtx);        // ma podpiętą dawną teksturę
+    m_fbo = 0;
+}
+
 QOpenGLTexture *KafelDmabufBuffer::toOpenGlTexture(int plane)
 {
     if (plane != 0)
         return nullptr;
     m_integration->deleteOrphanedTextures();
+    dropDeadContext();
+    if (!m_texture)
+        m_owner = KafelGlOwner::current();
     KafelYuvLayout layout;
     if (kafelYuvLayout(m_attrs.format, &layout))
         return yuvTexture(layout);
@@ -561,12 +585,6 @@ void KafelDmabufIntegration::bindTexture(unsigned int target, EGLImageKHR image)
     m_imageTargetTexture(target, image);
 }
 
-void KafelDmabufIntegration::orphanTexture(QOpenGLTexture *texture)
-{
-    QMutexLocker lock(&m_orphansMutex);
-    m_orphans.append(texture);
-}
-
 void KafelDmabufIntegration::orphanFramebuffer(unsigned int fbo, QOpenGLContext *ctx)
 {
     QMutexLocker lock(&m_orphansMutex);
@@ -592,12 +610,11 @@ KafelYuvConverter &KafelDmabufIntegration::yuvConverter()
 
 void KafelDmabufIntegration::deleteOrphanedTextures()
 {
+    m_orphans.collect();
     QMutexLocker lock(&m_orphansMutex);
     QOpenGLContext *ctx = QOpenGLContext::currentContext();
     if (!ctx)
         return;
-    qDeleteAll(m_orphans);
-    m_orphans.clear();
     for (qsizetype i = m_orphanFbos.size() - 1; i >= 0; --i) {
         const auto &o = m_orphanFbos.at(i);
         if (!o.first) { m_orphanFbos.removeAt(i); continue; }           // kontekst już zniszczony

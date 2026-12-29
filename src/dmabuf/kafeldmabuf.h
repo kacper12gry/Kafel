@@ -30,6 +30,7 @@
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 
+#include "../gltextures.h"
 #include "kafelyuv.h"
 #include "qwayland-server-linux-dmabuf-v1.h"
 #include "qwayland-server-color-representation-v1.h"
@@ -86,6 +87,7 @@ public:
 
 private:
     QOpenGLTexture *yuvTexture(const KafelYuvLayout &layout);
+    void dropDeadContext();
 
     KafelDmabufIntegration *m_integration;
     KafelDmabufAttributes m_attrs;   // deskryptory zduplikowane – bufor może przeżyć wl_buffer
@@ -94,6 +96,9 @@ private:
     // YUV: płaszczyzny jako osobne obrazy/tekstury i bufor ramki konwersji
     EGLImageKHR m_planeImages[3] = { EGL_NO_IMAGE_KHR, EGL_NO_IMAGE_KHR, EGL_NO_IMAGE_KHR };
     QOpenGLTexture *m_planeTex[3] = {};
+    std::shared_ptr<KafelGlOwner> m_owner;  // kontekst, w którym powstały tekstury
+    // tekstury z kontekstu, którego już nie ma: inny ekran może je jeszcze rysować – żyją do końca bufora
+    QList<QPair<QOpenGLTexture *, std::shared_ptr<KafelGlOwner>>> m_stale;
     // bufor ramki konwersji: FBO nie są wspólne między kontekstami GL – każdy ekran ma swój kontekst, więc FBO
     // tworzymy w kontekście, w którym okno jest rysowane, i odtwarzamy po przejściu okna na inny ekran
     unsigned int m_fbo = 0;
@@ -118,7 +123,7 @@ public:
     void destroyImage(EGLImageKHR image) const;
     void bindTexture(unsigned int target, EGLImageKHR image) const;
     // Tekstury buforów zniszczonych poza wątkiem renderującym – usuwane, gdy kontekst GL jest aktywny.
-    void orphanTexture(QOpenGLTexture *texture);
+    void orphanTexture(QOpenGLTexture *texture, const std::shared_ptr<KafelGlOwner> &owner) { m_orphans.add(texture, owner); }
     // Klatka, w której sceny nikt nie rysuje (kms/directscanout.h): przeliczenie YUV czeka na następną zwykłą
     void skipped(KafelDmabufBuffer *buffer, QOpenGLContext *ctx);
     void forget(KafelDmabufBuffer *buffer);
@@ -161,8 +166,8 @@ private:
 
     QMutex m_skippedMutex;
     QHash<KafelDmabufBuffer *, QOpenGLContext *> m_skipped;
-    QMutex m_orphansMutex;
-    QList<QOpenGLTexture *> m_orphans;
+    QMutex m_orphansMutex;                   // m_orphanFbos
+    KafelGlOrphans m_orphans;
     QList<QPair<QPointer<QOpenGLContext>, unsigned int>> m_orphanFbos;   // FBO usuwamy w kontekście, który je utworzył
     QMutex m_yuvMutex;
     QHash<QOpenGLContext *, KafelYuvConverter *> m_yuv;   // po jednym na kontekst (wątek renderowania ekranu)

@@ -37,7 +37,7 @@ wszystkiego naraz. Część A (ok. 30 minut) wystarczy, żeby znaleźć najpowa�
 - [X] 1.1 Kafel wstaje, obraz jest płynny, kursor nie zostawia śladów.
 - [X] 1.2 `grep tryb ~/.local/state/kafel/session.log` pokazuje „tryb KMS (GPU)”, nie „tryb programowy”.
 - [X] 1.3 Film w Firefoksie (YouTube) gra z obrazem i dźwiękiem.
-- [ ] 1.4 Film z dysku w odtwarzaczu gra z obrazem i dźwiękiem.
+- [X] 1.4 Film z dysku w odtwarzaczu gra z obrazem i dźwiękiem.
 - [ ] 1.5 Dolphin otwiera plik (film, zdjęcie, PDF) bez długiego czekania, także za drugim razem.(nie działa)
   2026-12-25: PDF-y nie otwierały się przy stylu programów „Kafel”, bo domyślny Okular dla telefonów jest programem Qt Quick – naprawione.
   Zdjęcia w obecnej sesji się otwierają. Do sprawdzenia po instalacji: PDF i film (czy naprawdę gra).
@@ -46,9 +46,9 @@ wszystkiego naraz. Część A (ok. 30 minut) wystarczy, żeby znaleźć najpowa�
 - [X] 1.8 Spectacle robi zrzut obszaru i nie pada.(nie da się drugi raz zrobić zrzut ekranu trzeba go zamknąć i wtedy znóœ zrobić)
   2026-12-25: na maszynie wirtualnej kolejne zrzuty działają. W ustawieniach Spectacle na laptopie jest opóźnienie 7 s: pierwszy zrzut
   robi się od razu, a następny z okna programu dopiero po odliczaniu (widać je w tytule okna). Do sprawdzenia z opóźnieniem 0.
-- [ ] 1.9 Po przeglądzie kodu z 2026-12-25: przy otwartym edytorze Super+L, wpisz hasło. Po odblokowaniu w edytorze nie ma jego liter,
+- [X] 1.9 Po przeglądzie kodu z 2026-12-25: przy otwartym edytorze Super+L, wpisz hasło. Po odblokowaniu w edytorze nie ma jego liter,
   a pisanie od razu działa.
-- [ ] 1.10 Zamknij kilka razy program z ikoną w zasobniku (np. Discord): pulpit działa dalej, ikona znika.
+- [X] 1.10 Zamknij kilka razy program z ikoną w zasobniku (np. Discord): pulpit działa dalej, ikona znika.
 
 ## 2. Dotyk, tablet i rysik
 
@@ -58,7 +58,7 @@ wszystkiego naraz. Część A (ok. 30 minut) wystarczy, żeby znaleźć najpowa�
 - [X] 2.4 Po obrocie dotyk i rysik dalej trafiają w to samo miejsce.
 - [X] 2.5 Blokada obrotu w zasobniku działa.
 - [ ] 2.6 Rysik: nacisk w programie do rysowania, dłoń na ekranie nie przeszkadza.(laptop nie ma rysika)
-- [ ] 2.7 Po przeglądzie kodu z 2026-12-25: rozłożony laptop, Super+L, dotknij ekranu palcem – jest klawiatura ekranowa, a hasło wpisane
+- [X] 2.7 Po przeglądzie kodu z 2026-12-25: rozłożony laptop, Super+L, dotknij ekranu palcem – jest klawiatura ekranowa, a hasło wpisane
   palcem odblokowuje. Złożony w tablet: pisanie na ekranie Start szuka programów i nie trafia do programu za nim.
 
 ## 3. Uśpienie i zasilanie
@@ -91,24 +91,24 @@ wszystkiego naraz. Część A (ok. 30 minut) wystarczy, żeby znaleźć najpowa�
 
 ## 6. Podłączenie i układ
 
-- [ ] 6.1 Podłączenie w trakcie sesji: monitor się zapala, tapeta jest na obu.
-- [ ] 6.2 Kolejność ekranów w Ustawieniach zgadza się z ruchem myszy.
-- [ ] 6.3 Zmiana ekranu głównego: pasek i Start przechodzą, okna zostają na swoich monitorach.
-- [ ] 6.4 Wyłączenie ekranu w Ustawieniach: naprawdę gaśnie, okna przechodzą na główny. Włączenie: wraca.
-- [ ] 6.5 „Powielaj ekran główny”: ten sam obraz na obu, kursor i dotyk się zgadzają.
-- [ ] 6.6 Zmiana rozdzielczości i częstotliwości: obraz wraca w kilka sekund, bez potwierdzenia wraca poprzednia.
-- [ ] 6.7 Obrót samego monitora o 90° (jeśli da się go ustawić pionowo).
+- [X] 6.1 Podłączenie w trakcie sesji: monitor się zapala, tapeta jest na obu.
+- [X] 6.2 Kolejność ekranów w Ustawieniach zgadza się z ruchem myszy.
+- [X] 6.3 Zmiana ekranu głównego: pasek i Start przechodzą, okna zostają na swoich monitorach.
+- [X] 6.4 Wyłączenie ekranu w Ustawieniach: naprawdę gaśnie, okna przechodzą na główny. Włączenie: wraca.
+- [X] 6.5 „Powielaj ekran główny”: ten sam obraz na obu, kursor i dotyk się zgadzają.
+- [X] 6.6 Zmiana rozdzielczości i częstotliwości: obraz wraca w kilka sekund, bez potwierdzenia wraca poprzednia.
+- [X] 6.7 Obrót samego monitora o 90° (jeśli da się go ustawić pionowo).
 
 ## 7. Skala
 
-- [ ] 7.1 Skala 125%, 150%, 200% i z powrotem 100% na laptopie: tekst ostry w Ustawieniach, przeglądarce i programie GTK.
-- [ ] 7.2 Przy 150% mysz, dotyk i rysik trafiają w to, co wskazujesz.
-- [ ] 7.3 Różna skala na obu ekranach: okno przeniesione Super+Shift+strzałka jest ostre na każdym.
-- [ ] 7.4 To samo okno przeciągnięte myszą przez granicę: nie skacze i trzyma się kursora.
-- [ ] 7.5 Kursor zmienia rozmiar przy przejściu i nie miga.
+- [X] 7.1 Skala 125%, 150%, 200% i z powrotem 100% na laptopie: tekst ostry w Ustawieniach, przeglądarce i programie GTK.
+- [X] 7.2 Przy 150% mysz, dotyk i rysik trafiają w to, co wskazujesz. (mysz okej)
+- [X] 7.3 Różna skala na obu ekranach: okno przeniesione Super+Shift+strzałka jest ostre na każdym.
+- [X] 7.4 To samo okno przeciągnięte myszą przez granicę: nie skacze i trzyma się kursora.
+- [X] 7.5 Kursor zmienia rozmiar przy przejściu i nie miga.
 - [ ] 7.6 Print przy różnych skalach daje poprawny zrzut.
 - [ ] 7.7 Program X11 przy różnych skalach: zapisz, czy jest rozmyty i czy da się go używać.
-- [ ] 7.8 Lupa na dwóch monitorach: powiększenie podąża za wskaźnikiem na oba, klik trafia.
+- [X] 7.8 Lupa na dwóch monitorach: powiększenie podąża za wskaźnikiem na oba, klik trafia.
 
 ## 8. Odłączanie i usypianie
 

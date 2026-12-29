@@ -11,7 +11,8 @@
 #include <QtWaylandCompositor/private/qwlclientbufferintegrationplugin_p.h>
 
 #include <QList>
-#include <QMutex>
+
+#include "../gltextures.h"
 
 struct wl_global;
 struct wl_resource;
@@ -39,6 +40,8 @@ private:
     KafelPixelIntegration *m_integration;
     uchar m_rgba[4];
     QOpenGLTexture *m_texture = nullptr;
+    std::shared_ptr<KafelGlOwner> m_owner;      // kontekst, w którym powstała tekstura
+    QList<QPair<QOpenGLTexture *, std::shared_ptr<KafelGlOwner>>> m_stale;      // z nieistniejących kontekstów (do końca bufora)
 };
 
 class KafelPixelIntegration : public QtWayland::ClientBufferIntegration
@@ -48,13 +51,12 @@ public:
     QtWayland::ClientBuffer *createBufferFor(wl_resource *buffer) override;
 
     // tekstury buforów zniszczonych poza wątkiem renderowania – usuwane przy aktywnym kontekście GL
-    void orphanTexture(QOpenGLTexture *texture);
-    void deleteOrphanedTextures();
+    void orphanTexture(QOpenGLTexture *texture, const std::shared_ptr<KafelGlOwner> &owner) { m_orphans.add(texture, owner); }
+    void deleteOrphanedTextures() { m_orphans.collect(); }
 
 private:
     wl_global *m_global = nullptr;
-    QMutex m_orphansMutex;
-    QList<QOpenGLTexture *> m_orphans;
+    KafelGlOrphans m_orphans;
 };
 
 class KafelPixelPlugin : public QtWayland::ClientBufferIntegrationPlugin

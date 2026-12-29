@@ -54,7 +54,7 @@ private:
 class TrayHost : public QAbstractListModel, protected QDBusContext
 {
     Q_OBJECT
-    Q_PROPERTY(bool active READ active CONSTANT)   // czy to my jesteśmy StatusNotifierWatcherem
+    Q_PROPERTY(bool active READ active NOTIFY activeChanged)   // czy to my jesteśmy StatusNotifierWatcherem
 public:
     enum Roles { IdRole = Qt::UserRole + 1, TitleRole, IconRole, StatusRole, HasMenuRole };
 
@@ -79,6 +79,7 @@ public:
     static QVariantList menuRows(const QVariant &layout);
 
 signals:
+    void activeChanged();
     void menuReady(int row, const QVariantList &items);
 
 private slots:
@@ -86,6 +87,7 @@ private slots:
     void onItemSignalStr(const QString &);
 
 private:
+    void start();
     struct Item {
         QString key, service, path, owner, id, title, iconName, themePath, status = QStringLiteral("Active"), menu;
         QString pixId;
