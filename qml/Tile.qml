@@ -122,9 +122,9 @@ Item {
             Rectangle { anchors.fill: parent; color: Qt.rgba(0, 0, 0, 0.18) }
             // miniatury otwartych okien na pulpicie bieżącego pulpitu
             Repeater {
-                model: tile.liveKind === "desktop" ? tile.start.shell.windowsOn(tile.start.shell.currentWorkspace).slice(0, 4) : []
+                // sama liczba – lista okien jako model jest kosztowna (patrz podgląd w Taskbar.qml)
+                model: tile.liveKind === "desktop" ? Math.min(4, tile.start.shell.windowsOn(tile.start.shell.currentWorkspace).length) : 0
                 Rectangle {
-                    required property var modelData
                     required property int index
                     x: 14 + index * 16; y: 14 + index * 12
                     width: parent.width * 0.38; height: parent.height * 0.42

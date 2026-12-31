@@ -223,7 +223,8 @@ Rectangle {
                 }
                 Rectangle {
                     id: preview
-                    visible: task.previewShown && task.running && bar.shell.taskMenuEntry === null
+                    readonly property bool open: task.previewShown && task.running && bar.shell.taskMenuEntry === null
+                    visible: open
                     readonly property real tw: 190
                     readonly property real th: 118
                     readonly property var shown: task.ws.slice(0, 4)
@@ -238,19 +239,22 @@ Rectangle {
                     Row {
                         x: 10; y: 10; spacing: 10
                         Repeater {
-                            model: preview.shown
+                            // sama liczba, i tylko przy otwartym podglądzie: dla listy okien Qt przy każdej jej zmianie kopiuje opis
+                            // wszystkich właściwości okna, co wstrzymywało cały pulpit przy otwieraniu i zamykaniu programów
+                            model: preview.open ? preview.shown.length : 0
                             Column {
                                 id: pv
-                                required property var modelData
+                                required property int index
+                                readonly property var win: preview.shown[index] || null
                                 width: preview.tw; spacing: 6
                                 Rectangle {
                                     width: preview.tw; height: preview.th
                                     color: KTheme.surfaceAlt
-                                    border.color: pv.modelData === bar.shell.activeWindow ? KTheme.accentInk : "transparent"
+                                    border.color: pv.win && pv.win === bar.shell.activeWindow ? KTheme.accentInk : "transparent"
                                     WindowPreview {
                                         anchors.fill: parent
                                         anchors.margins: 4
-                                        win: pv.modelData
+                                        win: pv.win
                                         icon: task.modelData.icon
                                         iconSize: 48
                                         live: preview.visible
@@ -259,7 +263,7 @@ Rectangle {
                                 Text {
                                     width: preview.tw; elide: Text.ElideRight; horizontalAlignment: Text.AlignHCenter
                                     textFormat: Text.PlainText
-                                    text: pv.modelData.title; color: KTheme.text; font.family: KTheme.font; font.pixelSize: 12
+                                    text: pv.win ? pv.win.title : ""; color: KTheme.text; font.family: KTheme.font; font.pixelSize: 12
                                 }
                             }
                         }
