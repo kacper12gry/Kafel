@@ -176,11 +176,13 @@ public:
         }
     }
 
-    // zwykła klatka: po obrazie programu ekran ustawiany od nowa (inny format albo modyfikator niż bufor sceny)
+    // zwykła klatka; po obrazie programu najpierw sama zamiana bufora, a gdy karta odmówi – ekran ustawiany od nowa
     void flip() override
     {
         if (m_direct) {
+            const bool swap = canSwap();
             m_direct = false;
+            if (swap && swapToScene()) return;
             output().mode_set = false;
         }
         queued(m_wantSerial);
@@ -201,7 +203,21 @@ public:
                 error = placePlane(fd);
                 if (!error) m_direct = true;
             } else if (!same) {
-                // pierwszy bufor: pełne ustawienie sprawdza, czy karta go przyjmie (page flip nie zmienia formatu)
+                // Pierwszy bufor: najpierw sama zamiana. Pełne ustawienie czeka na odświeżenie (wątek główny stoi razem
+                // z rysowaniem), ale przyjmuje też inny format – i to ono rozstrzyga, czy karta w ogóle pokaże ten bufor.
+                if (canSwap()) {
+                    queued(m_wantSerial);
+                    const int ret = drmModePageFlip(fd, op.crtc_id, m_want->fb, DRM_MODE_PAGE_FLIP_EVENT, static_cast<QEglFSKmsScreen *>(this));
+                    noteSwap(ret ? errno : 0);
+                    if (ret == 0) {
+                        m_direct = true;
+                        m_shownPlace = m_wantPlace;
+                        m_next = m_want;
+                        m_waitDirect = true;
+                        return;
+                    }
+                    unqueued();
+                }
                 if (drmModeSetCrtc(fd, op.crtc_id, m_want->fb, 0, 0, &op.connector_id, 1, &op.modes[op.mode]) == 0) {
                     if (!op.mode_set) setPowerState(PowerStateOn);
                     op.mode_set = true;
@@ -255,6 +271,51 @@ public:
             qInfo("kafel: KMS: %s: %s", qPrintable(name()), ok ? "obraz gry bez czekania na odświeżenie" : "karta nie zmieniła obrazu od razu – klatki co odświeżenie");
         }
         return ok;
+    }
+    // Zamiana bufora (page flip) zostawia tryb i miejsce na ekranie: nie po zmianie konsoli ani po obrazie skalowanym przez kartę
+    bool canSwap() { return output().mode_set && !(m_direct && m_shownPlace.custom); }
+    // Powrót do sceny bez ustawiania trybu – jak QEglFSKmsGbmScreen::flip(), które po odmowie karty zgubiłoby klatkę.
+    // false: nic nie wysłano, klatką zajmie się zwykłe flip().
+    bool swapToScene()
+    {
+        static const bool atomic = qEnvironmentVariableIntValue("QT_QPA_EGLFS_KMS_ATOMIC");
+        if (atomic || m_headless || m_cloneSource || !m_cloneDests.isEmpty() || !m_gbm_surface) return false;
+        m_gbm_bo_next = gbm_surface_lock_front_buffer(m_gbm_surface);
+        if (!m_gbm_bo_next) return false;
+        FrameBuffer *fb = framebufferForBufferObject(m_gbm_bo_next);
+        if (!fb) {
+            gbm_surface_release_buffer(m_gbm_surface, m_gbm_bo_next);
+            m_gbm_bo_next = nullptr;
+            return true;                 // Qt też pomija taką klatkę
+        }
+        const int fd = cardFd(device());
+        m_flipPending = true;
+        const auto send = [&] { return drmModePageFlip(fd, output().crtc_id, fb->fb, DRM_MODE_PAGE_FLIP_EVENT, static_cast<QEglFSKmsScreen *>(this)) == 0 ? 0 : errno ? errno : EINVAL; };
+        queued(m_wantSerial);            // przed zleceniem: zdarzenie może przyjść od razu, w innym wątku
+        int error = send();
+        noteSwap(error);
+        if (error) {
+            output().mode_set = false;
+            ensureModeSet(fb->fb);
+            error = send();
+        }
+        if (error) {
+            qWarning("kafel: KMS: %s: klatka sceny odrzucona (%s)", qPrintable(name()), strerror(error));
+            unqueued();
+            m_flipPending = false;
+            gbm_surface_release_buffer(m_gbm_surface, m_gbm_bo_next);
+            m_gbm_bo_next = nullptr;
+            output().mode_set = false;
+        }
+        return true;
+    }
+    // do dziennika tylko zmiana wyniku
+    void noteSwap(int error)
+    {
+        if (error == m_swapNow) return;
+        m_swapNow = error;
+        if (error) qInfo("kafel: KMS: %s: przełączenie obrazu wymaga ustawienia trybu (%s)", qPrintable(name()), strerror(error));
+        else qInfo("kafel: KMS: %s: przełączenie obrazu bez ustawiania trybu", qPrintable(name()));
     }
     // główna płaszczyzna ekranu
     struct Primary { uint32_t id = 0, formats = 0, matrix = 0, range = 0; uint64_t matrices[3] = {}, ranges[2] = {}; bool colors = false; };
@@ -321,6 +382,7 @@ private:
     Kms::ScanoutPlace m_wantPlace, m_shownPlace;
     bool m_wantAsync = false;
     int m_asyncNow = -1;                         // wynik ostatniej próby (-1: jeszcze żadnej) – do dziennika
+    int m_swapNow = -1;                          // jw. dla przełączania program/scena bez ustawiania trybu
     int m_asyncPause = 0;                        // klatki do następnej próby po odmowie
     std::atomic<bool> m_flipAsync { false };     // rodzaj zamiany, na której koniec czekamy
 
