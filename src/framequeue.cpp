@@ -1,5 +1,6 @@
 #include "framequeue.h"
 #include "presentation.h"
+#include "restingwindows.h"
 
 #include <QQuickWindow>
 #include <QtWaylandCompositor/QWaylandCompositor>
@@ -55,6 +56,7 @@ public:
         }
         return nullptr;
     }
+    qint64 hiddenNs() const { return qint64(RestingWindows::isResting(views) ? RestingWindows::Interval : FrameQueue::Hidden) * 1000000; }
     bool ready(const Update &u, qint64 now) const
     {
         // synchroniczna wl_subsurface idzie za rodzicem – ograniczeń nie ma
@@ -294,7 +296,7 @@ void FrameQueue::process()
 {
     const qint64 now = nowNs();
     for (auto it = m_barriers.begin(); it != m_barriers.end();)
-        if (now - (*it)->barrierAt >= qint64(Hidden) * 1000000) { (*it)->barrier = false; it = m_barriers.erase(it); } else ++it;
+        if (now - (*it)->barrierAt >= (*it)->hiddenNs()) { (*it)->barrier = false; it = m_barriers.erase(it); } else ++it;
     const QSet<FrameSurfacePrivate *> todo = m_waiting;
     for (FrameSurfacePrivate *s : todo) {
         if (!m_waiting.contains(s)) continue;           // zniszczona przy okazji poprzedniej
@@ -312,7 +314,7 @@ void FrameQueue::schedule()
     for (FrameSurfacePrivate *s : std::as_const(m_waiting)) {
         if (s->queue.isEmpty()) continue;
         const auto &c = s->queue.first().c;
-        if (c.wait && s->barrier) sooner(s->barrierAt + qint64(Hidden) * 1000000);
+        if (c.wait && s->barrier) sooner(s->barrierAt + s->hiddenNs());
         else sooner(c.time ? releaseTime(s, c.time) : 0);
     }
     if (next < 0) { m_timer.stop(); return; }

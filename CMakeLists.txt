@@ -82,6 +82,7 @@ qt_add_executable(kafel
     src/tabletinput.h src/tablet.h src/tablet.cpp
     src/presentation.h src/presentation.cpp
     src/framequeue.h src/framequeue.cpp
+    src/restingwindows.h src/restingwindows.cpp
     src/idlenotify.h src/idlenotify.cpp
     src/systembell.h src/systembell.cpp
     src/topleveltag.h

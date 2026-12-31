@@ -41,7 +41,7 @@ Item {
         var ws = shell.windows.map(w => ({ title: w.title, mode: w.mode, zone: w.zone, frame: rect(w), cw: Math.round(w.contentWidth),
                                      ch: Math.round(w.contentHeight), normal: { x: w.normalGeometry.x, y: w.normalGeometry.y,
                                      w: w.normalGeometry.width, h: w.normalGeometry.height }, minimized: w.minimized,
-                                     workspace: w.workspace, active: w === shell.activeWindow, visible: w.visible, z: w.z,
+                                     workspace: w.workspace, active: w === shell.activeWindow, visible: w.visible, resting: w.resting, z: w.z,
                                      parent: w.parentChrome ? w.parentChrome.title : "", modal: w.modal, content: w.contentType, tearing: !!shell.hints && !!w.xdgSurface && shell.hints.tearingOf(w.xdgSurface.surface), resizable: w.isResizable,
                                      decorated: w.decorated, attention: w.attention, icon: w.icon, bells: w.bellCount, alive: !!w.toplevel, screen: w.host ? w.host.screenName : "", dragging: w.drag !== null, mapped: w.mapped, min: w.toplevel ? [w.toplevel.minSize.width, w.toplevel.minSize.height] : [], max: w.toplevel ? [w.toplevel.maxSize.width, w.toplevel.maxSize.height] : [] }))
         var pops = shell.popupItems.filter(p => p && p.visible).map(p => rect(p))

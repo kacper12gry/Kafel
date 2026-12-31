@@ -21,7 +21,7 @@ class QQuickWindow;
 // na który jeszcze nie pora, odkłada zebrany stan (bufor, uszkodzenia, wycinek…) do kolejki powierzchni, a stosuje go
 // później ta sama obsługa Qt. Kolejność zostaje: gdy coś czeka, czekają też wszystkie następne commity.
 //  - bariera (set_barrier) opada, gdy klatka okna z tą treścią weszła do rysowania (beforeSynchronizing); treść
-//    niewidoczna (okno zminimalizowane, blokada) – po Hidden ms, żeby program nie stanął,
+//    niewidoczna (okno zminimalizowane, blokada) – po Hidden ms (odpoczywająca, RestingWindows – rzadziej), żeby program nie stanął,
 //  - czas (set_timestamp): treść stosujemy okres odświeżania przed pierwszym vblank nie wcześniejszym niż podany czas.
 // Prośby o wl_surface.frame nie są odkładane – dołączają do najbliższej zastosowanej treści.
 class FrameQueue : public QWaylandCompositorExtensionTemplate<FrameQueue>,

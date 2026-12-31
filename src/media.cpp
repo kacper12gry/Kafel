@@ -36,6 +36,27 @@ void Media::addPlayer(const QString &service)
     m_owner.insert(service, QDBusConnection::sessionBus().interface()->serviceOwner(service).value());
     m_order.append(service);
     readAll(service);
+    QDBusMessage m = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.DBus"), QStringLiteral("/org/freedesktop/DBus"),
+                                                    QStringLiteral("org.freedesktop.DBus"), QStringLiteral("GetConnectionUnixProcessID"));
+    m << service;
+    auto *w = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(m, 2000), this);
+    connect(w, &QDBusPendingCallWatcher::finished, this, [this, service, w] {
+        QDBusPendingReply<uint> r = *w;
+        if (r.isValid() && m_state.contains(service)) { m_state[service]["pid"] = r.value(); updatePlayers(); }
+        w->deleteLater();
+    });
+}
+
+QVariantList Media::players() const { return m_players; }
+
+void Media::updatePlayers()
+{
+    QVariantList list;
+    for (const QVariantMap &s : std::as_const(m_state))
+        list.append(QVariantMap { { "pid", s.value("pid", 0) }, { "entry", s.value("desktopEntry").toString() } });
+    if (list == m_players) return;
+    m_players = list;
+    emit playersChanged();
 }
 
 void Media::nameOwnerChanged(const QString &name, const QString &oldOwner, const QString &newOwner)
@@ -51,6 +72,7 @@ void Media::removePlayer(const QString &service)
     m_owner.remove(service);
     m_order.removeAll(service);
     pick();
+    updatePlayers();
 }
 
 void Media::readAll(const QString &service)
@@ -101,6 +123,7 @@ void Media::apply(const QString &service, const QVariantMap &props)
         m_order.removeAll(service);
         m_order.append(service);
     }
+    updatePlayers();
     pick();
 }
 

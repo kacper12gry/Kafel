@@ -18,6 +18,7 @@ class Media : public QObject, protected QDBusContext
     Q_PROPERTY(QString artUrl READ artUrl NOTIFY changed)
     Q_PROPERTY(QString player READ player NOTIFY changed)          // nazwa odtwarzacza (Identity)
     Q_PROPERTY(QString desktopEntry READ desktopEntry NOTIFY changed)
+    Q_PROPERTY(QVariantList players READ players NOTIFY playersChanged)      // wszystkie działające: { pid, entry }
     Q_PROPERTY(bool canNext READ canNext NOTIFY changed)
     Q_PROPERTY(bool canPrevious READ canPrevious NOTIFY changed)
 public:
@@ -31,6 +32,7 @@ public:
     QString artUrl() const { return meta("mpris:artUrl"); }
     QString player() const { return m_state.value(m_current).value("identity").toString(); }
     QString desktopEntry() const { return m_state.value(m_current).value("desktopEntry").toString(); }
+    QVariantList players() const;
     bool canNext() const { return m_state.value(m_current).value("canNext").toBool(); }
     bool canPrevious() const { return m_state.value(m_current).value("canPrevious").toBool(); }
 
@@ -42,6 +44,7 @@ public:
 
 signals:
     void changed();
+    void playersChanged();
 
 private slots:
     void nameOwnerChanged(const QString &name, const QString &oldOwner, const QString &newOwner);
@@ -53,6 +56,7 @@ private:
     void readAll(const QString &service);
     void apply(const QString &service, const QVariantMap &props);
     void pick();
+    void updatePlayers();
     void call(const QString &method);
     QString meta(const char *key) const;
 
@@ -60,4 +64,5 @@ private:
     QHash<QString, QVariantMap> m_state;      // usługa -> { status, metadata, identity, canNext… }
     QStringList m_order;                      // od ostatnio aktywnego
     QString m_current;
+    QVariantList m_players;
 };

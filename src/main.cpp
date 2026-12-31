@@ -91,6 +91,7 @@ Q_IMPORT_QML_PLUGIN(Kafel_UiPlugin)
 #include "fractionalscale.h"
 #include "cursorshape.h"
 #include "tablet.h"
+#include "restingwindows.h"
 #include "framequeue.h"
 #include "presentation.h"
 #include "idlenotify.h"
@@ -440,6 +441,8 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Screenshots", Screenshots::instance());
     static Media media;                       // odtwarzacze MPRIS (żywy kafelek „Multimedia”)
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "Media", &media);
+    static RestingWindows resting;                   // okna, których nie widać, nie rysują
+    qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "RestingWindows", &resting);
     static LauncherEntries launcherEntries;   // liczniki i postęp na ikonach programów
     qmlRegisterSingletonInstance("Kafel.Core", 1, 0, "LauncherEntries", &launcherEntries);
     static JobViews jobViews;                 // kopiowanie i inne długie operacje programów KDE

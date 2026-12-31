@@ -138,6 +138,12 @@ Item {
     // okno znika w trakcie przeciągania (minimalizacja, ekran Start, blokada, odmapowanie): koniec przeciągania
     onVisibleChanged: if (!visible && drag) cancelDrag()
 
+    // Okno, którego nie widać (zminimalizowane, inny pulpit, tryb tabletu, blokada), nie rysuje w tle (RestingWindows). Odtwarzacze (MPRIS) rysują dalej;
+    // z piaskownicy pid należy do pośrednika szyny, stąd też porównanie nazw.
+    readonly property bool player: Media.players.some(p => p.pid === pid || (p.entry !== "" && p.entry.toLowerCase() === appId.toLowerCase()))
+    readonly property bool resting: mapped && placed && !visible && !captureHidden && !player
+    onRestingChanged: if (surfaceItem.surface) RestingWindows.set(surfaceItem.surface, resting)
+
     // Koniec okna: program niszczy rolę xdg_toplevel/xdg_surface (np. ukrywa dialog albo chowa się do
     // zasobnika – powierzchnia zostaje) albo całą powierzchnię. Każde z tych zdarzeń usuwa okno z powłoki.
     property bool removed: false

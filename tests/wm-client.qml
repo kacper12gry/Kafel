@@ -1,6 +1,7 @@
 // Program testowy zarządzania oknami (scripts/test-windows.sh). Argumenty po „--”:
 //   title=NAZWA  w=600 h=400  frameless (własna dekoracja: startSystemMove/Resize)  fixed (stały rozmiar)
 //   unsaved (zamknięcie okna pyta o zapis: dialog, Y – zapisz i zamknij, N – anuluj)
+//   anim (ciągły ruch, każda klatka w dzienniku: „klatka NAZWA”)
 //   max (start od razu zmaksymalizowany – jak przeglądarki i edytory)
 //   latemove (frameless: prośba o przesuwanie dopiero po puszczeniu przycisku – spóźniony klient)
 // Skróty okna głównego tylko bez otwartego dialogu (w Qt działają też w jego dialogach).
@@ -27,6 +28,8 @@ Window {
     visible: true
     Component.onCompleted: if (args.max) showMaximized()
     color: "#2d6cdf"
+    onFrameSwapped: if (args.anim) console.info("klatka", title)
+    Rectangle { visible: !!main.args.anim; width: 40; height: 40; NumberAnimation on rotation { running: !!main.args.anim; loops: Animation.Infinite; from: 0; to: 360; duration: 1000 } }
     onClosing: (e) => { if (args.unsaved) { e.accepted = false; if (dialogs === 0) question.createObject(main) } }
 
     Text { anchors.centerIn: parent; text: main.title; color: "white"; font.pixelSize: 24 }
