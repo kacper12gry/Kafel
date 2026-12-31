@@ -451,11 +451,16 @@ public:
     // eglfs zwalnia powierzchnię tylko oknu, które utworzył jako ostatnie; reszta zostawiałaby ekran „zajęty”
     ~KafelKmsWindow() override
     {
-        if (!hasNativeWindow() || m_surface == EGL_NO_SURFACE || !QPlatformWindow::screen() || screen()->primarySurface() != m_surface) return;
+        // zawsze, także po abandon(): wskaźnik do usuniętego okna na liście wywracał Kafla przy następnym podłączeniu ekranu
         QOpenGLCompositor::instance()->removeWindow(this);
+        if (!hasNativeWindow() || m_surface == EGL_NO_SURFACE || !QPlatformWindow::screen() || screen()->primarySurface() != m_surface) return;
         static_cast<QEglFSKmsGbmScreen *>(screen())->waitForFlip();
         invalidateSurface();
     }
+    // eglfs dopisuje podnoszone okno do listy, nawet gdy jest ukryte – okno odłączonego ekranu nie może na nią wrócić
+    void raise() override { if (!gone()) QEglFSKmsGbmWindow::raise(); }
+    void requestActivateWindow() override { if (!gone()) QEglFSKmsGbmWindow::requestActivateWindow(); }
+    bool gone() const { return window()->property("kafelGone").toBool(); }
     void releaseSurface() { invalidateSurface(); }      // zdejmuje też znacznik Created i główną powierzchnię ekranu,
     void renewSurface() { create(); }                   // więc create() tworzy je od nowa w rozmiarze ekranu
 };
@@ -739,14 +744,15 @@ void moveShellTo(QScreen *primary)
     qInfo("kafel: KMS: powłoka na ekranie %s", qPrintable(primary->name()));
 }
 
-void abandon(QScreen *screen, bool replaced)
+void abandon(QScreen *screen)
 {
     for (KafelKmsWindow *w : kmsWindows())
         if (w->window()->screen() == screen) {
             w->window()->setProperty("kafelGone", true);
             w->window()->hide();
-            // zaległe odsłonięcie narysowałoby okno na głównej powierzchni ekranu i zablokowało ją następcy (kms.cpp: setHidden)
-            if (replaced) QWindowSystemInterface::flushWindowSystemEvents(QEventLoop::ExcludeUserInputEvents);
+            // Zaległe odsłonięcie narysowałoby okno na głównej powierzchni ekranu i zablokowało ją następcy (kms.cpp: setHidden).
+            // Przy odłączeniu tak samo: Qt przeniesie okno na ekran główny, a zapalenie ekranu po śnie czeka w tej samej kolejce
+            QWindowSystemInterface::flushWindowSystemEvents(QEventLoop::ExcludeUserInputEvents);
             static_cast<KafelKmsScreen *>(w->QEglFSWindow::screen())->waitForFlip();
             w->releaseSurface();
         }

@@ -83,7 +83,12 @@ DirectScanout::DirectScanout(QQuickWindow *window) : QObject(window), m_window(w
             } });
     };
     watch(window->screen());
-    connect(window, &QWindow::screenChanged, this, [this, watch](QScreen *s) { show(false); if (s) watch(s); });
+    connect(window, &QWindow::screenChanged, this, [this, watch](QScreen *s) {
+        show(false);
+        // Okno odłączonego ekranu (kms.cpp: abandon) Qt przenosi na chwilę na główny. Przejęłoby zdarzenia jego okna
+        // i zniknęło, a bufory programów pokazywanych tam wprost nie wracałyby już do nich – program stawał w miejscu.
+        if (s && !m_window->property("kafelGone").toBool()) watch(s);
+    });
 }
 
 void DirectScanout::note(const QString &why)

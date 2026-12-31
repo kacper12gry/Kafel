@@ -71,7 +71,7 @@ void makePrimary(QScreen *screen);               // powłoka przechodzi na ten e
 void darkenOff();                                // gasi ekrany wyłączone w Ustawieniach (ActiveScreens)
 void followScreens();                            // okna przy zmianie ekranu głównego i odłączaniu – przed Displays
 void moveShellTo(QScreen *primary);              // części w kmsplugin.cpp
-void abandon(QScreen *screen, bool replaced = false);        // okno ekranu oddaje powierzchnię; replaced: zaraz powstanie tam inne
+void abandon(QScreen *screen);        // okno ekranu oddaje powierzchnię: ekran znika albo zaraz powstanie tam inne
 // Kursor zostaje w tym samym miejscu na szkle: przed zmianą zapamiętać, po zmianie ustawić
 void holdPointer();
 void scaleChanged();

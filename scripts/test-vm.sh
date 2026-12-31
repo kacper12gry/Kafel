@@ -53,6 +53,7 @@
 #   scripts/test-vm.sh mirror       kopia ekranu głównego na drugim (vkms): obraz, kursor, dotyk, obrót, zmiany układu
 #                                       screen-scale – osobna skala każdego ekranu
 #   scripts/test-vm.sh focus        klikanie w okna na dwóch monitorach (vkms): klawiatura od razu trafia do klikniętego
+#   scripts/test-vm.sh unplug       monitor odłączony w czasie snu (razem z wybudzeniem) i przy świecącym ekranie (vkms)
 #   scripts/test-vm.sh multi        dwa monitory w trybie KMS: wirtualna karta vkms z dwoma wyjściami (configfs),
 #                                   okna na obu ekranach, odłączenie i podłączenie monitora w trakcie sesji
 #   scripts/test-vm.sh ssh POLECENIE | log
@@ -2844,10 +2845,51 @@ PY
     W=1280 H=800; echo "dziennik: $out/session.log"; return $fail
 }
 
+# Monitor odłączony w czasie snu: po wybudzeniu zapalenie ekranu i odłączenie przychodzą naraz. Tu zamiast snu SIGSTOP
+# Kafla przy wygaszonym ekranie; na zmianę z odłączaniem świecącego. Żadna klatka nie może trafić na zwolnioną powierzchnię,
+# a program na pełnym ekranie ma potem dostawać bufory z powrotem (zawieszony Firefox po wybudzeniu).
+unplug() {
+    setup; start; push
+    local out="$V/unplug" fail=0 L='~/.local/state/kafel/session.log' N=/sys/kernel/config/vkms/kafel/connectors/n1/status i; mkdir -p "$out"; rm -f "$out"/*
+    ok() { echo "OK    $1"; }
+    bad() { echo "BŁĄD  $1"; fail=1; }
+    two_screens || return 1
+    vssh "echo 'export KAFEL_TEST_MINUTE_MS=1000' | sudo tee /etc/profile.d/kafel-test.sh >/dev/null"
+    session "" '{"power": {"lockMinutes": 0, "blankMinutes": 4}}'
+    vssh "sudo rm -f /etc/profile.d/kafel-test.sh"
+    local pid n; pid="$(vssh 'pgrep -x kafel')"
+    vssh "cat > /opt/kafel/kafel-scanout-test && chmod +x /opt/kafel/kafel-scanout-test" < build-host/kafel-scanout-test
+    run() { vssh "export XDG_RUNTIME_DIR=/run/user/\$(id -u) WAYLAND_DISPLAY=\$(sed -n 's/.*gniazdo Wayland \([^, ]*\).*/\1/p' $L | tail -1); setsid nohup /opt/kafel/kafel-scanout-test $* > /tmp/sc.out 2>&1 < /dev/null &"; }
+    # bufory wracają: program na głównym ekranie wprost, przez 3 s rysuje i nie czeka
+    returns() {
+        run Glowny XR24 c01040; sleep 3; vssh "pkill -f kafel-scanout-tes[t]"; sleep 0.5; n="$(vssh 'grep summary /tmp/sc.out')"
+        awk '{ sub(/.*klatki=/, ""); f = $1; sub(/.*brak_bufora=/, ""); exit !(f > 60 && $1 <= 5) }' <<< "$n" && ok "$1: $n" || bad "$1: $n"
+    }
+    key esc; sleep 0.7; returns "przed odłączaniem program dostaje bufory"
+    run Drugi XR24 2060a0; sleep 1.5; key meta_l-shift-right; sleep 1        # pełny ekran na odłączanym monitorze
+    count() { vssh "grep -c '$1' $L"; }
+    until_count() { for _ in $(seq 40); do [ "$(count "$1")" -ge "$2" ] && return 0; sleep 0.3; done; bad "brak w dzienniku ($2×): $1"; return 1; }
+    for i in 1 2 3 4; do
+        until_count "kafel: ekran wygaszony" $i || break
+        vssh "kill -STOP $pid"; key shift; vssh "echo 2 | sudo tee $N >/dev/null; sleep 0.7; kill -CONT $pid"
+        until_count "odłączony" $((2 * i - 1)) || break
+        sleep 0.5; vssh "echo 1 | sudo tee $N >/dev/null"; key shift; sleep 1.5
+        vssh "echo 2 | sudo tee $N >/dev/null"; until_count "odłączony" $((2 * i)) || break
+        vssh "echo 1 | sudo tee $N >/dev/null"; sleep 1
+    done
+    vssh "pkill -f kafel-scanout-tes[t]; echo 2 | sudo tee $N >/dev/null"; key shift; sleep 2; returns "po odłączaniu dalej dostaje bufory"
+    vssh "echo 1 | sudo tee $N >/dev/null; cat $L" > "$out/session.log"
+    [ "$(grep -c odłączony "$out/session.log")" -ge 8 ] && ok "osiem odłączeń, połowa razem z wybudzeniem" || bad "za mało odłączeń"
+    grep -aE 'eglMakeCurrent failed|make context current|Failed to start frame|eglSwapBuffers failed' "$out/session.log" | sort | uniq -c | grep . && bad "klatka na zwolnionej powierzchni" || ok "żadnej klatki na zwolnionej powierzchni"
+    [ "$(vssh 'pgrep -x kafel')" = "$pid" ] && ok "ta sama sesja przez cały czas" || bad "Kafel uruchomił się ponownie"
+    vssh "touch /tmp/kafel-stop; pkill -TERM -x kafel; sleep 2; sudo rm -f /etc/profile.d/00-kafel-test.sh"
+    echo "dziennik: $out/session.log"; return $fail
+}
+
 case "${1:-}" in
     setup) setup ;;  start) setup; start ;;  push) push ;;  session) session "${2:-}" ;;  smoke) smoke ;;  smoke-soft) smoke software ;;  sleep) sleep_lock ;;  poweroff) poweroff_lock ;;  power) power_buttons ;;  users) users ;;  wallet) wallet ;;  keys) keys ;;  printers) printers ;;  privacy) privacy ;;  system) system_pages ;;  resolution) resolution ;;  record) record ;;
     stop) "$ENGINE" rm -f kafel-vm >/dev/null ;;
-    screencast) screencast ;;  terminal) terminal ;;  remote) remote ;;  kdeconnect) kdeconnect ;;  capture) capture "${2:-}" ;;  rotate) rotate ;;  scanout) scanout ;;  share-screen) share_screen ;;  pointer) pointer ;;  input) input ;;  touch) touch_screen ;;  access) access ;;  reader) reader ;;  restore) restore ;;  crash) crash ;;  restore-screens) restore_screens ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  phone) phone ;;  bluetooth) bluetooth ;;  audio) audio ;;  notes) notes ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  layout) screens_layout ;;  focus) screens_focus ;;  lid) lid_docked ;;  mirror) mirror ;;  global-shortcuts) global_shortcuts ;;  portal-parent) portal_parent "${2:-}" ;;  screen-scale) screen_scale ;;  scale) live_scale ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
+    screencast) screencast ;;  terminal) terminal ;;  remote) remote ;;  kdeconnect) kdeconnect ;;  capture) capture "${2:-}" ;;  rotate) rotate ;;  scanout) scanout ;;  share-screen) share_screen ;;  pointer) pointer ;;  input) input ;;  touch) touch_screen ;;  access) access ;;  reader) reader ;;  restore) restore ;;  crash) crash ;;  restore-screens) restore_screens ;;  time) datetime ;;  polkit) polkit ;;  disks) disks ;;  phone) phone ;;  bluetooth) bluetooth ;;  audio) audio ;;  notes) notes ;;  network) network "${2:-}" ;;  tablet) tablet ;;  cursor) cursor ;;  presentation) presentation ;;  screenshot) screenshot ;;  multi) multi ;;  layout) screens_layout ;;  focus) screens_focus ;;  unplug) unplug ;;  lid) lid_docked ;;  mirror) mirror ;;  global-shortcuts) global_shortcuts ;;  portal-parent) portal_parent "${2:-}" ;;  screen-scale) screen_scale ;;  scale) live_scale ;;  blank) blank "${2:-}" ;;  night) night "${2:-}" ;;
     wheel) for _ in $(seq "${4:-1}"); do click "$2" "$3" wheel-down; done ;;
     shot) shot "$2" ;;  key) key "$2" ;;  type) typetext "$2" ;;  click) click "$2" "$3" ;;  rclick) click "$2" "$3" right ;;
     ssh) shift; vssh "$@" ;;  log) vssh "cat ~/.local/state/kafel/session.log" ;;

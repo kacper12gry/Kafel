@@ -189,7 +189,7 @@ void KmsOutputs::apply(const Layout &wanted)
     for (QScreen *s : QGuiApplication::screens())
         if (ActiveScreens::isMirror(s)) {
             if (l.mirror.contains(s->name())) copies << s->name();
-            else Kms::abandon(s, true);               // okno kopii znika dopiero później, a ekran ma mieć jedno
+            else Kms::abandon(s);               // okno kopii znika dopiero później, a ekran ma mieć jedno
         }
     ActiveScreens::setOff(stay);
     ActiveScreens::setMirrors(copies);
@@ -197,7 +197,7 @@ void KmsOutputs::apply(const Layout &wanted)
     if (QScreen *p = Kms::screenNamed(l.primary)) Kms::makePrimary(p);
     ActiveScreens::setOff(l.off);
     for (QScreen *s : QGuiApplication::screens())
-        if (l.mirror.contains(s->name()) && ActiveScreens::isUsed(s) && s != QGuiApplication::primaryScreen()) Kms::abandon(s, true);
+        if (l.mirror.contains(s->name()) && ActiveScreens::isUsed(s) && s != QGuiApplication::primaryScreen()) Kms::abandon(s);
     ActiveScreens::setMirrors(l.mirror);
     emit screensChanged();
     Kms::arrange(l.order);
