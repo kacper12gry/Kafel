@@ -124,7 +124,7 @@ To skróty domyślne. Zmienisz je i dodasz własne w **Ustawienia → Skróty kl
 | Przyciąganie okien | przeciągnij pasek tytułu do krawędzi lub narożnika, **Super+←/→/↑/↓** |
 | Lista okien (tryb tabletu) | przeciągnięcie od lewej krawędzi, przycisk obok Start na pasku zadań |
 | Okno na inny monitor | przeciągnij je na drugi ekran, **Super+Shift+←/→** |
-| Pulpity wirtualne | **Ctrl+Alt+←/→**, okno na inny pulpit: **Super+Ctrl+Shift+←/→** |
+| Pulpity wirtualne | **Ctrl+Alt+←/→**, okno na inny pulpit: **Ctrl+Alt+Shift+←/→** (albo Super+Ctrl+Shift+←/→) |
 | Uruchom | **Super+R**, **Alt+F2** |
 | Historia schowka | **Super+V** (strzałki, Enter wkleja do okna, Delete usuwa) |
 | Menedżer zadań | **Ctrl+Shift+Esc** |

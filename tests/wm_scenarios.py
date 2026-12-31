@@ -609,6 +609,17 @@ def drag_scenarios():
     xdo("key", "super+ctrl+shift+Left"); time.sleep(0.6)
     wait(lambda s: s["workspace"] == 0 and win("A", s)["workspace"] == 0)
 
+    # puszczenie zaraz po przełączeniu: okno nie odskakuje w bok
+    a = win("A"); tx, ty = title_point("A")
+    press_at(tx, ty); glide(tx, ty, tx - 200, ty + 10)
+    xdo("key", "super+ctrl+Right")
+    for i in range(1, 5): xdo("mousemove", tx - 200 + i, ty + 10)
+    release(); time.sleep(0.4)
+    st = state(); a1 = win("A", st)
+    check("puszczenie okna zaraz po przełączeniu pulpitu: zostaje pod kursorem", st["workspace"] == 1 and a1["workspace"] == 1 and near(a1["frame"]["x"], a["frame"]["x"] - 196, 3), (a["frame"], a1["frame"]))
+    xdo("key", "super+ctrl+shift+Left"); time.sleep(0.6)
+    wait(lambda s: s["workspace"] == 0 and win("A", s)["workspace"] == 0)
+
     # --- 18. zmiana rozmiaru: kursor strzałek nie znika, gdy mysz wyprzedzi krawędź ---
     f = win("A")["frame"]
     ex, ey = f["x"] - 1, f["y"] + f["h"] // 2           # lewa krawędź (prawa może być poza ekranem)

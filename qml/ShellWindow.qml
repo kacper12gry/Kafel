@@ -992,6 +992,8 @@ Window {
     onCurrentWorkspaceChanged: {
         var dir = currentWorkspace > lastWorkspace ? 1 : -1
         lastWorkspace = currentWorkspace
+        // przeciągane okno stoi pod kursorem: przesunięta na chwilę warstwa odrzuciłaby je w bok
+        if (windows.some(w => w.interactiveMove)) return
         wsSlide.dir = dir
         wsSlide.restart()
     }
